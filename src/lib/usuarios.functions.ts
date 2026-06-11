@@ -46,7 +46,7 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    await assertAdminOrManager(context.supabase, context.userId);
+    await assertCanRegister(context.supabase, context.userId, data.role);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const email = `${data.cpf}@gestao.local`;
