@@ -1,9 +1,19 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,8 +31,10 @@ const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curren
 
 function PdvPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { data: caixa } = useCaixaAberto();
   const [vendaId, setVendaId] = useState<string | null>(null);
+  const [askNew, setAskNew] = useState(false);
 
   const { data: vendas = [] } = useQuery({
     queryKey: ["vendas", "balcao", caixa?.id],
@@ -98,7 +110,27 @@ function PdvPage() {
         </CardContent>
       </Card>
 
-      <VendaEditor vendaId={vendaId} open={!!vendaId} onClose={() => setVendaId(null)} />
+      <VendaEditor
+        vendaId={vendaId}
+        open={!!vendaId}
+        onClose={() => setVendaId(null)}
+        onFinalized={() => setAskNew(true)}
+      />
+
+      <AlertDialog open={askNew} onOpenChange={setAskNew}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Efetuar outra venda?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Deseja iniciar uma nova venda agora?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => { setAskNew(false); navigate({ to: "/" }); }}>NÃO</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { setAskNew(false); novaVenda(); }}>SIM</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
