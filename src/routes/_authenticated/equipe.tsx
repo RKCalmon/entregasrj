@@ -184,7 +184,7 @@ function EquipePage() {
         title="Equipe"
         description="Cadastro de funcionários com cargo, contato e endereço."
         actions={
-          isAdminOrManager && (
+          canRegister && (
             <Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Novo funcionário</Button>
           )
         }
