@@ -202,10 +202,14 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
                         <p className="text-xs text-muted-foreground">{fmt(Number(i.preco_unitario))} cada</p>
                       </div>
                       <Input
-                        type="number" step="0.001" min="0"
-                        className="w-20 h-8"
+                        type="text"
+                        inputMode="decimal"
+                        className="w-20 h-8 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         value={i.quantidade}
-                        onChange={(e) => updQtd(i.id, Number(e.target.value))}
+                        onChange={(e) => {
+                          const v = e.target.value.replace(",", ".");
+                          if (v === "" || /^\d*\.?\d*$/.test(v)) updQtd(i.id, Number(v || 0));
+                        }}
                         disabled={(venda as any)?.status !== "aberta"}
                       />
                       <span className="text-sm font-semibold w-20 text-right">
