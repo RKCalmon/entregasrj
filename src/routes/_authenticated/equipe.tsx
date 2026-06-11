@@ -170,11 +170,14 @@ function EquipePage() {
   }
 
   async function remove(f: Func) {
-    if (!confirm(`Excluir ${f.nome}?`)) return;
-    const { error } = await supabase.from("funcionarios").delete().eq("id", f.id);
-    if (error) return toast.error(error.message);
-    toast.success("Removido");
-    qc.invalidateQueries({ queryKey: ["funcionarios"] });
+    if (!confirm(`Excluir ${f.nome}? Isso removerá todo o histórico e a conta de acesso.`)) return;
+    try {
+      await excluirCompleto({ data: { funcionarioId: f.id, cpf: f.cpf || undefined } });
+      toast.success("Cadastro removido completamente");
+      qc.invalidateQueries({ queryKey: ["funcionarios"] });
+    } catch (e: any) {
+      toast.error(e.message);
+    }
   }
 
   const endereco: EnderecoData = {
