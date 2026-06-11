@@ -26,10 +26,12 @@ const cpfToEmail = (cpf: string) => `${onlyDigits(cpf)}@gestao.local`;
 
 function AuthPage() {
   const navigate = useNavigate();
+  const { data: empresa } = useEmpresa();
   const [loading, setLoading] = useState(false);
   const [cpf, setCpf] = useState("");
   const [password, setPassword] = useState("");
   const [nome, setNome] = useState("");
+  const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
