@@ -1,7 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
-import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -30,7 +29,6 @@ function AuthenticatedLayout() {
             <Outlet />
           </main>
         </div>
-        <Toaster richColors position="top-right" />
       </div>
     </SidebarProvider>
   );
