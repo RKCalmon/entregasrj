@@ -239,6 +239,31 @@ export function VendaEditor({ vendaId, open, onClose }: Props) {
             </div>
           </div>
 
+          {formaPagto === "dinheiro" && (
+            <div className="grid md:grid-cols-2 gap-3 mt-3">
+              <div>
+                <Label>Valor recebido</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={valorRecebido}
+                  onChange={(e) => setValorRecebido(e.target.value)}
+                  disabled={(venda as any)?.status !== "aberta"}
+                  placeholder="0,00"
+                />
+              </div>
+              <div>
+                <Label>Troco</Label>
+                <Input
+                  readOnly
+                  value={fmt(Math.max(0, Number(valorRecebido || 0) - subtotal))}
+                />
+              </div>
+            </div>
+          )}
+
+
+
           <div className="flex gap-2 mt-4">
             <Button variant="outline" onClick={onClose} className="flex-1"><X className="h-4 w-4 mr-2" />Fechar</Button>
             {(venda as any)?.status === "aberta" && (
