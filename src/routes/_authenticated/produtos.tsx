@@ -24,6 +24,8 @@ interface Produto {
   codigo: string | null;
   descricao: string;
   categoria: string | null;
+  categoria_id: string | null;
+  categorias?: { nome: string; prefixo: number } | null;
   unidade: string;
   preco_custo: number;
   preco_venda: number;
@@ -35,7 +37,7 @@ interface Produto {
 }
 
 const empty = {
-  codigo: "", descricao: "", categoria: "", unidade: "UN",
+  descricao: "", categoria_id: "", unidade: "UN",
   preco_custo: "0", preco_venda: "0",
   estoque_atual: "0", estoque_minimo: "0",
   fornecedor_id: "", ativo: true,
@@ -53,10 +55,18 @@ function ProdutosPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("produtos")
-        .select("*, fornecedores(razao_social)")
-        .order("descricao");
+        .select("*, fornecedores(razao_social), categorias(nome, prefixo)")
+        .order("codigo");
       if (error) throw error;
       return data as Produto[];
+    },
+  });
+
+  const { data: categorias = [] } = useQuery({
+    queryKey: ["categorias-mini"],
+    queryFn: async () => {
+      const { data } = await supabase.from("categorias").select("id, nome, prefixo").order("nome");
+      return data ?? [];
     },
   });
 
@@ -69,7 +79,7 @@ function ProdutosPage() {
   });
 
   const filtered = produtos.filter((p) =>
-    [p.descricao, p.codigo ?? "", p.categoria ?? ""].some((v) => v.toLowerCase().includes(search.toLowerCase())),
+    [p.descricao, p.codigo ?? "", p.categorias?.nome ?? ""].some((v) => v.toLowerCase().includes(search.toLowerCase())),
   );
 
   function startNew() { setEditId(null); setForm({ ...empty }); setOpen(true); }
@@ -77,9 +87,8 @@ function ProdutosPage() {
   async function startEdit(p: Produto) {
     setEditId(p.id);
     setForm({
-      codigo: p.codigo ?? "",
       descricao: p.descricao,
-      categoria: p.categoria ?? "",
+      categoria_id: p.categoria_id ?? "",
       unidade: p.unidade,
       preco_custo: String(p.preco_custo),
       preco_venda: String(p.preco_venda),
@@ -93,10 +102,10 @@ function ProdutosPage() {
 
   async function save() {
     if (!form.descricao.trim()) return toast.error("Descrição obrigatória");
+    if (!form.categoria_id) return toast.error("Selecione uma categoria");
     const payload: any = {
-      codigo: form.codigo || null,
       descricao: form.descricao,
-      categoria: form.categoria || null,
+      categoria_id: form.categoria_id,
       unidade: form.unidade,
       preco_custo: Number(form.preco_custo) || 0,
       preco_venda: Number(form.preco_venda) || 0,
@@ -105,10 +114,15 @@ function ProdutosPage() {
       fornecedor_id: form.fornecedor_id || null,
       ativo: form.ativo,
     };
-    const { error } = editId
-      ? await supabase.from("produtos").update(payload).eq("id", editId)
-      : await supabase.from("produtos").insert(payload);
-    if (error) return toast.error(error.message);
+    if (editId) {
+      const { error } = await supabase.from("produtos").update(payload).eq("id", editId);
+      if (error) return toast.error(error.message);
+    } else {
+      const { data: codigo, error: errCodigo } = await supabase.rpc("gerar_codigo_produto", { _categoria_id: form.categoria_id });
+      if (errCodigo) return toast.error(errCodigo.message);
+      const { error } = await supabase.from("produtos").insert({ ...payload, codigo });
+      if (error) return toast.error(error.message);
+    }
     toast.success(editId ? "Produto atualizado" : "Produto cadastrado");
     setOpen(false);
     qc.invalidateQueries({ queryKey: ["produtos"] });
