@@ -17,6 +17,7 @@ import { Route as AuthenticatedProdutosRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedPdvRouteImport } from './routes/_authenticated/pdv'
 import { Route as AuthenticatedFornecedoresRouteImport } from './routes/_authenticated/fornecedores'
 import { Route as AuthenticatedEquipeRouteImport } from './routes/_authenticated/equipe'
+import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedComandasRouteImport } from './routes/_authenticated/comandas'
 import { Route as AuthenticatedClientesRouteImport } from './routes/_authenticated/clientes'
 import { Route as AuthenticatedCargosRouteImport } from './routes/_authenticated/cargos'
@@ -61,6 +62,12 @@ const AuthenticatedEquipeRoute = AuthenticatedEquipeRouteImport.update({
   path: '/equipe',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedConfiguracoesRoute =
+  AuthenticatedConfiguracoesRouteImport.update({
+    id: '/configuracoes',
+    path: '/configuracoes',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedComandasRoute = AuthenticatedComandasRouteImport.update({
   id: '/comandas',
   path: '/comandas',
@@ -83,6 +90,7 @@ export interface FileRoutesByFullPath {
   '/cargos': typeof AuthenticatedCargosRoute
   '/clientes': typeof AuthenticatedClientesRoute
   '/comandas': typeof AuthenticatedComandasRoute
+  '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/equipe': typeof AuthenticatedEquipeRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/pdv': typeof AuthenticatedPdvRoute
@@ -94,6 +102,7 @@ export interface FileRoutesByTo {
   '/cargos': typeof AuthenticatedCargosRoute
   '/clientes': typeof AuthenticatedClientesRoute
   '/comandas': typeof AuthenticatedComandasRoute
+  '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/equipe': typeof AuthenticatedEquipeRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/pdv': typeof AuthenticatedPdvRoute
@@ -108,6 +117,7 @@ export interface FileRoutesById {
   '/_authenticated/cargos': typeof AuthenticatedCargosRoute
   '/_authenticated/clientes': typeof AuthenticatedClientesRoute
   '/_authenticated/comandas': typeof AuthenticatedComandasRoute
+  '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/equipe': typeof AuthenticatedEquipeRoute
   '/_authenticated/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/_authenticated/pdv': typeof AuthenticatedPdvRoute
@@ -123,6 +133,7 @@ export interface FileRouteTypes {
     | '/cargos'
     | '/clientes'
     | '/comandas'
+    | '/configuracoes'
     | '/equipe'
     | '/fornecedores'
     | '/pdv'
@@ -134,6 +145,7 @@ export interface FileRouteTypes {
     | '/cargos'
     | '/clientes'
     | '/comandas'
+    | '/configuracoes'
     | '/equipe'
     | '/fornecedores'
     | '/pdv'
@@ -147,6 +159,7 @@ export interface FileRouteTypes {
     | '/_authenticated/cargos'
     | '/_authenticated/clientes'
     | '/_authenticated/comandas'
+    | '/_authenticated/configuracoes'
     | '/_authenticated/equipe'
     | '/_authenticated/fornecedores'
     | '/_authenticated/pdv'
@@ -218,6 +231,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedEquipeRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/configuracoes': {
+      id: '/_authenticated/configuracoes'
+      path: '/configuracoes'
+      fullPath: '/configuracoes'
+      preLoaderRoute: typeof AuthenticatedConfiguracoesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/comandas': {
       id: '/_authenticated/comandas'
       path: '/comandas'
@@ -246,6 +266,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCargosRoute: typeof AuthenticatedCargosRoute
   AuthenticatedClientesRoute: typeof AuthenticatedClientesRoute
   AuthenticatedComandasRoute: typeof AuthenticatedComandasRoute
+  AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedEquipeRoute: typeof AuthenticatedEquipeRoute
   AuthenticatedFornecedoresRoute: typeof AuthenticatedFornecedoresRoute
   AuthenticatedPdvRoute: typeof AuthenticatedPdvRoute
@@ -258,6 +279,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCargosRoute: AuthenticatedCargosRoute,
   AuthenticatedClientesRoute: AuthenticatedClientesRoute,
   AuthenticatedComandasRoute: AuthenticatedComandasRoute,
+  AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedEquipeRoute: AuthenticatedEquipeRoute,
   AuthenticatedFornecedoresRoute: AuthenticatedFornecedoresRoute,
   AuthenticatedPdvRoute: AuthenticatedPdvRoute,

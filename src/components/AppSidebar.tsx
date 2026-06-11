@@ -11,6 +11,7 @@ import {
   BarChart3,
   LogOut,
   Beer,
+  Settings,
 } from "lucide-react";
 import {
   Sidebar,
@@ -28,6 +29,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useEmpresa } from "@/hooks/useEmpresa";
 
 const operacaoItems = [
   { title: "Painel", url: "/", icon: LayoutDashboard },
@@ -52,7 +54,10 @@ export function AppSidebar() {
   const collapsed = state === "collapsed";
   const navigate = useNavigate();
   const { profile } = useAuth();
+  const { data: empresa } = useEmpresa();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
+  const isAdmin = (profile?.roles ?? []).includes("admin");
+  const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
 
   const isActive = (path: string) => (path === "/" ? pathname === "/" : pathname.startsWith(path));
 
@@ -85,15 +90,19 @@ export function AppSidebar() {
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <div className="flex items-center gap-2 px-2 py-3">
-          <div
-            className="h-9 w-9 rounded-lg flex items-center justify-center text-primary-foreground shrink-0"
-            style={{ background: "var(--gradient-primary)" }}
-          >
-            <Beer className="h-5 w-5" />
-          </div>
+          {empresa?.logo_url ? (
+            <img src={empresa.logo_url} alt={empresaNome} className="h-9 w-9 rounded-lg object-contain bg-white border shrink-0" />
+          ) : (
+            <div
+              className="h-9 w-9 rounded-lg flex items-center justify-center text-primary-foreground shrink-0"
+              style={{ background: "var(--gradient-primary)" }}
+            >
+              <Beer className="h-5 w-5" />
+            </div>
+          )}
           {!collapsed && (
-            <div className="leading-tight">
-              <p className="font-semibold text-sm">Gestão Total</p>
+            <div className="leading-tight min-w-0">
+              <p className="font-semibold text-sm truncate">{empresaNome}</p>
               <p className="text-[10px] text-muted-foreground">Depósito & Lanchonete</p>
             </div>
           )}
@@ -104,6 +113,7 @@ export function AppSidebar() {
         {renderGroup("Operação", operacaoItems)}
         {renderGroup("Cadastros", cadastroItems)}
         {renderGroup("Análise", relatoriosItems)}
+        {isAdmin && renderGroup("Sistema", [{ title: "Configurações", url: "/configuracoes", icon: Settings }])}
       </SidebarContent>
 
       <SidebarFooter>

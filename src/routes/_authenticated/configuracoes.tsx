@@ -1,0 +1,187 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { useEmpresa } from "@/hooks/useEmpresa";
+import { PageHeader } from "@/components/PageHeader";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { EnderecoFields, type EnderecoData, emptyEndereco } from "@/components/EnderecoFields";
+import { formatCNPJ, formatPhone, isValidCNPJ, onlyDigits } from "@/lib/validators";
+import { toast } from "sonner";
+import { Upload, ShieldAlert } from "lucide-react";
+
+export const Route = createFileRoute("/_authenticated/configuracoes")({
+  component: ConfiguracoesPage,
+});
+
+const MASTER_CPF = "12553244738";
+
+function ConfiguracoesPage() {
+  const { profile, loading } = useAuth();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { data: empresa } = useEmpresa();
+
+  const [razaoSocial, setRazaoSocial] = useState("");
+  const [nomeFantasia, setNomeFantasia] = useState("");
+  const [cnpj, setCnpj] = useState("");
+  const [telefone, setTelefone] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [email, setEmail] = useState("");
+  const [endereco, setEndereco] = useState<EnderecoData>(emptyEndereco);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  const isMaster = !!profile && (profile as any).roles?.includes("admin");
+
+  useEffect(() => {
+    if (!empresa) return;
+    setRazaoSocial(empresa.razao_social ?? "");
+    setNomeFantasia(empresa.nome_fantasia ?? "");
+    setCnpj(empresa.cnpj ? formatCNPJ(empresa.cnpj) : "");
+    setTelefone(empresa.telefone ? formatPhone(empresa.telefone) : "");
+    setWhatsapp(empresa.whatsapp ? formatPhone(empresa.whatsapp) : "");
+    setEmail(empresa.email ?? "");
+    setEndereco({
+      cep: empresa.cep ?? "",
+      logradouro: empresa.logradouro ?? "",
+      numero: empresa.numero ?? "",
+      complemento: empresa.complemento ?? "",
+      bairro: empresa.bairro ?? "",
+      cidade: empresa.cidade ?? "",
+      uf: empresa.uf ?? "",
+    });
+    setLogoUrl(empresa.logo_url ?? null);
+  }, [empresa]);
+
+  if (loading) return null;
+  if (!isMaster) {
+    return (
+      <div className="max-w-xl mx-auto mt-16">
+        <Card>
+          <CardContent className="py-12 text-center space-y-3">
+            <ShieldAlert className="h-10 w-10 mx-auto text-destructive" />
+            <h2 className="text-lg font-semibold">Acesso restrito</h2>
+            <p className="text-sm text-muted-foreground">
+              Esta área é exclusiva do usuário Master (Diretor).
+            </p>
+            <Button variant="outline" onClick={() => navigate({ to: "/" })}>Voltar ao painel</Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    const ext = file.name.split(".").pop() || "png";
+    const path = `logo-${Date.now()}.${ext}`;
+    const { error } = await supabase.storage.from("empresa").upload(path, file, { upsert: true });
+    if (error) { setUploading(false); return toast.error("Falha no upload: " + error.message); }
+    const { data } = await supabase.storage.from("empresa").createSignedUrl(path, 60 * 60 * 24 * 365 * 5);
+    const url = data?.signedUrl ?? null;
+    setLogoUrl(url);
+    setUploading(false);
+    toast.success("Logo enviada");
+  }
+
+  async function handleSave() {
+    if (cnpj && !isValidCNPJ(cnpj)) return toast.error("CNPJ inválido");
+    setSaving(true);
+    const { error } = await supabase
+      .from("empresa_config")
+      .update({
+        razao_social: razaoSocial || null,
+        nome_fantasia: nomeFantasia || null,
+        cnpj: cnpj ? onlyDigits(cnpj) : null,
+        telefone: telefone ? onlyDigits(telefone) : null,
+        whatsapp: whatsapp ? onlyDigits(whatsapp) : null,
+        email: email || null,
+        cep: endereco.cep ? onlyDigits(endereco.cep) : null,
+        logradouro: endereco.logradouro || null,
+        numero: endereco.numero || null,
+        complemento: endereco.complemento || null,
+        bairro: endereco.bairro || null,
+        cidade: endereco.cidade || null,
+        uf: endereco.uf || null,
+        logo_url: logoUrl,
+      })
+      .eq("id", true);
+    setSaving(false);
+    if (error) return toast.error("Erro ao salvar: " + error.message);
+    qc.invalidateQueries({ queryKey: ["empresa_config"] });
+    toast.success("Configurações salvas");
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Configurações da Empresa" description="Estes dados aparecem em recibos, relatórios e na tela de login." />
+
+      <Card>
+        <CardHeader><CardTitle>Logomarca</CardTitle></CardHeader>
+        <CardContent className="flex items-center gap-4 flex-wrap">
+          <div className="h-24 w-24 rounded-lg border bg-muted flex items-center justify-center overflow-hidden">
+            {logoUrl ? <img src={logoUrl} alt="Logo" className="h-full w-full object-contain" /> : <span className="text-xs text-muted-foreground">Sem logo</span>}
+          </div>
+          <div>
+            <Label htmlFor="logo-upload" className="cursor-pointer inline-flex items-center gap-2 px-3 py-2 rounded-md border bg-background hover:bg-accent text-sm">
+              <Upload className="h-4 w-4" /> {uploading ? "Enviando..." : "Enviar logomarca"}
+            </Label>
+            <Input id="logo-upload" type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} disabled={uploading} />
+            <p className="text-xs text-muted-foreground mt-2">PNG, JPG ou SVG.</p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Dados da empresa</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label>Razão Social</Label>
+              <Input value={razaoSocial} onChange={(e) => setRazaoSocial(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Nome Fantasia</Label>
+              <Input value={nomeFantasia} onChange={(e) => setNomeFantasia(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>CNPJ</Label>
+              <Input value={cnpj} onChange={(e) => setCnpj(formatCNPJ(e.target.value))} placeholder="00.000.000/0000-00" />
+            </div>
+            <div className="space-y-2">
+              <Label>E-mail</Label>
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Telefone</Label>
+              <Input value={telefone} onChange={(e) => setTelefone(formatPhone(e.target.value))} placeholder="(00) 0000-0000" />
+            </div>
+            <div className="space-y-2">
+              <Label>WhatsApp</Label>
+              <Input value={whatsapp} onChange={(e) => setWhatsapp(formatPhone(e.target.value))} placeholder="(00) 00000-0000" />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Endereço</CardTitle></CardHeader>
+        <CardContent>
+          <EnderecoFields value={endereco} onChange={setEndereco} />
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-end">
+        <Button onClick={handleSave} disabled={saving}>{saving ? "Salvando..." : "Salvar configurações"}</Button>
+      </div>
+    </div>
+  );
+}

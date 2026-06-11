@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { formatCPF, isValidCPF, onlyDigits } from "@/lib/validators";
+import { useEmpresa } from "@/hooks/useEmpresa";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -25,10 +26,12 @@ const cpfToEmail = (cpf: string) => `${onlyDigits(cpf)}@gestao.local`;
 
 function AuthPage() {
   const navigate = useNavigate();
+  const { data: empresa } = useEmpresa();
   const [loading, setLoading] = useState(false);
   const [cpf, setCpf] = useState("");
   const [password, setPassword] = useState("");
   const [nome, setNome] = useState("");
+  const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -73,10 +76,14 @@ function AuthPage() {
     <div className="min-h-screen flex items-center justify-center p-4" style={{ background: "var(--gradient-subtle)" }}>
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center mb-6">
-          <div className="h-14 w-14 rounded-xl flex items-center justify-center text-primary-foreground" style={{ background: "var(--gradient-primary)" }}>
-            <Beer className="h-7 w-7" />
-          </div>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight">Gestão Total</h1>
+          {empresa?.logo_url ? (
+            <img src={empresa.logo_url} alt={empresaNome} className="h-16 w-16 rounded-xl object-contain bg-white border" />
+          ) : (
+            <div className="h-14 w-14 rounded-xl flex items-center justify-center text-primary-foreground" style={{ background: "var(--gradient-primary)" }}>
+              <Beer className="h-7 w-7" />
+            </div>
+          )}
+          <h1 className="mt-3 text-2xl font-bold tracking-tight">{empresaNome}</h1>
           <p className="text-sm text-muted-foreground">Depósito de Bebidas & Lanchonete</p>
         </div>
 
