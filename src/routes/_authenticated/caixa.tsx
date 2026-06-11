@@ -63,7 +63,7 @@ function CaixaPage() {
     setLoading(true);
     const { error } = await supabase.rpc("abrir_caixa", {
       _valor_abertura: Number(abrirValor) || 0,
-      _observacoes: abrirObs || null,
+      _observacoes: abrirObs || undefined,
     });
     setLoading(false);
     if (error) return toast.error(error.message);
@@ -78,7 +78,7 @@ function CaixaPage() {
     const { error } = await supabase.rpc("fechar_caixa", {
       _sessao_id: caixa.id,
       _valor_fechamento: Number(fechValor) || 0,
-      _observacoes: fechObs || null,
+      _observacoes: fechObs || undefined,
     });
     setLoading(false);
     if (error) return toast.error(error.message);
