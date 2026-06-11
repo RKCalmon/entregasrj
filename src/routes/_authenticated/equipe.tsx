@@ -77,6 +77,10 @@ function EquipePage() {
     },
   });
 
+  const cargosVisiveis = isCaixa && !isAdminOrManager
+    ? (cargos as any[]).filter((c) => !["diretor", "gerente"].includes((c.nome ?? "").toLowerCase()))
+    : (cargos as any[]);
+
   const filtered = funcionarios.filter((f) =>
     [f.nome, f.cpf, f.email ?? ""].some((v) => v.toLowerCase().includes(search.toLowerCase())),
   );
