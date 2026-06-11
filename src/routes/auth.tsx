@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
+import { formatCPF, isValidCPF, onlyDigits } from "@/lib/validators";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -19,10 +20,13 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
+// CPF -> synthetic email used internally by Supabase Auth
+const cpfToEmail = (cpf: string) => `${onlyDigits(cpf)}@gestao.local`;
+
 function AuthPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
-  const [email, setEmail] = useState("");
+  const [cpf, setCpf] = useState("");
   const [password, setPassword] = useState("");
   const [nome, setNome] = useState("");
 
@@ -34,23 +38,30 @@ function AuthPage() {
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
+    if (!isValidCPF(cpf)) return toast.error("CPF inválido");
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({
+      email: cpfToEmail(cpf),
+      password,
+    });
     setLoading(false);
-    if (error) return toast.error(error.message);
+    if (error) return toast.error("CPF ou senha incorretos");
     toast.success("Bem-vindo!");
     navigate({ to: "/" });
   }
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
+    if (!nome.trim()) return toast.error("Informe o nome");
+    if (!isValidCPF(cpf)) return toast.error("CPF inválido");
+    if (password.length < 6) return toast.error("Senha mínima de 6 caracteres");
     setLoading(true);
     const { error } = await supabase.auth.signUp({
-      email,
+      email: cpfToEmail(cpf),
       password,
       options: {
         emailRedirectTo: window.location.origin,
-        data: { nome },
+        data: { nome, cpf: onlyDigits(cpf) },
       },
     });
     setLoading(false);
@@ -73,7 +84,7 @@ function AuthPage() {
           <CardHeader>
             <CardTitle>Acessar o sistema</CardTitle>
             <CardDescription>
-              O primeiro usuário cadastrado se torna o Diretor automaticamente.
+              Entre com seu CPF e senha.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -86,12 +97,15 @@ function AuthPage() {
               <TabsContent value="login">
                 <form onSubmit={handleLogin} className="space-y-4 mt-4">
                   <div className="space-y-2">
-                    <Label htmlFor="login-email">E-mail</Label>
-                    <Input id="login-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+                    <Label htmlFor="login-cpf">CPF</Label>
+                    <Input id="login-cpf" inputMode="numeric" autoComplete="username" required
+                      placeholder="000.000.000-00"
+                      value={cpf} onChange={(e) => setCpf(formatCPF(e.target.value))} />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="login-pass">Senha</Label>
-                    <Input id="login-pass" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+                    <Input id="login-pass" type="password" autoComplete="current-password" required
+                      value={password} onChange={(e) => setPassword(e.target.value)} />
                   </div>
                   <Button type="submit" className="w-full" disabled={loading}>
                     {loading ? "Entrando..." : "Entrar"}
@@ -102,20 +116,26 @@ function AuthPage() {
               <TabsContent value="signup">
                 <form onSubmit={handleSignup} className="space-y-4 mt-4">
                   <div className="space-y-2">
-                    <Label htmlFor="signup-nome">Nome</Label>
+                    <Label htmlFor="signup-nome">Nome completo</Label>
                     <Input id="signup-nome" required value={nome} onChange={(e) => setNome(e.target.value)} />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="signup-email">E-mail</Label>
-                    <Input id="signup-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+                    <Label htmlFor="signup-cpf">CPF</Label>
+                    <Input id="signup-cpf" inputMode="numeric" required
+                      placeholder="000.000.000-00"
+                      value={cpf} onChange={(e) => setCpf(formatCPF(e.target.value))} />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="signup-pass">Senha</Label>
-                    <Input id="signup-pass" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
+                    <Input id="signup-pass" type="password" required minLength={6}
+                      value={password} onChange={(e) => setPassword(e.target.value)} />
                   </div>
                   <Button type="submit" className="w-full" disabled={loading}>
                     {loading ? "Criando..." : "Criar conta"}
                   </Button>
+                  <p className="text-xs text-muted-foreground text-center">
+                    A conta com CPF <span className="font-mono">125.532.447-38</span> torna-se Diretor (Master) automaticamente.
+                  </p>
                 </form>
               </TabsContent>
             </Tabs>
