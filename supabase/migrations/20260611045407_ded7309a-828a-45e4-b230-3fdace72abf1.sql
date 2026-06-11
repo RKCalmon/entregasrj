@@ -1,0 +1,1 @@
+ALTER VIEW public.v_cliente_saldo SET (security_invoker = true);
