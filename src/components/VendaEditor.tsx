@@ -27,6 +27,7 @@ export function VendaEditor({ vendaId, open, onClose }: Props) {
   const [desconto, setDesconto] = useState("0");
   const [taxaEntrega, setTaxaEntrega] = useState("0");
   const [formaPagto, setFormaPagto] = useState("dinheiro");
+  const [valorRecebido, setValorRecebido] = useState("");
   const [reciboId, setReciboId] = useState<string | null>(null);
 
   const { data: venda } = useQuery({
