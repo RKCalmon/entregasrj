@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -9,6 +9,7 @@ export interface ProfileInfo {
   cargo_id: string | null;
   cargo_nome: string | null;
   roles: string[];
+  must_change_password: boolean;
 }
 
 export function useAuth() {
@@ -30,32 +31,39 @@ export function useAuth() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  const loadProfile = useCallback(async (uid: string) => {
+    const [{ data: prof }, { data: roles }] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id, nome, email, cargo_id, must_change_password, cargos(nome)")
+        .eq("id", uid)
+        .maybeSingle(),
+      supabase.from("user_roles").select("role").eq("user_id", uid),
+    ]);
+    setProfile({
+      id: uid,
+      nome: prof?.nome ?? "",
+      email: prof?.email ?? "",
+      cargo_id: prof?.cargo_id ?? null,
+      cargo_nome: (prof as any)?.cargos?.nome ?? null,
+      roles: (roles ?? []).map((r) => r.role),
+      must_change_password: (prof as any)?.must_change_password ?? false,
+    });
+  }, []);
+
   useEffect(() => {
     if (!user) {
       setProfile(null);
       return;
     }
-    (async () => {
-      const [{ data: prof }, { data: roles }] = await Promise.all([
-        supabase
-          .from("profiles")
-          .select("id, nome, email, cargo_id, cargos(nome)")
-          .eq("id", user.id)
-          .maybeSingle(),
-        supabase.from("user_roles").select("role").eq("user_id", user.id),
-      ]);
-      setProfile({
-        id: user.id,
-        nome: prof?.nome ?? user.email ?? "",
-        email: prof?.email ?? user.email ?? "",
-        cargo_id: prof?.cargo_id ?? null,
-        cargo_nome: (prof as any)?.cargos?.nome ?? null,
-        roles: (roles ?? []).map((r) => r.role),
-      });
-    })();
-  }, [user]);
+    loadProfile(user.id);
+  }, [user, loadProfile]);
+
+  const refetchProfile = useCallback(async () => {
+    if (user) await loadProfile(user.id);
+  }, [user, loadProfile]);
 
   const isAdminOrManager = (profile?.roles ?? []).some((r) => r === "admin" || r === "manager");
 
-  return { session, user, profile, loading, isAdminOrManager };
+  return { session, user, profile, loading, isAdminOrManager, refetchProfile };
 }
