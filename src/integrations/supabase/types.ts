@@ -35,6 +35,30 @@ export type Database = {
         }
         Relationships: []
       }
+      categorias: {
+        Row: {
+          created_at: string
+          id: string
+          nome: string
+          prefixo: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          nome: string
+          prefixo: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nome?: string
+          prefixo?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       clientes: {
         Row: {
           ativo: boolean
@@ -305,6 +329,7 @@ export type Database = {
         Row: {
           ativo: boolean
           categoria: string | null
+          categoria_id: string | null
           codigo: string | null
           created_at: string
           descricao: string
@@ -320,6 +345,7 @@ export type Database = {
         Insert: {
           ativo?: boolean
           categoria?: string | null
+          categoria_id?: string | null
           codigo?: string | null
           created_at?: string
           descricao: string
@@ -335,6 +361,7 @@ export type Database = {
         Update: {
           ativo?: boolean
           categoria?: string | null
+          categoria_id?: string | null
           codigo?: string | null
           created_at?: string
           descricao?: string
@@ -348,6 +375,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "produtos_categoria_id_fkey"
+            columns: ["categoria_id"]
+            isOneToOne: false
+            referencedRelation: "categorias"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "produtos_fornecedor_id_fkey"
             columns: ["fornecedor_id"]
@@ -421,6 +455,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      gerar_codigo_produto: { Args: { _categoria_id: string }; Returns: string }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
