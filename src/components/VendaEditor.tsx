@@ -58,6 +58,26 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
     staleTime: 30_000,
   });
 
+  const { data: clientes = [] } = useQuery({
+    queryKey: ["clientes_ativos"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("clientes")
+        .select("id, nome")
+        .order("nome");
+      return data ?? [];
+    },
+    staleTime: 30_000,
+  });
+
+  async function setCliente(clienteId: string | null) {
+    if (!vendaId) return;
+    const { error } = await supabase.from("vendas").update({ cliente_id: clienteId } as any).eq("id", vendaId);
+    if (error) return toast.error(error.message);
+    qc.invalidateQueries({ queryKey: ["venda", vendaId] });
+    qc.invalidateQueries({ queryKey: ["vendas"] });
+  }
+
   useEffect(() => {
     if (venda) {
       setTaxaEntrega(String(venda.taxa_entrega ?? 0));
@@ -158,8 +178,25 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
                 {(venda as any)?.status}
               </Badge>
             </DialogTitle>
-            <DialogDescription>
-              {(venda as any)?.cliente?.nome ?? "Consumidor não identificado"}
+            <DialogDescription asChild>
+              <div className="flex items-center gap-2 pt-1">
+                <span className="text-sm">Cliente:</span>
+                <Select
+                  value={(venda as any)?.cliente_id ?? "__none__"}
+                  onValueChange={(v) => setCliente(v === "__none__" ? null : v)}
+                  disabled={(venda as any)?.status !== "aberta"}
+                >
+                  <SelectTrigger className="h-8 w-[260px]">
+                    <SelectValue placeholder="Consumidor não identificado" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Consumidor não identificado</SelectItem>
+                    {(clientes as any[]).map((c) => (
+                      <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </DialogDescription>
           </DialogHeader>
 
