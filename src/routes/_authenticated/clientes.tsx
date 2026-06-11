@@ -43,7 +43,7 @@ const empty = {
 
 function ClientesPage() {
   const qc = useQueryClient();
-  const { isAdminOrManager } = useAuth();
+  const { isAdminOrManager, canRegister } = useAuth();
   const criarAuth = useServerFn(criarUsuarioAuth);
   const resetSenha = useServerFn(resetarSenhaUsuario);
   const [open, setOpen] = useState(false);
