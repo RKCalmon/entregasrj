@@ -166,7 +166,7 @@ function ClientesPage() {
       <PageHeader
         title="Clientes"
         description="Cadastro de clientes com validação de CPF e busca automática por CEP."
-        actions={<Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Novo cliente</Button>}
+        actions={canRegister && <Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Novo cliente</Button>}
       />
 
       <div className="relative mb-3 max-w-sm">
