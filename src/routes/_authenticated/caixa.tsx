@@ -77,7 +77,7 @@ function CaixaPage() {
     setLoading(true);
     const { error } = await supabase.rpc("fechar_caixa", {
       _sessao_id: caixa.id,
-      _valor_fechamento: Number(fechValor) || 0,
+      _valor_fechamento: fechValor === "" ? resumo.esperado : Number(fechValor),
       _observacoes: fechObs || undefined,
     });
     setLoading(false);
