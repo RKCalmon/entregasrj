@@ -193,7 +193,8 @@ function CaixaPage() {
                   <Input type="number" step="0.01" value={fechValor} onChange={(e) => setFechValor(e.target.value)} placeholder={fmt(resumo.esperado)} />
                 </div>
                 <Textarea placeholder="Observações" value={fechObs} onChange={(e) => setFechObs(e.target.value)} />
-                <Button variant="destructive" onClick={fecharCaixa} disabled={loading || !fechValor} className="w-full">Fechar caixa</Button>
+                <p className="text-xs text-muted-foreground">Se deixar em branco, será considerado o saldo esperado ({fmt(resumo.esperado)}).</p>
+                <Button variant="destructive" onClick={fecharCaixa} disabled={loading} className="w-full">Fechar caixa</Button>
               </CardContent>
             </Card>
           </div>
