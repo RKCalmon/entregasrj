@@ -11,6 +11,7 @@ import {
   BarChart3,
   LogOut,
   Beer,
+  Settings,
 } from "lucide-react";
 import {
   Sidebar,
