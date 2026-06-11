@@ -84,17 +84,5 @@
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.56.1",
     "vite": "^7.3.1"
-  },
-  "overrides": {
-    "@tanstack/router-core": "1.170.15",
-    "@tanstack/start-client-core": "1.170.12",
-    "@tanstack/start-server-core": "1.169.14",
-    "@tanstack/start-plugin-core": "1.169.14"
-  },
-  "resolutions": {
-    "@tanstack/router-core": "1.170.15",
-    "@tanstack/start-client-core": "1.170.12",
-    "@tanstack/start-server-core": "1.169.14",
-    "@tanstack/start-plugin-core": "1.169.14"
   }
 }
