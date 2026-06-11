@@ -58,6 +58,26 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
     staleTime: 30_000,
   });
 
+  const { data: clientes = [] } = useQuery({
+    queryKey: ["clientes_ativos"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("clientes")
+        .select("id, nome")
+        .order("nome");
+      return data ?? [];
+    },
+    staleTime: 30_000,
+  });
+
+  async function setCliente(clienteId: string | null) {
+    if (!vendaId) return;
+    const { error } = await supabase.from("vendas").update({ cliente_id: clienteId } as any).eq("id", vendaId);
+    if (error) return toast.error(error.message);
+    qc.invalidateQueries({ queryKey: ["venda", vendaId] });
+    qc.invalidateQueries({ queryKey: ["vendas"] });
+  }
+
   useEffect(() => {
     if (venda) {
       setTaxaEntrega(String(venda.taxa_entrega ?? 0));
