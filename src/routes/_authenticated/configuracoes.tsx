@@ -122,7 +122,7 @@ function ConfiguracoesPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Configurações da Empresa" subtitle="Estes dados aparecem em recibos, relatórios e na tela de login." icon={Settings} />
+      <PageHeader title="Configurações da Empresa" description="Estes dados aparecem em recibos, relatórios e na tela de login." />
 
       <Card>
         <CardHeader><CardTitle>Logomarca</CardTitle></CardHeader>
