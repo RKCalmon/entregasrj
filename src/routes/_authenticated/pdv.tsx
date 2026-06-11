@@ -70,9 +70,7 @@ function PdvPage() {
 
   return (
     <div>
-      <PageHeader title="PDV - Balcão" description="Vendas no balcão com cupom não fiscal.">
-        <Button onClick={novaVenda}><Plus className="h-4 w-4 mr-2" />Nova venda</Button>
-      </PageHeader>
+      <PageHeader title="PDV - Balcão" description="Vendas no balcão com cupom não fiscal." actions={<Button onClick={novaVenda}><Plus className="h-4 w-4 mr-2" />Nova venda</Button>} />
 
       <Card>
         <CardContent className="p-0">

@@ -100,9 +100,7 @@ function EntregasPage() {
 
   return (
     <div>
-      <PageHeader title="Entregas" description="Pedidos com endereço de entrega.">
-        <Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Nova entrega</Button>
-      </PageHeader>
+      <PageHeader title="Entregas" description="Pedidos com endereço de entrega." actions={<Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Nova entrega</Button>} />
 
       {!caixa && (
         <Card className="mb-4 border-amber-500/40 bg-amber-50/40">

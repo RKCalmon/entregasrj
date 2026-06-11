@@ -67,9 +67,7 @@ function ComandasPage() {
 
   return (
     <div>
-      <PageHeader title="Comandas (Mesas)" description="Comandas abertas por mesa.">
-        <Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Abrir comanda</Button>
-      </PageHeader>
+      <PageHeader title="Comandas (Mesas)" description="Comandas abertas por mesa." actions={<Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Abrir comanda</Button>} />
 
       {!caixa && (
         <Card className="mb-4 border-amber-500/40 bg-amber-50/40">
