@@ -35,17 +35,45 @@ export function useAuth() {
     const [{ data: prof }, { data: roles }] = await Promise.all([
       supabase
         .from("profiles")
-        .select("id, nome, email, cargo_id, must_change_password, cargos(nome)")
+        .select("id, nome, email, cpf, cargo_id, must_change_password, cargos(nome)")
         .eq("id", uid)
         .maybeSingle(),
       supabase.from("user_roles").select("role").eq("user_id", uid),
     ]);
+
+    let cargoNome: string | null = (prof as any)?.cargos?.nome ?? null;
+    let cargoId: string | null = prof?.cargo_id ?? null;
+
+    // Fallback: buscar cargo via funcionarios (por user_id ou cpf)
+    if (!cargoNome) {
+      const cpf = (prof as any)?.cpf ?? null;
+      let func: any = null;
+      const byUser = await supabase
+        .from("funcionarios")
+        .select("cargo_id, cargos(nome)")
+        .eq("user_id", uid)
+        .maybeSingle();
+      func = byUser.data;
+      if (!func && cpf) {
+        const byCpf = await supabase
+          .from("funcionarios")
+          .select("cargo_id, cargos(nome)")
+          .eq("cpf", cpf)
+          .maybeSingle();
+        func = byCpf.data;
+      }
+      if (func) {
+        cargoId = func.cargo_id ?? cargoId;
+        cargoNome = (func as any)?.cargos?.nome ?? cargoNome;
+      }
+    }
+
     setProfile({
       id: uid,
       nome: prof?.nome ?? "",
       email: prof?.email ?? "",
-      cargo_id: prof?.cargo_id ?? null,
-      cargo_nome: (prof as any)?.cargos?.nome ?? null,
+      cargo_id: cargoId,
+      cargo_nome: cargoNome,
       roles: (roles ?? []).map((r) => r.role),
       must_change_password: (prof as any)?.must_change_password ?? false,
     });
