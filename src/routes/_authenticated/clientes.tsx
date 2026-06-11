@@ -15,7 +15,7 @@ import { Plus, Pencil, Trash2, Search, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { useServerFn } from "@tanstack/react-start";
-import { criarUsuarioAuth, resetarSenhaUsuario } from "@/lib/usuarios.functions";
+import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto } from "@/lib/usuarios.functions";
 import { useAuth } from "@/hooks/useAuth";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCurrency } from "@/lib/validators";
 
