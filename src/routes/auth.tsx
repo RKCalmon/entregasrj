@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { formatCPF, isValidCPF, onlyDigits } from "@/lib/validators";
+import { useEmpresa } from "@/hooks/useEmpresa";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
