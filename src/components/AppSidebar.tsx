@@ -52,7 +52,8 @@ const cadastroItems = [
   { title: "Cargos", url: "/cargos", icon: UserCog },
 ];
 
-const relatoriosItems = [
+const financeiroItems = [
+  { title: "Fiado / Conta corrente", url: "/fiado", icon: Receipt },
   { title: "Relatórios", url: "/relatorios", icon: BarChart3 },
 ];
 
