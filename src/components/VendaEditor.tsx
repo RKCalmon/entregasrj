@@ -206,6 +206,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
                         inputMode="decimal"
                         className="w-20 h-8 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         value={i.quantidade}
+                        onFocus={(e) => e.target.select()}
+                        onClick={(e) => (e.target as HTMLInputElement).select()}
                         onChange={(e) => {
                           const v = e.target.value.replace(",", ".");
                           if (v === "" || /^\d*\.?\d*$/.test(v)) updQtd(i.id, Number(v || 0));
