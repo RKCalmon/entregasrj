@@ -175,7 +175,7 @@ function ProdutosPage() {
                   <TableRow key={p.id}>
                     <TableCell className="font-mono text-xs">{p.codigo ?? "-"}</TableCell>
                     <TableCell className="font-medium">{p.descricao}</TableCell>
-                    <TableCell>{p.categoria ?? "-"}</TableCell>
+                    <TableCell>{p.categorias?.nome ?? "-"}</TableCell>
                     <TableCell className="text-right">{formatCurrency(Number(p.preco_custo))}</TableCell>
                     <TableCell className="text-right font-semibold">{formatCurrency(Number(p.preco_venda))}</TableCell>
                     <TableCell className="text-right">
@@ -205,17 +205,30 @@ function ProdutosPage() {
           </DialogHeader>
 
           <div className="grid grid-cols-12 gap-3">
-            <div className="col-span-6 md:col-span-3 space-y-2">
-              <Label>Código</Label>
-              <Input value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} />
-            </div>
-            <div className="col-span-12 md:col-span-9 space-y-2">
+            {editId && (
+              <div className="col-span-12 md:col-span-3 space-y-2">
+                <Label>Código</Label>
+                <Input value={produtos.find((p) => p.id === editId)?.codigo ?? ""} disabled />
+              </div>
+            )}
+            <div className={`col-span-12 ${editId ? "md:col-span-9" : ""} space-y-2`}>
               <Label>Descrição *</Label>
               <Input value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} />
             </div>
             <div className="col-span-8 md:col-span-6 space-y-2">
-              <Label>Categoria</Label>
-              <Input value={form.categoria} onChange={(e) => setForm({ ...form, categoria: e.target.value })} placeholder="Cerveja, Refrigerante, Salgado..." />
+              <Label>Categoria *</Label>
+              <Select value={form.categoria_id} onValueChange={(v) => setForm({ ...form, categoria_id: v })}>
+                <SelectTrigger><SelectValue placeholder="Selecione uma categoria" /></SelectTrigger>
+                <SelectContent>
+                  {categorias.length === 0 && <div className="px-2 py-1.5 text-sm text-muted-foreground">Cadastre uma categoria primeiro</div>}
+                  {categorias.map((c: any) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      <span className="font-mono text-xs mr-2">{String(c.prefixo).padStart(2, "0")}</span>
+                      {c.nome}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="col-span-4 md:col-span-3 space-y-2">
               <Label>Unidade</Label>
