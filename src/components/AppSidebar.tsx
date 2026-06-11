@@ -13,6 +13,8 @@ import {
   Beer,
   Settings,
   Tag,
+  Wallet,
+  Bike,
 } from "lucide-react";
 import {
   Sidebar,
@@ -34,8 +36,10 @@ import { useEmpresa } from "@/hooks/useEmpresa";
 
 const operacaoItems = [
   { title: "Painel", url: "/", icon: LayoutDashboard },
-  { title: "PDV / Caixa", url: "/pdv", icon: ShoppingCart },
+  { title: "Caixa", url: "/caixa", icon: Wallet },
+  { title: "PDV / Balcão", url: "/pdv", icon: ShoppingCart },
   { title: "Comandas", url: "/comandas", icon: ClipboardList },
+  { title: "Entregas", url: "/entregas", icon: Bike },
 ];
 
 const cadastroItems = [
