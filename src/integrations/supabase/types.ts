@@ -167,6 +167,64 @@ export type Database = {
         }
         Relationships: []
       }
+      cliente_lancamentos: {
+        Row: {
+          cliente_id: string
+          created_at: string
+          created_by: string | null
+          descricao: string | null
+          forma_pagamento: string | null
+          id: string
+          tipo: string
+          valor: number
+          venda_id: string | null
+        }
+        Insert: {
+          cliente_id: string
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          forma_pagamento?: string | null
+          id?: string
+          tipo: string
+          valor: number
+          venda_id?: string | null
+        }
+        Update: {
+          cliente_id?: string
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          forma_pagamento?: string | null
+          id?: string
+          tipo?: string
+          valor?: number
+          venda_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cliente_lancamentos_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cliente_lancamentos_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_cliente_saldo"
+            referencedColumns: ["cliente_id"]
+          },
+          {
+            foreignKeyName: "cliente_lancamentos_venda_id_fkey"
+            columns: ["venda_id"]
+            isOneToOne: false
+            referencedRelation: "vendas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       clientes: {
         Row: {
           ativo: boolean
@@ -809,6 +867,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "vendas_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_cliente_saldo"
+            referencedColumns: ["cliente_id"]
+          },
+          {
             foreignKeyName: "vendas_sessao_caixa_id_fkey"
             columns: ["sessao_caixa_id"]
             isOneToOne: false
@@ -826,7 +891,13 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      v_cliente_saldo: {
+        Row: {
+          cliente_id: string | null
+          saldo: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       abrir_caixa: {
@@ -860,6 +931,15 @@ export type Database = {
         Returns: boolean
       }
       is_admin_or_manager: { Args: { _user_id: string }; Returns: boolean }
+      registrar_pagamento_fiado: {
+        Args: {
+          _cliente_id: string
+          _descricao?: string
+          _forma_pagamento: string
+          _valor: number
+        }
+        Returns: string
+      }
     }
     Enums: {
       app_role: "admin" | "manager" | "staff" | "cliente"

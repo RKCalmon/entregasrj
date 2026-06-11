@@ -15,6 +15,7 @@ import {
   Tag,
   Wallet,
   Bike,
+  Receipt,
 } from "lucide-react";
 import {
   Sidebar,
@@ -51,7 +52,8 @@ const cadastroItems = [
   { title: "Cargos", url: "/cargos", icon: UserCog },
 ];
 
-const relatoriosItems = [
+const financeiroItems = [
+  { title: "Fiado / Conta corrente", url: "/fiado", icon: Receipt },
   { title: "Relatórios", url: "/relatorios", icon: BarChart3 },
 ];
 
@@ -118,7 +120,7 @@ export function AppSidebar() {
       <SidebarContent>
         {renderGroup("Operação", operacaoItems)}
         {renderGroup("Cadastros", cadastroItems)}
-        {renderGroup("Análise", relatoriosItems)}
+        {renderGroup("Financeiro & Análise", financeiroItems)}
         {isAdmin && renderGroup("Sistema", [{ title: "Configurações", url: "/configuracoes", icon: Settings }])}
       </SidebarContent>
 
