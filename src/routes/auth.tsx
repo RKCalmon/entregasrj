@@ -1,3 +1,4 @@
+import { DocumentoInput } from "@/components/DocumentoInput";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Beer } from "lucide-react";
