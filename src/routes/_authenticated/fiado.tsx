@@ -98,7 +98,7 @@ function FiadoPage() {
       _cliente_id: openCliente.id,
       _valor: valor,
       _forma_pagamento: pagto.forma,
-      _descricao: pagto.descricao || null,
+      _descricao: pagto.descricao || undefined,
     });
     if (error) return toast.error(error.message);
     toast.success("Pagamento registrado");
