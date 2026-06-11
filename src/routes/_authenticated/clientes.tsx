@@ -153,11 +153,14 @@ function ClientesPage() {
   }
 
   async function remove(c: Cliente) {
-    if (!confirm(`Excluir ${c.nome}?`)) return;
-    const { error } = await supabase.from("clientes").delete().eq("id", c.id);
-    if (error) return toast.error(error.message);
-    toast.success("Removido");
-    qc.invalidateQueries({ queryKey: ["clientes"] });
+    if (!confirm(`Excluir ${c.nome}? Isso removerá todo o histórico (fiado, conta de acesso, etc.).`)) return;
+    try {
+      await excluirCompleto({ data: { clienteId: c.id, cpf: c.cpf || undefined } });
+      toast.success("Cadastro removido completamente");
+      qc.invalidateQueries({ queryKey: ["clientes"] });
+    } catch (e: any) {
+      toast.error(e.message);
+    }
   }
 
   const endereco: EnderecoData = {
