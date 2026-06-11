@@ -639,6 +639,7 @@ export type Database = {
           created_at: string
           email: string
           id: string
+          must_change_password: boolean
           nome: string
           updated_at: string
         }
@@ -648,6 +649,7 @@ export type Database = {
           created_at?: string
           email: string
           id: string
+          must_change_password?: boolean
           nome: string
           updated_at?: string
         }
@@ -657,6 +659,7 @@ export type Database = {
           created_at?: string
           email?: string
           id?: string
+          must_change_password?: boolean
           nome?: string
           updated_at?: string
         }
@@ -859,7 +862,7 @@ export type Database = {
       is_admin_or_manager: { Args: { _user_id: string }; Returns: boolean }
     }
     Enums: {
-      app_role: "admin" | "manager" | "staff"
+      app_role: "admin" | "manager" | "staff" | "cliente"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -987,7 +990,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "manager", "staff"],
+      app_role: ["admin", "manager", "staff", "cliente"],
     },
   },
 } as const
