@@ -1,0 +1,112 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+const DEFAULT_PASSWORD = "123456";
+
+async function assertAdminOrManager(supabase: any, userId: string) {
+  const { data, error } = await supabase.rpc("is_admin_or_manager", { _user_id: userId });
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("Acesso negado: apenas Diretor ou Gerente.");
+}
+
+/**
+ * Cria uma conta de auth (email sintético baseado no CPF) com senha padrão 123456.
+ * Disponível apenas para admin/manager.
+ */
+export const criarUsuarioAuth = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      cpf: z.string().regex(/^\d{11}$/, "CPF deve ter 11 dígitos"),
+      nome: z.string().min(1),
+      role: z.enum(["admin", "manager", "staff", "cliente"]),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdminOrManager(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const email = `${data.cpf}@gestao.local`;
+    const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password: DEFAULT_PASSWORD,
+      email_confirm: true,
+      user_metadata: {
+        nome: data.nome,
+        cpf: data.cpf,
+        role: data.role,
+        must_change_password: true,
+      },
+    });
+    if (error) throw new Error(error.message);
+    return { userId: created.user?.id ?? null };
+  });
+
+/**
+ * Reseta a senha do usuário para a padrão 123456 e força troca no próximo login.
+ */
+export const resetarSenhaUsuario = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ cpf: z.string().regex(/^\d{11}$/) }))
+  .handler(async ({ data, context }) => {
+    await assertAdminOrManager(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const email = `${data.cpf}@gestao.local`;
+    const { data: list, error: listErr } = await supabaseAdmin.auth.admin.listUsers({
+      page: 1,
+      perPage: 200,
+    });
+    if (listErr) throw new Error(listErr.message);
+    const user = list.users.find((u) => u.email?.toLowerCase() === email);
+    if (!user) throw new Error("Usuário não possui conta de acesso.");
+
+    const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
+      password: DEFAULT_PASSWORD,
+    });
+    if (updErr) throw new Error(updErr.message);
+
+    const { error: profErr } = await supabaseAdmin
+      .from("profiles")
+      .update({ must_change_password: true })
+      .eq("id", user.id);
+    if (profErr) throw new Error(profErr.message);
+    return { ok: true };
+  });
+
+/**
+ * Atualiza a senha do próprio usuário e marca must_change_password=false.
+ * Regras de força aplicadas no servidor de acordo com o role.
+ */
+export const trocarSenhaPropria = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ novaSenha: z.string().min(6) }))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    // Buscar role
+    const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", userId);
+    const isStaff = (roles ?? []).some((r: any) => ["admin", "manager", "staff"].includes(r.role));
+    const p = data.novaSenha;
+    if (isStaff) {
+      if (p.length < 8) throw new Error("A senha deve ter no mínimo 8 caracteres.");
+      if (!/[A-Z]/.test(p)) throw new Error("A senha deve conter ao menos uma letra maiúscula.");
+      if (!/[a-z]/.test(p) && !/\d/.test(p))
+        throw new Error("A senha deve ser alfanumérica (letras e números).");
+      if (!/[^A-Za-z0-9]/.test(p))
+        throw new Error("A senha deve conter ao menos um caractere especial.");
+    } else {
+      if (p.length < 6) throw new Error("A senha deve ter no mínimo 6 caracteres.");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, { password: p });
+    if (error) throw new Error(error.message);
+
+    const { error: profErr } = await supabaseAdmin
+      .from("profiles")
+      .update({ must_change_password: false })
+      .eq("id", userId);
+    if (profErr) throw new Error(profErr.message);
+    return { ok: true };
+  });
