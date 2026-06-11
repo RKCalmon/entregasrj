@@ -1,0 +1,237 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { PageHeader } from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Card, CardContent } from "@/components/ui/card";
+import { Plus, Pencil, Trash2, Search } from "lucide-react";
+import { toast } from "sonner";
+import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
+import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCurrency } from "@/lib/validators";
+
+export const Route = createFileRoute("/_authenticated/clientes")({
+  head: () => ({ meta: [{ title: "Clientes — Gestão Total" }] }),
+  component: ClientesPage,
+});
+
+interface Cliente {
+  id: string;
+  nome: string;
+  cpf: string | null;
+  telefone: string | null;
+  whatsapp: string | null;
+  email: string | null;
+  cidade: string | null;
+  limite_fiado: number;
+  ativo: boolean;
+}
+
+const empty = {
+  nome: "", cpf: "", telefone: "", whatsapp: "", email: "",
+  limite_fiado: "0", observacoes: "", ativo: true, ...emptyEndereco,
+};
+
+function ClientesPage() {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [form, setForm] = useState({ ...empty });
+  const [search, setSearch] = useState("");
+
+  const { data: clientes = [], isLoading } = useQuery({
+    queryKey: ["clientes"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("clientes").select("*").order("nome");
+      if (error) throw error;
+      return data as Cliente[];
+    },
+  });
+
+  const filtered = clientes.filter((c) =>
+    [c.nome, c.cpf ?? "", c.telefone ?? "", c.email ?? ""].some((v) => v.toLowerCase().includes(search.toLowerCase())),
+  );
+
+  function startNew() {
+    setEditId(null);
+    setForm({ ...empty });
+    setOpen(true);
+  }
+
+  async function startEdit(c: Cliente) {
+    const { data } = await supabase.from("clientes").select("*").eq("id", c.id).single();
+    if (!data) return;
+    setEditId(c.id);
+    setForm({
+      nome: data.nome,
+      cpf: data.cpf ? formatCPF(data.cpf) : "",
+      telefone: data.telefone ?? "",
+      whatsapp: data.whatsapp ?? "",
+      email: data.email ?? "",
+      limite_fiado: String(data.limite_fiado ?? 0),
+      observacoes: data.observacoes ?? "",
+      ativo: data.ativo,
+      cep: data.cep ?? "",
+      logradouro: data.logradouro ?? "",
+      numero: data.numero ?? "",
+      complemento: data.complemento ?? "",
+      bairro: data.bairro ?? "",
+      cidade: data.cidade ?? "",
+      uf: data.uf ?? "",
+    });
+    setOpen(true);
+  }
+
+  async function save() {
+    if (!form.nome.trim()) return toast.error("Nome é obrigatório");
+    if (form.cpf && !isValidCPF(form.cpf)) return toast.error("CPF inválido");
+
+    const payload: any = {
+      nome: form.nome,
+      cpf: form.cpf ? onlyDigits(form.cpf) : null,
+      telefone: onlyDigits(form.telefone) || null,
+      whatsapp: onlyDigits(form.whatsapp) || null,
+      email: form.email || null,
+      limite_fiado: Number(form.limite_fiado) || 0,
+      observacoes: form.observacoes || null,
+      ativo: form.ativo,
+      cep: onlyDigits(form.cep) || null,
+      logradouro: form.logradouro || null,
+      numero: form.numero || null,
+      complemento: form.complemento || null,
+      bairro: form.bairro || null,
+      cidade: form.cidade || null,
+      uf: form.uf || null,
+    };
+
+    const { error } = editId
+      ? await supabase.from("clientes").update(payload).eq("id", editId)
+      : await supabase.from("clientes").insert(payload);
+
+    if (error) return toast.error(error.message);
+    toast.success(editId ? "Cliente atualizado" : "Cliente cadastrado");
+    setOpen(false);
+    qc.invalidateQueries({ queryKey: ["clientes"] });
+  }
+
+  async function remove(c: Cliente) {
+    if (!confirm(`Excluir ${c.nome}?`)) return;
+    const { error } = await supabase.from("clientes").delete().eq("id", c.id);
+    if (error) return toast.error(error.message);
+    toast.success("Removido");
+    qc.invalidateQueries({ queryKey: ["clientes"] });
+  }
+
+  const endereco: EnderecoData = {
+    cep: form.cep, logradouro: form.logradouro, numero: form.numero,
+    complemento: form.complemento, bairro: form.bairro, cidade: form.cidade, uf: form.uf,
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Clientes"
+        description="Cadastro de clientes com validação de CPF e busca automática por CEP."
+        actions={<Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Novo cliente</Button>}
+      />
+
+      <div className="relative mb-3 max-w-sm">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Input className="pl-9" placeholder="Buscar..." value={search} onChange={(e) => setSearch(e.target.value)} />
+      </div>
+
+      <Card>
+        <CardContent className="p-0 overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Nome</TableHead>
+                <TableHead>CPF</TableHead>
+                <TableHead>Telefone</TableHead>
+                <TableHead>Cidade</TableHead>
+                <TableHead className="text-right">Limite fiado</TableHead>
+                <TableHead className="text-right">Ações</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+              {!isLoading && filtered.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Nenhum cliente.</TableCell></TableRow>}
+              {filtered.map((c) => (
+                <TableRow key={c.id}>
+                  <TableCell className="font-medium">{c.nome}</TableCell>
+                  <TableCell className="font-mono text-xs">{c.cpf ? formatCPF(c.cpf) : "-"}</TableCell>
+                  <TableCell>{c.telefone ? formatPhone(c.telefone) : "-"}</TableCell>
+                  <TableCell>{c.cidade ?? "-"}</TableCell>
+                  <TableCell className="text-right">{formatCurrency(Number(c.limite_fiado))}</TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex justify-end gap-1">
+                      <Button size="icon" variant="ghost" onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
+                      <Button size="icon" variant="ghost" onClick={() => remove(c)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editId ? "Editar cliente" : "Novo cliente"}</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="grid grid-cols-12 gap-3">
+              <div className="col-span-12 md:col-span-6 space-y-2">
+                <Label>Nome *</Label>
+                <Input value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
+              </div>
+              <div className="col-span-6 md:col-span-3 space-y-2">
+                <Label>CPF</Label>
+                <Input value={form.cpf} onChange={(e) => setForm({ ...form, cpf: formatCPF(e.target.value) })} placeholder="000.000.000-00" />
+              </div>
+              <div className="col-span-6 md:col-span-3 space-y-2">
+                <Label>Limite fiado (R$)</Label>
+                <Input type="number" step="0.01" value={form.limite_fiado} onChange={(e) => setForm({ ...form, limite_fiado: e.target.value })} />
+              </div>
+              <div className="col-span-6 md:col-span-4 space-y-2">
+                <Label>Telefone</Label>
+                <Input value={formatPhone(form.telefone)} onChange={(e) => setForm({ ...form, telefone: e.target.value })} />
+              </div>
+              <div className="col-span-6 md:col-span-4 space-y-2">
+                <Label>WhatsApp</Label>
+                <Input value={formatPhone(form.whatsapp)} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} />
+              </div>
+              <div className="col-span-12 md:col-span-4 space-y-2">
+                <Label>E-mail</Label>
+                <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-sm font-semibold mb-2">Endereço</h3>
+              <EnderecoFields value={endereco} onChange={(v) => setForm({ ...form, ...v })} />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Observações</Label>
+              <Textarea value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button onClick={save}>Salvar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

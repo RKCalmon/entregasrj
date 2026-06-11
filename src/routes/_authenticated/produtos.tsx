@@ -1,0 +1,248 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { PageHeader } from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Card, CardContent } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Plus, Pencil, Trash2, Search, AlertTriangle } from "lucide-react";
+import { toast } from "sonner";
+import { formatCurrency } from "@/lib/validators";
+
+export const Route = createFileRoute("/_authenticated/produtos")({
+  head: () => ({ meta: [{ title: "Produtos — Gestão Total" }] }),
+  component: ProdutosPage,
+});
+
+interface Produto {
+  id: string;
+  codigo: string | null;
+  descricao: string;
+  categoria: string | null;
+  unidade: string;
+  preco_custo: number;
+  preco_venda: number;
+  estoque_atual: number;
+  estoque_minimo: number;
+  fornecedor_id: string | null;
+  fornecedores?: { razao_social: string } | null;
+  ativo: boolean;
+}
+
+const empty = {
+  codigo: "", descricao: "", categoria: "", unidade: "UN",
+  preco_custo: "0", preco_venda: "0",
+  estoque_atual: "0", estoque_minimo: "0",
+  fornecedor_id: "", ativo: true,
+};
+
+function ProdutosPage() {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [form, setForm] = useState({ ...empty });
+  const [search, setSearch] = useState("");
+
+  const { data: produtos = [], isLoading } = useQuery({
+    queryKey: ["produtos"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("produtos")
+        .select("*, fornecedores(razao_social)")
+        .order("descricao");
+      if (error) throw error;
+      return data as Produto[];
+    },
+  });
+
+  const { data: fornecedores = [] } = useQuery({
+    queryKey: ["fornecedores-mini"],
+    queryFn: async () => {
+      const { data } = await supabase.from("fornecedores").select("id, razao_social").order("razao_social");
+      return data ?? [];
+    },
+  });
+
+  const filtered = produtos.filter((p) =>
+    [p.descricao, p.codigo ?? "", p.categoria ?? ""].some((v) => v.toLowerCase().includes(search.toLowerCase())),
+  );
+
+  function startNew() { setEditId(null); setForm({ ...empty }); setOpen(true); }
+
+  async function startEdit(p: Produto) {
+    setEditId(p.id);
+    setForm({
+      codigo: p.codigo ?? "",
+      descricao: p.descricao,
+      categoria: p.categoria ?? "",
+      unidade: p.unidade,
+      preco_custo: String(p.preco_custo),
+      preco_venda: String(p.preco_venda),
+      estoque_atual: String(p.estoque_atual),
+      estoque_minimo: String(p.estoque_minimo),
+      fornecedor_id: p.fornecedor_id ?? "",
+      ativo: p.ativo,
+    });
+    setOpen(true);
+  }
+
+  async function save() {
+    if (!form.descricao.trim()) return toast.error("Descrição obrigatória");
+    const payload: any = {
+      codigo: form.codigo || null,
+      descricao: form.descricao,
+      categoria: form.categoria || null,
+      unidade: form.unidade,
+      preco_custo: Number(form.preco_custo) || 0,
+      preco_venda: Number(form.preco_venda) || 0,
+      estoque_atual: Number(form.estoque_atual) || 0,
+      estoque_minimo: Number(form.estoque_minimo) || 0,
+      fornecedor_id: form.fornecedor_id || null,
+      ativo: form.ativo,
+    };
+    const { error } = editId
+      ? await supabase.from("produtos").update(payload).eq("id", editId)
+      : await supabase.from("produtos").insert(payload);
+    if (error) return toast.error(error.message);
+    toast.success(editId ? "Produto atualizado" : "Produto cadastrado");
+    setOpen(false);
+    qc.invalidateQueries({ queryKey: ["produtos"] });
+  }
+
+  async function remove(p: Produto) {
+    if (!confirm(`Excluir ${p.descricao}?`)) return;
+    const { error } = await supabase.from("produtos").delete().eq("id", p.id);
+    if (error) return toast.error(error.message);
+    toast.success("Removido");
+    qc.invalidateQueries({ queryKey: ["produtos"] });
+  }
+
+  const margem = (Number(form.preco_venda) - Number(form.preco_custo));
+  const margemPct = Number(form.preco_custo) > 0 ? (margem / Number(form.preco_custo)) * 100 : 0;
+
+  return (
+    <div>
+      <PageHeader
+        title="Produtos"
+        description="Cadastro de produtos com preço de custo, venda e controle de estoque."
+        actions={<Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Novo produto</Button>}
+      />
+
+      <div className="relative mb-3 max-w-sm">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Input className="pl-9" placeholder="Buscar..." value={search} onChange={(e) => setSearch(e.target.value)} />
+      </div>
+
+      <Card>
+        <CardContent className="p-0 overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Código</TableHead>
+                <TableHead>Descrição</TableHead>
+                <TableHead>Categoria</TableHead>
+                <TableHead className="text-right">Custo</TableHead>
+                <TableHead className="text-right">Venda</TableHead>
+                <TableHead className="text-right">Estoque</TableHead>
+                <TableHead className="text-right">Ações</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+              {!isLoading && filtered.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Nenhum produto.</TableCell></TableRow>}
+              {filtered.map((p) => {
+                const baixo = Number(p.estoque_atual) <= Number(p.estoque_minimo);
+                return (
+                  <TableRow key={p.id}>
+                    <TableCell className="font-mono text-xs">{p.codigo ?? "-"}</TableCell>
+                    <TableCell className="font-medium">{p.descricao}</TableCell>
+                    <TableCell>{p.categoria ?? "-"}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(Number(p.preco_custo))}</TableCell>
+                    <TableCell className="text-right font-semibold">{formatCurrency(Number(p.preco_venda))}</TableCell>
+                    <TableCell className="text-right">
+                      <span className={`inline-flex items-center gap-1 ${baixo ? "text-warning font-semibold" : ""}`}>
+                        {baixo && <AlertTriangle className="h-3 w-3" />}
+                        {Number(p.estoque_atual)} {p.unidade}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1">
+                        <Button size="icon" variant="ghost" onClick={() => startEdit(p)}><Pencil className="h-4 w-4" /></Button>
+                        <Button size="icon" variant="ghost" onClick={() => remove(p)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editId ? "Editar produto" : "Novo produto"}</DialogTitle>
+          </DialogHeader>
+
+          <div className="grid grid-cols-12 gap-3">
+            <div className="col-span-6 md:col-span-3 space-y-2">
+              <Label>Código</Label>
+              <Input value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} />
+            </div>
+            <div className="col-span-12 md:col-span-9 space-y-2">
+              <Label>Descrição *</Label>
+              <Input value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} />
+            </div>
+            <div className="col-span-8 md:col-span-6 space-y-2">
+              <Label>Categoria</Label>
+              <Input value={form.categoria} onChange={(e) => setForm({ ...form, categoria: e.target.value })} placeholder="Cerveja, Refrigerante, Salgado..." />
+            </div>
+            <div className="col-span-4 md:col-span-3 space-y-2">
+              <Label>Unidade</Label>
+              <Input value={form.unidade} onChange={(e) => setForm({ ...form, unidade: e.target.value.toUpperCase() })} />
+            </div>
+            <div className="col-span-12 md:col-span-3 space-y-2">
+              <Label>Fornecedor</Label>
+              <Select value={form.fornecedor_id} onValueChange={(v) => setForm({ ...form, fornecedor_id: v })}>
+                <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
+                <SelectContent>
+                  {fornecedores.map((f: any) => <SelectItem key={f.id} value={f.id}>{f.razao_social}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="col-span-6 md:col-span-3 space-y-2">
+              <Label>Preço custo</Label>
+              <Input type="number" step="0.01" value={form.preco_custo} onChange={(e) => setForm({ ...form, preco_custo: e.target.value })} />
+            </div>
+            <div className="col-span-6 md:col-span-3 space-y-2">
+              <Label>Preço venda</Label>
+              <Input type="number" step="0.01" value={form.preco_venda} onChange={(e) => setForm({ ...form, preco_venda: e.target.value })} />
+            </div>
+            <div className="col-span-6 md:col-span-3 space-y-2">
+              <Label>Estoque atual</Label>
+              <Input type="number" step="0.001" value={form.estoque_atual} onChange={(e) => setForm({ ...form, estoque_atual: e.target.value })} />
+            </div>
+            <div className="col-span-6 md:col-span-3 space-y-2">
+              <Label>Estoque mínimo</Label>
+              <Input type="number" step="0.001" value={form.estoque_minimo} onChange={(e) => setForm({ ...form, estoque_minimo: e.target.value })} />
+            </div>
+            <div className="col-span-12 text-sm text-muted-foreground">
+              Margem: <strong className={margem >= 0 ? "text-success" : "text-destructive"}>{formatCurrency(margem)} ({margemPct.toFixed(1)}%)</strong>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button onClick={save}>Salvar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
