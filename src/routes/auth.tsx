@@ -105,7 +105,7 @@ function AuthPage() {
                 <form onSubmit={handleLogin} className="space-y-4 mt-4">
                   <div className="space-y-2">
                     <Label htmlFor="login-cpf">CPF</Label>
-                    <Input id="login-cpf" inputMode="numeric" autoComplete="username" required
+                    <DocumentoInput id="login-cpf" autoComplete="username" required kind="cpf"
                       placeholder="000.000.000-00"
                       value={cpf} onChange={(e) => setCpf(formatCPF(e.target.value))} />
                   </div>
@@ -128,7 +128,7 @@ function AuthPage() {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="signup-cpf">CPF</Label>
-                    <Input id="signup-cpf" inputMode="numeric" required
+                    <DocumentoInput id="signup-cpf" required kind="cpf"
                       placeholder="000.000.000-00"
                       value={cpf} onChange={(e) => setCpf(formatCPF(e.target.value))} />
                   </div>

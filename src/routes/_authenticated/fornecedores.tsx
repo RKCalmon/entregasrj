@@ -236,13 +236,14 @@ function FornecedoresPage() {
               <div className="col-span-6 md:col-span-4 space-y-2">
                 <Label>{form.tipo === "PJ" ? "CNPJ" : "CPF"}</Label>
                 <div className="relative">
-                  <Input
+                  <DocumentoInput
+                    kind={form.tipo === "PJ" ? "cnpj" : "cpf"}
                     value={form.cnpj_cpf}
                     onChange={(e) => setForm({ ...form, cnpj_cpf: form.tipo === "PJ" ? formatCNPJ(e.target.value) : formatCPF(e.target.value) })}
                     onBlur={handleCnpjBlur}
                     placeholder={form.tipo === "PJ" ? "00.000.000/0000-00" : "000.000.000-00"}
                   />
-                  {loadingCnpj && <Loader2 className="absolute right-2 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />}
+                  {loadingCnpj && <Loader2 className="absolute right-8 top-[14px] h-4 w-4 animate-spin text-muted-foreground" />}
                 </div>
               </div>
               <div className="col-span-12 md:col-span-6 space-y-2">

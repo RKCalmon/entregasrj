@@ -222,7 +222,7 @@ function EquipePage() {
               </div>
               <div className="col-span-6 md:col-span-3 space-y-2">
                 <Label>CPF *</Label>
-                <Input value={form.cpf} onChange={(e) => setForm({ ...form, cpf: formatCPF(e.target.value) })} placeholder="000.000.000-00" />
+                <DocumentoInput kind="cpf" required value={form.cpf} onChange={(e) => setForm({ ...form, cpf: formatCPF(e.target.value) })} placeholder="000.000.000-00" />
               </div>
               <div className="col-span-6 md:col-span-3 space-y-2">
                 <Label>Cargo</Label>
