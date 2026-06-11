@@ -90,15 +90,19 @@ export function AppSidebar() {
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <div className="flex items-center gap-2 px-2 py-3">
-          <div
-            className="h-9 w-9 rounded-lg flex items-center justify-center text-primary-foreground shrink-0"
-            style={{ background: "var(--gradient-primary)" }}
-          >
-            <Beer className="h-5 w-5" />
-          </div>
+          {empresa?.logo_url ? (
+            <img src={empresa.logo_url} alt={empresaNome} className="h-9 w-9 rounded-lg object-contain bg-white border shrink-0" />
+          ) : (
+            <div
+              className="h-9 w-9 rounded-lg flex items-center justify-center text-primary-foreground shrink-0"
+              style={{ background: "var(--gradient-primary)" }}
+            >
+              <Beer className="h-5 w-5" />
+            </div>
+          )}
           {!collapsed && (
-            <div className="leading-tight">
-              <p className="font-semibold text-sm">Gestão Total</p>
+            <div className="leading-tight min-w-0">
+              <p className="font-semibold text-sm truncate">{empresaNome}</p>
               <p className="text-[10px] text-muted-foreground">Depósito & Lanchonete</p>
             </div>
           )}
