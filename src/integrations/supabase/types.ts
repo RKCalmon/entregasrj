@@ -300,6 +300,7 @@ export type Database = {
       profiles: {
         Row: {
           cargo_id: string | null
+          cpf: string | null
           created_at: string
           email: string
           id: string
@@ -308,6 +309,7 @@ export type Database = {
         }
         Insert: {
           cargo_id?: string | null
+          cpf?: string | null
           created_at?: string
           email: string
           id: string
@@ -316,6 +318,7 @@ export type Database = {
         }
         Update: {
           cargo_id?: string | null
+          cpf?: string | null
           created_at?: string
           email?: string
           id?: string
