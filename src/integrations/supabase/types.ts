@@ -14,6 +14,114 @@ export type Database = {
   }
   public: {
     Tables: {
+      caixa_movimentos: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          descricao: string | null
+          id: string
+          sessao_id: string
+          tipo: string
+          valor: number
+          venda_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          id?: string
+          sessao_id: string
+          tipo: string
+          valor: number
+          venda_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          id?: string
+          sessao_id?: string
+          tipo?: string
+          valor?: number
+          venda_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "caixa_movimentos_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "caixa_movimentos_sessao_id_fkey"
+            columns: ["sessao_id"]
+            isOneToOne: false
+            referencedRelation: "caixa_sessoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      caixa_sessoes: {
+        Row: {
+          aberto_em: string
+          aberto_por: string
+          created_at: string
+          fechado_em: string | null
+          fechado_por: string | null
+          id: string
+          observacoes: string | null
+          status: string
+          updated_at: string
+          valor_abertura: number
+          valor_esperado: number | null
+          valor_fechamento: number | null
+        }
+        Insert: {
+          aberto_em?: string
+          aberto_por: string
+          created_at?: string
+          fechado_em?: string | null
+          fechado_por?: string | null
+          id?: string
+          observacoes?: string | null
+          status?: string
+          updated_at?: string
+          valor_abertura?: number
+          valor_esperado?: number | null
+          valor_fechamento?: number | null
+        }
+        Update: {
+          aberto_em?: string
+          aberto_por?: string
+          created_at?: string
+          fechado_em?: string | null
+          fechado_por?: string | null
+          id?: string
+          observacoes?: string | null
+          status?: string
+          updated_at?: string
+          valor_abertura?: number
+          valor_esperado?: number | null
+          valor_fechamento?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "caixa_sessoes_aberto_por_fkey"
+            columns: ["aberto_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "caixa_sessoes_fechado_por_fkey"
+            columns: ["fechado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cargos: {
         Row: {
           created_at: string
@@ -181,6 +289,139 @@ export type Database = {
           whatsapp?: string | null
         }
         Relationships: []
+      }
+      entregas: {
+        Row: {
+          bairro: string | null
+          cep: string | null
+          cidade: string | null
+          complemento: string | null
+          created_at: string
+          destinatario: string | null
+          entregador_id: string | null
+          entregue_em: string | null
+          id: string
+          logradouro: string | null
+          numero: string | null
+          referencia: string | null
+          saiu_em: string | null
+          status: string
+          telefone: string | null
+          uf: string | null
+          updated_at: string
+          venda_id: string
+        }
+        Insert: {
+          bairro?: string | null
+          cep?: string | null
+          cidade?: string | null
+          complemento?: string | null
+          created_at?: string
+          destinatario?: string | null
+          entregador_id?: string | null
+          entregue_em?: string | null
+          id?: string
+          logradouro?: string | null
+          numero?: string | null
+          referencia?: string | null
+          saiu_em?: string | null
+          status?: string
+          telefone?: string | null
+          uf?: string | null
+          updated_at?: string
+          venda_id: string
+        }
+        Update: {
+          bairro?: string | null
+          cep?: string | null
+          cidade?: string | null
+          complemento?: string | null
+          created_at?: string
+          destinatario?: string | null
+          entregador_id?: string | null
+          entregue_em?: string | null
+          id?: string
+          logradouro?: string | null
+          numero?: string | null
+          referencia?: string | null
+          saiu_em?: string | null
+          status?: string
+          telefone?: string | null
+          uf?: string | null
+          updated_at?: string
+          venda_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "entregas_entregador_id_fkey"
+            columns: ["entregador_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entregas_venda_id_fkey"
+            columns: ["venda_id"]
+            isOneToOne: true
+            referencedRelation: "vendas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      estoque_movimentos: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          descricao: string | null
+          id: string
+          produto_id: string
+          quantidade: number
+          tipo: string
+          venda_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          id?: string
+          produto_id: string
+          quantidade: number
+          tipo: string
+          venda_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          id?: string
+          produto_id?: string
+          quantidade?: number
+          tipo?: string
+          venda_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_movimentos_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_movimentos_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_movimentos_venda_id_fkey"
+            columns: ["venda_id"]
+            isOneToOne: false
+            referencedRelation: "vendas"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fornecedores: {
         Row: {
@@ -450,11 +691,163 @@ export type Database = {
         }
         Relationships: []
       }
+      venda_itens: {
+        Row: {
+          created_at: string
+          id: string
+          observacoes: string | null
+          preco_unitario: number
+          produto_id: string
+          quantidade: number
+          subtotal: number | null
+          venda_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          observacoes?: string | null
+          preco_unitario: number
+          produto_id: string
+          quantidade: number
+          subtotal?: number | null
+          venda_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          observacoes?: string | null
+          preco_unitario?: number
+          produto_id?: string
+          quantidade?: number
+          subtotal?: number | null
+          venda_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "venda_itens_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "venda_itens_venda_id_fkey"
+            columns: ["venda_id"]
+            isOneToOne: false
+            referencedRelation: "vendas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vendas: {
+        Row: {
+          cliente_id: string | null
+          created_at: string
+          desconto: number
+          finalizada_em: string | null
+          forma_pagamento: string | null
+          id: string
+          mesa_numero: number | null
+          numero: number
+          observacoes: string | null
+          sessao_caixa_id: string | null
+          status: string
+          subtotal: number
+          taxa_entrega: number
+          tipo: string
+          total: number
+          updated_at: string
+          vendedor_id: string | null
+        }
+        Insert: {
+          cliente_id?: string | null
+          created_at?: string
+          desconto?: number
+          finalizada_em?: string | null
+          forma_pagamento?: string | null
+          id?: string
+          mesa_numero?: number | null
+          numero?: number
+          observacoes?: string | null
+          sessao_caixa_id?: string | null
+          status?: string
+          subtotal?: number
+          taxa_entrega?: number
+          tipo: string
+          total?: number
+          updated_at?: string
+          vendedor_id?: string | null
+        }
+        Update: {
+          cliente_id?: string | null
+          created_at?: string
+          desconto?: number
+          finalizada_em?: string | null
+          forma_pagamento?: string | null
+          id?: string
+          mesa_numero?: number | null
+          numero?: number
+          observacoes?: string | null
+          sessao_caixa_id?: string | null
+          status?: string
+          subtotal?: number
+          taxa_entrega?: number
+          tipo?: string
+          total?: number
+          updated_at?: string
+          vendedor_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vendas_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vendas_sessao_caixa_id_fkey"
+            columns: ["sessao_caixa_id"]
+            isOneToOne: false
+            referencedRelation: "caixa_sessoes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vendas_vendedor_id_fkey"
+            columns: ["vendedor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      abrir_caixa: {
+        Args: { _observacoes?: string; _valor_abertura: number }
+        Returns: string
+      }
+      cancelar_venda: { Args: { _venda_id: string }; Returns: string }
+      fechar_caixa: {
+        Args: {
+          _observacoes?: string
+          _sessao_id: string
+          _valor_fechamento: number
+        }
+        Returns: string
+      }
+      finalizar_venda: {
+        Args: {
+          _desconto?: number
+          _forma_pagamento: string
+          _taxa_entrega?: number
+          _venda_id: string
+        }
+        Returns: string
+      }
       gerar_codigo_produto: { Args: { _categoria_id: string }; Returns: string }
       has_role: {
         Args: {
