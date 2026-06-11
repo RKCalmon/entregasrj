@@ -17,7 +17,7 @@ import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/E
 import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
 import { useAuth } from "@/hooks/useAuth";
 import { useServerFn } from "@tanstack/react-start";
-import { criarUsuarioAuth, resetarSenhaUsuario } from "@/lib/usuarios.functions";
+import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto } from "@/lib/usuarios.functions";
 
 export const Route = createFileRoute("/_authenticated/equipe")({
   head: () => ({ meta: [{ title: "Equipe — Gestão Total" }] }),
@@ -52,6 +52,7 @@ function EquipePage() {
   const { isAdminOrManager, isCaixa, canRegister } = useAuth();
   const criarAuth = useServerFn(criarUsuarioAuth);
   const resetSenha = useServerFn(resetarSenhaUsuario);
+  const excluirCompleto = useServerFn(excluirUsuarioCompleto);
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty });
@@ -169,11 +170,14 @@ function EquipePage() {
   }
 
   async function remove(f: Func) {
-    if (!confirm(`Excluir ${f.nome}?`)) return;
-    const { error } = await supabase.from("funcionarios").delete().eq("id", f.id);
-    if (error) return toast.error(error.message);
-    toast.success("Removido");
-    qc.invalidateQueries({ queryKey: ["funcionarios"] });
+    if (!confirm(`Excluir ${f.nome}? Isso removerá todo o histórico e a conta de acesso.`)) return;
+    try {
+      await excluirCompleto({ data: { funcionarioId: f.id, cpf: f.cpf || undefined } });
+      toast.success("Cadastro removido completamente");
+      qc.invalidateQueries({ queryKey: ["funcionarios"] });
+    } catch (e: any) {
+      toast.error(e.message);
+    }
   }
 
   const endereco: EnderecoData = {

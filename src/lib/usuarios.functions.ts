@@ -132,3 +132,42 @@ export const trocarSenhaPropria = createServerFn({ method: "POST" })
     if (profErr) throw new Error(profErr.message);
     return { ok: true };
   });
+
+/**
+ * Exclui completamente um cadastro: registro em funcionarios/clientes,
+ * profile, user_roles e a conta de auth associada ao CPF.
+ */
+export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      cpf: z.string().regex(/^\d{11}$/).optional(),
+      funcionarioId: z.string().uuid().optional(),
+      clienteId: z.string().uuid().optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdminOrManager(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    if (data.funcionarioId) {
+      await supabaseAdmin.from("funcionarios").delete().eq("id", data.funcionarioId);
+    }
+    if (data.clienteId) {
+      await supabaseAdmin.from("cliente_lancamentos").delete().eq("cliente_id", data.clienteId);
+      await supabaseAdmin.from("clientes").delete().eq("id", data.clienteId);
+    }
+
+    if (data.cpf) {
+      const email = `${data.cpf}@gestao.local`;
+      const { data: list } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 200 });
+      const user = list?.users.find((u) => u.email?.toLowerCase() === email);
+      if (user) {
+        await supabaseAdmin.from("user_roles").delete().eq("user_id", user.id);
+        await supabaseAdmin.from("profiles").delete().eq("id", user.id);
+        const { error: delErr } = await supabaseAdmin.auth.admin.deleteUser(user.id);
+        if (delErr) throw new Error(delErr.message);
+      }
+    }
+    return { ok: true };
+  });

@@ -15,7 +15,7 @@ import { Plus, Pencil, Trash2, Search, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { useServerFn } from "@tanstack/react-start";
-import { criarUsuarioAuth, resetarSenhaUsuario } from "@/lib/usuarios.functions";
+import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto } from "@/lib/usuarios.functions";
 import { useAuth } from "@/hooks/useAuth";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCurrency } from "@/lib/validators";
 
@@ -46,6 +46,7 @@ function ClientesPage() {
   const { isAdminOrManager, canRegister } = useAuth();
   const criarAuth = useServerFn(criarUsuarioAuth);
   const resetSenha = useServerFn(resetarSenhaUsuario);
+  const excluirCompleto = useServerFn(excluirUsuarioCompleto);
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty });
@@ -152,11 +153,14 @@ function ClientesPage() {
   }
 
   async function remove(c: Cliente) {
-    if (!confirm(`Excluir ${c.nome}?`)) return;
-    const { error } = await supabase.from("clientes").delete().eq("id", c.id);
-    if (error) return toast.error(error.message);
-    toast.success("Removido");
-    qc.invalidateQueries({ queryKey: ["clientes"] });
+    if (!confirm(`Excluir ${c.nome}? Isso removerá todo o histórico (fiado, conta de acesso, etc.).`)) return;
+    try {
+      await excluirCompleto({ data: { clienteId: c.id, cpf: c.cpf || undefined } });
+      toast.success("Cadastro removido completamente");
+      qc.invalidateQueries({ queryKey: ["clientes"] });
+    } catch (e: any) {
+      toast.error(e.message);
+    }
   }
 
   const endereco: EnderecoData = {
