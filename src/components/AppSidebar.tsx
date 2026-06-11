@@ -54,6 +54,7 @@ export function AppSidebar() {
   const navigate = useNavigate();
   const { profile } = useAuth();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
+  const isAdmin = (profile?.roles ?? []).includes("admin");
 
   const isActive = (path: string) => (path === "/" ? pathname === "/" : pathname.startsWith(path));
 
