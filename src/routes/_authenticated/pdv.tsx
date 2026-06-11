@@ -1,27 +1,106 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
-import { ShoppingCart } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { supabase } from "@/integrations/supabase/client";
+import { useCaixaAberto } from "@/hooks/useCaixaAberto";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, ShoppingCart, AlertCircle } from "lucide-react";
+import { VendaEditor } from "@/components/VendaEditor";
+import { toast } from "sonner";
+import { format } from "date-fns";
 
 export const Route = createFileRoute("/_authenticated/pdv")({
   head: () => ({ meta: [{ title: "PDV — Gestão Total" }] }),
   component: PdvPage,
 });
 
+const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
 function PdvPage() {
+  const qc = useQueryClient();
+  const { data: caixa } = useCaixaAberto();
+  const [vendaId, setVendaId] = useState<string | null>(null);
+
+  const { data: vendas = [] } = useQuery({
+    queryKey: ["vendas", "balcao", caixa?.id],
+    enabled: !!caixa,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("vendas")
+        .select("*, cliente:clientes(nome)")
+        .eq("tipo", "balcao")
+        .eq("sessao_caixa_id", caixa!.id)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      return data ?? [];
+    },
+  });
+
+  async function novaVenda() {
+    if (!caixa) return;
+    const { data: u } = await supabase.auth.getUser();
+    const { data, error } = await supabase
+      .from("vendas")
+      .insert({ tipo: "balcao", sessao_caixa_id: caixa.id, vendedor_id: u.user?.id } as any)
+      .select("id")
+      .single();
+    if (error) return toast.error(error.message);
+    setVendaId(data.id);
+    qc.invalidateQueries({ queryKey: ["vendas"] });
+  }
+
+  if (!caixa) {
+    return (
+      <div>
+        <PageHeader title="PDV - Balcão" description="Vendas no balcão com cupom não fiscal." />
+        <Card>
+          <CardContent className="p-10 text-center">
+            <AlertCircle className="h-12 w-12 mx-auto text-amber-500 mb-3" />
+            <h3 className="text-lg font-semibold">Caixa fechado</h3>
+            <p className="text-sm text-muted-foreground mt-2 mb-4">Abra o caixa para iniciar vendas.</p>
+            <Link to="/caixa"><Button>Ir para o caixa</Button></Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div>
-      <PageHeader title="PDV / Caixa" description="Abertura de caixa, vendas no balcão, mesas e entregas." />
+      <PageHeader title="PDV - Balcão" description="Vendas no balcão com cupom não fiscal.">
+        <Button onClick={novaVenda}><Plus className="h-4 w-4 mr-2" />Nova venda</Button>
+      </PageHeader>
+
       <Card>
-        <CardContent className="p-10 text-center">
-          <ShoppingCart className="h-12 w-12 mx-auto text-muted-foreground mb-3" />
-          <h3 className="text-lg font-semibold">Disponível na Fase 2</h3>
-          <p className="text-sm text-muted-foreground mt-2 max-w-md mx-auto">
-            Em seguida implementaremos: abertura/fechamento de caixa, vendas no balcão com cupom não fiscal,
-            comandas para mesas, entregas com endereço do cliente e baixa automática do estoque.
-          </p>
+        <CardContent className="p-0">
+          {vendas.length === 0 ? (
+            <div className="p-10 text-center text-sm text-muted-foreground">
+              <ShoppingCart className="h-10 w-10 mx-auto mb-2" />
+              Nenhuma venda nesta sessão. Clique em "Nova venda".
+            </div>
+          ) : (
+            <div className="divide-y">
+              {(vendas as any[]).map((v) => (
+                <button key={v.id} onClick={() => setVendaId(v.id)} className="w-full p-3 flex items-center justify-between hover:bg-accent text-left">
+                  <div>
+                    <p className="font-medium">#{v.numero} · {v.cliente?.nome ?? "Consumidor"}</p>
+                    <p className="text-xs text-muted-foreground">{format(new Date(v.created_at), "dd/MM HH:mm")}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={v.status === "finalizada" ? "default" : v.status === "cancelada" ? "destructive" : "secondary"} className="capitalize">{v.status}</Badge>
+                    <span className="font-semibold">{fmt(Number(v.total))}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
+
+      <VendaEditor vendaId={vendaId} open={!!vendaId} onClose={() => setVendaId(null)} />
     </div>
   );
 }

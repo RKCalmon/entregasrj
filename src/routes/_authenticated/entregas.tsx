@@ -1,0 +1,174 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { PageHeader } from "@/components/PageHeader";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { supabase } from "@/integrations/supabase/client";
+import { useCaixaAberto } from "@/hooks/useCaixaAberto";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, Truck, AlertCircle } from "lucide-react";
+import { VendaEditor } from "@/components/VendaEditor";
+import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
+import { toast } from "sonner";
+import { format } from "date-fns";
+
+export const Route = createFileRoute("/_authenticated/entregas")({
+  head: () => ({ meta: [{ title: "Entregas — Gestão Total" }] }),
+  component: EntregasPage,
+});
+
+const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const STATUS_LABEL: Record<string, string> = { pendente: "Pendente", em_rota: "Em rota", entregue: "Entregue", cancelada: "Cancelada" };
+
+function EntregasPage() {
+  const qc = useQueryClient();
+  const { data: caixa } = useCaixaAberto();
+  const [vendaId, setVendaId] = useState<string | null>(null);
+  const [openNew, setOpenNew] = useState(false);
+  const [clienteId, setClienteId] = useState<string>("");
+  const [destinatario, setDestinatario] = useState("");
+  const [telefone, setTelefone] = useState("");
+  const [referencia, setReferencia] = useState("");
+  const [endereco, setEndereco] = useState<EnderecoData>(emptyEndereco);
+
+  const { data: clientes = [] } = useQuery({
+    queryKey: ["clientes_basico"],
+    queryFn: async () => {
+      const { data } = await supabase.from("clientes").select("id, nome, telefone, cep, logradouro, numero, complemento, bairro, cidade, uf").eq("ativo", true).order("nome");
+      return data ?? [];
+    },
+  });
+
+  const { data: entregas = [] } = useQuery({
+    queryKey: ["entregas"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("entregas")
+        .select("*, venda:vendas(id, numero, total, status, created_at, cliente:clientes(nome))")
+        .order("created_at", { ascending: false })
+        .limit(100);
+      return data ?? [];
+    },
+  });
+
+  useEffect(() => {
+    if (!clienteId) return;
+    const c: any = (clientes as any[]).find((x) => x.id === clienteId);
+    if (!c) return;
+    setDestinatario(c.nome ?? "");
+    setTelefone(c.telefone ?? "");
+    setEndereco({
+      cep: c.cep ?? "", logradouro: c.logradouro ?? "", numero: c.numero ?? "",
+      complemento: c.complemento ?? "", bairro: c.bairro ?? "", cidade: c.cidade ?? "", uf: c.uf ?? "",
+    });
+  }, [clienteId, clientes]);
+
+  async function criarEntrega() {
+    if (!caixa) return toast.error("Abra o caixa primeiro");
+    if (!destinatario || !endereco.logradouro) return toast.error("Informe destinatário e endereço");
+    const { data: u } = await supabase.auth.getUser();
+    const { data: venda, error } = await supabase
+      .from("vendas")
+      .insert({ tipo: "entrega", sessao_caixa_id: caixa.id, vendedor_id: u.user?.id, cliente_id: clienteId || null } as any)
+      .select("id").single();
+    if (error || !venda) return toast.error(error?.message ?? "Erro");
+    const { error: e2 } = await supabase.from("entregas").insert({
+      venda_id: venda.id, destinatario, telefone, referencia,
+      cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
+      complemento: endereco.complemento, bairro: endereco.bairro, cidade: endereco.cidade, uf: endereco.uf,
+    } as any);
+    if (e2) return toast.error(e2.message);
+    setOpenNew(false);
+    setClienteId(""); setDestinatario(""); setTelefone(""); setReferencia(""); setEndereco(emptyEndereco);
+    setVendaId(venda.id);
+    qc.invalidateQueries({ queryKey: ["entregas"] });
+  }
+
+  async function mudaStatus(id: string, status: string) {
+    const patch: any = { status };
+    if (status === "em_rota") patch.saiu_em = new Date().toISOString();
+    if (status === "entregue") patch.entregue_em = new Date().toISOString();
+    const { error } = await supabase.from("entregas").update(patch).eq("id", id);
+    if (error) return toast.error(error.message);
+    qc.invalidateQueries({ queryKey: ["entregas"] });
+  }
+
+  return (
+    <div>
+      <PageHeader title="Entregas" description="Pedidos com endereço de entrega.">
+        <Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Nova entrega</Button>
+      </PageHeader>
+
+      {!caixa && (
+        <Card className="mb-4 border-amber-500/40 bg-amber-50/40">
+          <CardContent className="p-4 flex items-center gap-3">
+            <AlertCircle className="h-5 w-5 text-amber-600" />
+            <p className="text-sm">Caixa fechado. <Link to="/caixa" className="underline">Abrir caixa</Link> para registrar entregas.</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {entregas.length === 0 ? (
+        <Card><CardContent className="p-10 text-center text-sm text-muted-foreground">
+          <Truck className="h-10 w-10 mx-auto mb-2" />Nenhuma entrega registrada.
+        </CardContent></Card>
+      ) : (
+        <div className="space-y-2">
+          {(entregas as any[]).map((e) => (
+            <Card key={e.id}>
+              <CardContent className="p-3 flex flex-wrap items-center gap-3">
+                <div className="flex-1 min-w-[200px]">
+                  <p className="font-medium">#{e.venda?.numero} · {e.destinatario}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {[e.logradouro, e.numero, e.bairro, e.cidade].filter(Boolean).join(", ")}
+                  </p>
+                  {e.telefone && <p className="text-xs text-muted-foreground">Tel: {e.telefone}</p>}
+                </div>
+                <Badge variant="outline">{format(new Date(e.created_at), "dd/MM HH:mm")}</Badge>
+                <Badge>{fmt(Number(e.venda?.total ?? 0))}</Badge>
+                <Select value={e.status} onValueChange={(v) => mudaStatus(e.id, v)}>
+                  <SelectTrigger className="w-36 h-8"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(STATUS_LABEL).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <Button size="sm" variant="outline" onClick={() => setVendaId(e.venda?.id)}>Abrir venda</Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <Dialog open={openNew} onOpenChange={setOpenNew}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>Nova entrega</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label>Cliente (opcional)</Label>
+              <Select value={clienteId} onValueChange={setClienteId}>
+                <SelectTrigger><SelectValue placeholder="Selecionar cliente cadastrado" /></SelectTrigger>
+                <SelectContent>
+                  {(clientes as any[]).map((c) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid md:grid-cols-2 gap-3">
+              <div><Label>Destinatário *</Label><Input value={destinatario} onChange={(e) => setDestinatario(e.target.value)} /></div>
+              <div><Label>Telefone</Label><Input value={telefone} onChange={(e) => setTelefone(e.target.value)} /></div>
+            </div>
+            <EnderecoFields value={endereco} onChange={setEndereco} />
+            <div><Label>Referência / observações</Label><Input value={referencia} onChange={(e) => setReferencia(e.target.value)} placeholder="Ex: portão azul, casa de esquina..." /></div>
+            <Button onClick={criarEntrega} className="w-full">Criar e adicionar itens</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <VendaEditor vendaId={vendaId} open={!!vendaId} onClose={() => { setVendaId(null); qc.invalidateQueries({ queryKey: ["entregas"] }); }} />
+    </div>
+  );
+}
