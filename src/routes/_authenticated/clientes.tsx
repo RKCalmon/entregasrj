@@ -11,9 +11,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card, CardContent } from "@/components/ui/card";
-import { Plus, Pencil, Trash2, Search } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
+import { useServerFn } from "@tanstack/react-start";
+import { criarUsuarioAuth, resetarSenhaUsuario } from "@/lib/usuarios.functions";
+import { useAuth } from "@/hooks/useAuth";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCurrency } from "@/lib/validators";
 
 export const Route = createFileRoute("/_authenticated/clientes")({
@@ -40,6 +43,9 @@ const empty = {
 
 function ClientesPage() {
   const qc = useQueryClient();
+  const { isAdminOrManager } = useAuth();
+  const criarAuth = useServerFn(criarUsuarioAuth);
+  const resetSenha = useServerFn(resetarSenhaUsuario);
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty });
@@ -115,9 +121,31 @@ function ClientesPage() {
       : await supabase.from("clientes").insert(payload);
 
     if (error) return toast.error(error.message);
-    toast.success(editId ? "Cliente atualizado" : "Cliente cadastrado");
+
+    // Cria conta de acesso com senha padrão 123456 (somente novos cadastros com CPF)
+    if (!editId && payload.cpf) {
+      try {
+        await criarAuth({ data: { cpf: payload.cpf, nome: payload.nome, role: "cliente" } });
+        toast.success("Cliente cadastrado. Senha inicial: 123456");
+      } catch (e: any) {
+        toast.warning(`Cliente cadastrado, mas conta de acesso falhou: ${e.message}`);
+      }
+    } else {
+      toast.success(editId ? "Cliente atualizado" : "Cliente cadastrado");
+    }
     setOpen(false);
     qc.invalidateQueries({ queryKey: ["clientes"] });
+  }
+
+  async function reset(c: Cliente) {
+    if (!c.cpf) return toast.error("Cliente sem CPF, não há conta para resetar.");
+    if (!confirm(`Resetar senha de ${c.nome} para 123456?`)) return;
+    try {
+      await resetSenha({ data: { cpf: c.cpf } });
+      toast.success("Senha resetada para 123456");
+    } catch (e: any) {
+      toast.error(e.message);
+    }
   }
 
   async function remove(c: Cliente) {
@@ -172,6 +200,11 @@ function ClientesPage() {
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
                       <Button size="icon" variant="ghost" onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
+                      {isAdminOrManager && (
+                        <Button size="icon" variant="ghost" title="Resetar senha para 123456" onClick={() => reset(c)}>
+                          <KeyRound className="h-4 w-4 text-warning" />
+                        </Button>
+                      )}
                       <Button size="icon" variant="ghost" onClick={() => remove(c)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                     </div>
                   </TableCell>
