@@ -54,8 +54,10 @@ export function AppSidebar() {
   const collapsed = state === "collapsed";
   const navigate = useNavigate();
   const { profile } = useAuth();
+  const { data: empresa } = useEmpresa();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const isAdmin = (profile?.roles ?? []).includes("admin");
+  const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
 
   const isActive = (path: string) => (path === "/" ? pathname === "/" : pathname.startsWith(path));
 
