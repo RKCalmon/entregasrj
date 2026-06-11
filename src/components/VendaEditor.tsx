@@ -178,8 +178,25 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
                 {(venda as any)?.status}
               </Badge>
             </DialogTitle>
-            <DialogDescription>
-              {(venda as any)?.cliente?.nome ?? "Consumidor não identificado"}
+            <DialogDescription asChild>
+              <div className="flex items-center gap-2 pt-1">
+                <span className="text-sm">Cliente:</span>
+                <Select
+                  value={(venda as any)?.cliente_id ?? "__none__"}
+                  onValueChange={(v) => setCliente(v === "__none__" ? null : v)}
+                  disabled={(venda as any)?.status !== "aberta"}
+                >
+                  <SelectTrigger className="h-8 w-[260px]">
+                    <SelectValue placeholder="Consumidor não identificado" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Consumidor não identificado</SelectItem>
+                    {(clientes as any[]).map((c) => (
+                      <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </DialogDescription>
           </DialogHeader>
 
