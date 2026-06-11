@@ -1,0 +1,259 @@
+import { useEffect, useMemo, useState } from "react";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Plus, Trash2, Receipt, X } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ReciboDialog } from "@/components/ReciboDialog";
+
+interface Props {
+  vendaId: string | null;
+  open: boolean;
+  onClose: () => void;
+}
+
+const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+export function VendaEditor({ vendaId, open, onClose }: Props) {
+  const qc = useQueryClient();
+  const [busca, setBusca] = useState("");
+  const [desconto, setDesconto] = useState("0");
+  const [taxaEntrega, setTaxaEntrega] = useState("0");
+  const [formaPagto, setFormaPagto] = useState("dinheiro");
+  const [reciboId, setReciboId] = useState<string | null>(null);
+
+  const { data: venda } = useQuery({
+    queryKey: ["venda", vendaId],
+    enabled: !!vendaId && open,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("vendas")
+        .select("*, cliente:clientes(nome), itens:venda_itens(*, produto:produtos(descricao, codigo, estoque_atual))")
+        .eq("id", vendaId!)
+        .maybeSingle();
+      return data;
+    },
+  });
+
+  const { data: produtos = [] } = useQuery({
+    queryKey: ["produtos_ativos"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("produtos")
+        .select("id, codigo, descricao, preco_venda, estoque_atual, unidade")
+        .eq("ativo", true)
+        .order("descricao");
+      return data ?? [];
+    },
+    staleTime: 30_000,
+  });
+
+  useEffect(() => {
+    if (venda) {
+      setTaxaEntrega(String(venda.taxa_entrega ?? 0));
+      setDesconto(String(venda.desconto ?? 0));
+    }
+  }, [venda?.id]);
+
+  const filtrados = useMemo(() => {
+    const q = busca.toLowerCase();
+    if (!q) return produtos.slice(0, 30);
+    return produtos.filter((p: any) =>
+      p.descricao.toLowerCase().includes(q) || (p.codigo ?? "").includes(q)
+    ).slice(0, 30);
+  }, [busca, produtos]);
+
+  const itens = (venda as any)?.itens ?? [];
+  const subtotal = itens.reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
+  const total = subtotal - Number(desconto || 0) + Number(taxaEntrega || 0);
+
+  async function addItem(produto: any) {
+    if (!vendaId) return;
+    const existente = itens.find((i: any) => i.produto_id === produto.id);
+    if (existente) {
+      await supabase.from("venda_itens").update({ quantidade: Number(existente.quantidade) + 1 }).eq("id", existente.id);
+    } else {
+      await supabase.from("venda_itens").insert({
+        venda_id: vendaId,
+        produto_id: produto.id,
+        quantidade: 1,
+        preco_unitario: produto.preco_venda,
+      } as any);
+    }
+    qc.invalidateQueries({ queryKey: ["venda", vendaId] });
+  }
+
+  async function updQtd(itemId: string, qtd: number) {
+    if (qtd <= 0) {
+      await supabase.from("venda_itens").delete().eq("id", itemId);
+    } else {
+      await supabase.from("venda_itens").update({ quantidade: qtd }).eq("id", itemId);
+    }
+    qc.invalidateQueries({ queryKey: ["venda", vendaId] });
+  }
+
+  async function finalizar() {
+    if (!vendaId) return;
+    if (itens.length === 0) return toast.error("Adicione itens à venda");
+    const { error } = await supabase.rpc("finalizar_venda", {
+      _venda_id: vendaId,
+      _forma_pagamento: formaPagto,
+      _desconto: Number(desconto || 0),
+      _taxa_entrega: Number(taxaEntrega || 0),
+    });
+    if (error) return toast.error(error.message);
+    toast.success("Venda finalizada");
+    setReciboId(vendaId);
+    qc.invalidateQueries({ queryKey: ["vendas"] });
+    qc.invalidateQueries({ queryKey: ["produtos_ativos"] });
+    qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
+  }
+
+  async function cancelar() {
+    if (!vendaId) return;
+    if (!confirm("Cancelar esta venda?")) return;
+    const { error } = await supabase.rpc("cancelar_venda", { _venda_id: vendaId });
+    if (error) return toast.error(error.message);
+    toast.success("Venda cancelada");
+    qc.invalidateQueries({ queryKey: ["vendas"] });
+    onClose();
+  }
+
+  return (
+    <>
+      <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
+        <SheetContent side="right" className="w-full sm:max-w-4xl overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle className="flex items-center justify-between">
+              <span>
+                Venda #{(venda as any)?.numero ?? "—"}{" "}
+                <Badge variant="outline" className="ml-2 capitalize">{(venda as any)?.tipo}</Badge>
+                {(venda as any)?.mesa_numero && <Badge className="ml-2">Mesa {(venda as any).mesa_numero}</Badge>}
+              </span>
+              <Badge variant={(venda as any)?.status === "finalizada" ? "default" : "secondary"} className="capitalize">
+                {(venda as any)?.status}
+              </Badge>
+            </SheetTitle>
+            <SheetDescription>
+              {(venda as any)?.cliente?.nome ?? "Consumidor não identificado"}
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="grid md:grid-cols-2 gap-4 mt-4">
+            <div>
+              <Label>Buscar produto</Label>
+              <Input placeholder="Digite código ou descrição..." value={busca} onChange={(e) => setBusca(e.target.value)} />
+              <ScrollArea className="h-72 mt-2 border rounded-md">
+                <div className="divide-y">
+                  {filtrados.map((p: any) => (
+                    <button
+                      key={p.id}
+                      onClick={() => addItem(p)}
+                      disabled={(venda as any)?.status !== "aberta"}
+                      className="w-full text-left p-2 hover:bg-accent disabled:opacity-50 flex items-center justify-between"
+                    >
+                      <div>
+                        <p className="text-sm font-medium">{p.descricao}</p>
+                        <p className="text-xs text-muted-foreground">{p.codigo} · estoque {Number(p.estoque_atual)} {p.unidade}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold">{fmt(Number(p.preco_venda))}</span>
+                        <Plus className="h-4 w-4" />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </ScrollArea>
+            </div>
+
+            <div>
+              <Label>Itens da venda</Label>
+              <ScrollArea className="h-72 border rounded-md">
+                <div className="divide-y">
+                  {itens.length === 0 && <p className="p-3 text-sm text-muted-foreground">Nenhum item.</p>}
+                  {itens.map((i: any) => (
+                    <div key={i.id} className="p-2 flex items-center gap-2">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{i.produto?.descricao}</p>
+                        <p className="text-xs text-muted-foreground">{fmt(Number(i.preco_unitario))} cada</p>
+                      </div>
+                      <Input
+                        type="number" step="0.001" min="0"
+                        className="w-20 h-8"
+                        value={i.quantidade}
+                        onChange={(e) => updQtd(i.id, Number(e.target.value))}
+                        disabled={(venda as any)?.status !== "aberta"}
+                      />
+                      <span className="text-sm font-semibold w-20 text-right">
+                        {fmt(Number(i.quantidade) * Number(i.preco_unitario))}
+                      </span>
+                      <Button size="icon" variant="ghost" onClick={() => updQtd(i.id, 0)} disabled={(venda as any)?.status !== "aberta"}>
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </ScrollArea>
+            </div>
+          </div>
+
+          <Separator className="my-4" />
+
+          <div className="grid md:grid-cols-4 gap-3">
+            <div>
+              <Label>Desconto</Label>
+              <Input type="number" step="0.01" value={desconto} onChange={(e) => setDesconto(e.target.value)} disabled={(venda as any)?.status !== "aberta"} />
+            </div>
+            {(venda as any)?.tipo === "entrega" && (
+              <div>
+                <Label>Taxa entrega</Label>
+                <Input type="number" step="0.01" value={taxaEntrega} onChange={(e) => setTaxaEntrega(e.target.value)} disabled={(venda as any)?.status !== "aberta"} />
+              </div>
+            )}
+            <div>
+              <Label>Forma pagamento</Label>
+              <Select value={formaPagto} onValueChange={setFormaPagto} disabled={(venda as any)?.status !== "aberta"}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="dinheiro">Dinheiro</SelectItem>
+                  <SelectItem value="pix">PIX</SelectItem>
+                  <SelectItem value="debito">Cartão Débito</SelectItem>
+                  <SelectItem value="credito">Cartão Crédito</SelectItem>
+                  <SelectItem value="fiado">Fiado</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-end">
+              <div className="ml-auto text-right">
+                <p className="text-xs text-muted-foreground">Subtotal {fmt(subtotal)}</p>
+                <p className="text-2xl font-bold">{fmt(total)}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex gap-2 mt-4">
+            <Button variant="outline" onClick={onClose} className="flex-1"><X className="h-4 w-4 mr-2" />Fechar</Button>
+            {(venda as any)?.status === "aberta" && (
+              <>
+                <Button variant="destructive" onClick={cancelar}>Cancelar venda</Button>
+                <Button onClick={finalizar} className="flex-1"><Receipt className="h-4 w-4 mr-2" />Finalizar e imprimir</Button>
+              </>
+            )}
+            {(venda as any)?.status === "finalizada" && (
+              <Button onClick={() => setReciboId(vendaId)} className="flex-1"><Receipt className="h-4 w-4 mr-2" />Imprimir comprovante</Button>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <ReciboDialog vendaId={reciboId} onClose={() => setReciboId(null)} />
+    </>
+  );
+}

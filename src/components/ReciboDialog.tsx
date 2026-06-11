@@ -1,0 +1,87 @@
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useEmpresa, enderecoLinha } from "@/hooks/useEmpresa";
+import { Printer } from "lucide-react";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+
+interface Props {
+  vendaId: string | null;
+  onClose: () => void;
+}
+
+const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+export function ReciboDialog({ vendaId, onClose }: Props) {
+  const { data: empresa } = useEmpresa();
+  const { data: venda } = useQuery({
+    queryKey: ["recibo", vendaId],
+    enabled: !!vendaId,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("vendas")
+        .select("*, cliente:clientes(nome, cpf), itens:venda_itens(*, produto:produtos(descricao, codigo))")
+        .eq("id", vendaId!)
+        .maybeSingle();
+      return data;
+    },
+  });
+
+  return (
+    <Dialog open={!!vendaId} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-sm p-0">
+        <div className="p-4 bg-white text-black font-mono text-xs print:p-0" id="recibo-print">
+          <div className="text-center mb-2">
+            {empresa?.logo_url && <img src={empresa.logo_url} className="h-12 mx-auto mb-1 object-contain" alt="logo" />}
+            <p className="font-bold text-sm">{empresa?.nome_fantasia || empresa?.razao_social || "Empresa"}</p>
+            {empresa?.cnpj && <p>CNPJ {empresa.cnpj}</p>}
+            <p>{enderecoLinha(empresa as any)}</p>
+            {empresa?.telefone && <p>Tel: {empresa.telefone}</p>}
+          </div>
+          <div className="border-t border-dashed border-black pt-2 mb-2 text-center">
+            <p className="font-bold">CUPOM NÃO FISCAL</p>
+            <p>Venda nº {(venda as any)?.numero} · {(venda as any)?.tipo}</p>
+            {(venda as any)?.finalizada_em && (
+              <p>{format(new Date((venda as any).finalizada_em), "dd/MM/yyyy HH:mm", { locale: ptBR })}</p>
+            )}
+            {(venda as any)?.cliente?.nome && <p>Cliente: {(venda as any).cliente.nome}</p>}
+          </div>
+          <div className="border-t border-dashed border-black pt-2">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-dashed border-black"><th className="text-left">Item</th><th className="text-right">Qtd</th><th className="text-right">Total</th></tr>
+              </thead>
+              <tbody>
+                {((venda as any)?.itens ?? []).map((i: any) => (
+                  <tr key={i.id}>
+                    <td className="py-0.5">{i.produto?.descricao}</td>
+                    <td className="text-right">{Number(i.quantidade)}x{fmt(Number(i.preco_unitario))}</td>
+                    <td className="text-right">{fmt(Number(i.quantidade) * Number(i.preco_unitario))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="border-t border-dashed border-black pt-2 mt-2 space-y-0.5">
+            <Row k="Subtotal" v={fmt(Number((venda as any)?.subtotal ?? 0))} />
+            {Number((venda as any)?.desconto ?? 0) > 0 && <Row k="Desconto" v={"-" + fmt(Number((venda as any).desconto))} />}
+            {Number((venda as any)?.taxa_entrega ?? 0) > 0 && <Row k="Taxa entrega" v={fmt(Number((venda as any).taxa_entrega))} />}
+            <Row k="TOTAL" v={fmt(Number((venda as any)?.total ?? 0))} bold />
+            <Row k="Pagamento" v={String((venda as any)?.forma_pagamento ?? "").toUpperCase()} />
+          </div>
+          <p className="text-center mt-3">*** Obrigado pela preferência ***</p>
+        </div>
+        <div className="p-3 border-t flex gap-2 print:hidden">
+          <Button variant="outline" onClick={onClose} className="flex-1">Fechar</Button>
+          <Button onClick={() => window.print()} className="flex-1"><Printer className="h-4 w-4 mr-2" />Imprimir</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Row({ k, v, bold }: { k: string; v: string; bold?: boolean }) {
+  return <div className={`flex justify-between ${bold ? "font-bold text-sm" : ""}`}><span>{k}</span><span>{v}</span></div>;
+}

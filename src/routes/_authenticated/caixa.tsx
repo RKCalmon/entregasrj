@@ -1,0 +1,213 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+import { PageHeader } from "@/components/PageHeader";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { supabase } from "@/integrations/supabase/client";
+import { useCaixaAberto } from "@/hooks/useCaixaAberto";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { DoorOpen, DoorClosed, ArrowDownCircle, ArrowUpCircle, Wallet } from "lucide-react";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+
+export const Route = createFileRoute("/_authenticated/caixa")({
+  head: () => ({ meta: [{ title: "Caixa — Gestão Total" }] }),
+  component: CaixaPage,
+});
+
+const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+function CaixaPage() {
+  const qc = useQueryClient();
+  const { data: caixa, isLoading } = useCaixaAberto();
+  const [abrirValor, setAbrirValor] = useState("0");
+  const [abrirObs, setAbrirObs] = useState("");
+  const [fechValor, setFechValor] = useState("");
+  const [fechObs, setFechObs] = useState("");
+  const [movTipo, setMovTipo] = useState<"sangria" | "suprimento">("sangria");
+  const [movValor, setMovValor] = useState("");
+  const [movDesc, setMovDesc] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const { data: movimentos = [] } = useQuery({
+    queryKey: ["caixa_movimentos", caixa?.id],
+    enabled: !!caixa?.id,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("caixa_movimentos")
+        .select("*")
+        .eq("sessao_id", caixa!.id)
+        .order("created_at", { ascending: false });
+      return data ?? [];
+    },
+  });
+
+  const resumo = (() => {
+    let vendas = 0, entradas = 0, saidas = 0;
+    for (const m of movimentos as any[]) {
+      if (m.tipo === "venda") vendas += Number(m.valor);
+      else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
+      else if (m.tipo === "saida" || m.tipo === "sangria") saidas += Number(m.valor);
+    }
+    const esperado = Number(caixa?.valor_abertura ?? 0) + vendas + entradas - saidas;
+    return { vendas, entradas, saidas, esperado };
+  })();
+
+  async function abrirCaixa() {
+    setLoading(true);
+    const { error } = await supabase.rpc("abrir_caixa", {
+      _valor_abertura: Number(abrirValor) || 0,
+      _observacoes: abrirObs || null,
+    });
+    setLoading(false);
+    if (error) return toast.error(error.message);
+    toast.success("Caixa aberto");
+    setAbrirObs(""); setAbrirValor("0");
+    qc.invalidateQueries({ queryKey: ["caixa_aberto"] });
+  }
+
+  async function fecharCaixa() {
+    if (!caixa) return;
+    setLoading(true);
+    const { error } = await supabase.rpc("fechar_caixa", {
+      _sessao_id: caixa.id,
+      _valor_fechamento: Number(fechValor) || 0,
+      _observacoes: fechObs || null,
+    });
+    setLoading(false);
+    if (error) return toast.error(error.message);
+    toast.success("Caixa fechado");
+    setFechValor(""); setFechObs("");
+    qc.invalidateQueries({ queryKey: ["caixa_aberto"] });
+    qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
+  }
+
+  async function registrarMov() {
+    if (!caixa || !movValor) return;
+    setLoading(true);
+    const { error } = await supabase.from("caixa_movimentos").insert({
+      sessao_id: caixa.id,
+      tipo: movTipo,
+      valor: Number(movValor),
+      descricao: movDesc || null,
+    } as any);
+    setLoading(false);
+    if (error) return toast.error(error.message);
+    toast.success("Movimento registrado");
+    setMovValor(""); setMovDesc("");
+    qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
+  }
+
+  if (isLoading) return <div className="p-6 text-muted-foreground">Carregando...</div>;
+
+  return (
+    <div>
+      <PageHeader title="Caixa" description="Controle de abertura, sangrias, suprimentos e fechamento." />
+
+      {!caixa ? (
+        <Card className="max-w-xl">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2"><DoorOpen className="h-5 w-5" /> Abrir caixa</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div>
+              <Label>Valor de abertura (troco)</Label>
+              <Input type="number" step="0.01" value={abrirValor} onChange={(e) => setAbrirValor(e.target.value)} />
+            </div>
+            <div>
+              <Label>Observações</Label>
+              <Textarea value={abrirObs} onChange={(e) => setAbrirObs(e.target.value)} />
+            </div>
+            <Button onClick={abrirCaixa} disabled={loading} className="w-full">Abrir caixa</Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid lg:grid-cols-3 gap-4">
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2"><Wallet className="h-5 w-5" /> Sessão aberta</CardTitle>
+                <Badge>Aberta desde {format(new Date(caixa.aberto_em), "dd/MM HH:mm", { locale: ptBR })}</Badge>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                <Stat label="Abertura" value={fmt(Number(caixa.valor_abertura))} />
+                <Stat label="Vendas" value={fmt(resumo.vendas)} accent="text-emerald-600" />
+                <Stat label="Suprimentos/Entradas" value={fmt(resumo.entradas)} />
+                <Stat label="Sangrias/Saídas" value={fmt(resumo.saidas)} accent="text-rose-600" />
+              </div>
+              <Separator className="my-4" />
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Saldo esperado em caixa</span>
+                <span className="text-2xl font-bold">{fmt(resumo.esperado)}</span>
+              </div>
+
+              <Separator className="my-4" />
+              <h4 className="font-semibold mb-2">Últimos movimentos</h4>
+              <div className="max-h-64 overflow-auto space-y-1 text-sm">
+                {movimentos.length === 0 && <p className="text-muted-foreground">Nenhum movimento ainda.</p>}
+                {(movimentos as any[]).map((m) => (
+                  <div key={m.id} className="flex items-center justify-between py-1 border-b last:border-b-0">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" className="capitalize">{m.tipo}</Badge>
+                      <span className="text-muted-foreground">{m.descricao ?? "—"}</span>
+                    </div>
+                    <span className={m.tipo === "saida" || m.tipo === "sangria" ? "text-rose-600" : "text-emerald-600"}>
+                      {m.tipo === "saida" || m.tipo === "sangria" ? "-" : "+"}{fmt(Number(m.valor))}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="space-y-4">
+            <Card>
+              <CardHeader><CardTitle className="text-base flex items-center gap-2">
+                {movTipo === "sangria" ? <ArrowUpCircle className="h-4 w-4" /> : <ArrowDownCircle className="h-4 w-4" />}
+                Sangria / Suprimento
+              </CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex gap-2">
+                  <Button size="sm" variant={movTipo === "sangria" ? "default" : "outline"} onClick={() => setMovTipo("sangria")} className="flex-1">Sangria</Button>
+                  <Button size="sm" variant={movTipo === "suprimento" ? "default" : "outline"} onClick={() => setMovTipo("suprimento")} className="flex-1">Suprimento</Button>
+                </div>
+                <Input type="number" step="0.01" placeholder="Valor" value={movValor} onChange={(e) => setMovValor(e.target.value)} />
+                <Input placeholder="Descrição" value={movDesc} onChange={(e) => setMovDesc(e.target.value)} />
+                <Button onClick={registrarMov} disabled={loading || !movValor} className="w-full">Registrar</Button>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader><CardTitle className="text-base flex items-center gap-2"><DoorClosed className="h-4 w-4" /> Fechar caixa</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                <div>
+                  <Label className="text-xs">Valor contado em caixa</Label>
+                  <Input type="number" step="0.01" value={fechValor} onChange={(e) => setFechValor(e.target.value)} placeholder={fmt(resumo.esperado)} />
+                </div>
+                <Textarea placeholder="Observações" value={fechObs} onChange={(e) => setFechObs(e.target.value)} />
+                <Button variant="destructive" onClick={fecharCaixa} disabled={loading || !fechValor} className="w-full">Fechar caixa</Button>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Stat({ label, value, accent }: { label: string; value: string; accent?: string }) {
+  return (
+    <div className="rounded-lg border p-3">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className={`text-lg font-semibold ${accent ?? ""}`}>{value}</p>
+    </div>
+  );
+}
