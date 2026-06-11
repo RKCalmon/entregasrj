@@ -52,6 +52,7 @@ function EquipePage() {
   const { isAdminOrManager, isCaixa, canRegister } = useAuth();
   const criarAuth = useServerFn(criarUsuarioAuth);
   const resetSenha = useServerFn(resetarSenhaUsuario);
+  const excluirCompleto = useServerFn(excluirUsuarioCompleto);
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty });
