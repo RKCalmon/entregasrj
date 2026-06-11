@@ -261,7 +261,7 @@ function EquipePage() {
                 <Select value={form.cargo_id} onValueChange={(v) => setForm({ ...form, cargo_id: v })}>
                   <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
                   <SelectContent>
-                    {cargos.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
+                    {cargosVisiveis.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
