@@ -49,7 +49,7 @@ const empty = {
 
 function EquipePage() {
   const qc = useQueryClient();
-  const { isAdminOrManager } = useAuth();
+  const { isAdminOrManager, isCaixa, canRegister } = useAuth();
   const criarAuth = useServerFn(criarUsuarioAuth);
   const resetSenha = useServerFn(resetarSenhaUsuario);
   const [open, setOpen] = useState(false);
@@ -76,6 +76,10 @@ function EquipePage() {
       return data ?? [];
     },
   });
+
+  const cargosVisiveis = isCaixa && !isAdminOrManager
+    ? (cargos as any[]).filter((c) => !["diretor", "gerente"].includes((c.nome ?? "").toLowerCase()))
+    : (cargos as any[]);
 
   const filtered = funcionarios.filter((f) =>
     [f.nome, f.cpf, f.email ?? ""].some((v) => v.toLowerCase().includes(search.toLowerCase())),
@@ -180,7 +184,7 @@ function EquipePage() {
         title="Equipe"
         description="Cadastro de funcionários com cargo, contato e endereço."
         actions={
-          isAdminOrManager && (
+          canRegister && (
             <Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Novo funcionário</Button>
           )
         }
@@ -257,7 +261,7 @@ function EquipePage() {
                 <Select value={form.cargo_id} onValueChange={(v) => setForm({ ...form, cargo_id: v })}>
                   <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
                   <SelectContent>
-                    {cargos.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
+                    {cargosVisiveis.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>

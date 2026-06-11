@@ -11,6 +11,28 @@ async function assertAdminOrManager(supabase: any, userId: string) {
 }
 
 /**
+ * Permite Diretor/Gerente (qualquer role) ou Caixa (apenas role 'staff' ou 'cliente').
+ * Caixa = funcionário cujo cargo se chama "Caixa".
+ */
+async function assertCanRegister(supabase: any, userId: string, targetRole: string) {
+  const { data: isAdmin } = await supabase.rpc("is_admin_or_manager", { _user_id: userId });
+  if (isAdmin) return;
+  // Verificar se é Caixa
+  const { data: prof } = await supabase
+    .from("profiles")
+    .select("cargos(nome)")
+    .eq("id", userId)
+    .maybeSingle();
+  const cargoNome = ((prof as any)?.cargos?.nome ?? "").toLowerCase();
+  if (cargoNome !== "caixa") {
+    throw new Error("Acesso negado: apenas Diretor, Gerente ou Caixa podem cadastrar.");
+  }
+  if (targetRole === "admin" || targetRole === "manager") {
+    throw new Error("Caixa não pode cadastrar Diretor ou Gerente.");
+  }
+}
+
+/**
  * Cria uma conta de auth (email sintético baseado no CPF) com senha padrão 123456.
  * Disponível apenas para admin/manager.
  */
@@ -24,7 +46,7 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    await assertAdminOrManager(context.supabase, context.userId);
+    await assertCanRegister(context.supabase, context.userId, data.role);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const email = `${data.cpf}@gestao.local`;

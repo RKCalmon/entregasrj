@@ -64,6 +64,8 @@ export function useAuth() {
   }, [user, loadProfile]);
 
   const isAdminOrManager = (profile?.roles ?? []).some((r) => r === "admin" || r === "manager");
+  const isCaixa = (profile?.cargo_nome ?? "").toLowerCase() === "caixa";
+  const canRegister = isAdminOrManager || isCaixa;
 
-  return { session, user, profile, loading, isAdminOrManager, refetchProfile };
+  return { session, user, profile, loading, isAdminOrManager, isCaixa, canRegister, refetchProfile };
 }

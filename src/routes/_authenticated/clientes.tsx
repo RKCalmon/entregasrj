@@ -43,7 +43,7 @@ const empty = {
 
 function ClientesPage() {
   const qc = useQueryClient();
-  const { isAdminOrManager } = useAuth();
+  const { isAdminOrManager, canRegister } = useAuth();
   const criarAuth = useServerFn(criarUsuarioAuth);
   const resetSenha = useServerFn(resetarSenhaUsuario);
   const [open, setOpen] = useState(false);
@@ -166,7 +166,7 @@ function ClientesPage() {
       <PageHeader
         title="Clientes"
         description="Cadastro de clientes com validação de CPF e busca automática por CEP."
-        actions={<Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Novo cliente</Button>}
+        actions={canRegister && <Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Novo cliente</Button>}
       />
 
       <div className="relative mb-3 max-w-sm">
