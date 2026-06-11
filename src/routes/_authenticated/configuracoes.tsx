@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { EnderecoFields, type EnderecoData, emptyEndereco } from "@/components/EnderecoFields";
 import { formatCNPJ, formatPhone, isValidCNPJ, onlyDigits } from "@/lib/validators";
 import { toast } from "sonner";
-import { Settings, Upload, ShieldAlert } from "lucide-react";
+import { Upload, ShieldAlert } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   component: ConfiguracoesPage,
