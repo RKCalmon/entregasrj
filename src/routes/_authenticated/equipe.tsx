@@ -49,7 +49,7 @@ const empty = {
 
 function EquipePage() {
   const qc = useQueryClient();
-  const { isAdminOrManager } = useAuth();
+  const { isAdminOrManager, isCaixa, canRegister } = useAuth();
   const criarAuth = useServerFn(criarUsuarioAuth);
   const resetSenha = useServerFn(resetarSenhaUsuario);
   const [open, setOpen] = useState(false);
