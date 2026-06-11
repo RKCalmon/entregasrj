@@ -29,6 +29,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useEmpresa } from "@/hooks/useEmpresa";
 
 const operacaoItems = [
   { title: "Painel", url: "/", icon: LayoutDashboard },
