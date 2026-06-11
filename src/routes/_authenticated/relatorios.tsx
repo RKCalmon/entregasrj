@@ -1,27 +1,285 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
-import { BarChart3 } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TrendingUp, Package, Trophy } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
   head: () => ({ meta: [{ title: "Relatórios — Gestão Total" }] }),
   component: RelatoriosPage,
 });
 
+const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+function startOfMonth() {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
+}
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
 function RelatoriosPage() {
+  const [de, setDe] = useState(startOfMonth());
+  const [ate, setAte] = useState(today());
+
+  const periodo = useMemo(() => {
+    const ini = new Date(de + "T00:00:00").toISOString();
+    const fim = new Date(ate + "T23:59:59").toISOString();
+    return { ini, fim };
+  }, [de, ate]);
+
+  // Vendas no período
+  const { data: vendas = [], isLoading: lVendas } = useQuery({
+    queryKey: ["rel-vendas", periodo.ini, periodo.fim],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("vendas")
+        .select("id, numero, tipo, total, forma_pagamento, finalizada_em, cliente_id, clientes(nome)")
+        .eq("status", "finalizada")
+        .gte("finalizada_em", periodo.ini)
+        .lte("finalizada_em", periodo.fim)
+        .order("finalizada_em", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const totaisVendas = useMemo(() => {
+    const total = vendas.reduce((acc: number, v: any) => acc + Number(v.total ?? 0), 0);
+    const ticket = vendas.length ? total / vendas.length : 0;
+    const porTipo: Record<string, number> = {};
+    const porPag: Record<string, number> = {};
+    for (const v of vendas as any[]) {
+      porTipo[v.tipo] = (porTipo[v.tipo] ?? 0) + Number(v.total);
+      const fp = v.forma_pagamento ?? "—";
+      porPag[fp] = (porPag[fp] ?? 0) + Number(v.total);
+    }
+    return { total, ticket, qtd: vendas.length, porTipo, porPag };
+  }, [vendas]);
+
+  // Estoque
+  const { data: produtos = [], isLoading: lEstoque } = useQuery({
+    queryKey: ["rel-estoque"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("produtos")
+        .select("id, codigo, nome, estoque_atual, estoque_minimo, preco_venda, ativo, categorias(nome)")
+        .order("nome");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const totaisEstoque = useMemo(() => {
+    const valor = produtos.reduce(
+      (acc: number, p: any) => acc + Number(p.estoque_atual ?? 0) * Number(p.preco_venda ?? 0),
+      0,
+    );
+    const abaixo = produtos.filter(
+      (p: any) => Number(p.estoque_atual ?? 0) <= Number(p.estoque_minimo ?? 0),
+    );
+    return { valor, abaixo: abaixo.length };
+  }, [produtos]);
+
+  // Ranking de clientes no período
+  const ranking = useMemo(() => {
+    const map = new Map<string, { nome: string; total: number; qtd: number }>();
+    for (const v of vendas as any[]) {
+      if (!v.cliente_id) continue;
+      const nome = v.clientes?.nome ?? "Cliente";
+      const cur = map.get(v.cliente_id) ?? { nome, total: 0, qtd: 0 };
+      cur.total += Number(v.total);
+      cur.qtd += 1;
+      map.set(v.cliente_id, cur);
+    }
+    return [...map.entries()]
+      .map(([id, x]) => ({ id, ...x }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 20);
+  }, [vendas]);
+
   return (
     <div>
-      <PageHeader title="Relatórios" description="Vendas, estoque e melhores clientes." />
-      <Card>
-        <CardContent className="p-10 text-center">
-          <BarChart3 className="h-12 w-12 mx-auto text-muted-foreground mb-3" />
-          <h3 className="text-lg font-semibold">Disponível na Fase 3</h3>
-          <p className="text-sm text-muted-foreground mt-2 max-w-md mx-auto">
-            Relatório financeiro de vendas por período, conferência de estoque e ranking dos melhores clientes
-            ficam prontos após implementarmos o PDV.
-          </p>
+      <PageHeader
+        title="Relatórios"
+        description="Vendas por período, estoque atual e melhores clientes."
+      />
+
+      <Card className="mb-4">
+        <CardContent className="p-4 flex flex-wrap items-end gap-3">
+          <div className="space-y-1">
+            <Label className="text-xs">De</Label>
+            <Input type="date" value={de} onChange={(e) => setDe(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Até</Label>
+            <Input type="date" value={ate} onChange={(e) => setAte(e.target.value)} />
+          </div>
+          <div className="text-sm text-muted-foreground ml-auto">
+            Período aplicado às abas <strong>Vendas</strong> e <strong>Clientes</strong>.
+          </div>
         </CardContent>
       </Card>
+
+      <Tabs defaultValue="vendas">
+        <TabsList>
+          <TabsTrigger value="vendas"><TrendingUp className="h-4 w-4 mr-1" /> Vendas</TabsTrigger>
+          <TabsTrigger value="estoque"><Package className="h-4 w-4 mr-1" /> Estoque</TabsTrigger>
+          <TabsTrigger value="clientes"><Trophy className="h-4 w-4 mr-1" /> Melhores Clientes</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="vendas" className="space-y-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <Card><CardContent className="p-4">
+              <div className="text-xs text-muted-foreground">Qtd. vendas</div>
+              <div className="text-2xl font-bold">{totaisVendas.qtd}</div>
+            </CardContent></Card>
+            <Card><CardContent className="p-4">
+              <div className="text-xs text-muted-foreground">Faturamento</div>
+              <div className="text-2xl font-bold text-success">{brl(totaisVendas.total)}</div>
+            </CardContent></Card>
+            <Card><CardContent className="p-4">
+              <div className="text-xs text-muted-foreground">Ticket médio</div>
+              <div className="text-2xl font-bold">{brl(totaisVendas.ticket)}</div>
+            </CardContent></Card>
+            <Card><CardContent className="p-4">
+              <div className="text-xs text-muted-foreground">Formas de pagamento</div>
+              <div className="text-xs mt-1 space-y-0.5">
+                {Object.entries(totaisVendas.porPag).map(([k, v]) => (
+                  <div key={k} className="flex justify-between">
+                    <span className="capitalize">{k}</span><strong>{brl(v)}</strong>
+                  </div>
+                ))}
+                {Object.keys(totaisVendas.porPag).length === 0 && <span className="text-muted-foreground">—</span>}
+              </div>
+            </CardContent></Card>
+          </div>
+
+          <Card>
+            <CardContent className="p-0 overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>#</TableHead>
+                    <TableHead>Data</TableHead>
+                    <TableHead>Tipo</TableHead>
+                    <TableHead>Cliente</TableHead>
+                    <TableHead>Pagamento</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {lVendas && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+                  {!lVendas && vendas.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Sem vendas no período.</TableCell></TableRow>}
+                  {(vendas as any[]).map((v) => (
+                    <TableRow key={v.id}>
+                      <TableCell className="font-mono text-xs">#{v.numero}</TableCell>
+                      <TableCell className="text-xs">{v.finalizada_em ? new Date(v.finalizada_em).toLocaleString("pt-BR") : "-"}</TableCell>
+                      <TableCell className="capitalize">{v.tipo}</TableCell>
+                      <TableCell>{v.clientes?.nome ?? "-"}</TableCell>
+                      <TableCell className="capitalize">{v.forma_pagamento ?? "-"}</TableCell>
+                      <TableCell className="text-right font-semibold">{brl(Number(v.total))}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="estoque" className="space-y-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+            <Card><CardContent className="p-4">
+              <div className="text-xs text-muted-foreground">Produtos cadastrados</div>
+              <div className="text-2xl font-bold">{produtos.length}</div>
+            </CardContent></Card>
+            <Card><CardContent className="p-4">
+              <div className="text-xs text-muted-foreground">Valor em estoque (venda)</div>
+              <div className="text-2xl font-bold text-success">{brl(totaisEstoque.valor)}</div>
+            </CardContent></Card>
+            <Card><CardContent className="p-4">
+              <div className="text-xs text-muted-foreground">Abaixo do mínimo</div>
+              <div className="text-2xl font-bold text-warning">{totaisEstoque.abaixo}</div>
+            </CardContent></Card>
+          </div>
+
+          <Card>
+            <CardContent className="p-0 overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Código</TableHead>
+                    <TableHead>Produto</TableHead>
+                    <TableHead>Categoria</TableHead>
+                    <TableHead className="text-right">Atual</TableHead>
+                    <TableHead className="text-right">Mínimo</TableHead>
+                    <TableHead className="text-right">Preço</TableHead>
+                    <TableHead className="text-right">Valor total</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {lEstoque && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+                  {(produtos as any[]).map((p) => {
+                    const abaixo = Number(p.estoque_atual ?? 0) <= Number(p.estoque_minimo ?? 0);
+                    return (
+                      <TableRow key={p.id}>
+                        <TableCell className="font-mono text-xs">{p.codigo}</TableCell>
+                        <TableCell className="font-medium">{p.nome}</TableCell>
+                        <TableCell>{p.categorias?.nome ?? "-"}</TableCell>
+                        <TableCell className={`text-right ${abaixo ? "text-warning font-semibold" : ""}`}>
+                          {Number(p.estoque_atual ?? 0)}
+                        </TableCell>
+                        <TableCell className="text-right">{Number(p.estoque_minimo ?? 0)}</TableCell>
+                        <TableCell className="text-right">{brl(Number(p.preco_venda ?? 0))}</TableCell>
+                        <TableCell className="text-right font-semibold">
+                          {brl(Number(p.estoque_atual ?? 0) * Number(p.preco_venda ?? 0))}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="clientes">
+          <Card>
+            <CardContent className="p-0 overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-12">#</TableHead>
+                    <TableHead>Cliente</TableHead>
+                    <TableHead className="text-right">Compras</TableHead>
+                    <TableHead className="text-right">Total gasto</TableHead>
+                    <TableHead className="text-right">Ticket médio</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {ranking.length === 0 && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">Sem vendas com cliente identificado no período.</TableCell></TableRow>}
+                  {ranking.map((r, i) => (
+                    <TableRow key={r.id}>
+                      <TableCell className="font-bold">{i + 1}</TableCell>
+                      <TableCell className="font-medium">{r.nome}</TableCell>
+                      <TableCell className="text-right">{r.qtd}</TableCell>
+                      <TableCell className="text-right font-semibold text-success">{brl(r.total)}</TableCell>
+                      <TableCell className="text-right">{brl(r.total / r.qtd)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
