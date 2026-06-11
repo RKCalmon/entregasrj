@@ -12,6 +12,7 @@ import {
   LogOut,
   Beer,
   Settings,
+  Tag,
 } from "lucide-react";
 import {
   Sidebar,
@@ -39,6 +40,7 @@ const operacaoItems = [
 
 const cadastroItems = [
   { title: "Produtos", url: "/produtos", icon: Package },
+  { title: "Categorias", url: "/categorias", icon: Tag },
   { title: "Clientes", url: "/clientes", icon: Users },
   { title: "Fornecedores", url: "/fornecedores", icon: Truck },
   { title: "Equipe", url: "/equipe", icon: Briefcase },
