@@ -17,7 +17,7 @@ import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/E
 import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
 import { useAuth } from "@/hooks/useAuth";
 import { useServerFn } from "@tanstack/react-start";
-import { criarUsuarioAuth, resetarSenhaUsuario } from "@/lib/usuarios.functions";
+import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto } from "@/lib/usuarios.functions";
 
 export const Route = createFileRoute("/_authenticated/equipe")({
   head: () => ({ meta: [{ title: "Equipe — Gestão Total" }] }),
