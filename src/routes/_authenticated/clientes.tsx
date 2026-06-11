@@ -126,7 +126,10 @@ function ClientesPage() {
     if (!editId && payload.cpf) {
       try {
         await criarAuth({ data: { cpf: payload.cpf, nome: payload.nome, role: "cliente" } });
-        toast.success("Cliente cadastrado. Senha inicial: 123456");
+        toast.success("Cliente cadastrado", {
+          description: "Senha inicial: 123456 — o cliente deverá trocá-la no primeiro acesso.",
+          duration: 8000,
+        });
       } catch (e: any) {
         toast.warning(`Cliente cadastrado, mas conta de acesso falhou: ${e.message}`);
       }

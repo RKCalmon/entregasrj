@@ -144,7 +144,10 @@ function EquipePage() {
     if (!editId) {
       try {
         await criarAuth({ data: { cpf: payload.cpf, nome: payload.nome, role: "staff" } });
-        toast.success("Funcionário cadastrado. Senha inicial: 123456");
+        toast.success("Funcionário cadastrado", {
+          description: "Senha inicial: 123456 — o usuário deverá trocá-la no primeiro acesso.",
+          duration: 8000,
+        });
       } catch (e: any) {
         toast.warning(`Funcionário cadastrado, mas conta de acesso falhou: ${e.message}`);
       }
