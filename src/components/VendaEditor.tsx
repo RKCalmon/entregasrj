@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,11 +17,12 @@ interface Props {
   vendaId: string | null;
   open: boolean;
   onClose: () => void;
+  onFinalized?: () => void;
 }
 
 const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-export function VendaEditor({ vendaId, open, onClose }: Props) {
+export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
   const qc = useQueryClient();
   const [busca, setBusca] = useState("");
   const [desconto, setDesconto] = useState("0");
@@ -29,6 +30,7 @@ export function VendaEditor({ vendaId, open, onClose }: Props) {
   const [formaPagto, setFormaPagto] = useState("dinheiro");
   const [valorRecebido, setValorRecebido] = useState("");
   const [reciboId, setReciboId] = useState<string | null>(null);
+  const [wasFinalized, setWasFinalized] = useState(false);
 
   const { data: venda } = useQuery({
     queryKey: ["venda", vendaId],
@@ -62,6 +64,13 @@ export function VendaEditor({ vendaId, open, onClose }: Props) {
       setDesconto(String(venda.desconto ?? 0));
     }
   }, [venda?.id]);
+
+  useEffect(() => {
+    if (open) {
+      setWasFinalized(false);
+      setValorRecebido("");
+    }
+  }, [vendaId, open]);
 
   const filtrados = useMemo(() => {
     const q = busca.toLowerCase();
@@ -111,6 +120,7 @@ export function VendaEditor({ vendaId, open, onClose }: Props) {
     });
     if (error) return toast.error(error.message);
     toast.success("Venda finalizada");
+    setWasFinalized(true);
     setReciboId(vendaId);
     qc.invalidateQueries({ queryKey: ["vendas"] });
     qc.invalidateQueries({ queryKey: ["produtos_ativos"] });
@@ -127,12 +137,18 @@ export function VendaEditor({ vendaId, open, onClose }: Props) {
     onClose();
   }
 
+  function handleClose() {
+    const finalized = wasFinalized;
+    onClose();
+    if (finalized) onFinalized?.();
+  }
+
   return (
     <>
-      <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-        <SheetContent side="right" className="w-full sm:max-w-4xl overflow-y-auto">
-          <SheetHeader>
-            <SheetTitle className="flex items-center justify-between">
+      <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center justify-between pr-6">
               <span>
                 Venda #{(venda as any)?.numero ?? "—"}{" "}
                 <Badge variant="outline" className="ml-2 capitalize">{(venda as any)?.tipo}</Badge>
@@ -141,11 +157,11 @@ export function VendaEditor({ vendaId, open, onClose }: Props) {
               <Badge variant={(venda as any)?.status === "finalizada" ? "default" : "secondary"} className="capitalize">
                 {(venda as any)?.status}
               </Badge>
-            </SheetTitle>
-            <SheetDescription>
+            </DialogTitle>
+            <DialogDescription>
               {(venda as any)?.cliente?.nome ?? "Consumidor não identificado"}
-            </SheetDescription>
-          </SheetHeader>
+            </DialogDescription>
+          </DialogHeader>
 
           <div className="grid md:grid-cols-2 gap-4 mt-4">
             <div>
@@ -262,10 +278,8 @@ export function VendaEditor({ vendaId, open, onClose }: Props) {
             </div>
           )}
 
-
-
           <div className="flex gap-2 mt-4">
-            <Button variant="outline" onClick={onClose} className="flex-1"><X className="h-4 w-4 mr-2" />Fechar</Button>
+            <Button variant="outline" onClick={handleClose} className="flex-1"><X className="h-4 w-4 mr-2" />Fechar</Button>
             {(venda as any)?.status === "aberta" && (
               <>
                 <Button variant="destructive" onClick={cancelar}>Cancelar venda</Button>
@@ -276,8 +290,8 @@ export function VendaEditor({ vendaId, open, onClose }: Props) {
               <Button onClick={() => setReciboId(vendaId)} className="flex-1"><Receipt className="h-4 w-4 mr-2" />Imprimir comprovante</Button>
             )}
           </div>
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
 
       <ReciboDialog vendaId={reciboId} onClose={() => setReciboId(null)} />
     </>
