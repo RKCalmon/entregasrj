@@ -31,10 +31,24 @@ function EntregasPage() {
   const [vendaId, setVendaId] = useState<string | null>(null);
   const [openNew, setOpenNew] = useState(false);
   const [clienteId, setClienteId] = useState<string>("");
+  const [entregadorId, setEntregadorId] = useState<string>("");
   const [destinatario, setDestinatario] = useState("");
   const [telefone, setTelefone] = useState("");
   const [referencia, setReferencia] = useState("");
   const [endereco, setEndereco] = useState<EnderecoData>(emptyEndereco);
+
+  const { data: entregadores = [] } = useQuery({
+    queryKey: ["entregadores_ativos"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("funcionarios")
+        .select("id, nome, cargos!inner(nome)")
+        .eq("ativo", true)
+        .ilike("cargos.nome", "entregador")
+        .order("nome");
+      return data ?? [];
+    },
+  });
 
   const { data: clientes = [] } = useQuery({
     queryKey: ["clientes_basico"],
