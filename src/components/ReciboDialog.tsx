@@ -22,12 +22,19 @@ export function ReciboDialog({ vendaId, onClose }: Props) {
     queryFn: async () => {
       const { data } = await supabase
         .from("vendas")
-        .select("*, cliente:clientes(nome, cpf), itens:venda_itens(*, produto:produtos(descricao, codigo))")
+        .select("*, cliente:clientes(nome, cpf, telefone), itens:venda_itens(*, produto:produtos(descricao, codigo)), entrega:entregas(*, entregador:funcionarios(nome))")
         .eq("id", vendaId!)
         .maybeSingle();
       return data;
     },
   });
+
+  const v: any = venda;
+  const entrega = Array.isArray(v?.entrega) ? v?.entrega?.[0] : v?.entrega;
+  const isEntrega = v?.tipo === "entrega" && entrega;
+  const enderecoEntrega = entrega
+    ? [entrega.logradouro, entrega.numero, entrega.complemento, entrega.bairro, entrega.cidade, entrega.uf].filter(Boolean).join(", ")
+    : "";
 
   return (
     <Dialog open={!!vendaId} onOpenChange={(v) => !v && onClose()}>
