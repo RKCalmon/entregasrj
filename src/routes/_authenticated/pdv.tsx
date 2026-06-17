@@ -71,6 +71,14 @@ function PdvPage() {
     qc.invalidateQueries({ queryKey: ["vendas"] });
   }
 
+  useEffect(() => {
+    if (nova && caixa) {
+      // Clear the query parameter so reloading the page doesn't keep opening new sales
+      navigate({ to: "/pdv", search: { nova: undefined }, replace: true });
+      novaVenda();
+    }
+  }, [nova, caixa]);
+
   if (!caixa) {
     return (
       <div>
