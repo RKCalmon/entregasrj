@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,8 +21,14 @@ import { Plus, ShoppingCart, AlertCircle } from "lucide-react";
 import { VendaEditor } from "@/components/VendaEditor";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { z } from "zod";
+
+const pdvSearchSchema = z.object({
+  nova: z.boolean().optional().catch(undefined),
+});
 
 export const Route = createFileRoute("/_authenticated/pdv")({
+  validateSearch: (search) => pdvSearchSchema.parse(search),
   head: () => ({ meta: [{ title: "PDV — Gestão Total" }] }),
   component: PdvPage,
 });
@@ -35,6 +41,7 @@ function PdvPage() {
   const { data: caixa } = useCaixaAberto();
   const [vendaId, setVendaId] = useState<string | null>(null);
   const [askNew, setAskNew] = useState(false);
+  const { nova } = Route.useSearch();
 
   const { data: vendas = [] } = useQuery({
     queryKey: ["vendas", "balcao", caixa?.id],
@@ -63,6 +70,14 @@ function PdvPage() {
     setVendaId(data.id);
     qc.invalidateQueries({ queryKey: ["vendas"] });
   }
+
+  useEffect(() => {
+    if (nova && caixa) {
+      // Clear the query parameter so reloading the page doesn't keep opening new sales
+      navigate({ to: "/pdv", search: { nova: undefined }, replace: true });
+      novaVenda();
+    }
+  }, [nova, caixa]);
 
   if (!caixa) {
     return (
