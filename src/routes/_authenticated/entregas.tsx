@@ -31,10 +31,24 @@ function EntregasPage() {
   const [vendaId, setVendaId] = useState<string | null>(null);
   const [openNew, setOpenNew] = useState(false);
   const [clienteId, setClienteId] = useState<string>("");
+  const [entregadorId, setEntregadorId] = useState<string>("");
   const [destinatario, setDestinatario] = useState("");
   const [telefone, setTelefone] = useState("");
   const [referencia, setReferencia] = useState("");
   const [endereco, setEndereco] = useState<EnderecoData>(emptyEndereco);
+
+  const { data: entregadores = [] } = useQuery({
+    queryKey: ["entregadores_ativos"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("funcionarios")
+        .select("id, nome, cargos!inner(nome)")
+        .eq("ativo", true)
+        .ilike("cargos.nome", "entregador")
+        .order("nome");
+      return data ?? [];
+    },
+  });
 
   const { data: clientes = [] } = useQuery({
     queryKey: ["clientes_basico"],
@@ -79,12 +93,13 @@ function EntregasPage() {
     if (error || !venda) return toast.error(error?.message ?? "Erro");
     const { error: e2 } = await supabase.from("entregas").insert({
       venda_id: venda.id, destinatario, telefone, referencia,
+      entregador_id: entregadorId || null,
       cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
       complemento: endereco.complemento, bairro: endereco.bairro, cidade: endereco.cidade, uf: endereco.uf,
     } as any);
     if (e2) return toast.error(e2.message);
     setOpenNew(false);
-    setClienteId(""); setDestinatario(""); setTelefone(""); setReferencia(""); setEndereco(emptyEndereco);
+    setClienteId(""); setEntregadorId(""); setDestinatario(""); setTelefone(""); setReferencia(""); setEndereco(emptyEndereco);
     setVendaId(venda.id);
     qc.invalidateQueries({ queryKey: ["entregas"] });
   }
@@ -160,6 +175,17 @@ function EntregasPage() {
               <div><Label>Telefone</Label><Input value={telefone} onChange={(e) => setTelefone(e.target.value)} /></div>
             </div>
             <EnderecoFields value={endereco} onChange={setEndereco} />
+            <div>
+              <Label>Entregador</Label>
+              <Select value={entregadorId} onValueChange={setEntregadorId}>
+                <SelectTrigger><SelectValue placeholder="Selecionar entregador" /></SelectTrigger>
+                <SelectContent>
+                  {(entregadores as any[]).length === 0 ? (
+                    <div className="px-2 py-1.5 text-sm text-muted-foreground">Nenhum entregador cadastrado</div>
+                  ) : (entregadores as any[]).map((f) => <SelectItem key={f.id} value={f.id}>{f.nome}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
             <div><Label>Referência / observações</Label><Input value={referencia} onChange={(e) => setReferencia(e.target.value)} placeholder="Ex: portão azul, casa de esquina..." /></div>
             <Button onClick={criarEntrega} className="w-full">Criar e adicionar itens</Button>
           </div>
