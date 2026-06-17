@@ -78,6 +78,16 @@ export function ReciboDialog({ vendaId, onClose }: Props) {
             <Row k="TOTAL" v={fmt(Number((venda as any)?.total ?? 0))} bold />
             <Row k="Pagamento" v={String((venda as any)?.forma_pagamento ?? "").toUpperCase()} />
           </div>
+          {isEntrega && (
+            <div className="border-t border-dashed border-black pt-2 mt-2">
+              <p className="font-bold text-center">INFORMAÇÕES DA ENTREGA</p>
+              <p>Cliente: {v?.cliente?.nome || entrega.destinatario}</p>
+              {enderecoEntrega && <p>Endereço: {enderecoEntrega}</p>}
+              {(entrega.telefone || v?.cliente?.telefone) && <p>Telefone: {entrega.telefone || v?.cliente?.telefone}</p>}
+              {entrega.referencia && <p>Referência: {entrega.referencia}</p>}
+              <p className="mt-1">Entrega realizada por {entrega.entregador?.nome || "—"}.</p>
+            </div>
+          )}
           <p className="text-center mt-3">*** Obrigado pela preferência ***</p>
         </div>
         <div className="p-3 border-t flex gap-2 print:hidden">
