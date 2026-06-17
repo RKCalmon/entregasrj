@@ -93,12 +93,13 @@ function EntregasPage() {
     if (error || !venda) return toast.error(error?.message ?? "Erro");
     const { error: e2 } = await supabase.from("entregas").insert({
       venda_id: venda.id, destinatario, telefone, referencia,
+      entregador_id: entregadorId || null,
       cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
       complemento: endereco.complemento, bairro: endereco.bairro, cidade: endereco.cidade, uf: endereco.uf,
     } as any);
     if (e2) return toast.error(e2.message);
     setOpenNew(false);
-    setClienteId(""); setDestinatario(""); setTelefone(""); setReferencia(""); setEndereco(emptyEndereco);
+    setClienteId(""); setEntregadorId(""); setDestinatario(""); setTelefone(""); setReferencia(""); setEndereco(emptyEndereco);
     setVendaId(venda.id);
     qc.invalidateQueries({ queryKey: ["entregas"] });
   }
