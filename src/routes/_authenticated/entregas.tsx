@@ -175,6 +175,17 @@ function EntregasPage() {
               <div><Label>Telefone</Label><Input value={telefone} onChange={(e) => setTelefone(e.target.value)} /></div>
             </div>
             <EnderecoFields value={endereco} onChange={setEndereco} />
+            <div>
+              <Label>Entregador</Label>
+              <Select value={entregadorId} onValueChange={setEntregadorId}>
+                <SelectTrigger><SelectValue placeholder="Selecionar entregador" /></SelectTrigger>
+                <SelectContent>
+                  {(entregadores as any[]).length === 0 ? (
+                    <div className="px-2 py-1.5 text-sm text-muted-foreground">Nenhum entregador cadastrado</div>
+                  ) : (entregadores as any[]).map((f) => <SelectItem key={f.id} value={f.id}>{f.nome}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
             <div><Label>Referência / observações</Label><Input value={referencia} onChange={(e) => setReferencia(e.target.value)} placeholder="Ex: portão azul, casa de esquina..." /></div>
             <Button onClick={criarEntrega} className="w-full">Criar e adicionar itens</Button>
           </div>
