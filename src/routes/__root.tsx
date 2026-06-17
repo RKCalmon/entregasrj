@@ -4,7 +4,6 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
-  useNavigate,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
@@ -81,10 +80,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Gestão Total — Depósito de Bebidas & Lanchonete" },
       { name: "description", content: "Sistema completo para gestão de depósito de bebidas e lanchonete: PDV, comandas, entregas, estoque, fiado e relatórios." },
-      { property: "og:title", content: "Gestão Total — Depósito & Lanchonete" },
-      { property: "og:description", content: "Sistema completo para gestão de depósito de bebidas e lanchonete com delivery." },
+      { property: "og:title", content: "Gestão Total — Depósito de Bebidas & Lanchonete" },
+      { property: "og:description", content: "Sistema completo para gestão de depósito de bebidas e lanchonete: PDV, comandas, entregas, estoque, fiado e relatórios." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "twitter:title", content: "Gestão Total — Depósito de Bebidas & Lanchonete" },
+      { name: "twitter:description", content: "Sistema completo para gestão de depósito de bebidas e lanchonete: PDV, comandas, entregas, estoque, fiado e relatórios." },
+      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/db78bfe6-74c2-42cd-adc2-a9c43a598581/id-preview-e9cc7143--38779ff8-b6a0-4c4e-ab75-d7b09c8cc995.lovable.app-1781705600682.png" },
+      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/db78bfe6-74c2-42cd-adc2-a9c43a598581/id-preview-e9cc7143--38779ff8-b6a0-4c4e-ab75-d7b09c8cc995.lovable.app-1781705600682.png" },
     ],
     links: [
       {
@@ -115,18 +118,6 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "F2") {
-        e.preventDefault();
-        navigate({ to: "/pdv", search: { nova: true } });
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [navigate]);
 
   return (
     <QueryClientProvider client={queryClient}>
