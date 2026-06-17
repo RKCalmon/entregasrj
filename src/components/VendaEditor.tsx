@@ -336,7 +336,17 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
         </DialogContent>
       </Dialog>
 
-      <ReciboDialog vendaId={reciboId} onClose={() => setReciboId(null)} />
+      <ReciboDialog
+        vendaId={reciboId}
+        onClose={() => {
+          setReciboId(null);
+          if (wasFinalized) {
+            const finalized = true;
+            onClose();
+            if (finalized) onFinalized?.();
+          }
+        }}
+      />
     </>
   );
 }
