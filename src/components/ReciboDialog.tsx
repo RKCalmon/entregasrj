@@ -6,13 +6,14 @@ import { useEmpresa, enderecoLinha } from "@/hooks/useEmpresa";
 import { Printer } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { printThermal, row, center, sep, money } from "@/lib/thermalPrint";
 
 interface Props {
   vendaId: string | null;
   onClose: () => void;
 }
 
-const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const fmt = (n: number) => money(n);
 
 export function ReciboDialog({ vendaId, onClose }: Props) {
   const { data: empresa } = useEmpresa();
@@ -36,10 +37,64 @@ export function ReciboDialog({ vendaId, onClose }: Props) {
     ? [entrega.logradouro, entrega.numero, entrega.complemento, entrega.bairro, entrega.cidade, entrega.uf].filter(Boolean).join(", ")
     : "";
 
+  function imprimir() {
+    if (!v) return;
+    const lines: string[] = [];
+    const nome = empresa?.nome_fantasia || empresa?.razao_social || "Empresa";
+    lines.push(center(nome.toUpperCase()));
+    if (empresa?.cnpj) lines.push(center(`CNPJ ${empresa.cnpj}`));
+    const end = enderecoLinha(empresa as any);
+    if (end) lines.push(center(end));
+    if (empresa?.telefone) lines.push(center(`Tel: ${empresa.telefone}`));
+    lines.push(sep("="));
+    lines.push(center("CUPOM NAO FISCAL"));
+    lines.push(center(`Venda nº ${v.numero} - ${String(v.tipo).toUpperCase()}`));
+    if (v.finalizada_em) lines.push(center(format(new Date(v.finalizada_em), "dd/MM/yyyy HH:mm", { locale: ptBR })));
+    if (v.cliente?.nome) lines.push(row("Cliente:", v.cliente.nome));
+    lines.push(sep("-"));
+    lines.push(row("ITEM", "QTD x UNIT          TOTAL"));
+    lines.push(sep("-"));
+    for (const i of (v.itens ?? []) as any[]) {
+      const desc = (i.produto?.descricao ?? "").toString();
+      const qtd = Number(i.quantidade);
+      const unit = Number(i.preco_unitario);
+      const tot = qtd * unit;
+      const right = `${qtd}x ${money(unit)}   ${money(tot)}`;
+      if (desc.length + right.length + 1 > 80) {
+        lines.push(desc);
+        lines.push(row("", right));
+      } else {
+        lines.push(row(desc, right));
+      }
+    }
+    lines.push(sep("-"));
+    lines.push(row("Subtotal:", money(Number(v.subtotal ?? 0))));
+    if (Number(v.desconto ?? 0) > 0) lines.push(row("Desconto:", "-" + money(Number(v.desconto))));
+    if (Number(v.taxa_entrega ?? 0) > 0) lines.push(row("Taxa entrega:", money(Number(v.taxa_entrega))));
+    lines.push(row("TOTAL:", money(Number(v.total ?? 0))));
+    lines.push(row("Pagamento:", String(v.forma_pagamento ?? "").toUpperCase()));
+    if (isEntrega) {
+      lines.push("");
+      lines.push(sep("="));
+      lines.push(center("INFORMACOES DA ENTREGA"));
+      lines.push(sep("="));
+      lines.push(row("Cliente:", v?.cliente?.nome || entrega.destinatario || "—"));
+      if (enderecoEntrega) lines.push(row("Endereço:", enderecoEntrega));
+      const tel = entrega.telefone || v?.cliente?.telefone;
+      if (tel) lines.push(row("Telefone:", tel));
+      if (entrega.referencia) lines.push(row("Referência:", entrega.referencia));
+      lines.push("");
+      lines.push(`Entrega realizada por ${entrega.entregador?.nome || "—"}.`);
+    }
+    lines.push("");
+    lines.push(center("*** Obrigado pela preferência ***"));
+    printThermal(lines, `Cupom ${v.numero}`);
+  }
+
   return (
     <Dialog open={!!vendaId} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-sm p-0">
-        <div className="p-4 bg-white text-black font-mono text-xs print:p-0" id="recibo-print">
+        <div className="p-4 bg-white text-black font-mono text-xs" id="recibo-print">
           <div className="text-center mb-2">
             {empresa?.logo_url && <img src={empresa.logo_url} className="h-12 mx-auto mb-1 object-contain" alt="logo" />}
             <p className="font-bold text-sm">{empresa?.nome_fantasia || empresa?.razao_social || "Empresa"}</p>
@@ -90,9 +145,9 @@ export function ReciboDialog({ vendaId, onClose }: Props) {
           )}
           <p className="text-center mt-3">*** Obrigado pela preferência ***</p>
         </div>
-        <div className="p-3 border-t flex gap-2 print:hidden">
+        <div className="p-3 border-t flex gap-2">
           <Button variant="outline" onClick={onClose} className="flex-1">Fechar</Button>
-          <Button onClick={() => window.print()} className="flex-1"><Printer className="h-4 w-4 mr-2" />Imprimir</Button>
+          <Button onClick={imprimir} className="flex-1"><Printer className="h-4 w-4 mr-2" />Imprimir</Button>
         </div>
       </DialogContent>
     </Dialog>
