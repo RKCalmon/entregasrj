@@ -1,0 +1,2 @@
+ALTER TABLE public.entregas DROP CONSTRAINT IF EXISTS entregas_entregador_id_fkey;
+ALTER TABLE public.entregas ADD CONSTRAINT entregas_entregador_id_fkey FOREIGN KEY (entregador_id) REFERENCES public.funcionarios(id) ON DELETE SET NULL;

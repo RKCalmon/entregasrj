@@ -414,7 +414,7 @@ export type Database = {
             foreignKeyName: "entregas_entregador_id_fkey"
             columns: ["entregador_id"]
             isOneToOne: false
-            referencedRelation: "profiles"
+            referencedRelation: "funcionarios"
             referencedColumns: ["id"]
           },
           {
