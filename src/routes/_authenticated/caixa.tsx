@@ -134,6 +134,71 @@ function CaixaPage() {
     qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
   }
 
+  function imprimirResumo() {
+    if (!caixa) return;
+    const porForma = new Map<string, { count: number; total: number }>();
+    for (const v of vendasSessao as any[]) {
+      const fp = (v.forma_pagamento || "—").toString();
+      const cur = porForma.get(fp) ?? { count: 0, total: 0 };
+      cur.count += 1;
+      cur.total += Number(v.total || 0);
+      porForma.set(fp, cur);
+    }
+    const totalDinheiroVendas = porForma.get("dinheiro")?.total ?? 0;
+    const abertura = Number(caixa.valor_abertura || 0);
+    const totalEmDinheiro = abertura + totalDinheiroVendas;
+    const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Empresa";
+
+    const lines: string[] = [];
+    lines.push(center(empresaNome.toUpperCase()));
+    if (empresa?.cnpj) lines.push(center(`CNPJ ${empresa.cnpj}`));
+    lines.push(sep("="));
+    lines.push(center("RESUMO DE CAIXA"));
+    lines.push(sep("="));
+    lines.push(row("Abertura:", format(new Date(caixa.aberto_em), "dd/MM/yyyy HH:mm")));
+    lines.push(row("Aberto por:", abertoPor || "—"));
+    lines.push(row("Impresso em:", format(new Date(), "dd/MM/yyyy HH:mm")));
+    lines.push(sep("-"));
+    lines.push(row("Valor de abertura (troco):", money(abertura)));
+    lines.push("");
+    lines.push("VENDAS POR FORMA DE PAGAMENTO");
+    lines.push(sep("-"));
+    if (porForma.size === 0) {
+      lines.push(row("Nenhuma venda finalizada", ""));
+    } else {
+      let totalVendas = 0;
+      for (const [fp, info] of porForma) {
+        const label = `${fp.toUpperCase()} (${info.count} venda${info.count > 1 ? "s" : ""})`;
+        lines.push(row(label, money(info.total)));
+        totalVendas += info.total;
+      }
+      lines.push(sep("-"));
+      lines.push(row("TOTAL DE VENDAS:", money(totalVendas)));
+    }
+    lines.push("");
+    lines.push("MOVIMENTOS DE CAIXA");
+    lines.push(sep("-"));
+    lines.push(row("Suprimentos / Entradas:", money(resumo.entradas)));
+    lines.push(row("Sangrias / Saídas:", "-" + money(resumo.saidas)));
+    lines.push("");
+    lines.push("VALOR EM DINHEIRO NO CAIXA");
+    lines.push(sep("-"));
+    lines.push(row("Vendas em dinheiro:", money(totalDinheiroVendas)));
+    lines.push(row("Abertura (troco):", money(abertura)));
+    lines.push(row("Suprimentos:", money(resumo.entradas)));
+    lines.push(row("Sangrias:", "-" + money(resumo.saidas)));
+    lines.push(sep("-"));
+    lines.push(row("TOTAL EM DINHEIRO:", money(totalEmDinheiro + resumo.entradas - resumo.saidas)));
+    lines.push("");
+    lines.push(sep("="));
+    lines.push(row("SALDO ESPERADO EM CAIXA:", money(resumo.esperado)));
+    lines.push(sep("="));
+    lines.push("");
+    lines.push(center("*** Fim do resumo ***"));
+
+    printThermal(lines, "Resumo de Caixa");
+  }
+
   if (isLoading) return <div className="p-6 text-muted-foreground">Carregando...</div>;
 
   return (
