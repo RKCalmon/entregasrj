@@ -226,9 +226,14 @@ function CaixaPage() {
         <div className="grid lg:grid-cols-3 gap-4">
           <Card className="lg:col-span-2">
             <CardHeader>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <CardTitle className="flex items-center gap-2"><Wallet className="h-5 w-5" /> Sessão aberta</CardTitle>
-                <Badge>Aberta desde {format(new Date(caixa.aberto_em), "dd/MM HH:mm", { locale: ptBR })}</Badge>
+                <div className="flex items-center gap-2">
+                  <Badge>Aberta desde {format(new Date(caixa.aberto_em), "dd/MM HH:mm", { locale: ptBR })}</Badge>
+                  <Button size="sm" variant="outline" onClick={imprimirResumo}>
+                    <Printer className="h-4 w-4 mr-2" /> Imprimir
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent>
