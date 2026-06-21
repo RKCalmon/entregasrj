@@ -28,6 +28,7 @@ const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curren
 function CaixaPage() {
   const qc = useQueryClient();
   const { data: caixa, isLoading } = useCaixaAberto();
+  const { data: empresa } = useEmpresa();
   const [abrirValor, setAbrirValor] = useState("0");
   const [abrirObs, setAbrirObs] = useState("");
   const [fechValor, setFechValor] = useState("");
