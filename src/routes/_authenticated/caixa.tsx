@@ -12,8 +12,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { DoorOpen, DoorClosed, ArrowDownCircle, ArrowUpCircle, Wallet } from "lucide-react";
+import { DoorOpen, DoorClosed, ArrowDownCircle, ArrowUpCircle, Wallet, Printer } from "lucide-react";
 import { format } from "date-fns";
+import { useEmpresa } from "@/hooks/useEmpresa";
+import { printThermal, row, center, sep, money, COLS } from "@/lib/thermalPrint";
 import { ptBR } from "date-fns/locale";
 
 export const Route = createFileRoute("/_authenticated/caixa")({
