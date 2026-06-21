@@ -157,8 +157,13 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
     onClose();
   }
 
-  function handleClose() {
+  async function handleClose() {
     const finalized = wasFinalized;
+    // Não registra vendas vazias (R$ 0,00): se nada foi adicionado, remove o rascunho.
+    if (!finalized && vendaId && (venda as any)?.status === "aberta" && itens.length === 0) {
+      await supabase.from("vendas").delete().eq("id", vendaId);
+      qc.invalidateQueries({ queryKey: ["vendas"] });
+    }
     onClose();
     if (finalized) onFinalized?.();
   }
