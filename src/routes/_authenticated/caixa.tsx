@@ -51,6 +51,33 @@ function CaixaPage() {
     },
   });
 
+  const { data: vendasSessao = [] } = useQuery({
+    queryKey: ["caixa_vendas_sessao", caixa?.id],
+    enabled: !!caixa?.id,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("vendas")
+        .select("id, total, forma_pagamento, status")
+        .eq("sessao_caixa_id", caixa!.id)
+        .eq("status", "finalizada");
+      return data ?? [];
+    },
+  });
+
+  const { data: abertoPor } = useQuery({
+    queryKey: ["profile_nome", caixa?.aberto_por],
+    enabled: !!caixa?.aberto_por,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("nome")
+        .eq("id", caixa!.aberto_por)
+        .maybeSingle();
+      return data?.nome ?? null;
+    },
+  });
+
+
   const resumo = (() => {
     let vendas = 0, entradas = 0, saidas = 0;
     for (const m of movimentos as any[]) {
