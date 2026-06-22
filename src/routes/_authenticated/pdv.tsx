@@ -19,7 +19,6 @@ import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, ShoppingCart, AlertCircle } from "lucide-react";
 import { VendaEditor } from "@/components/VendaEditor";
-import { toast } from "sonner";
 import { format } from "date-fns";
 import { z } from "zod";
 
