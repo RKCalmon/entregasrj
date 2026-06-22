@@ -99,6 +99,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   useEffect(() => {
     if (open) {
+      creatingVendaRef.current = null;
       setCreatedVendaId(null);
       setDraftClienteId(draft?.clienteId ?? null);
       setWasFinalized(false);
