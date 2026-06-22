@@ -124,29 +124,35 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   async function ensureVendaId() {
     if (currentVendaId) return currentVendaId;
     if (!draft) return null;
-    const { data: u } = await supabase.auth.getUser();
-    const payload: any = {
-      tipo: draft.tipo,
-      sessao_caixa_id: draft.sessaoCaixaId,
-      vendedor_id: u.user?.id,
-      cliente_id: draftClienteId || null,
-    };
-    if (draft.mesaNumero) payload.mesa_numero = draft.mesaNumero;
-    const { data, error } = await supabase.from("vendas").insert(payload).select("id").single();
-    if (error || !data) {
-      toast.error(error?.message ?? "Erro ao iniciar venda");
-      return null;
-    }
-    try {
-      await onVendaCreated?.(data.id as string);
-    } catch (err: any) {
-      await supabase.from("vendas").delete().eq("id", data.id);
-      toast.error(err?.message ?? "Erro ao vincular a venda");
-      return null;
-    }
-    setCreatedVendaId(data.id);
-    qc.invalidateQueries({ queryKey: ["vendas"] });
-    return data.id as string;
+    if (creatingVendaRef.current) return creatingVendaRef.current;
+    creatingVendaRef.current = (async () => {
+      const { data: u } = await supabase.auth.getUser();
+      const payload: any = {
+        tipo: draft.tipo,
+        sessao_caixa_id: draft.sessaoCaixaId,
+        vendedor_id: u.user?.id,
+        cliente_id: draftClienteId || null,
+      };
+      if (draft.mesaNumero) payload.mesa_numero = draft.mesaNumero;
+      const { data, error } = await supabase.from("vendas").insert(payload).select("id").single();
+      if (error || !data) {
+        toast.error(error?.message ?? "Erro ao iniciar venda");
+        return null;
+      }
+      try {
+        await onVendaCreated?.(data.id as string);
+      } catch (err: any) {
+        await supabase.from("vendas").delete().eq("id", data.id);
+        toast.error(err?.message ?? "Erro ao vincular a venda");
+        return null;
+      }
+      setCreatedVendaId(data.id);
+      qc.invalidateQueries({ queryKey: ["vendas"] });
+      return data.id as string;
+    })().finally(() => {
+      creatingVendaRef.current = null;
+    });
+    return creatingVendaRef.current;
   }
 
   async function addItem(produto: any) {
