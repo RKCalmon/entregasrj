@@ -19,7 +19,6 @@ import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, ShoppingCart, AlertCircle } from "lucide-react";
 import { VendaEditor } from "@/components/VendaEditor";
-import { toast } from "sonner";
 import { format } from "date-fns";
 import { z } from "zod";
 
@@ -40,6 +39,7 @@ function PdvPage() {
   const navigate = useNavigate();
   const { data: caixa } = useCaixaAberto();
   const [vendaId, setVendaId] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [askNew, setAskNew] = useState(false);
   const { nova } = Route.useSearch();
 
@@ -49,26 +49,22 @@ function PdvPage() {
     queryFn: async () => {
       const { data } = await supabase
         .from("vendas")
-        .select("*, cliente:clientes(nome)")
+        .select("*, cliente:clientes(nome), itens:venda_itens(quantidade, preco_unitario)")
         .eq("tipo", "balcao")
         .eq("sessao_caixa_id", caixa!.id)
         .order("created_at", { ascending: false })
         .limit(50);
-      return data ?? [];
+      return (data ?? []).filter((v: any) => {
+        const subtotal = (v.itens ?? []).reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
+        return Number(v.total ?? 0) > 0 || subtotal > 0;
+      });
     },
   });
 
   async function novaVenda() {
     if (!caixa) return;
-    const { data: u } = await supabase.auth.getUser();
-    const { data, error } = await supabase
-      .from("vendas")
-      .insert({ tipo: "balcao", sessao_caixa_id: caixa.id, vendedor_id: u.user?.id } as any)
-      .select("id")
-      .single();
-    if (error) return toast.error(error.message);
-    setVendaId(data.id);
-    qc.invalidateQueries({ queryKey: ["vendas"] });
+    setVendaId(null);
+    setEditorOpen(true);
   }
 
   useEffect(() => {
@@ -109,7 +105,7 @@ function PdvPage() {
           ) : (
             <div className="divide-y">
               {(vendas as any[]).map((v) => (
-                <button key={v.id} onClick={() => setVendaId(v.id)} className="w-full p-3 flex items-center justify-between hover:bg-accent text-left">
+                <button key={v.id} onClick={() => { setVendaId(v.id); setEditorOpen(true); }} className="w-full p-3 flex items-center justify-between hover:bg-accent text-left">
                   <div>
                     <p className="font-medium">#{v.numero} · {v.cliente?.nome ?? "Consumidor"}</p>
                     <p className="text-xs text-muted-foreground">{format(new Date(v.created_at), "dd/MM HH:mm")}</p>
@@ -127,8 +123,9 @@ function PdvPage() {
 
       <VendaEditor
         vendaId={vendaId}
-        open={!!vendaId}
-        onClose={() => setVendaId(null)}
+        open={editorOpen}
+        draft={caixa && !vendaId ? { tipo: "balcao", sessaoCaixaId: caixa.id } : undefined}
+        onClose={() => { setVendaId(null); setEditorOpen(false); qc.invalidateQueries({ queryKey: ["vendas"] }); }}
         onFinalized={() => setAskNew(true)}
       />
 

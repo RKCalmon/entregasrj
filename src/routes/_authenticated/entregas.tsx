@@ -29,7 +29,9 @@ function EntregasPage() {
   const qc = useQueryClient();
   const { data: caixa } = useCaixaAberto();
   const [vendaId, setVendaId] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [openNew, setOpenNew] = useState(false);
+  const [pendingEntrega, setPendingEntrega] = useState<any>(null);
   const [clienteId, setClienteId] = useState<string>("");
   const [entregadorId, setEntregadorId] = useState<string>("");
   const [destinatario, setDestinatario] = useState("");
@@ -85,22 +87,36 @@ function EntregasPage() {
   async function criarEntrega() {
     if (!caixa) return toast.error("Abra o caixa primeiro");
     if (!destinatario || !endereco.logradouro) return toast.error("Informe destinatário e endereço");
-    const { data: u } = await supabase.auth.getUser();
-    const { data: venda, error } = await supabase
-      .from("vendas")
-      .insert({ tipo: "entrega", sessao_caixa_id: caixa.id, vendedor_id: u.user?.id, cliente_id: clienteId || null } as any)
-      .select("id").single();
-    if (error || !venda) return toast.error(error?.message ?? "Erro");
-    const { error: e2 } = await supabase.from("entregas").insert({
-      venda_id: venda.id, destinatario, telefone, referencia,
+    setPendingEntrega({
+      clienteId: clienteId || null, destinatario, telefone, referencia,
       entregador_id: entregadorId || null,
       cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
       complemento: endereco.complemento, bairro: endereco.bairro, cidade: endereco.cidade, uf: endereco.uf,
-    } as any);
-    if (e2) return toast.error(e2.message);
+    });
     setOpenNew(false);
+    setVendaId(null);
+    setEditorOpen(true);
     setClienteId(""); setEntregadorId(""); setDestinatario(""); setTelefone(""); setReferencia(""); setEndereco(emptyEndereco);
-    setVendaId(venda.id);
+  }
+
+  async function vincularEntrega(vendaId: string) {
+    if (!pendingEntrega) return;
+    const { error } = await supabase.from("entregas").insert({
+      venda_id: vendaId,
+      destinatario: pendingEntrega.destinatario,
+      telefone: pendingEntrega.telefone,
+      referencia: pendingEntrega.referencia,
+      entregador_id: pendingEntrega.entregador_id,
+      cep: pendingEntrega.cep,
+      logradouro: pendingEntrega.logradouro,
+      numero: pendingEntrega.numero,
+      complemento: pendingEntrega.complemento,
+      bairro: pendingEntrega.bairro,
+      cidade: pendingEntrega.cidade,
+      uf: pendingEntrega.uf,
+    } as any);
+    if (error) throw new Error(error.message);
+    setVendaId(vendaId);
     qc.invalidateQueries({ queryKey: ["entregas"] });
   }
 
@@ -150,7 +166,7 @@ function EntregasPage() {
                     {Object.entries(STATUS_LABEL).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                <Button size="sm" variant="outline" onClick={() => setVendaId(e.venda?.id)}>Abrir venda</Button>
+                <Button size="sm" variant="outline" onClick={() => { setVendaId(e.venda?.id); setPendingEntrega(null); setEditorOpen(true); }}>Abrir venda</Button>
               </CardContent>
             </Card>
           ))}
@@ -192,7 +208,13 @@ function EntregasPage() {
         </DialogContent>
       </Dialog>
 
-      <VendaEditor vendaId={vendaId} open={!!vendaId} onClose={() => { setVendaId(null); qc.invalidateQueries({ queryKey: ["entregas"] }); }} />
+      <VendaEditor
+        vendaId={vendaId}
+        open={editorOpen}
+        draft={caixa && pendingEntrega && !vendaId ? { tipo: "entrega", sessaoCaixaId: caixa.id, clienteId: pendingEntrega.clienteId } : undefined}
+        onVendaCreated={vincularEntrega}
+        onClose={() => { setVendaId(null); setEditorOpen(false); setPendingEntrega(null); qc.invalidateQueries({ queryKey: ["entregas"] }); }}
+      />
     </div>
   );
 }

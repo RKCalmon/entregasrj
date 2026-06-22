@@ -25,6 +25,8 @@ function ComandasPage() {
   const qc = useQueryClient();
   const { data: caixa } = useCaixaAberto();
   const [vendaId, setVendaId] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [pendingMesa, setPendingMesa] = useState<number | null>(null);
   const [openNew, setOpenNew] = useState(false);
   const [mesa, setMesa] = useState("");
 
@@ -37,7 +39,10 @@ function ComandasPage() {
         .eq("tipo", "mesa")
         .eq("status", "aberta")
         .order("mesa_numero", { ascending: true });
-      return data ?? [];
+      return (data ?? []).filter((v: any) => {
+        const subtotal = (v.itens ?? []).reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
+        return subtotal > 0 || Number(v.total ?? 0) > 0;
+      });
     },
   });
 
@@ -48,21 +53,17 @@ function ComandasPage() {
     const existente = (abertas as any[]).find((v) => v.mesa_numero === mesaNum);
     if (existente) {
       setVendaId(existente.id);
+      setPendingMesa(null);
+      setEditorOpen(true);
       setOpenNew(false);
       setMesa("");
       return;
     }
-    const { data: u } = await supabase.auth.getUser();
-    const { data, error } = await supabase
-      .from("vendas")
-      .insert({ tipo: "mesa", mesa_numero: mesaNum, sessao_caixa_id: caixa.id, vendedor_id: u.user?.id } as any)
-      .select("id")
-      .single();
-    if (error) return toast.error(error.message);
-    setVendaId(data.id);
+    setVendaId(null);
+    setPendingMesa(mesaNum);
+    setEditorOpen(true);
     setOpenNew(false);
     setMesa("");
-    qc.invalidateQueries({ queryKey: ["comandas_abertas"] });
   }
 
   return (
@@ -87,7 +88,7 @@ function ComandasPage() {
           {(abertas as any[]).map((v) => {
             const subtotal = (v.itens ?? []).reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
             return (
-              <button key={v.id} onClick={() => setVendaId(v.id)} className="rounded-lg border bg-card hover:bg-accent text-left p-3 transition">
+              <button key={v.id} onClick={() => { setVendaId(v.id); setPendingMesa(null); setEditorOpen(true); }} className="rounded-lg border bg-card hover:bg-accent text-left p-3 transition">
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-lg font-bold">Mesa {v.mesa_numero}</span>
                   <Badge variant="secondary">#{v.numero}</Badge>
@@ -114,7 +115,12 @@ function ComandasPage() {
         </DialogContent>
       </Dialog>
 
-      <VendaEditor vendaId={vendaId} open={!!vendaId} onClose={() => { setVendaId(null); qc.invalidateQueries({ queryKey: ["comandas_abertas"] }); }} />
+      <VendaEditor
+        vendaId={vendaId}
+        open={editorOpen}
+        draft={caixa && pendingMesa && !vendaId ? { tipo: "mesa", sessaoCaixaId: caixa.id, mesaNumero: pendingMesa } : undefined}
+        onClose={() => { setVendaId(null); setPendingMesa(null); setEditorOpen(false); qc.invalidateQueries({ queryKey: ["comandas_abertas"] }); }}
+      />
     </div>
   );
 }

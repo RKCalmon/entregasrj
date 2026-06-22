@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,12 +18,23 @@ interface Props {
   open: boolean;
   onClose: () => void;
   onFinalized?: () => void;
+  onVendaCreated?: (vendaId: string) => Promise<void> | void;
+  draft?: {
+    tipo: "balcao" | "mesa" | "entrega";
+    sessaoCaixaId: string;
+    mesaNumero?: number | null;
+    clienteId?: string | null;
+  };
 }
 
 const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
+export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreated, draft }: Props) {
   const qc = useQueryClient();
+  const creatingVendaRef = useRef<Promise<string | null> | null>(null);
+  const createdVendaIdRef = useRef<string | null>(null);
+  const [createdVendaId, setCreatedVendaId] = useState<string | null>(null);
+  const currentVendaId = vendaId ?? createdVendaId;
   const [busca, setBusca] = useState("");
   const [desconto, setDesconto] = useState("0");
   const [taxaEntrega, setTaxaEntrega] = useState("0");
@@ -31,15 +42,16 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
   const [valorRecebido, setValorRecebido] = useState("");
   const [reciboId, setReciboId] = useState<string | null>(null);
   const [wasFinalized, setWasFinalized] = useState(false);
+  const [draftClienteId, setDraftClienteId] = useState<string | null>(draft?.clienteId ?? null);
 
   const { data: venda } = useQuery({
-    queryKey: ["venda", vendaId],
-    enabled: !!vendaId && open,
+    queryKey: ["venda", currentVendaId],
+    enabled: !!currentVendaId && open,
     queryFn: async () => {
       const { data } = await supabase
         .from("vendas")
         .select("*, cliente:clientes(nome), itens:venda_itens(*, produto:produtos(descricao, codigo, estoque_atual))")
-        .eq("id", vendaId!)
+        .eq("id", currentVendaId!)
         .maybeSingle();
       return data;
     },
@@ -71,10 +83,11 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
   });
 
   async function setCliente(clienteId: string | null) {
-    if (!vendaId) return;
-    const { error } = await supabase.from("vendas").update({ cliente_id: clienteId } as any).eq("id", vendaId);
+    setDraftClienteId(clienteId);
+    if (!currentVendaId) return;
+    const { error } = await supabase.from("vendas").update({ cliente_id: clienteId } as any).eq("id", currentVendaId);
     if (error) return toast.error(error.message);
-    qc.invalidateQueries({ queryKey: ["venda", vendaId] });
+    qc.invalidateQueries({ queryKey: ["venda", currentVendaId] });
     qc.invalidateQueries({ queryKey: ["vendas"] });
   }
 
@@ -87,10 +100,14 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
 
   useEffect(() => {
     if (open) {
+      creatingVendaRef.current = null;
+      createdVendaIdRef.current = null;
+      setCreatedVendaId(null);
+      setDraftClienteId(draft?.clienteId ?? null);
       setWasFinalized(false);
       setValorRecebido("");
     }
-  }, [vendaId, open]);
+  }, [vendaId, open, draft?.tipo, draft?.sessaoCaixaId, draft?.mesaNumero, draft?.clienteId]);
 
   const filtrados = useMemo(() => {
     const q = busca.toLowerCase();
@@ -103,21 +120,61 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
   const itens = (venda as any)?.itens ?? [];
   const subtotal = itens.reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
   const total = subtotal - Number(desconto || 0) + Number(taxaEntrega || 0);
+  const vendaStatus = (venda as any)?.status ?? (open && (draft || createdVendaId) ? "aberta" : undefined);
+  const vendaTipo = (venda as any)?.tipo ?? draft?.tipo;
+  const canEdit = vendaStatus === "aberta";
+
+  async function ensureVendaId() {
+    const activeVendaId = vendaId ?? createdVendaIdRef.current ?? createdVendaId;
+    if (activeVendaId) return activeVendaId;
+    if (!draft) return null;
+    if (creatingVendaRef.current) return creatingVendaRef.current;
+    creatingVendaRef.current = (async () => {
+      const { data: u } = await supabase.auth.getUser();
+      const payload: any = {
+        tipo: draft.tipo,
+        sessao_caixa_id: draft.sessaoCaixaId,
+        vendedor_id: u.user?.id,
+        cliente_id: draftClienteId || null,
+      };
+      if (draft.mesaNumero) payload.mesa_numero = draft.mesaNumero;
+      const { data, error } = await supabase.from("vendas").insert(payload).select("id").single();
+      if (error || !data) {
+        toast.error(error?.message ?? "Erro ao iniciar venda");
+        return null;
+      }
+      try {
+        await onVendaCreated?.(data.id as string);
+      } catch (err: any) {
+        await supabase.from("vendas").delete().eq("id", data.id);
+        toast.error(err?.message ?? "Erro ao vincular a venda");
+        return null;
+      }
+      createdVendaIdRef.current = data.id as string;
+      setCreatedVendaId(data.id);
+      qc.invalidateQueries({ queryKey: ["vendas"] });
+      return data.id as string;
+    })().finally(() => {
+      creatingVendaRef.current = null;
+    });
+    return creatingVendaRef.current;
+  }
 
   async function addItem(produto: any) {
-    if (!vendaId) return;
+    const activeVendaId = await ensureVendaId();
+    if (!activeVendaId) return;
     const existente = itens.find((i: any) => i.produto_id === produto.id);
     if (existente) {
       await supabase.from("venda_itens").update({ quantidade: Number(existente.quantidade) + 1 }).eq("id", existente.id);
     } else {
       await supabase.from("venda_itens").insert({
-        venda_id: vendaId,
+        venda_id: activeVendaId,
         produto_id: produto.id,
         quantidade: 1,
         preco_unitario: produto.preco_venda,
       } as any);
     }
-    qc.invalidateQueries({ queryKey: ["venda", vendaId] });
+    qc.invalidateQueries({ queryKey: ["venda", activeVendaId] });
   }
 
   async function updQtd(itemId: string, qtd: number) {
@@ -126,14 +183,15 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
     } else {
       await supabase.from("venda_itens").update({ quantidade: qtd }).eq("id", itemId);
     }
-    qc.invalidateQueries({ queryKey: ["venda", vendaId] });
+    qc.invalidateQueries({ queryKey: ["venda", currentVendaId] });
   }
 
   async function finalizar() {
-    if (!vendaId) return;
+    if (!currentVendaId) return toast.error("Adicione itens à venda");
     if (itens.length === 0) return toast.error("Adicione itens à venda");
+    if (total <= 0) return toast.error("Venda com valor R$ 0,00 não pode ser finalizada");
     const { error } = await supabase.rpc("finalizar_venda", {
-      _venda_id: vendaId,
+      _venda_id: currentVendaId,
       _forma_pagamento: formaPagto,
       _desconto: Number(desconto || 0),
       _taxa_entrega: Number(taxaEntrega || 0),
@@ -141,16 +199,16 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
     if (error) return toast.error(error.message);
     toast.success("Venda finalizada");
     setWasFinalized(true);
-    setReciboId(vendaId);
+    setReciboId(currentVendaId);
     qc.invalidateQueries({ queryKey: ["vendas"] });
     qc.invalidateQueries({ queryKey: ["produtos_ativos"] });
     qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
   }
 
   async function cancelar() {
-    if (!vendaId) return;
+    if (!currentVendaId) return onClose();
     if (!confirm("Cancelar esta venda?")) return;
-    const { error } = await supabase.rpc("cancelar_venda", { _venda_id: vendaId });
+    const { error } = await supabase.rpc("cancelar_venda", { _venda_id: currentVendaId });
     if (error) return toast.error(error.message);
     toast.success("Venda cancelada");
     qc.invalidateQueries({ queryKey: ["vendas"] });
@@ -160,10 +218,12 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
   async function handleClose() {
     const finalized = wasFinalized;
     // Não registra vendas vazias (R$ 0,00): se nada foi adicionado, remove o rascunho.
-    if (!finalized && vendaId && (venda as any)?.status === "aberta" && itens.length === 0) {
-      await supabase.from("vendas").delete().eq("id", vendaId);
+    if (!finalized && currentVendaId && (venda as any)?.status === "aberta" && itens.length === 0) {
+      await supabase.from("vendas").delete().eq("id", currentVendaId);
       qc.invalidateQueries({ queryKey: ["vendas"] });
     }
+    createdVendaIdRef.current = null;
+    setCreatedVendaId(null);
     onClose();
     if (finalized) onFinalized?.();
   }
@@ -176,20 +236,20 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
             <DialogTitle className="flex items-center justify-between pr-6">
               <span>
                 Venda #{(venda as any)?.numero ?? "—"}{" "}
-                <Badge variant="outline" className="ml-2 capitalize">{(venda as any)?.tipo}</Badge>
-                {(venda as any)?.mesa_numero && <Badge className="ml-2">Mesa {(venda as any).mesa_numero}</Badge>}
+                <Badge variant="outline" className="ml-2 capitalize">{vendaTipo}</Badge>
+                {((venda as any)?.mesa_numero || draft?.mesaNumero) && <Badge className="ml-2">Mesa {(venda as any)?.mesa_numero ?? draft?.mesaNumero}</Badge>}
               </span>
-              <Badge variant={(venda as any)?.status === "finalizada" ? "default" : "secondary"} className="capitalize">
-                {(venda as any)?.status}
+              <Badge variant={vendaStatus === "finalizada" ? "default" : "secondary"} className="capitalize">
+                {vendaStatus}
               </Badge>
             </DialogTitle>
             <DialogDescription asChild>
               <div className="flex items-center gap-2 pt-1">
                 <span className="text-sm">Cliente:</span>
                 <Select
-                  value={(venda as any)?.cliente_id ?? "__none__"}
+                  value={(venda as any)?.cliente_id ?? draftClienteId ?? "__none__"}
                   onValueChange={(v) => setCliente(v === "__none__" ? null : v)}
-                  disabled={(venda as any)?.status !== "aberta"}
+                  disabled={!canEdit}
                 >
                   <SelectTrigger className="h-8 w-[260px]">
                     <SelectValue placeholder="Consumidor não identificado" />
@@ -215,7 +275,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
                     <button
                       key={p.id}
                       onClick={() => addItem(p)}
-                      disabled={(venda as any)?.status !== "aberta"}
+                    disabled={!canEdit}
                       className="w-full text-left p-2 hover:bg-accent disabled:opacity-50 flex items-center justify-between"
                     >
                       <div>
@@ -254,12 +314,12 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
                           const v = e.target.value.replace(",", ".");
                           if (v === "" || /^\d*\.?\d*$/.test(v)) updQtd(i.id, Number(v || 0));
                         }}
-                        disabled={(venda as any)?.status !== "aberta"}
+                        disabled={!canEdit}
                       />
                       <span className="text-sm font-semibold w-20 text-right">
                         {fmt(Number(i.quantidade) * Number(i.preco_unitario))}
                       </span>
-                      <Button size="icon" variant="ghost" onClick={() => updQtd(i.id, 0)} disabled={(venda as any)?.status !== "aberta"}>
+                      <Button size="icon" variant="ghost" onClick={() => updQtd(i.id, 0)} disabled={!canEdit}>
                         <Trash2 className="h-3 w-3" />
                       </Button>
                     </div>
@@ -274,17 +334,17 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
           <div className="grid md:grid-cols-4 gap-3">
             <div>
               <Label>Desconto</Label>
-              <Input type="number" step="0.01" value={desconto} onChange={(e) => setDesconto(e.target.value)} disabled={(venda as any)?.status !== "aberta"} />
+              <Input type="number" step="0.01" value={desconto} onChange={(e) => setDesconto(e.target.value)} disabled={!canEdit} />
             </div>
-            {(venda as any)?.tipo === "entrega" && (
+            {vendaTipo === "entrega" && (
               <div>
                 <Label>Taxa entrega</Label>
-                <Input type="number" step="0.01" value={taxaEntrega} onChange={(e) => setTaxaEntrega(e.target.value)} disabled={(venda as any)?.status !== "aberta"} />
+                <Input type="number" step="0.01" value={taxaEntrega} onChange={(e) => setTaxaEntrega(e.target.value)} disabled={!canEdit} />
               </div>
             )}
             <div>
               <Label>Forma pagamento</Label>
-              <Select value={formaPagto} onValueChange={setFormaPagto} disabled={(venda as any)?.status !== "aberta"}>
+              <Select value={formaPagto} onValueChange={setFormaPagto} disabled={!canEdit}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="dinheiro">Dinheiro</SelectItem>
@@ -312,7 +372,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
                   step="0.01"
                   value={valorRecebido}
                   onChange={(e) => setValorRecebido(e.target.value)}
-                  disabled={(venda as any)?.status !== "aberta"}
+                  disabled={!canEdit}
                   placeholder="0,00"
                 />
               </div>
@@ -328,14 +388,14 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized }: Props) {
 
           <div className="flex gap-2 mt-4">
             <Button variant="outline" onClick={handleClose} className="flex-1"><X className="h-4 w-4 mr-2" />Fechar</Button>
-            {(venda as any)?.status === "aberta" && (
+            {canEdit && (
               <>
                 <Button variant="destructive" onClick={cancelar}>Cancelar venda</Button>
                 <Button onClick={finalizar} className="flex-1"><Receipt className="h-4 w-4 mr-2" />Finalizar e imprimir</Button>
               </>
             )}
-            {(venda as any)?.status === "finalizada" && (
-              <Button onClick={() => setReciboId(vendaId)} className="flex-1"><Receipt className="h-4 w-4 mr-2" />Imprimir comprovante</Button>
+            {vendaStatus === "finalizada" && (
+              <Button onClick={() => setReciboId(currentVendaId)} className="flex-1"><Receipt className="h-4 w-4 mr-2" />Imprimir comprovante</Button>
             )}
           </div>
         </DialogContent>
