@@ -32,6 +32,7 @@ const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curren
 export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreated, draft }: Props) {
   const qc = useQueryClient();
   const creatingVendaRef = useRef<Promise<string | null> | null>(null);
+  const createdVendaIdRef = useRef<string | null>(null);
   const [createdVendaId, setCreatedVendaId] = useState<string | null>(null);
   const currentVendaId = vendaId ?? createdVendaId;
   const [busca, setBusca] = useState("");
@@ -100,6 +101,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   useEffect(() => {
     if (open) {
       creatingVendaRef.current = null;
+      createdVendaIdRef.current = null;
       setCreatedVendaId(null);
       setDraftClienteId(draft?.clienteId ?? null);
       setWasFinalized(false);
@@ -123,7 +125,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const canEdit = vendaStatus === "aberta";
 
   async function ensureVendaId() {
-    if (currentVendaId) return currentVendaId;
+    const activeVendaId = vendaId ?? createdVendaIdRef.current ?? createdVendaId;
+    if (activeVendaId) return activeVendaId;
     if (!draft) return null;
     if (creatingVendaRef.current) return creatingVendaRef.current;
     creatingVendaRef.current = (async () => {
@@ -147,6 +150,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
         toast.error(err?.message ?? "Erro ao vincular a venda");
         return null;
       }
+      createdVendaIdRef.current = data.id as string;
       setCreatedVendaId(data.id);
       qc.invalidateQueries({ queryKey: ["vendas"] });
       return data.id as string;
@@ -218,6 +222,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       await supabase.from("vendas").delete().eq("id", currentVendaId);
       qc.invalidateQueries({ queryKey: ["vendas"] });
     }
+    createdVendaIdRef.current = null;
     setCreatedVendaId(null);
     onClose();
     if (finalized) onFinalized?.();
