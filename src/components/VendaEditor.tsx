@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +31,7 @@ const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curren
 
 export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreated, draft }: Props) {
   const qc = useQueryClient();
+  const creatingVendaRef = useRef<Promise<string | null> | null>(null);
   const [createdVendaId, setCreatedVendaId] = useState<string | null>(null);
   const currentVendaId = vendaId ?? createdVendaId;
   const [busca, setBusca] = useState("");
