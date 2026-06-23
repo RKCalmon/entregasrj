@@ -1,4 +1,14 @@
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,6 +17,8 @@ import { Printer } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { printThermal, row, center, sep, money } from "@/lib/thermalPrint";
+import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 
 interface Props {
   vendaId: string | null;
@@ -16,7 +28,9 @@ interface Props {
 const fmt = (n: number) => money(n);
 
 export function ReciboDialog({ vendaId, onClose }: Props) {
+  const navigate = useNavigate();
   const { data: empresa } = useEmpresa();
+  const [askSegundaVia, setAskSegundaVia] = useState(false);
   const { data: venda } = useQuery({
     queryKey: ["recibo", vendaId],
     enabled: !!vendaId,
@@ -37,8 +51,7 @@ export function ReciboDialog({ vendaId, onClose }: Props) {
     ? [entrega.logradouro, entrega.numero, entrega.complemento, entrega.bairro, entrega.cidade, entrega.uf].filter(Boolean).join(", ")
     : "";
 
-  function imprimir() {
-    if (!v) return;
+  function buildLines(): string[] {
     const lines: string[] = [];
     const nome = empresa?.nome_fantasia || empresa?.razao_social || "Empresa";
     lines.push(center(nome.toUpperCase()));
@@ -88,81 +101,113 @@ export function ReciboDialog({ vendaId, onClose }: Props) {
       if (enderecoEntrega) lines.push(row("Endereço:", enderecoEntrega));
       const tel = entrega.telefone || v?.cliente?.telefone;
       if (tel) lines.push(row("Telefone:", tel));
-      if (entrega.referencia) lines.push(row("Referência:", entrega.referencia));
+      if (entrega.referencia) lines.push(row("Ponto de Referência:", entrega.referencia));
       lines.push("");
       lines.push(`Entrega realizada por ${entrega.entregador?.nome || "—"}.`);
     }
     lines.push("");
     lines.push(center("*** Obrigado pela preferência ***"));
-    printThermal(lines, `Cupom ${v.numero}`);
+    return lines;
+  }
+
+  function imprimir() {
+    if (!v) return;
+    printThermal(buildLines(), `Cupom ${v.numero}`);
+    if (isEntrega) setAskSegundaVia(true);
+  }
+
+  function finalizarFluxoEntrega(comSegundaVia: boolean) {
+    setAskSegundaVia(false);
+    if (comSegundaVia) {
+      printThermal(buildLines(), `Cupom ${v.numero} - Via Entregador`);
+    }
+    onClose();
+    navigate({ to: "/pdv" });
   }
 
   return (
-    <Dialog open={!!vendaId} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-sm p-0">
-        <div className="p-4 bg-white text-black font-mono text-xs" id="recibo-print">
-          <div className="text-center mb-2">
-            {empresa?.logo_url && <img src={empresa.logo_url} className="h-12 mx-auto mb-1 object-contain" alt="logo" />}
-            <p className="font-bold text-sm">{empresa?.nome_fantasia || empresa?.razao_social || "Empresa"}</p>
-            {empresa?.cnpj && <p>CNPJ {empresa.cnpj}</p>}
-            <p>{enderecoLinha(empresa as any)}</p>
-            {empresa?.telefone && <p>Tel: {empresa.telefone}</p>}
-          </div>
-          <div className="border-t border-dashed border-black pt-2 mb-2 text-center">
-            <p className="font-bold">CUPOM NÃO FISCAL</p>
-            <p>Venda nº {(venda as any)?.numero} · {(venda as any)?.tipo}</p>
-            {(venda as any)?.finalizada_em && (
-              <p>{format(new Date((venda as any).finalizada_em), "dd/MM/yyyy HH:mm", { locale: ptBR })}</p>
-            )}
-            {(venda as any)?.cliente?.nome && <p>Cliente: {(venda as any).cliente.nome}</p>}
-          </div>
-          <div className="border-t border-dashed border-black pt-2">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-dashed border-black"><th className="text-left">Item</th><th className="text-right">Qtd</th><th className="text-right">Total</th></tr>
-              </thead>
-              <tbody>
-                {((venda as any)?.itens ?? []).map((i: any) => (
-                  <tr key={i.id}>
-                    <td className="py-0.5">{i.produto?.descricao}</td>
-                    <td className="text-right">{Number(i.quantidade)}x{fmt(Number(i.preco_unitario))}</td>
-                    <td className="text-right">{fmt(Number(i.quantidade) * Number(i.preco_unitario))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="border-t border-dashed border-black pt-2 mt-2 space-y-0.5">
-            <Row k="Subtotal" v={fmt(Number((venda as any)?.subtotal ?? 0))} />
-            {Number((venda as any)?.desconto ?? 0) > 0 && <Row k="Desconto" v={"-" + fmt(Number((venda as any).desconto))} />}
-            {Number((venda as any)?.taxa_entrega ?? 0) > 0 && <Row k="Taxa entrega" v={fmt(Number((venda as any).taxa_entrega))} />}
-            <Row k="TOTAL" v={fmt(Number((venda as any)?.total ?? 0))} bold />
-            <Row k="Pagamento" v={String((venda as any)?.forma_pagamento ?? "").toUpperCase()} />
-            {String((venda as any)?.forma_pagamento) === "dinheiro" && Number((venda as any)?.valor_recebido ?? 0) > 0 && (
-              <>
-                <Row k="Valor recebido" v={fmt(Number((venda as any).valor_recebido))} />
-                <Row k="Troco" v={fmt(Math.max(0, Number((venda as any).valor_recebido) - Number((venda as any).total ?? 0)))} />
-              </>
-            )}
-          </div>
-          {isEntrega && (
-            <div className="border-t border-dashed border-black pt-2 mt-2">
-              <p className="font-bold text-center">INFORMAÇÕES DA ENTREGA</p>
-              <p>Cliente: {v?.cliente?.nome || entrega.destinatario}</p>
-              {enderecoEntrega && <p>Endereço: {enderecoEntrega}</p>}
-              {(entrega.telefone || v?.cliente?.telefone) && <p>Telefone: {entrega.telefone || v?.cliente?.telefone}</p>}
-              {entrega.referencia && <p>Referência: {entrega.referencia}</p>}
-              <p className="mt-1">Entrega realizada por {entrega.entregador?.nome || "—"}.</p>
+    <>
+      <Dialog open={!!vendaId} onOpenChange={(v) => !v && onClose()}>
+        <DialogContent className="max-w-sm p-0">
+          <div className="p-4 bg-white text-black font-mono text-xs" id="recibo-print">
+            <div className="text-center mb-2">
+              {empresa?.logo_url && <img src={empresa.logo_url} className="h-12 mx-auto mb-1 object-contain" alt="logo" />}
+              <p className="font-bold text-sm">{empresa?.nome_fantasia || empresa?.razao_social || "Empresa"}</p>
+              {empresa?.cnpj && <p>CNPJ {empresa.cnpj}</p>}
+              <p>{enderecoLinha(empresa as any)}</p>
+              {empresa?.telefone && <p>Tel: {empresa.telefone}</p>}
             </div>
-          )}
-          <p className="text-center mt-3">*** Obrigado pela preferência ***</p>
-        </div>
-        <div className="p-3 border-t flex gap-2">
-          <Button variant="outline" onClick={onClose} className="flex-1">Fechar</Button>
-          <Button onClick={imprimir} className="flex-1"><Printer className="h-4 w-4 mr-2" />Imprimir</Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+            <div className="border-t border-dashed border-black pt-2 mb-2 text-center">
+              <p className="font-bold">CUPOM NÃO FISCAL</p>
+              <p>Venda nº {(venda as any)?.numero} · {(venda as any)?.tipo}</p>
+              {(venda as any)?.finalizada_em && (
+                <p>{format(new Date((venda as any).finalizada_em), "dd/MM/yyyy HH:mm", { locale: ptBR })}</p>
+              )}
+              {(venda as any)?.cliente?.nome && <p>Cliente: {(venda as any).cliente.nome}</p>}
+            </div>
+            <div className="border-t border-dashed border-black pt-2">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-dashed border-black"><th className="text-left">Item</th><th className="text-right">Qtd</th><th className="text-right">Total</th></tr>
+                </thead>
+                <tbody>
+                  {((venda as any)?.itens ?? []).map((i: any) => (
+                    <tr key={i.id}>
+                      <td className="py-0.5">{i.produto?.descricao}</td>
+                      <td className="text-right">{Number(i.quantidade)}x{fmt(Number(i.preco_unitario))}</td>
+                      <td className="text-right">{fmt(Number(i.quantidade) * Number(i.preco_unitario))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="border-t border-dashed border-black pt-2 mt-2 space-y-0.5">
+              <Row k="Subtotal" v={fmt(Number((venda as any)?.subtotal ?? 0))} />
+              {Number((venda as any)?.desconto ?? 0) > 0 && <Row k="Desconto" v={"-" + fmt(Number((venda as any).desconto))} />}
+              {Number((venda as any)?.taxa_entrega ?? 0) > 0 && <Row k="Taxa entrega" v={fmt(Number((venda as any).taxa_entrega))} />}
+              <Row k="TOTAL" v={fmt(Number((venda as any)?.total ?? 0))} bold />
+              <Row k="Pagamento" v={String((venda as any)?.forma_pagamento ?? "").toUpperCase()} />
+              {String((venda as any)?.forma_pagamento) === "dinheiro" && Number((venda as any)?.valor_recebido ?? 0) > 0 && (
+                <>
+                  <Row k="Valor recebido" v={fmt(Number((venda as any).valor_recebido))} />
+                  <Row k="Troco" v={fmt(Math.max(0, Number((venda as any).valor_recebido) - Number((venda as any).total ?? 0)))} />
+                </>
+              )}
+            </div>
+            {isEntrega && (
+              <div className="border-t border-dashed border-black pt-2 mt-2">
+                <p className="font-bold text-center">INFORMAÇÕES DA ENTREGA</p>
+                <p>Cliente: {v?.cliente?.nome || entrega.destinatario}</p>
+                {enderecoEntrega && <p>Endereço: {enderecoEntrega}</p>}
+                {(entrega.telefone || v?.cliente?.telefone) && <p>Telefone: {entrega.telefone || v?.cliente?.telefone}</p>}
+                {entrega.referencia && <p>Ponto de Referência: {entrega.referencia}</p>}
+                <p className="mt-1">Entrega realizada por {entrega.entregador?.nome || "—"}.</p>
+              </div>
+            )}
+            <p className="text-center mt-3">*** Obrigado pela preferência ***</p>
+          </div>
+          <div className="p-3 border-t flex gap-2">
+            <Button variant="outline" onClick={onClose} className="flex-1">Fechar</Button>
+            <Button onClick={imprimir} className="flex-1"><Printer className="h-4 w-4 mr-2" />Imprimir</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={askSegundaVia} onOpenChange={(o) => !o && setAskSegundaVia(false)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Segunda via do comprovante</AlertDialogTitle>
+            <AlertDialogDescription>
+              Deseja imprimir uma via do comprovante para o entregador?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => finalizarFluxoEntrega(false)}>Não</AlertDialogCancel>
+            <AlertDialogAction onClick={() => finalizarFluxoEntrega(true)}>Sim</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 
