@@ -198,6 +198,9 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       _taxa_entrega: Number(taxaEntrega || 0),
     });
     if (error) return toast.error(error.message);
+    if (formaPagto === "dinheiro" && valorRecebido > 0) {
+      await supabase.from("vendas").update({ valor_recebido: valorRecebido } as any).eq("id", currentVendaId);
+    }
     toast.success("Venda finalizada");
     setWasFinalized(true);
     setReciboId(currentVendaId);
