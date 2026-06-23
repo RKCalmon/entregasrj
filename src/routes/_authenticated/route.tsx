@@ -19,12 +19,26 @@ function AuthenticatedLayout() {
   const { profile } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const isCliente = (profile?.roles ?? []).includes("cliente");
 
   useEffect(() => {
     if (profile?.must_change_password && location.pathname !== "/trocar-senha") {
       navigate({ to: "/trocar-senha", replace: true });
+      return;
     }
-  }, [profile?.must_change_password, location.pathname, navigate]);
+    if (
+      isCliente &&
+      !location.pathname.startsWith("/portal") &&
+      location.pathname !== "/trocar-senha"
+    ) {
+      navigate({ to: "/portal", replace: true });
+    }
+  }, [profile?.must_change_password, isCliente, location.pathname, navigate]);
+
+  // Clientes têm layout próprio (mobile-friendly) definido na rota /portal
+  if (isCliente) {
+    return <Outlet />;
+  }
 
   return (
     <SidebarProvider>
