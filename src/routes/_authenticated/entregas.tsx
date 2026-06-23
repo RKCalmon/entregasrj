@@ -55,7 +55,7 @@ function EntregasPage() {
   const { data: clientes = [] } = useQuery({
     queryKey: ["clientes_basico"],
     queryFn: async () => {
-      const { data } = await supabase.from("clientes").select("id, nome, telefone, cep, logradouro, numero, complemento, bairro, cidade, uf").eq("ativo", true).order("nome");
+      const { data } = await supabase.from("clientes").select("id, nome, telefone, cep, logradouro, numero, complemento, bairro, cidade, uf, ponto_referencia").eq("ativo", true).order("nome");
       return data ?? [];
     },
   });
