@@ -818,6 +818,7 @@ export type Database = {
           tipo: string
           total: number
           updated_at: string
+          valor_recebido: number | null
           vendedor_id: string | null
         }
         Insert: {
@@ -837,6 +838,7 @@ export type Database = {
           tipo: string
           total?: number
           updated_at?: string
+          valor_recebido?: number | null
           vendedor_id?: string | null
         }
         Update: {
@@ -856,6 +858,7 @@ export type Database = {
           tipo?: string
           total?: number
           updated_at?: string
+          valor_recebido?: number | null
           vendedor_id?: string | null
         }
         Relationships: [
