@@ -138,6 +138,12 @@ export function ReciboDialog({ vendaId, onClose }: Props) {
             {Number((venda as any)?.taxa_entrega ?? 0) > 0 && <Row k="Taxa entrega" v={fmt(Number((venda as any).taxa_entrega))} />}
             <Row k="TOTAL" v={fmt(Number((venda as any)?.total ?? 0))} bold />
             <Row k="Pagamento" v={String((venda as any)?.forma_pagamento ?? "").toUpperCase()} />
+            {String((venda as any)?.forma_pagamento) === "dinheiro" && Number((venda as any)?.valor_recebido ?? 0) > 0 && (
+              <>
+                <Row k="Valor recebido" v={fmt(Number((venda as any).valor_recebido))} />
+                <Row k="Troco" v={fmt(Math.max(0, Number((venda as any).valor_recebido) - Number((venda as any).total ?? 0)))} />
+              </>
+            )}
           </div>
           {isEntrega && (
             <div className="border-t border-dashed border-black pt-2 mt-2">
