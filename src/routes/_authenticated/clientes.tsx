@@ -38,7 +38,7 @@ interface Cliente {
 
 const empty = {
   nome: "", cpf: "", telefone: "", whatsapp: "", email: "",
-  limite_fiado: "0", observacoes: "", ativo: true, ...emptyEndereco,
+  limite_fiado: "0", observacoes: "", ponto_referencia: "", ativo: true, ...emptyEndereco,
 };
 
 function ClientesPage() {
