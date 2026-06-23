@@ -37,10 +37,10 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const [createdVendaId, setCreatedVendaId] = useState<string | null>(null);
   const currentVendaId = vendaId ?? createdVendaId;
   const [busca, setBusca] = useState("");
-  const [desconto, setDesconto] = useState("0");
-  const [taxaEntrega, setTaxaEntrega] = useState("0");
+  const [desconto, setDesconto] = useState<number>(0);
+  const [taxaEntrega, setTaxaEntrega] = useState<number>(0);
   const [formaPagto, setFormaPagto] = useState("dinheiro");
-  const [valorRecebido, setValorRecebido] = useState("");
+  const [valorRecebido, setValorRecebido] = useState<number>(0);
   const [reciboId, setReciboId] = useState<string | null>(null);
   const [wasFinalized, setWasFinalized] = useState(false);
   const [draftClienteId, setDraftClienteId] = useState<string | null>(draft?.clienteId ?? null);
