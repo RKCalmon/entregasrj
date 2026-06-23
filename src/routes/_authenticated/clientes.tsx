@@ -83,6 +83,7 @@ function ClientesPage() {
       email: data.email ?? "",
       limite_fiado: String(data.limite_fiado ?? 0),
       observacoes: data.observacoes ?? "",
+      ponto_referencia: (data as any).ponto_referencia ?? "",
       ativo: data.ativo,
       cep: data.cep ?? "",
       logradouro: data.logradouro ?? "",
