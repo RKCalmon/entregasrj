@@ -264,6 +264,16 @@ function ClientesPage() {
             </div>
 
             <div className="space-y-2">
+              <Label>Ponto de Referência</Label>
+              <Textarea
+                rows={2}
+                value={form.ponto_referencia}
+                onChange={(e) => setForm({ ...form, ponto_referencia: e.target.value })}
+                placeholder="Ex: próximo à padaria, portão azul, em frente à praça..."
+              />
+            </div>
+
+            <div className="space-y-2">
               <Label>Observações</Label>
               <Textarea value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} />
             </div>
