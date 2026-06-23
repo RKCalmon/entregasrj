@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ReciboDialog } from "@/components/ReciboDialog";
+import { CurrencyInput } from "@/components/CurrencyInput";
 
 interface Props {
   vendaId: string | null;
