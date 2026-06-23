@@ -78,6 +78,7 @@ function EntregasPage() {
     if (!c) return;
     setDestinatario(c.nome ?? "");
     setTelefone(c.telefone ?? "");
+    setReferencia(c.ponto_referencia ?? "");
     setEndereco({
       cep: c.cep ?? "", logradouro: c.logradouro ?? "", numero: c.numero ?? "",
       complemento: c.complemento ?? "", bairro: c.bairro ?? "", cidade: c.cidade ?? "", uf: c.uf ?? "",
