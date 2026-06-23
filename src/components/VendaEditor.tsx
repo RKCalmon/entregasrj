@@ -94,8 +94,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   useEffect(() => {
     if (venda) {
-      setTaxaEntrega(String(venda.taxa_entrega ?? 0));
-      setDesconto(String(venda.desconto ?? 0));
+      setTaxaEntrega(Number(venda.taxa_entrega ?? 0));
+      setDesconto(Number(venda.desconto ?? 0));
     }
   }, [venda?.id]);
 
@@ -106,7 +106,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       setCreatedVendaId(null);
       setDraftClienteId(draft?.clienteId ?? null);
       setWasFinalized(false);
-      setValorRecebido("");
+      setValorRecebido(0);
     }
   }, [vendaId, open, draft?.tipo, draft?.sessaoCaixaId, draft?.mesaNumero, draft?.clienteId]);
 
