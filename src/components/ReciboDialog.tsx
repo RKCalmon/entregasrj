@@ -73,6 +73,12 @@ export function ReciboDialog({ vendaId, onClose }: Props) {
     if (Number(v.taxa_entrega ?? 0) > 0) lines.push(row("Taxa entrega:", money(Number(v.taxa_entrega))));
     lines.push(row("TOTAL:", money(Number(v.total ?? 0))));
     lines.push(row("Pagamento:", String(v.forma_pagamento ?? "").toUpperCase()));
+    if (String(v.forma_pagamento) === "dinheiro" && Number(v.valor_recebido ?? 0) > 0) {
+      const recebido = Number(v.valor_recebido);
+      const troco = Math.max(0, recebido - Number(v.total ?? 0));
+      lines.push(row("Valor recebido:", money(recebido)));
+      lines.push(row("Troco:", money(troco)));
+    }
     if (isEntrega) {
       lines.push("");
       lines.push(sep("="));
