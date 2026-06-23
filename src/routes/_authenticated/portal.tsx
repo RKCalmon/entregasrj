@@ -1,0 +1,84 @@
+import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useState } from "react";
+import { Menu, User, ShoppingBag, Wallet, LogOut, Home } from "lucide-react";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { useEmpresa } from "@/hooks/useEmpresa";
+
+export const Route = createFileRoute("/_authenticated/portal")({
+  head: () => ({ meta: [{ title: "Minha conta — Gestão Total" }] }),
+  component: PortalLayout,
+});
+
+function PortalLayout() {
+  const { profile } = useAuth();
+  const { data: empresa } = useEmpresa();
+  const navigate = useNavigate();
+  const pathname = useRouterState({ select: (r) => r.location.pathname });
+  const [open, setOpen] = useState(false);
+  const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
+
+  const items = [
+    { to: "/portal", label: "Início", icon: Home, exact: true },
+    { to: "/portal/dados", label: "Meus dados", icon: User },
+    { to: "/portal/pedidos", label: "Meus pedidos", icon: ShoppingBag },
+    { to: "/portal/conta", label: "Minha conta", icon: Wallet },
+  ];
+
+  async function sair() {
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
+  }
+
+  const isActive = (to: string, exact?: boolean) =>
+    exact ? pathname === to : pathname === to || pathname.startsWith(to + "/");
+
+  return (
+    <div className="min-h-screen flex flex-col bg-background">
+      <header className="h-14 flex items-center justify-between border-b bg-card sticky top-0 z-10 px-3">
+        <div className="flex items-center gap-2 min-w-0">
+          {empresa?.logo_url ? (
+            <img src={empresa.logo_url} alt="" className="h-8 w-8 rounded object-contain bg-white border" />
+          ) : null}
+          <span className="font-semibold truncate">{empresaNome}</span>
+        </div>
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="Menu">
+              <Menu className="h-6 w-6" />
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="right" className="w-72">
+            <SheetHeader>
+              <SheetTitle>Olá, {profile?.nome?.split(" ")[0] ?? "cliente"}!</SheetTitle>
+            </SheetHeader>
+            <nav className="mt-6 flex flex-col gap-1">
+              {items.map((it) => (
+                <Link
+                  key={it.to}
+                  to={it.to}
+                  onClick={() => setOpen(false)}
+                  className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm ${
+                    isActive(it.to, it.exact) ? "bg-accent font-medium" : "hover:bg-accent/50"
+                  }`}
+                >
+                  <it.icon className="h-4 w-4" />
+                  {it.label}
+                </Link>
+              ))}
+              <Button variant="outline" className="mt-4" onClick={sair}>
+                <LogOut className="h-4 w-4 mr-2" /> Sair
+              </Button>
+            </nav>
+          </SheetContent>
+        </Sheet>
+      </header>
+
+      <main className="flex-1 p-4 max-w-2xl w-full mx-auto">
+        <Outlet />
+      </main>
+    </div>
+  );
+}

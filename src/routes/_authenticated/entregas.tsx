@@ -55,7 +55,7 @@ function EntregasPage() {
   const { data: clientes = [] } = useQuery({
     queryKey: ["clientes_basico"],
     queryFn: async () => {
-      const { data } = await supabase.from("clientes").select("id, nome, telefone, cep, logradouro, numero, complemento, bairro, cidade, uf").eq("ativo", true).order("nome");
+      const { data } = await supabase.from("clientes").select("id, nome, telefone, cep, logradouro, numero, complemento, bairro, cidade, uf, ponto_referencia").eq("ativo", true).order("nome");
       return data ?? [];
     },
   });
@@ -78,6 +78,7 @@ function EntregasPage() {
     if (!c) return;
     setDestinatario(c.nome ?? "");
     setTelefone(c.telefone ?? "");
+    setReferencia(c.ponto_referencia ?? "");
     setEndereco({
       cep: c.cep ?? "", logradouro: c.logradouro ?? "", numero: c.numero ?? "",
       complemento: c.complemento ?? "", bairro: c.bairro ?? "", cidade: c.cidade ?? "", uf: c.uf ?? "",

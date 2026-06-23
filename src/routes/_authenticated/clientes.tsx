@@ -38,7 +38,7 @@ interface Cliente {
 
 const empty = {
   nome: "", cpf: "", telefone: "", whatsapp: "", email: "",
-  limite_fiado: "0", observacoes: "", ativo: true, ...emptyEndereco,
+  limite_fiado: "0", observacoes: "", ponto_referencia: "", ativo: true, ...emptyEndereco,
 };
 
 function ClientesPage() {
@@ -83,6 +83,7 @@ function ClientesPage() {
       email: data.email ?? "",
       limite_fiado: String(data.limite_fiado ?? 0),
       observacoes: data.observacoes ?? "",
+      ponto_referencia: (data as any).ponto_referencia ?? "",
       ativo: data.ativo,
       cep: data.cep ?? "",
       logradouro: data.logradouro ?? "",
@@ -107,6 +108,7 @@ function ClientesPage() {
       email: form.email || null,
       limite_fiado: Number(form.limite_fiado) || 0,
       observacoes: form.observacoes || null,
+      ponto_referencia: form.ponto_referencia || null,
       ativo: form.ativo,
       cep: onlyDigits(form.cep) || null,
       logradouro: form.logradouro || null,
@@ -259,6 +261,16 @@ function ClientesPage() {
             <div>
               <h3 className="text-sm font-semibold mb-2">Endereço</h3>
               <EnderecoFields value={endereco} onChange={(v) => setForm({ ...form, ...v })} />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Ponto de Referência</Label>
+              <Textarea
+                rows={2}
+                value={form.ponto_referencia}
+                onChange={(e) => setForm({ ...form, ponto_referencia: e.target.value })}
+                placeholder="Ex: próximo à padaria, portão azul, em frente à praça..."
+              />
             </div>
 
             <div className="space-y-2">

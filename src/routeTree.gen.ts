@@ -15,6 +15,7 @@ import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedTrocarSenhaRouteImport } from './routes/_authenticated/trocar-senha'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as AuthenticatedProdutosRouteImport } from './routes/_authenticated/produtos'
+import { Route as AuthenticatedPortalRouteImport } from './routes/_authenticated/portal'
 import { Route as AuthenticatedPdvRouteImport } from './routes/_authenticated/pdv'
 import { Route as AuthenticatedFornecedoresRouteImport } from './routes/_authenticated/fornecedores'
 import { Route as AuthenticatedFiadoRouteImport } from './routes/_authenticated/fiado'
@@ -26,6 +27,10 @@ import { Route as AuthenticatedClientesRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedCategoriasRouteImport } from './routes/_authenticated/categorias'
 import { Route as AuthenticatedCargosRouteImport } from './routes/_authenticated/cargos'
 import { Route as AuthenticatedCaixaRouteImport } from './routes/_authenticated/caixa'
+import { Route as AuthenticatedPortalIndexRouteImport } from './routes/_authenticated/portal.index'
+import { Route as AuthenticatedPortalPedidosRouteImport } from './routes/_authenticated/portal.pedidos'
+import { Route as AuthenticatedPortalDadosRouteImport } from './routes/_authenticated/portal.dados'
+import { Route as AuthenticatedPortalContaRouteImport } from './routes/_authenticated/portal.conta'
 
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
@@ -55,6 +60,11 @@ const AuthenticatedRelatoriosRoute = AuthenticatedRelatoriosRouteImport.update({
 const AuthenticatedProdutosRoute = AuthenticatedProdutosRouteImport.update({
   id: '/produtos',
   path: '/produtos',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedPortalRoute = AuthenticatedPortalRouteImport.update({
+  id: '/portal',
+  path: '/portal',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedPdvRoute = AuthenticatedPdvRouteImport.update({
@@ -114,6 +124,30 @@ const AuthenticatedCaixaRoute = AuthenticatedCaixaRouteImport.update({
   path: '/caixa',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPortalIndexRoute =
+  AuthenticatedPortalIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedPortalRoute,
+  } as any)
+const AuthenticatedPortalPedidosRoute =
+  AuthenticatedPortalPedidosRouteImport.update({
+    id: '/pedidos',
+    path: '/pedidos',
+    getParentRoute: () => AuthenticatedPortalRoute,
+  } as any)
+const AuthenticatedPortalDadosRoute =
+  AuthenticatedPortalDadosRouteImport.update({
+    id: '/dados',
+    path: '/dados',
+    getParentRoute: () => AuthenticatedPortalRoute,
+  } as any)
+const AuthenticatedPortalContaRoute =
+  AuthenticatedPortalContaRouteImport.update({
+    id: '/conta',
+    path: '/conta',
+    getParentRoute: () => AuthenticatedPortalRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -129,9 +163,14 @@ export interface FileRoutesByFullPath {
   '/fiado': typeof AuthenticatedFiadoRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/pdv': typeof AuthenticatedPdvRoute
+  '/portal': typeof AuthenticatedPortalRouteWithChildren
   '/produtos': typeof AuthenticatedProdutosRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
+  '/portal/conta': typeof AuthenticatedPortalContaRoute
+  '/portal/dados': typeof AuthenticatedPortalDadosRoute
+  '/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
+  '/portal/': typeof AuthenticatedPortalIndexRoute
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
@@ -150,6 +189,10 @@ export interface FileRoutesByTo {
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
   '/': typeof AuthenticatedIndexRoute
+  '/portal/conta': typeof AuthenticatedPortalContaRoute
+  '/portal/dados': typeof AuthenticatedPortalDadosRoute
+  '/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
+  '/portal': typeof AuthenticatedPortalIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -166,10 +209,15 @@ export interface FileRoutesById {
   '/_authenticated/fiado': typeof AuthenticatedFiadoRoute
   '/_authenticated/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/_authenticated/pdv': typeof AuthenticatedPdvRoute
+  '/_authenticated/portal': typeof AuthenticatedPortalRouteWithChildren
   '/_authenticated/produtos': typeof AuthenticatedProdutosRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/_authenticated/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/portal/conta': typeof AuthenticatedPortalContaRoute
+  '/_authenticated/portal/dados': typeof AuthenticatedPortalDadosRoute
+  '/_authenticated/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
+  '/_authenticated/portal/': typeof AuthenticatedPortalIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -187,9 +235,14 @@ export interface FileRouteTypes {
     | '/fiado'
     | '/fornecedores'
     | '/pdv'
+    | '/portal'
     | '/produtos'
     | '/relatorios'
     | '/trocar-senha'
+    | '/portal/conta'
+    | '/portal/dados'
+    | '/portal/pedidos'
+    | '/portal/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
@@ -208,6 +261,10 @@ export interface FileRouteTypes {
     | '/relatorios'
     | '/trocar-senha'
     | '/'
+    | '/portal/conta'
+    | '/portal/dados'
+    | '/portal/pedidos'
+    | '/portal'
   id:
     | '__root__'
     | '/_authenticated'
@@ -223,10 +280,15 @@ export interface FileRouteTypes {
     | '/_authenticated/fiado'
     | '/_authenticated/fornecedores'
     | '/_authenticated/pdv'
+    | '/_authenticated/portal'
     | '/_authenticated/produtos'
     | '/_authenticated/relatorios'
     | '/_authenticated/trocar-senha'
     | '/_authenticated/'
+    | '/_authenticated/portal/conta'
+    | '/_authenticated/portal/dados'
+    | '/_authenticated/portal/pedidos'
+    | '/_authenticated/portal/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -276,6 +338,13 @@ declare module '@tanstack/react-router' {
       path: '/produtos'
       fullPath: '/produtos'
       preLoaderRoute: typeof AuthenticatedProdutosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/portal': {
+      id: '/_authenticated/portal'
+      path: '/portal'
+      fullPath: '/portal'
+      preLoaderRoute: typeof AuthenticatedPortalRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/pdv': {
@@ -355,8 +424,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCaixaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/portal/': {
+      id: '/_authenticated/portal/'
+      path: '/'
+      fullPath: '/portal/'
+      preLoaderRoute: typeof AuthenticatedPortalIndexRouteImport
+      parentRoute: typeof AuthenticatedPortalRoute
+    }
+    '/_authenticated/portal/pedidos': {
+      id: '/_authenticated/portal/pedidos'
+      path: '/pedidos'
+      fullPath: '/portal/pedidos'
+      preLoaderRoute: typeof AuthenticatedPortalPedidosRouteImport
+      parentRoute: typeof AuthenticatedPortalRoute
+    }
+    '/_authenticated/portal/dados': {
+      id: '/_authenticated/portal/dados'
+      path: '/dados'
+      fullPath: '/portal/dados'
+      preLoaderRoute: typeof AuthenticatedPortalDadosRouteImport
+      parentRoute: typeof AuthenticatedPortalRoute
+    }
+    '/_authenticated/portal/conta': {
+      id: '/_authenticated/portal/conta'
+      path: '/conta'
+      fullPath: '/portal/conta'
+      preLoaderRoute: typeof AuthenticatedPortalContaRouteImport
+      parentRoute: typeof AuthenticatedPortalRoute
+    }
   }
 }
+
+interface AuthenticatedPortalRouteChildren {
+  AuthenticatedPortalContaRoute: typeof AuthenticatedPortalContaRoute
+  AuthenticatedPortalDadosRoute: typeof AuthenticatedPortalDadosRoute
+  AuthenticatedPortalPedidosRoute: typeof AuthenticatedPortalPedidosRoute
+  AuthenticatedPortalIndexRoute: typeof AuthenticatedPortalIndexRoute
+}
+
+const AuthenticatedPortalRouteChildren: AuthenticatedPortalRouteChildren = {
+  AuthenticatedPortalContaRoute: AuthenticatedPortalContaRoute,
+  AuthenticatedPortalDadosRoute: AuthenticatedPortalDadosRoute,
+  AuthenticatedPortalPedidosRoute: AuthenticatedPortalPedidosRoute,
+  AuthenticatedPortalIndexRoute: AuthenticatedPortalIndexRoute,
+}
+
+const AuthenticatedPortalRouteWithChildren =
+  AuthenticatedPortalRoute._addFileChildren(AuthenticatedPortalRouteChildren)
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedCaixaRoute: typeof AuthenticatedCaixaRoute
@@ -370,6 +484,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFiadoRoute: typeof AuthenticatedFiadoRoute
   AuthenticatedFornecedoresRoute: typeof AuthenticatedFornecedoresRoute
   AuthenticatedPdvRoute: typeof AuthenticatedPdvRoute
+  AuthenticatedPortalRoute: typeof AuthenticatedPortalRouteWithChildren
   AuthenticatedProdutosRoute: typeof AuthenticatedProdutosRoute
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
   AuthenticatedTrocarSenhaRoute: typeof AuthenticatedTrocarSenhaRoute
@@ -388,6 +503,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFiadoRoute: AuthenticatedFiadoRoute,
   AuthenticatedFornecedoresRoute: AuthenticatedFornecedoresRoute,
   AuthenticatedPdvRoute: AuthenticatedPdvRoute,
+  AuthenticatedPortalRoute: AuthenticatedPortalRouteWithChildren,
   AuthenticatedProdutosRoute: AuthenticatedProdutosRoute,
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
   AuthenticatedTrocarSenhaRoute: AuthenticatedTrocarSenhaRoute,
