@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ReciboDialog } from "@/components/ReciboDialog";
+import { CurrencyInput } from "@/components/CurrencyInput";
 
 interface Props {
   vendaId: string | null;
@@ -36,10 +37,10 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const [createdVendaId, setCreatedVendaId] = useState<string | null>(null);
   const currentVendaId = vendaId ?? createdVendaId;
   const [busca, setBusca] = useState("");
-  const [desconto, setDesconto] = useState("0");
-  const [taxaEntrega, setTaxaEntrega] = useState("0");
+  const [desconto, setDesconto] = useState<number>(0);
+  const [taxaEntrega, setTaxaEntrega] = useState<number>(0);
   const [formaPagto, setFormaPagto] = useState("dinheiro");
-  const [valorRecebido, setValorRecebido] = useState("");
+  const [valorRecebido, setValorRecebido] = useState<number>(0);
   const [reciboId, setReciboId] = useState<string | null>(null);
   const [wasFinalized, setWasFinalized] = useState(false);
   const [draftClienteId, setDraftClienteId] = useState<string | null>(draft?.clienteId ?? null);
@@ -93,8 +94,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   useEffect(() => {
     if (venda) {
-      setTaxaEntrega(String(venda.taxa_entrega ?? 0));
-      setDesconto(String(venda.desconto ?? 0));
+      setTaxaEntrega(Number(venda.taxa_entrega ?? 0));
+      setDesconto(Number(venda.desconto ?? 0));
     }
   }, [venda?.id]);
 
@@ -105,7 +106,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       setCreatedVendaId(null);
       setDraftClienteId(draft?.clienteId ?? null);
       setWasFinalized(false);
-      setValorRecebido("");
+      setValorRecebido(0);
     }
   }, [vendaId, open, draft?.tipo, draft?.sessaoCaixaId, draft?.mesaNumero, draft?.clienteId]);
 
@@ -197,6 +198,9 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       _taxa_entrega: Number(taxaEntrega || 0),
     });
     if (error) return toast.error(error.message);
+    if (formaPagto === "dinheiro" && valorRecebido > 0) {
+      await supabase.from("vendas").update({ valor_recebido: valorRecebido } as any).eq("id", currentVendaId);
+    }
     toast.success("Venda finalizada");
     setWasFinalized(true);
     setReciboId(currentVendaId);
@@ -334,12 +338,12 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
           <div className="grid md:grid-cols-4 gap-3">
             <div>
               <Label>Desconto</Label>
-              <Input type="number" step="0.01" value={desconto} onChange={(e) => setDesconto(e.target.value)} disabled={!canEdit} />
+              <CurrencyInput value={desconto} onChange={setDesconto} disabled={!canEdit} />
             </div>
             {vendaTipo === "entrega" && (
               <div>
                 <Label>Taxa entrega</Label>
-                <Input type="number" step="0.01" value={taxaEntrega} onChange={(e) => setTaxaEntrega(e.target.value)} disabled={!canEdit} />
+                <CurrencyInput value={taxaEntrega} onChange={setTaxaEntrega} disabled={!canEdit} />
               </div>
             )}
             <div>
@@ -367,21 +371,11 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             <div className="grid md:grid-cols-2 gap-3 mt-3">
               <div>
                 <Label>Valor recebido</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={valorRecebido}
-                  onChange={(e) => setValorRecebido(e.target.value)}
-                  disabled={!canEdit}
-                  placeholder="0,00"
-                />
+                <CurrencyInput value={valorRecebido} onChange={setValorRecebido} disabled={!canEdit} />
               </div>
               <div>
                 <Label>Troco</Label>
-                <Input
-                  readOnly
-                  value={fmt(Math.max(0, Number(valorRecebido || 0) - subtotal))}
-                />
+                <Input readOnly value={fmt(Math.max(0, Number(valorRecebido || 0) - total))} />
               </div>
             </div>
           )}
