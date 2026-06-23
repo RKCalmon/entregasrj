@@ -335,12 +335,12 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
           <div className="grid md:grid-cols-4 gap-3">
             <div>
               <Label>Desconto</Label>
-              <Input type="number" step="0.01" value={desconto} onChange={(e) => setDesconto(e.target.value)} disabled={!canEdit} />
+              <CurrencyInput value={desconto} onChange={setDesconto} disabled={!canEdit} />
             </div>
             {vendaTipo === "entrega" && (
               <div>
                 <Label>Taxa entrega</Label>
-                <Input type="number" step="0.01" value={taxaEntrega} onChange={(e) => setTaxaEntrega(e.target.value)} disabled={!canEdit} />
+                <CurrencyInput value={taxaEntrega} onChange={setTaxaEntrega} disabled={!canEdit} />
               </div>
             )}
             <div>
@@ -368,21 +368,11 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             <div className="grid md:grid-cols-2 gap-3 mt-3">
               <div>
                 <Label>Valor recebido</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={valorRecebido}
-                  onChange={(e) => setValorRecebido(e.target.value)}
-                  disabled={!canEdit}
-                  placeholder="0,00"
-                />
+                <CurrencyInput value={valorRecebido} onChange={setValorRecebido} disabled={!canEdit} />
               </div>
               <div>
                 <Label>Troco</Label>
-                <Input
-                  readOnly
-                  value={fmt(Math.max(0, Number(valorRecebido || 0) - subtotal))}
-                />
+                <Input readOnly value={fmt(Math.max(0, Number(valorRecebido || 0) - total))} />
               </div>
             </div>
           )}
