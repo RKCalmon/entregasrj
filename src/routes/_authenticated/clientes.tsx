@@ -108,6 +108,7 @@ function ClientesPage() {
       email: form.email || null,
       limite_fiado: Number(form.limite_fiado) || 0,
       observacoes: form.observacoes || null,
+      ponto_referencia: form.ponto_referencia || null,
       ativo: form.ativo,
       cep: onlyDigits(form.cep) || null,
       logradouro: form.logradouro || null,
