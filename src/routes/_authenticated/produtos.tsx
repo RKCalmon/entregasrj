@@ -46,6 +46,8 @@ const empty = {
 
 function ProdutosPage() {
   const qc = useQueryClient();
+  const navigate = Route.useNavigate();
+  const { edit: editParam } = Route.useSearch();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty });
