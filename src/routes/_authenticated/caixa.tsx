@@ -305,6 +305,15 @@ function CaixaPage() {
           </div>
         </div>
       )}
+
+      <FechamentoCaixaDialog
+        sessaoId={relatorioSessaoId}
+        open={!!relatorioSessaoId}
+        onClose={() => {
+          setRelatorioSessaoId(null);
+          navigate({ to: "/" });
+        }}
+      />
     </div>
   );
 }
