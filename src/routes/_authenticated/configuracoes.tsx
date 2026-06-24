@@ -115,7 +115,8 @@ function ConfiguracoesPage() {
         cidade: endereco.cidade || null,
         uf: endereco.uf || null,
         logo_url: logoUrl,
-      })
+        mensagem_fale_conosco: mensagemFaleConosco.trim() || null,
+      } as any)
       .eq("id", true);
     setSaving(false);
     if (error) return toast.error("Erro ao salvar: " + error.message);
