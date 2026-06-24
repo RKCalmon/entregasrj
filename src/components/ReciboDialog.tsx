@@ -17,8 +17,8 @@ import { Printer } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { printThermal, row, center, sep, money } from "@/lib/thermalPrint";
-import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+
 
 interface Props {
   vendaId: string | null;
