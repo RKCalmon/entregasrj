@@ -54,6 +54,31 @@ function ClientesPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty });
   const [search, setSearch] = useState("");
+  const [inlineDups, setInlineDups] = useState<DuplicateItem[]>([]);
+
+  // Verificação automática de duplicidade enquanto digita (debounce 500ms)
+  useEffect(() => {
+    if (!open) { setInlineDups([]); return; }
+    const cpf = onlyDigits(form.cpf);
+    const tel = onlyDigits(form.telefone);
+    const wa = onlyDigits(form.whatsapp);
+    if (!cpf && tel.length < 10 && wa.length < 10) {
+      setInlineDups([]);
+      return;
+    }
+    const handle = setTimeout(async () => {
+      try {
+        const dups = await findDuplicates({
+          cpfCnpj: cpf.length === 11 ? cpf : undefined,
+          telefone: tel.length >= 10 ? tel : undefined,
+          whatsapp: wa.length >= 10 ? wa : undefined,
+          excludeClienteId: editId ?? undefined,
+        });
+        setInlineDups(dups);
+      } catch { /* silencioso */ }
+    }, 500);
+    return () => clearTimeout(handle);
+  }, [open, form.cpf, form.telefone, form.whatsapp, editId]);
 
   const { data: clientes = [], isLoading } = useQuery({
     queryKey: ["clientes"],
