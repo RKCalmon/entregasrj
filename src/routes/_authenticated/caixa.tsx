@@ -28,6 +28,7 @@ const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curren
 
 function CaixaPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { data: caixa, isLoading } = useCaixaAberto();
   const { data: empresa } = useEmpresa();
   const [abrirValor, setAbrirValor] = useState("0");
@@ -38,6 +39,7 @@ function CaixaPage() {
   const [movValor, setMovValor] = useState("");
   const [movDesc, setMovDesc] = useState("");
   const [loading, setLoading] = useState(false);
+  const [relatorioSessaoId, setRelatorioSessaoId] = useState<string | null>(null);
 
   const { data: movimentos = [] } = useQuery({
     queryKey: ["caixa_movimentos", caixa?.id],
