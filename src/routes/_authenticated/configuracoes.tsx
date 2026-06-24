@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { EnderecoFields, type EnderecoData, emptyEndereco } from "@/components/EnderecoFields";
 import { formatCNPJ, formatPhone, isValidCNPJ, onlyDigits } from "@/lib/validators";
 import { toast } from "sonner";
+import { Textarea } from "@/components/ui/textarea";
 import { Upload, ShieldAlert } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
@@ -34,6 +35,7 @@ function ConfiguracoesPage() {
   const [email, setEmail] = useState("");
   const [endereco, setEndereco] = useState<EnderecoData>(emptyEndereco);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [mensagemFaleConosco, setMensagemFaleConosco] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
 
@@ -57,6 +59,7 @@ function ConfiguracoesPage() {
       uf: empresa.uf ?? "",
     });
     setLogoUrl(empresa.logo_url ?? null);
+    setMensagemFaleConosco((empresa as any).mensagem_fale_conosco ?? "");
   }, [empresa]);
 
   if (loading) return null;
@@ -112,7 +115,8 @@ function ConfiguracoesPage() {
         cidade: endereco.cidade || null,
         uf: endereco.uf || null,
         logo_url: logoUrl,
-      })
+        mensagem_fale_conosco: mensagemFaleConosco.trim() || null,
+      } as any)
       .eq("id", true);
     setSaving(false);
     if (error) return toast.error("Erro ao salvar: " + error.message);
@@ -178,6 +182,23 @@ function ConfiguracoesPage() {
           <EnderecoFields value={endereco} onChange={setEndereco} />
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Mensagem "Fale conosco"</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          <Label>Mensagem enviada quando o cliente clica em "Fale conosco" no portal</Label>
+          <Textarea
+            rows={3}
+            value={mensagemFaleConosco}
+            onChange={(e) => setMensagemFaleConosco(e.target.value)}
+            placeholder="Olá {nome}, estou precisando de ajuda, favor me retornar assim que possível"
+          />
+          <p className="text-xs text-muted-foreground">
+            Use <code className="px-1 rounded bg-muted">{"{nome}"}</code> para inserir automaticamente o nome fantasia do depósito.
+          </p>
+        </CardContent>
+      </Card>
+
 
       <div className="flex justify-end">
         <Button onClick={handleSave} disabled={saving}>{saving ? "Salvando..." : "Salvar configurações"}</Button>

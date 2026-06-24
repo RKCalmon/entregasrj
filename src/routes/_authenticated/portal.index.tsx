@@ -41,9 +41,13 @@ function PortalHome() {
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "nosso sistema";
 
   const whatsappEmpresa = (empresa?.whatsapp ?? "").replace(/\D/g, "");
-  const msg = encodeURIComponent(
-    `Olá ${empresaNome}, Estou precisando de ajuda, favor me retornar assim que possível`,
-  );
+  const template =
+    (empresa as any)?.mensagem_fale_conosco?.trim() ||
+    "Olá {nome}, estou precisando de ajuda, favor me retornar assim que possível";
+  const mensagemFinal = template
+    .replace(/\{nome\}/gi, empresaNome)
+    .replace(/\{nome_fantasia\}/gi, empresaNome);
+  const msg = encodeURIComponent(mensagemFinal);
   const waUrl = whatsappEmpresa
     ? `https://wa.me/${whatsappEmpresa.startsWith("55") ? whatsappEmpresa : "55" + whatsappEmpresa}?text=${msg}`
     : null;
