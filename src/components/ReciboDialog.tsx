@@ -28,9 +28,9 @@ interface Props {
 const fmt = (n: number) => money(n);
 
 export function ReciboDialog({ vendaId, onClose }: Props) {
-  const navigate = useNavigate();
   const { data: empresa } = useEmpresa();
   const [askSegundaVia, setAskSegundaVia] = useState(false);
+
   const { data: venda } = useQuery({
     queryKey: ["recibo", vendaId],
     enabled: !!vendaId,
