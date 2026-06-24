@@ -18,6 +18,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto } from "@/lib/usuarios.functions";
 import { useAuth } from "@/hooks/useAuth";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCurrency } from "@/lib/validators";
+import { findDuplicates } from "@/lib/duplicateCheck";
+import { useDuplicateConfirm } from "@/components/DuplicateConfirm";
 
 export const Route = createFileRoute("/_authenticated/clientes")({
   head: () => ({ meta: [{ title: "Clientes — Gestão Total" }] }),
@@ -47,6 +49,7 @@ function ClientesPage() {
   const criarAuth = useServerFn(criarUsuarioAuth);
   const resetSenha = useServerFn(resetarSenhaUsuario);
   const excluirCompleto = useServerFn(excluirUsuarioCompleto);
+  const dupConfirm = useDuplicateConfirm();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty });
@@ -99,6 +102,15 @@ function ClientesPage() {
   async function save() {
     if (!form.nome.trim()) return toast.error("Nome é obrigatório");
     if (form.cpf && !isValidCPF(form.cpf)) return toast.error("CPF inválido");
+
+    const dups = await findDuplicates({
+      cpfCnpj: form.cpf,
+      telefone: form.telefone,
+      whatsapp: form.whatsapp,
+      excludeClienteId: editId ?? undefined,
+    });
+    if (!(await dupConfirm.confirm(dups))) return;
+
 
     const payload: any = {
       nome: form.nome,
@@ -285,6 +297,7 @@ function ClientesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {dupConfirm.Dialog}
     </div>
   );
 }
