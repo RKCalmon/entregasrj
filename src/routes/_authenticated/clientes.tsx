@@ -295,6 +295,23 @@ function ClientesPage() {
               </div>
             </div>
 
+            {inlineDups.length > 0 && (
+              <div className="rounded-md border border-warning bg-warning/10 p-3 text-sm">
+                <p className="font-semibold text-warning-foreground">
+                  ⚠ Já existe(m) cadastro(s) com os dados informados:
+                </p>
+                <ul className="list-disc pl-5 mt-1 text-xs">
+                  {inlineDups.map((i, k) => (
+                    <li key={k}>
+                      <strong>{i.campo}:</strong> {i.valor} — {i.tabela}
+                      {i.nome ? ` (${i.nome})` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+
             <div>
               <h3 className="text-sm font-semibold mb-2">Endereço</h3>
               <EnderecoFields value={endereco} onChange={(v) => setForm({ ...form, ...v })} />
