@@ -78,7 +78,7 @@ function PortalLayout() {
           </SheetTrigger>
           <SheetContent side="right" className="w-72">
             <SheetHeader>
-              <SheetTitle>Olá, {profile?.nome?.split(" ")[0] ?? "cliente"}!</SheetTitle>
+              <SheetTitle>Olá, {primeiroNome}!</SheetTitle>
             </SheetHeader>
             <nav className="mt-6 flex flex-col gap-1">
               {items.map((it) => (
