@@ -303,6 +303,7 @@ export type Database = {
           id: boolean
           logo_url: string | null
           logradouro: string | null
+          mensagem_fale_conosco: string | null
           nome_fantasia: string | null
           numero: string | null
           razao_social: string | null
@@ -322,6 +323,7 @@ export type Database = {
           id?: boolean
           logo_url?: string | null
           logradouro?: string | null
+          mensagem_fale_conosco?: string | null
           nome_fantasia?: string | null
           numero?: string | null
           razao_social?: string | null
@@ -341,6 +343,7 @@ export type Database = {
           id?: boolean
           logo_url?: string | null
           logradouro?: string | null
+          mensagem_fale_conosco?: string | null
           nome_fantasia?: string | null
           numero?: string | null
           razao_social?: string | null
