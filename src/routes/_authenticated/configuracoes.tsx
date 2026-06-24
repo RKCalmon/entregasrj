@@ -35,6 +35,7 @@ function ConfiguracoesPage() {
   const [email, setEmail] = useState("");
   const [endereco, setEndereco] = useState<EnderecoData>(emptyEndereco);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [mensagemFaleConosco, setMensagemFaleConosco] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
 
