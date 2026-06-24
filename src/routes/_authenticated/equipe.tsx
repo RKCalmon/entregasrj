@@ -309,6 +309,7 @@ function EquipePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {dupConfirm.Dialog}
     </div>
   );
 }

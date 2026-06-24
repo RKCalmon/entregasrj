@@ -16,6 +16,8 @@ import { Plus, Pencil, Trash2, Search, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { formatCNPJ, formatCPF, formatPhone, isValidCNPJ, isValidCPF, onlyDigits } from "@/lib/validators";
+import { findDuplicates } from "@/lib/duplicateCheck";
+import { useDuplicateConfirm } from "@/components/DuplicateConfirm";
 import { buscarCNPJ } from "@/lib/api/brasil";
 
 export const Route = createFileRoute("/_authenticated/fornecedores")({
@@ -42,6 +44,7 @@ const empty = {
 
 function FornecedoresPage() {
   const qc = useQueryClient();
+  const dupConfirm = useDuplicateConfirm();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty });
@@ -122,6 +125,15 @@ function FornecedoresPage() {
       const ok = form.tipo === "PJ" ? isValidCNPJ(form.cnpj_cpf) : isValidCPF(form.cnpj_cpf);
       if (!ok) return toast.error(form.tipo === "PJ" ? "CNPJ inválido" : "CPF inválido");
     }
+
+    const dups = await findDuplicates({
+      cpfCnpj: form.cnpj_cpf,
+      telefone: form.telefone,
+      whatsapp: form.whatsapp,
+      excludeFornecedorId: editId ?? undefined,
+    });
+    if (!(await dupConfirm.confirm(dups))) return;
+
 
     const payload: any = {
       tipo: form.tipo,
