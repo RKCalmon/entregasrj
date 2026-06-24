@@ -89,11 +89,20 @@ function Dashboard() {
             {(stats?.estoqueBaixo ?? []).length === 0 ? (
               <p className="text-sm text-muted-foreground">Nenhum produto com estoque crítico.</p>
             ) : (
-              <ul className="space-y-2">
+              <ul className="divide-y">
                 {stats!.estoqueBaixo.map((p: any) => (
-                  <li key={p.id} className="flex items-center justify-between text-sm">
-                    <span>{p.descricao}</span>
-                    <span className="font-mono text-warning">{p.estoque_atual}</span>
+                  <li key={p.id}>
+                    <Link
+                      to="/produtos"
+                      search={{ edit: p.id }}
+                      className="flex items-center justify-between text-sm py-2 px-1 rounded hover:bg-muted transition-colors"
+                    >
+                      <span className="font-medium truncate pr-2">{p.descricao}</span>
+                      <span className="font-mono text-xs whitespace-nowrap">
+                        <span className="text-warning font-semibold">{Number(p.estoque_atual)}</span>
+                        <span className="text-muted-foreground"> / mín {Number(p.estoque_minimo)} {p.unidade}</span>
+                      </span>
+                    </Link>
                   </li>
                 ))}
               </ul>
