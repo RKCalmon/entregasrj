@@ -21,6 +21,7 @@ function AuthenticatedLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const isCliente = (profile?.roles ?? []).includes("cliente");
+  useRealtimeSync();
 
   useEffect(() => {
     if (profile?.must_change_password && location.pathname !== "/trocar-senha") {
