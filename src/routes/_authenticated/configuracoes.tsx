@@ -201,6 +201,20 @@ function ConfiguracoesPage() {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader><CardTitle>Mensagem de Divulgação</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Componha uma mensagem com imagem e envie para o WhatsApp dos clientes selecionados.
+            Cada conversa abre em uma nova aba do WhatsApp Web já com a mensagem digitada.
+          </p>
+          <Button variant="outline" onClick={() => setDivulgacaoOpen(true)}>
+            <Megaphone className="h-4 w-4 mr-2" /> Abrir mensagem de divulgação
+          </Button>
+        </CardContent>
+      </Card>
+
+      <DivulgacaoDialog open={divulgacaoOpen} onOpenChange={setDivulgacaoOpen} />
 
       <div className="flex justify-end">
         <Button onClick={handleSave} disabled={saving}>{saving ? "Salvando..." : "Salvar configurações"}</Button>
