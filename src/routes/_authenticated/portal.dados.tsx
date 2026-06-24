@@ -57,6 +57,7 @@ function MeusDados() {
       <p className="text-xs text-muted-foreground">
         Para atualizar seus dados, procure o atendente.
       </p>
+      <BackToPortal />
     </div>
   );
 }
