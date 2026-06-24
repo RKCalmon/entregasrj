@@ -4,6 +4,7 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -20,6 +21,7 @@ function AuthenticatedLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const isCliente = (profile?.roles ?? []).includes("cliente");
+  useRealtimeSync();
 
   useEffect(() => {
     if (profile?.must_change_password && location.pathname !== "/trocar-senha") {

@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCPF, formatPhone } from "@/lib/validators";
+import { BackToPortal } from "@/components/BackToPortal";
 
 export const Route = createFileRoute("/_authenticated/portal/dados")({
   head: () => ({ meta: [{ title: "Meus dados — Minha conta" }] }),
@@ -56,6 +57,7 @@ function MeusDados() {
       <p className="text-xs text-muted-foreground">
         Para atualizar seus dados, procure o atendente.
       </p>
+      <BackToPortal />
     </div>
   );
 }

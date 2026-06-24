@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { BackToPortal } from "@/components/BackToPortal";
 
 export const Route = createFileRoute("/_authenticated/portal/pedidos")({
   head: () => ({ meta: [{ title: "Meus pedidos — Minha conta" }] }),
@@ -84,6 +85,7 @@ function MeusPedidos() {
           );
         })}
       </div>
+      <BackToPortal />
     </div>
   );
 }

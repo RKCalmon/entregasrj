@@ -64,12 +64,12 @@ function PortalLayout() {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <header className="h-14 flex items-center justify-between border-b bg-card sticky top-0 z-10 px-3">
-        <div className="flex items-center gap-2 min-w-0">
+        <Link to="/portal" className="flex items-center gap-2 min-w-0 hover:opacity-80 transition-opacity">
           {empresa?.logo_url ? (
             <img src={empresa.logo_url} alt="" className="h-8 w-8 rounded object-contain bg-white border" />
           ) : null}
           <span className="font-semibold truncate">{empresaNome}</span>
-        </div>
+        </Link>
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" aria-label="Menu">

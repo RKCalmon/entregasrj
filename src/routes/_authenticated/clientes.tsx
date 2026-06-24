@@ -1,6 +1,6 @@
 import { DocumentoInput } from "@/components/DocumentoInput";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/PageHeader";
@@ -18,7 +18,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto } from "@/lib/usuarios.functions";
 import { useAuth } from "@/hooks/useAuth";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCurrency } from "@/lib/validators";
-import { findDuplicates } from "@/lib/duplicateCheck";
+import { findDuplicates, type DuplicateItem } from "@/lib/duplicateCheck";
 import { useDuplicateConfirm } from "@/components/DuplicateConfirm";
 
 export const Route = createFileRoute("/_authenticated/clientes")({
@@ -54,6 +54,31 @@ function ClientesPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty });
   const [search, setSearch] = useState("");
+  const [inlineDups, setInlineDups] = useState<DuplicateItem[]>([]);
+
+  // Verificação automática de duplicidade enquanto digita (debounce 500ms)
+  useEffect(() => {
+    if (!open) { setInlineDups([]); return; }
+    const cpf = onlyDigits(form.cpf);
+    const tel = onlyDigits(form.telefone);
+    const wa = onlyDigits(form.whatsapp);
+    if (!cpf && tel.length < 10 && wa.length < 10) {
+      setInlineDups([]);
+      return;
+    }
+    const handle = setTimeout(async () => {
+      try {
+        const dups = await findDuplicates({
+          cpfCnpj: cpf.length === 11 ? cpf : undefined,
+          telefone: tel.length >= 10 ? tel : undefined,
+          whatsapp: wa.length >= 10 ? wa : undefined,
+          excludeClienteId: editId ?? undefined,
+        });
+        setInlineDups(dups);
+      } catch { /* silencioso */ }
+    }, 500);
+    return () => clearTimeout(handle);
+  }, [open, form.cpf, form.telefone, form.whatsapp, editId]);
 
   const { data: clientes = [], isLoading } = useQuery({
     queryKey: ["clientes"],
@@ -269,6 +294,23 @@ function ClientesPage() {
                 <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
               </div>
             </div>
+
+            {inlineDups.length > 0 && (
+              <div className="rounded-md border border-warning bg-warning/10 p-3 text-sm">
+                <p className="font-semibold text-warning-foreground">
+                  ⚠ Já existe(m) cadastro(s) com os dados informados:
+                </p>
+                <ul className="list-disc pl-5 mt-1 text-xs">
+                  {inlineDups.map((i, k) => (
+                    <li key={k}>
+                      <strong>{i.campo}:</strong> {i.valor} — {i.tabela}
+                      {i.nome ? ` (${i.nome})` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
 
             <div>
               <h3 className="text-sm font-semibold mb-2">Endereço</h3>
