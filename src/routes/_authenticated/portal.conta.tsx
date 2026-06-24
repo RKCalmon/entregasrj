@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { BackToPortal } from "@/components/BackToPortal";
 
 export const Route = createFileRoute("/_authenticated/portal/conta")({
   head: () => ({ meta: [{ title: "Minha conta — Extrato" }] }),
