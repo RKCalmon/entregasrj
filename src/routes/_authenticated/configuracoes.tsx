@@ -183,6 +183,23 @@ function ConfiguracoesPage() {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader><CardTitle>Mensagem "Fale conosco"</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          <Label>Mensagem enviada quando o cliente clica em "Fale conosco" no portal</Label>
+          <Textarea
+            rows={3}
+            value={mensagemFaleConosco}
+            onChange={(e) => setMensagemFaleConosco(e.target.value)}
+            placeholder="Olá {nome}, estou precisando de ajuda, favor me retornar assim que possível"
+          />
+          <p className="text-xs text-muted-foreground">
+            Use <code className="px-1 rounded bg-muted">{"{nome}"}</code> para inserir automaticamente o nome fantasia do depósito.
+          </p>
+        </CardContent>
+      </Card>
+
+
       <div className="flex justify-end">
         <Button onClick={handleSave} disabled={saving}>{saving ? "Salvando..." : "Salvar configurações"}</Button>
       </div>
