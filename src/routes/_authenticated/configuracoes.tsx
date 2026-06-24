@@ -39,6 +39,7 @@ function ConfiguracoesPage() {
   const [mensagemFaleConosco, setMensagemFaleConosco] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [divulgacaoOpen, setDivulgacaoOpen] = useState(false);
 
   const isMaster = !!profile && (profile as any).roles?.includes("admin");
 
