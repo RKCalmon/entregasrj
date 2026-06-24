@@ -214,7 +214,52 @@ function RelatoriosPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="estoque" className="space-y-4">
+        <TabsContent value="caixas" className="space-y-4">
+          <Card>
+            <CardContent className="p-0 overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Data</TableHead>
+                    <TableHead>Nº</TableHead>
+                    <TableHead>Abertura</TableHead>
+                    <TableHead>Fechamento</TableHead>
+                    <TableHead className="text-right">Abertura (troco)</TableHead>
+                    <TableHead className="text-right">Esperado</TableHead>
+                    <TableHead className="text-right">Contado</TableHead>
+                    <TableHead className="text-right">Diferença</TableHead>
+                    <TableHead className="w-20"></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {lCaixas && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+                  {!lCaixas && caixas.length === 0 && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">Nenhum caixa fechado no período.</TableCell></TableRow>}
+                  {(caixas as any[]).map((c) => {
+                    const dif = Number(c.valor_fechamento ?? 0) - Number(c.valor_esperado ?? 0);
+                    return (
+                      <TableRow key={c.id}>
+                        <TableCell className="text-xs">{c.fechado_em ? new Date(c.fechado_em).toLocaleDateString("pt-BR") : "-"}</TableCell>
+                        <TableCell className="font-bold">{c.numero_dia ?? "-"}</TableCell>
+                        <TableCell className="text-xs">{c.aberto_em ? new Date(c.aberto_em).toLocaleString("pt-BR") : "-"}</TableCell>
+                        <TableCell className="text-xs">{c.fechado_em ? new Date(c.fechado_em).toLocaleString("pt-BR") : "-"}</TableCell>
+                        <TableCell className="text-right">{brl(Number(c.valor_abertura ?? 0))}</TableCell>
+                        <TableCell className="text-right">{brl(Number(c.valor_esperado ?? 0))}</TableCell>
+                        <TableCell className="text-right">{brl(Number(c.valor_fechamento ?? 0))}</TableCell>
+                        <TableCell className={`text-right font-semibold ${dif < 0 ? "text-destructive" : dif > 0 ? "text-success" : ""}`}>{brl(dif)}</TableCell>
+                        <TableCell>
+                          <Button size="sm" variant="outline" onClick={() => setVerCaixaId(c.id)}>
+                            <Eye className="h-3 w-3 mr-1" /> Ver
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             <Card><CardContent className="p-4">
               <div className="text-xs text-muted-foreground">Produtos cadastrados</div>
