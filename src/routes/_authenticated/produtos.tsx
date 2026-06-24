@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/PageHeader";
@@ -16,6 +16,7 @@ import { formatCurrency } from "@/lib/validators";
 
 export const Route = createFileRoute("/_authenticated/produtos")({
   head: () => ({ meta: [{ title: "Produtos — Gestão Total" }] }),
+  validateSearch: (s: Record<string, unknown>) => ({ edit: typeof s.edit === "string" ? s.edit : undefined }),
   component: ProdutosPage,
 });
 
@@ -45,6 +46,8 @@ const empty = {
 
 function ProdutosPage() {
   const qc = useQueryClient();
+  const navigate = Route.useNavigate();
+  const { edit: editParam } = Route.useSearch();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty });
@@ -98,6 +101,19 @@ function ProdutosPage() {
       ativo: p.ativo,
     });
     setOpen(true);
+  }
+
+  useEffect(() => {
+    if (editParam && produtos.length > 0) {
+      const p = produtos.find((x) => x.id === editParam);
+      if (p) startEdit(p);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editParam, produtos]);
+
+  function handleOpenChange(v: boolean) {
+    setOpen(v);
+    if (!v && editParam) navigate({ search: { edit: undefined } as any, replace: true });
   }
 
   async function save() {
@@ -198,7 +214,7 @@ function ProdutosPage() {
         </CardContent>
       </Card>
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editId ? "Editar produto" : "Novo produto"}</DialogTitle>
