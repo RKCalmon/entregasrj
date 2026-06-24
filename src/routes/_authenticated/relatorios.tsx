@@ -30,6 +30,7 @@ function today() {
 function RelatoriosPage() {
   const [de, setDe] = useState(startOfMonth());
   const [ate, setAte] = useState(today());
+  const [verCaixaId, setVerCaixaId] = useState<string | null>(null);
 
   const periodo = useMemo(() => {
     const ini = new Date(de + "T00:00:00").toISOString();
