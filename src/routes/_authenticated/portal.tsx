@@ -13,12 +13,36 @@ export const Route = createFileRoute("/_authenticated/portal")({
 });
 
 function PortalLayout() {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const { data: empresa } = useEmpresa();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const [open, setOpen] = useState(false);
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
+
+  const { data: clienteNome } = useQuery({
+    queryKey: ["portal-nome", user?.id],
+    enabled: !!user?.id,
+    queryFn: async () => {
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("cpf, nome")
+        .eq("id", user!.id)
+        .maybeSingle();
+      if (prof?.cpf) {
+        const { data: c } = await supabase
+          .from("clientes")
+          .select("nome")
+          .eq("cpf", prof.cpf)
+          .maybeSingle();
+        if (c?.nome) return c.nome as string;
+      }
+      return prof?.nome ?? null;
+    },
+  });
+  const baseNome = (clienteNome ?? profile?.nome ?? "").trim();
+  const primeiroNome = baseNome ? baseNome.split(/\s+/)[0] : "cliente";
+
 
   const items = [
     { to: "/portal", label: "Início", icon: Home, exact: true },
