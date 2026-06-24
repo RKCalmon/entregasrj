@@ -310,6 +310,7 @@ function FornecedoresPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {dupConfirm.Dialog}
     </div>
   );
 }
