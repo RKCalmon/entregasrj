@@ -1,4 +1,3 @@
-import { DocumentoInput } from "@/components/DocumentoInput";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Beer } from "lucide-react";
@@ -8,8 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { formatCPF, isValidCPF, onlyDigits } from "@/lib/validators";
 import { useEmpresa } from "@/hooks/useEmpresa";
+import { useServerFn } from "@tanstack/react-start";
+import { resolverLoginIdentificador } from "@/lib/auth-login.functions";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -21,13 +21,12 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
-const cpfToEmail = (cpf: string) => `${onlyDigits(cpf)}@gestao.local`;
-
 function AuthPage() {
   const navigate = useNavigate();
   const { data: empresa } = useEmpresa();
+  const resolver = useServerFn(resolverLoginIdentificador);
   const [loading, setLoading] = useState(false);
-  const [cpf, setCpf] = useState("");
+  const [identificador, setIdentificador] = useState("");
   const [password, setPassword] = useState("");
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
 
@@ -39,16 +38,21 @@ function AuthPage() {
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
-    if (!isValidCPF(cpf)) return toast.error("CPF inválido");
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({
-      email: cpfToEmail(cpf),
-      password,
-    });
-    setLoading(false);
-    if (error) return toast.error("CPF ou senha incorretos");
-    toast.success("Bem-vindo!");
-    navigate({ to: "/" });
+    try {
+      const { email } = await resolver({ data: { identificador } });
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) {
+        toast.error("Identificador ou senha incorretos");
+        return;
+      }
+      toast.success("Bem-vindo!");
+      navigate({ to: "/" });
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível entrar");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -70,16 +74,21 @@ function AuthPage() {
           <CardHeader>
             <CardTitle>Acessar o sistema</CardTitle>
             <CardDescription>
-              Entre com seu CPF e senha. Novos cadastros são realizados internamente pelo Diretor, Gerente ou Caixa.
+              Clientes podem entrar com CPF ou celular. Equipe (Diretor, Gerente, Caixa, etc.) entra com CPF.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleLogin} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="login-cpf">CPF</Label>
-                <DocumentoInput id="login-cpf" autoComplete="username" required kind="cpf"
-                  placeholder="000.000.000-00"
-                  value={cpf} onChange={(e) => setCpf(formatCPF(e.target.value))} />
+                <Label htmlFor="login-id">CPF ou Celular</Label>
+                <Input
+                  id="login-id"
+                  autoComplete="username"
+                  required
+                  placeholder="Seu CPF ou celular"
+                  value={identificador}
+                  onChange={(e) => setIdentificador(e.target.value)}
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="login-pass">Senha</Label>
