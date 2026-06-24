@@ -103,6 +103,19 @@ function ProdutosPage() {
     setOpen(true);
   }
 
+  useEffect(() => {
+    if (editParam && produtos.length > 0) {
+      const p = produtos.find((x) => x.id === editParam);
+      if (p) startEdit(p);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editParam, produtos]);
+
+  function handleOpenChange(v: boolean) {
+    setOpen(v);
+    if (!v && editParam) navigate({ search: { edit: undefined } as any, replace: true });
+  }
+
   async function save() {
     if (!form.descricao.trim()) return toast.error("Descrição obrigatória");
     if (!form.categoria_id) return toast.error("Selecione uma categoria");
