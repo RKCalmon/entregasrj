@@ -346,6 +346,12 @@ function RelatoriosPage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <FechamentoCaixaDialog
+        sessaoId={verCaixaId}
+        open={!!verCaixaId}
+        onClose={() => setVerCaixaId(null)}
+      />
     </div>
   );
 }
