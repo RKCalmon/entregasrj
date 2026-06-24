@@ -59,6 +59,7 @@ function ConfiguracoesPage() {
       uf: empresa.uf ?? "",
     });
     setLogoUrl(empresa.logo_url ?? null);
+    setMensagemFaleConosco((empresa as any).mensagem_fale_conosco ?? "");
   }, [empresa]);
 
   if (loading) return null;
