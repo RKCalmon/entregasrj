@@ -117,7 +117,7 @@ export function DivulgacaoDialog({ open, onOpenChange }: Props) {
           canvas.toBlob((b) => (b ? res(b) : rej(new Error("toBlob"))), "image/png"),
         );
       }
-      // @ts-expect-error ClipboardItem
+      
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
       return true;
     } catch {
