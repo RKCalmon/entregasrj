@@ -1,6 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Card, CardContent } from "@/components/ui/card";
 import { User, ShoppingBag, Wallet } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
 
@@ -10,10 +12,34 @@ export const Route = createFileRoute("/_authenticated/portal/")({
 });
 
 function PortalHome() {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const { data: empresa } = useEmpresa();
-  const nome = profile?.nome?.split(" ")[0] ?? "cliente";
+
+  const { data: clienteNome } = useQuery({
+    queryKey: ["portal-nome", user?.id],
+    enabled: !!user?.id,
+    queryFn: async () => {
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("cpf, nome")
+        .eq("id", user!.id)
+        .maybeSingle();
+      if (prof?.cpf) {
+        const { data: c } = await supabase
+          .from("clientes")
+          .select("nome")
+          .eq("cpf", prof.cpf)
+          .maybeSingle();
+        if (c?.nome) return c.nome as string;
+      }
+      return prof?.nome ?? null;
+    },
+  });
+
+  const baseNome = (clienteNome ?? profile?.nome ?? "").trim();
+  const primeiroNome = baseNome ? baseNome.split(/\s+/)[0] : "cliente";
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "nosso sistema";
+
 
   const cards = [
     { to: "/portal/dados", label: "Meus dados", desc: "Veja suas informações de cadastro.", icon: User },
