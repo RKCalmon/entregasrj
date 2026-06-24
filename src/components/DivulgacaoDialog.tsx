@@ -26,11 +26,12 @@ interface Props {
 
 export function DivulgacaoDialog({ open, onOpenChange }: Props) {
   const [mensagem, setMensagem] = useState("");
-  const [imagemUrl, setImagemUrl] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
+  const [imagemFile, setImagemFile] = useState<File | null>(null);
+  const [imagemPreview, setImagemPreview] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
   const [selecionados, setSelecionados] = useState<Record<string, boolean>>({});
   const [enviados, setEnviados] = useState<Record<string, boolean>>({});
+  const [enviando, setEnviando] = useState(false);
 
   const { data: clientes = [] } = useQuery({
     queryKey: ["clientes_divulgacao"],
@@ -50,6 +51,16 @@ export function DivulgacaoDialog({ open, onOpenChange }: Props) {
       setEnviados({});
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!imagemFile) {
+      setImagemPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(imagemFile);
+    setImagemPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [imagemFile]);
 
   const elegiveis = useMemo(
     () => clientes.filter((c) => onlyDigits(c.whatsapp || c.telefone || "").length >= 10),
@@ -75,48 +86,109 @@ export function DivulgacaoDialog({ open, onOpenChange }: Props) {
     setSelecionados(next);
   }
 
-  async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setUploading(true);
-    const ext = file.name.split(".").pop() || "jpg";
-    const path = `divulgacao/${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from("empresa").upload(path, file, { upsert: true });
-    if (error) {
-      setUploading(false);
-      return toast.error("Falha no upload: " + error.message);
+    if (!file.type.startsWith("image/")) {
+      return toast.error("Selecione um arquivo de imagem.");
     }
-    const { data } = await supabase.storage
-      .from("empresa")
-      .createSignedUrl(path, 60 * 60 * 24 * 365);
-    setImagemUrl(data?.signedUrl ?? null);
-    setUploading(false);
-    toast.success("Imagem enviada");
+    setImagemFile(file);
   }
 
-  function montarTexto() {
-    let txt = mensagem.trim();
-    if (imagemUrl) txt += (txt ? "\n\n" : "") + imagemUrl;
-    return txt;
-  }
-
-  function abrirWhats(c: Cliente) {
+  function whatsUrl(c: Cliente) {
     const fone = onlyDigits(c.whatsapp || c.telefone || "");
-    if (!fone) return;
     const numero = fone.length <= 11 ? `55${fone}` : fone;
-    const url = `https://wa.me/${numero}?text=${encodeURIComponent(montarTexto())}`;
-    window.open(url, "_blank");
+    return `https://wa.me/${numero}?text=${encodeURIComponent(mensagem.trim())}`;
+  }
+
+  async function copiarImagemClipboard(): Promise<boolean> {
+    if (!imagemFile) return false;
+    try {
+      // ClipboardItem precisa de PNG na maioria dos navegadores
+      let blob: Blob = imagemFile;
+      if (imagemFile.type !== "image/png") {
+        const bitmap = await createImageBitmap(imagemFile);
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext("2d");
+        ctx?.drawImage(bitmap, 0, 0);
+        blob = await new Promise<Blob>((res, rej) =>
+          canvas.toBlob((b) => (b ? res(b) : rej(new Error("toBlob"))), "image/png"),
+        );
+      }
+      
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function abrirWhats(c: Cliente) {
+    if (!c) return;
+    // Mobile / PWA com Web Share Level 2 → abre direto com a imagem anexada
+    if (imagemFile && typeof navigator !== "undefined" && (navigator as any).canShare?.({ files: [imagemFile] })) {
+      try {
+        await (navigator as any).share({
+          files: [imagemFile],
+          text: mensagem.trim(),
+          title: "Divulgação",
+        });
+        setEnviados((p) => ({ ...p, [c.id]: true }));
+        return;
+      } catch {
+        // usuário cancelou ou navegador bloqueou — segue fallback
+      }
+    }
+
+    // Desktop: copia a imagem para a área de transferência e abre o chat
+    if (imagemFile) {
+      const ok = await copiarImagemClipboard();
+      if (ok) {
+        toast.info("Imagem copiada. Cole no WhatsApp com Ctrl+V (Cmd+V no Mac).", { duration: 6000 });
+      } else {
+        // último recurso: baixar a imagem para o usuário anexar manualmente
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(imagemFile);
+        a.download = imagemFile.name || "divulgacao.png";
+        a.click();
+        toast.info("Imagem baixada. Anexe-a manualmente no WhatsApp.", { duration: 6000 });
+      }
+    }
+    window.open(whatsUrl(c), "_blank");
     setEnviados((p) => ({ ...p, [c.id]: true }));
   }
 
-  function abrirTodos() {
+  async function abrirTodos() {
     const lista = elegiveis.filter((c) => selecionados[c.id]);
     if (!lista.length) return toast.error("Selecione ao menos um cliente");
-    if (!mensagem.trim() && !imagemUrl) return toast.error("Digite uma mensagem ou envie uma imagem");
+    if (!mensagem.trim() && !imagemFile) return toast.error("Digite uma mensagem ou envie uma imagem");
+
+    setEnviando(true);
+    // Copia a imagem uma única vez antes do loop
+    let imagemPronta = false;
+    if (imagemFile) {
+      imagemPronta = await copiarImagemClipboard();
+      if (imagemPronta) {
+        toast.info("Imagem copiada. Em cada conversa, cole com Ctrl+V e envie.", { duration: 8000 });
+      } else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(imagemFile);
+        a.download = imagemFile.name || "divulgacao.png";
+        a.click();
+        toast.info("Imagem baixada. Anexe-a manualmente em cada conversa.", { duration: 8000 });
+      }
+    }
+
     lista.forEach((c, i) => {
-      setTimeout(() => abrirWhats(c), i * 600);
+      setTimeout(() => {
+        window.open(whatsUrl(c), "_blank");
+        setEnviados((p) => ({ ...p, [c.id]: true }));
+      }, i * 700);
     });
     toast.success(`Abrindo ${lista.length} conversa(s) no WhatsApp...`);
+    setEnviando(false);
   }
 
   return (
@@ -138,11 +210,11 @@ export function DivulgacaoDialog({ open, onOpenChange }: Props) {
           </div>
 
           <div className="space-y-2">
-            <Label>Imagem (opcional)</Label>
+            <Label>Imagem (opcional — enviada como anexo)</Label>
             <div className="flex items-center gap-3 flex-wrap">
-              {imagemUrl && (
+              {imagemPreview && (
                 <img
-                  src={imagemUrl}
+                  src={imagemPreview}
                   alt="Divulgação"
                   className="h-24 w-24 rounded border object-cover"
                 />
@@ -152,7 +224,7 @@ export function DivulgacaoDialog({ open, onOpenChange }: Props) {
                 className="cursor-pointer inline-flex items-center gap-2 px-3 py-2 rounded-md border bg-background hover:bg-accent text-sm"
               >
                 <Upload className="h-4 w-4" />
-                {uploading ? "Enviando..." : imagemUrl ? "Trocar imagem" : "Enviar imagem"}
+                {imagemFile ? "Trocar imagem" : "Selecionar imagem"}
               </Label>
               <Input
                 id="div-img"
@@ -160,16 +232,16 @@ export function DivulgacaoDialog({ open, onOpenChange }: Props) {
                 accept="image/*"
                 className="hidden"
                 onChange={handleUpload}
-                disabled={uploading}
               />
-              {imagemUrl && (
-                <Button variant="ghost" size="sm" onClick={() => setImagemUrl(null)}>
+              {imagemFile && (
+                <Button variant="ghost" size="sm" onClick={() => setImagemFile(null)}>
                   Remover
                 </Button>
               )}
             </div>
             <p className="text-xs text-muted-foreground">
-              O link da imagem será incluído automaticamente no final da mensagem.
+              No celular, a imagem é anexada automaticamente via compartilhamento do WhatsApp.
+              No computador, ela é copiada para a área de transferência — basta colar (Ctrl+V) na conversa.
             </p>
           </div>
 
@@ -235,8 +307,8 @@ export function DivulgacaoDialog({ open, onOpenChange }: Props) {
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Fechar
           </Button>
-          <Button onClick={abrirTodos} disabled={uploading || totalSelecionados === 0}>
-            {uploading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <MessageCircle className="h-4 w-4 mr-2" />}
+          <Button onClick={abrirTodos} disabled={enviando || totalSelecionados === 0}>
+            {enviando ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <MessageCircle className="h-4 w-4 mr-2" />}
             Enviar para selecionados ({totalSelecionados})
           </Button>
         </DialogFooter>
