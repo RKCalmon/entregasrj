@@ -122,8 +122,8 @@ export function ReciboDialog({ vendaId, onClose }: Props) {
       printThermal(buildLines(), `Cupom ${v.numero} - Via Entregador`);
     }
     onClose();
-    navigate({ to: "/pdv" });
   }
+
 
   return (
     <>
