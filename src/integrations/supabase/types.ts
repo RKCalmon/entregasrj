@@ -70,6 +70,7 @@ export type Database = {
           fechado_em: string | null
           fechado_por: string | null
           id: string
+          numero_dia: number | null
           observacoes: string | null
           status: string
           updated_at: string
@@ -84,6 +85,7 @@ export type Database = {
           fechado_em?: string | null
           fechado_por?: string | null
           id?: string
+          numero_dia?: number | null
           observacoes?: string | null
           status?: string
           updated_at?: string
@@ -98,6 +100,7 @@ export type Database = {
           fechado_em?: string | null
           fechado_por?: string | null
           id?: string
+          numero_dia?: number | null
           observacoes?: string | null
           status?: string
           updated_at?: string

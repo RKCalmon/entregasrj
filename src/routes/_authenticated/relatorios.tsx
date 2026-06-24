@@ -8,7 +8,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { TrendingUp, Package, Trophy } from "lucide-react";
+import { TrendingUp, Package, Trophy, Wallet, Printer, Eye } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
   head: () => ({ meta: [{ title: "Relatórios — Gestão Total" }] }),
@@ -28,6 +30,7 @@ function today() {
 function RelatoriosPage() {
   const [de, setDe] = useState(startOfMonth());
   const [ate, setAte] = useState(today());
+  const [verCaixaId, setVerCaixaId] = useState<string | null>(null);
 
   const periodo = useMemo(() => {
     const ini = new Date(de + "T00:00:00").toISOString();
@@ -105,6 +108,22 @@ function RelatoriosPage() {
       .slice(0, 20);
   }, [vendas]);
 
+  // Caixas fechados no período (por data de fechamento)
+  const { data: caixas = [], isLoading: lCaixas } = useQuery({
+    queryKey: ["rel-caixas", periodo.ini, periodo.fim],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("caixa_sessoes")
+        .select("id, numero_dia, aberto_em, fechado_em, valor_abertura, valor_fechamento, valor_esperado, status")
+        .eq("status", "fechada")
+        .gte("fechado_em", periodo.ini)
+        .lte("fechado_em", periodo.fim)
+        .order("fechado_em", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   return (
     <div>
       <PageHeader
@@ -131,6 +150,7 @@ function RelatoriosPage() {
       <Tabs defaultValue="vendas">
         <TabsList>
           <TabsTrigger value="vendas"><TrendingUp className="h-4 w-4 mr-1" /> Vendas</TabsTrigger>
+          <TabsTrigger value="caixas"><Wallet className="h-4 w-4 mr-1" /> Caixas</TabsTrigger>
           <TabsTrigger value="estoque"><Package className="h-4 w-4 mr-1" /> Estoque</TabsTrigger>
           <TabsTrigger value="clientes"><Trophy className="h-4 w-4 mr-1" /> Melhores Clientes</TabsTrigger>
         </TabsList>
@@ -188,6 +208,52 @@ function RelatoriosPage() {
                       <TableCell className="text-right font-semibold">{brl(Number(v.total))}</TableCell>
                     </TableRow>
                   ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="caixas" className="space-y-4">
+          <Card>
+            <CardContent className="p-0 overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Data</TableHead>
+                    <TableHead>Nº</TableHead>
+                    <TableHead>Abertura</TableHead>
+                    <TableHead>Fechamento</TableHead>
+                    <TableHead className="text-right">Abertura (troco)</TableHead>
+                    <TableHead className="text-right">Esperado</TableHead>
+                    <TableHead className="text-right">Contado</TableHead>
+                    <TableHead className="text-right">Diferença</TableHead>
+                    <TableHead className="w-20"></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {lCaixas && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+                  {!lCaixas && caixas.length === 0 && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">Nenhum caixa fechado no período.</TableCell></TableRow>}
+                  {(caixas as any[]).map((c) => {
+                    const dif = Number(c.valor_fechamento ?? 0) - Number(c.valor_esperado ?? 0);
+                    return (
+                      <TableRow key={c.id}>
+                        <TableCell className="text-xs">{c.fechado_em ? new Date(c.fechado_em).toLocaleDateString("pt-BR") : "-"}</TableCell>
+                        <TableCell className="font-bold">{c.numero_dia ?? "-"}</TableCell>
+                        <TableCell className="text-xs">{c.aberto_em ? new Date(c.aberto_em).toLocaleString("pt-BR") : "-"}</TableCell>
+                        <TableCell className="text-xs">{c.fechado_em ? new Date(c.fechado_em).toLocaleString("pt-BR") : "-"}</TableCell>
+                        <TableCell className="text-right">{brl(Number(c.valor_abertura ?? 0))}</TableCell>
+                        <TableCell className="text-right">{brl(Number(c.valor_esperado ?? 0))}</TableCell>
+                        <TableCell className="text-right">{brl(Number(c.valor_fechamento ?? 0))}</TableCell>
+                        <TableCell className={`text-right font-semibold ${dif < 0 ? "text-destructive" : dif > 0 ? "text-success" : ""}`}>{brl(dif)}</TableCell>
+                        <TableCell>
+                          <Button size="sm" variant="outline" onClick={() => setVerCaixaId(c.id)}>
+                            <Eye className="h-3 w-3 mr-1" /> Ver
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </CardContent>
@@ -280,6 +346,12 @@ function RelatoriosPage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <FechamentoCaixaDialog
+        sessaoId={verCaixaId}
+        open={!!verCaixaId}
+        onClose={() => setVerCaixaId(null)}
+      />
     </div>
   );
 }

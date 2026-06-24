@@ -1,5 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curren
 
 function CaixaPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { data: caixa, isLoading } = useCaixaAberto();
   const { data: empresa } = useEmpresa();
   const [abrirValor, setAbrirValor] = useState("0");
@@ -37,6 +39,7 @@ function CaixaPage() {
   const [movValor, setMovValor] = useState("");
   const [movDesc, setMovDesc] = useState("");
   const [loading, setLoading] = useState(false);
+  const [relatorioSessaoId, setRelatorioSessaoId] = useState<string | null>(null);
 
   const { data: movimentos = [] } = useQuery({
     queryKey: ["caixa_movimentos", caixa?.id],
@@ -104,9 +107,10 @@ function CaixaPage() {
 
   async function fecharCaixa() {
     if (!caixa) return;
+    const sessaoId = caixa.id;
     setLoading(true);
     const { error } = await supabase.rpc("fechar_caixa", {
-      _sessao_id: caixa.id,
+      _sessao_id: sessaoId,
       _valor_fechamento: fechValor === "" ? resumo.esperado : Number(fechValor),
       _observacoes: fechObs || undefined,
     });
@@ -116,6 +120,7 @@ function CaixaPage() {
     setFechValor(""); setFechObs("");
     qc.invalidateQueries({ queryKey: ["caixa_aberto"] });
     qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
+    setRelatorioSessaoId(sessaoId);
   }
 
   async function registrarMov() {
@@ -300,6 +305,15 @@ function CaixaPage() {
           </div>
         </div>
       )}
+
+      <FechamentoCaixaDialog
+        sessaoId={relatorioSessaoId}
+        open={!!relatorioSessaoId}
+        onClose={() => {
+          setRelatorioSessaoId(null);
+          navigate({ to: "/" });
+        }}
+      />
     </div>
   );
 }
