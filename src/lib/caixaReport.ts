@@ -1,0 +1,125 @@
+import { format } from "date-fns";
+import { center, money, row, sep } from "./thermalPrint";
+import { supabase } from "@/integrations/supabase/client";
+
+export type CaixaReportData = {
+  sessao: any;
+  movimentos: any[];
+  vendas: any[];
+  empresa: { nome_fantasia?: string | null; razao_social?: string | null; cnpj?: string | null } | null;
+  abertoPorNome?: string | null;
+  fechadoPorNome?: string | null;
+};
+
+export type CaixaReportTotais = {
+  vendas: number;
+  entradas: number;
+  saidas: number;
+  esperado: number;
+  totalDinheiroVendas: number;
+  totalEmDinheiro: number;
+  porForma: Map<string, { count: number; total: number }>;
+};
+
+export function calcTotais(d: CaixaReportData): CaixaReportTotais {
+  let vendas = 0, entradas = 0, saidas = 0;
+  for (const m of d.movimentos) {
+    if (m.tipo === "venda") vendas += Number(m.valor);
+    else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
+    else if (m.tipo === "saida" || m.tipo === "sangria") saidas += Number(m.valor);
+  }
+  const abertura = Number(d.sessao?.valor_abertura ?? 0);
+  const esperado = abertura + vendas + entradas - saidas;
+  const porForma = new Map<string, { count: number; total: number }>();
+  for (const v of d.vendas) {
+    const fp = (v.forma_pagamento || "—").toString();
+    const cur = porForma.get(fp) ?? { count: 0, total: 0 };
+    cur.count += 1;
+    cur.total += Number(v.total || 0);
+    porForma.set(fp, cur);
+  }
+  const totalDinheiroVendas = porForma.get("dinheiro")?.total ?? 0;
+  const totalEmDinheiro = abertura + totalDinheiroVendas + entradas - saidas;
+  return { vendas, entradas, saidas, esperado, totalDinheiroVendas, totalEmDinheiro, porForma };
+}
+
+export function buildCaixaReportLines(d: CaixaReportData): string[] {
+  const t = calcTotais(d);
+  const abertura = Number(d.sessao?.valor_abertura ?? 0);
+  const empresaNome = d.empresa?.nome_fantasia || d.empresa?.razao_social || "Empresa";
+  const lines: string[] = [];
+  lines.push(center(empresaNome.toUpperCase()));
+  if (d.empresa?.cnpj) lines.push(center(`CNPJ ${d.empresa.cnpj}`));
+  lines.push(sep("="));
+  lines.push(center("FECHAMENTO DE CAIXA"));
+  if (d.sessao?.numero_dia) lines.push(center(`Caixa Nº ${d.sessao.numero_dia} do dia`));
+  lines.push(sep("="));
+  lines.push(row("Abertura:", d.sessao?.aberto_em ? format(new Date(d.sessao.aberto_em), "dd/MM/yyyy HH:mm") : "—"));
+  lines.push(row("Fechamento:", d.sessao?.fechado_em ? format(new Date(d.sessao.fechado_em), "dd/MM/yyyy HH:mm") : "—"));
+  lines.push(row("Aberto por:", d.abertoPorNome || "—"));
+  if (d.fechadoPorNome) lines.push(row("Fechado por:", d.fechadoPorNome));
+  lines.push(sep("-"));
+  lines.push(row("Valor de abertura (troco):", money(abertura)));
+  lines.push("");
+  lines.push("VENDAS POR FORMA DE PAGAMENTO");
+  lines.push(sep("-"));
+  if (t.porForma.size === 0) {
+    lines.push(row("Nenhuma venda finalizada", ""));
+  } else {
+    let totalVendas = 0;
+    for (const [fp, info] of t.porForma) {
+      const label = `${fp.toUpperCase()} (${info.count} venda${info.count > 1 ? "s" : ""})`;
+      lines.push(row(label, money(info.total)));
+      totalVendas += info.total;
+    }
+    lines.push(sep("-"));
+    lines.push(row("TOTAL DE VENDAS:", money(totalVendas)));
+  }
+  lines.push("");
+  lines.push("MOVIMENTOS DE CAIXA");
+  lines.push(sep("-"));
+  lines.push(row("Suprimentos / Entradas:", money(t.entradas)));
+  lines.push(row("Sangrias / Saídas:", "-" + money(t.saidas)));
+  lines.push("");
+  lines.push("VALOR EM DINHEIRO NO CAIXA");
+  lines.push(sep("-"));
+  lines.push(row("Vendas em dinheiro:", money(t.totalDinheiroVendas)));
+  lines.push(row("Abertura (troco):", money(abertura)));
+  lines.push(row("Suprimentos:", money(t.entradas)));
+  lines.push(row("Sangrias:", "-" + money(t.saidas)));
+  lines.push(sep("-"));
+  lines.push(row("TOTAL EM DINHEIRO:", money(t.totalEmDinheiro)));
+  lines.push("");
+  lines.push(sep("="));
+  lines.push(row("SALDO ESPERADO EM CAIXA:", money(t.esperado)));
+  if (d.sessao?.valor_fechamento != null) {
+    lines.push(row("Valor contado:", money(Number(d.sessao.valor_fechamento))));
+    const dif = Number(d.sessao.valor_fechamento) - t.esperado;
+    lines.push(row("Diferença:", (dif >= 0 ? "" : "-") + money(Math.abs(dif))));
+  }
+  lines.push(sep("="));
+  lines.push("");
+  lines.push(center("*** Fim do relatório ***"));
+  return lines;
+}
+
+export async function fetchCaixaReport(sessaoId: string): Promise<CaixaReportData> {
+  const { data: sessao } = await supabase.from("caixa_sessoes").select("*").eq("id", sessaoId).maybeSingle();
+  const { data: movimentos } = await supabase
+    .from("caixa_movimentos").select("*").eq("sessao_id", sessaoId).order("created_at", { ascending: true });
+  const { data: vendas } = await supabase
+    .from("vendas").select("id, total, forma_pagamento, status")
+    .eq("sessao_caixa_id", sessaoId).eq("status", "finalizada");
+  const { data: empresa } = await supabase.from("empresa_config").select("nome_fantasia, razao_social, cnpj").maybeSingle();
+  let abertoPorNome: string | null = null;
+  let fechadoPorNome: string | null = null;
+  if (sessao?.aberto_por) {
+    const { data } = await supabase.from("profiles").select("nome").eq("id", sessao.aberto_por).maybeSingle();
+    abertoPorNome = data?.nome ?? null;
+  }
+  if (sessao?.fechado_por) {
+    const { data } = await supabase.from("profiles").select("nome").eq("id", sessao.fechado_por).maybeSingle();
+    fechadoPorNome = data?.nome ?? null;
+  }
+  return { sessao, movimentos: movimentos ?? [], vendas: vendas ?? [], empresa, abertoPorNome, fechadoPorNome };
+}
