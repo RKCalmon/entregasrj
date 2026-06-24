@@ -15,6 +15,8 @@ import { Plus, Pencil, Trash2, Search, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
+import { findDuplicates } from "@/lib/duplicateCheck";
+import { useDuplicateConfirm } from "@/components/DuplicateConfirm";
 import { useAuth } from "@/hooks/useAuth";
 import { useServerFn } from "@tanstack/react-start";
 import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto } from "@/lib/usuarios.functions";
@@ -53,6 +55,7 @@ function EquipePage() {
   const criarAuth = useServerFn(criarUsuarioAuth);
   const resetSenha = useServerFn(resetarSenhaUsuario);
   const excluirCompleto = useServerFn(excluirUsuarioCompleto);
+  const dupConfirm = useDuplicateConfirm();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty });
@@ -118,6 +121,14 @@ function EquipePage() {
   async function save() {
     if (!form.nome.trim()) return toast.error("Nome é obrigatório");
     if (!isValidCPF(form.cpf)) return toast.error("CPF inválido");
+
+    const dups = await findDuplicates({
+      cpfCnpj: form.cpf,
+      telefone: form.telefone,
+      whatsapp: form.whatsapp,
+      excludeFuncionarioId: editId ?? undefined,
+    });
+    if (!(await dupConfirm.confirm(dups))) return;
 
     const payload = {
       nome: form.nome,
