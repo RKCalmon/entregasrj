@@ -8,7 +8,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { TrendingUp, Package, Trophy } from "lucide-react";
+import { TrendingUp, Package, Trophy, Wallet, Printer, Eye } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
   head: () => ({ meta: [{ title: "Relatórios — Gestão Total" }] }),
