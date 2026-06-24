@@ -107,9 +107,10 @@ function CaixaPage() {
 
   async function fecharCaixa() {
     if (!caixa) return;
+    const sessaoId = caixa.id;
     setLoading(true);
     const { error } = await supabase.rpc("fechar_caixa", {
-      _sessao_id: caixa.id,
+      _sessao_id: sessaoId,
       _valor_fechamento: fechValor === "" ? resumo.esperado : Number(fechValor),
       _observacoes: fechObs || undefined,
     });
@@ -119,6 +120,7 @@ function CaixaPage() {
     setFechValor(""); setFechObs("");
     qc.invalidateQueries({ queryKey: ["caixa_aberto"] });
     qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
+    setRelatorioSessaoId(sessaoId);
   }
 
   async function registrarMov() {
