@@ -17,8 +17,8 @@ import { Printer } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { printThermal, row, center, sep, money } from "@/lib/thermalPrint";
-import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+
 
 interface Props {
   vendaId: string | null;
@@ -28,9 +28,9 @@ interface Props {
 const fmt = (n: number) => money(n);
 
 export function ReciboDialog({ vendaId, onClose }: Props) {
-  const navigate = useNavigate();
   const { data: empresa } = useEmpresa();
   const [askSegundaVia, setAskSegundaVia] = useState(false);
+
   const { data: venda } = useQuery({
     queryKey: ["recibo", vendaId],
     enabled: !!vendaId,
@@ -122,8 +122,8 @@ export function ReciboDialog({ vendaId, onClose }: Props) {
       printThermal(buildLines(), `Cupom ${v.numero} - Via Entregador`);
     }
     onClose();
-    navigate({ to: "/pdv" });
   }
+
 
   return (
     <>

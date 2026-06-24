@@ -4,8 +4,10 @@ import { Menu, User, ShoppingBag, Wallet, LogOut, Home } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
+
 
 export const Route = createFileRoute("/_authenticated/portal")({
   head: () => ({ meta: [{ title: "Minha conta — Gestão Total" }] }),
@@ -13,12 +15,36 @@ export const Route = createFileRoute("/_authenticated/portal")({
 });
 
 function PortalLayout() {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const { data: empresa } = useEmpresa();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const [open, setOpen] = useState(false);
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
+
+  const { data: clienteNome } = useQuery({
+    queryKey: ["portal-nome", user?.id],
+    enabled: !!user?.id,
+    queryFn: async () => {
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("cpf, nome")
+        .eq("id", user!.id)
+        .maybeSingle();
+      if (prof?.cpf) {
+        const { data: c } = await supabase
+          .from("clientes")
+          .select("nome")
+          .eq("cpf", prof.cpf)
+          .maybeSingle();
+        if (c?.nome) return c.nome as string;
+      }
+      return prof?.nome ?? null;
+    },
+  });
+  const baseNome = (clienteNome ?? profile?.nome ?? "").trim();
+  const primeiroNome = baseNome ? baseNome.split(/\s+/)[0] : "cliente";
+
 
   const items = [
     { to: "/portal", label: "Início", icon: Home, exact: true },
@@ -52,7 +78,7 @@ function PortalLayout() {
           </SheetTrigger>
           <SheetContent side="right" className="w-72">
             <SheetHeader>
-              <SheetTitle>Olá, {profile?.nome?.split(" ")[0] ?? "cliente"}!</SheetTitle>
+              <SheetTitle>Olá, {primeiroNome}!</SheetTitle>
             </SheetHeader>
             <nav className="mt-6 flex flex-col gap-1">
               {items.map((it) => (
