@@ -18,7 +18,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto } from "@/lib/usuarios.functions";
 import { useAuth } from "@/hooks/useAuth";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCurrency } from "@/lib/validators";
-import { findDuplicates } from "@/lib/duplicateCheck";
+import { findDuplicates, type DuplicateItem } from "@/lib/duplicateCheck";
 import { useDuplicateConfirm } from "@/components/DuplicateConfirm";
 
 export const Route = createFileRoute("/_authenticated/clientes")({
