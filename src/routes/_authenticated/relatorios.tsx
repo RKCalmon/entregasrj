@@ -108,6 +108,22 @@ function RelatoriosPage() {
       .slice(0, 20);
   }, [vendas]);
 
+  // Caixas fechados no período (por data de fechamento)
+  const { data: caixas = [], isLoading: lCaixas } = useQuery({
+    queryKey: ["rel-caixas", periodo.ini, periodo.fim],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("caixa_sessoes")
+        .select("id, numero_dia, aberto_em, fechado_em, valor_abertura, valor_fechamento, valor_esperado, status")
+        .eq("status", "fechada")
+        .gte("fechado_em", periodo.ini)
+        .lte("fechado_em", periodo.fim)
+        .order("fechado_em", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   return (
     <div>
       <PageHeader
