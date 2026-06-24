@@ -50,7 +50,7 @@ function PortalHome() {
   return (
     <div className="space-y-6">
       <div className="text-center py-6">
-        <h1 className="text-2xl font-bold">Olá, {nome}! 👋</h1>
+        <h1 className="text-2xl font-bold">Olá, {primeiroNome}! 👋</h1>
         <p className="text-muted-foreground mt-1">Seja bem-vindo(a) ao {empresaNome}.</p>
         <p className="text-xs text-muted-foreground mt-3">Use o menu no canto superior para navegar.</p>
       </div>
