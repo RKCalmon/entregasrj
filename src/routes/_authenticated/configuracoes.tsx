@@ -13,7 +13,8 @@ import { EnderecoFields, type EnderecoData, emptyEndereco } from "@/components/E
 import { formatCNPJ, formatPhone, isValidCNPJ, onlyDigits } from "@/lib/validators";
 import { toast } from "sonner";
 import { Textarea } from "@/components/ui/textarea";
-import { Upload, ShieldAlert } from "lucide-react";
+import { Upload, ShieldAlert, Megaphone } from "lucide-react";
+import { DivulgacaoDialog } from "@/components/DivulgacaoDialog";
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   component: ConfiguracoesPage,
@@ -38,6 +39,7 @@ function ConfiguracoesPage() {
   const [mensagemFaleConosco, setMensagemFaleConosco] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [divulgacaoOpen, setDivulgacaoOpen] = useState(false);
 
   const isMaster = !!profile && (profile as any).roles?.includes("admin");
 
@@ -199,6 +201,20 @@ function ConfiguracoesPage() {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader><CardTitle>Mensagem de Divulgação</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Componha uma mensagem com imagem e envie para o WhatsApp dos clientes selecionados.
+            Cada conversa abre em uma nova aba do WhatsApp Web já com a mensagem digitada.
+          </p>
+          <Button variant="outline" onClick={() => setDivulgacaoOpen(true)}>
+            <Megaphone className="h-4 w-4 mr-2" /> Abrir mensagem de divulgação
+          </Button>
+        </CardContent>
+      </Card>
+
+      <DivulgacaoDialog open={divulgacaoOpen} onOpenChange={setDivulgacaoOpen} />
 
       <div className="flex justify-end">
         <Button onClick={handleSave} disabled={saving}>{saving ? "Salvando..." : "Salvar configurações"}</Button>
