@@ -13,7 +13,8 @@ import { EnderecoFields, type EnderecoData, emptyEndereco } from "@/components/E
 import { formatCNPJ, formatPhone, isValidCNPJ, onlyDigits } from "@/lib/validators";
 import { toast } from "sonner";
 import { Textarea } from "@/components/ui/textarea";
-import { Upload, ShieldAlert } from "lucide-react";
+import { Upload, ShieldAlert, Megaphone } from "lucide-react";
+import { DivulgacaoDialog } from "@/components/DivulgacaoDialog";
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   component: ConfiguracoesPage,
