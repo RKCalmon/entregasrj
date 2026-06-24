@@ -260,6 +260,7 @@ function RelatoriosPage() {
           </Card>
         </TabsContent>
 
+        <TabsContent value="estoque" className="space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             <Card><CardContent className="p-4">
               <div className="text-xs text-muted-foreground">Produtos cadastrados</div>
