@@ -10,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useEmpresa, enderecoLinha } from "@/hooks/useEmpresa";
@@ -29,6 +30,7 @@ const fmt = (n: number) => money(n);
 
 export function ReciboDialog({ vendaId, onClose }: Props) {
   const { data: empresa } = useEmpresa();
+  const navigate = useNavigate();
   const [askSegundaVia, setAskSegundaVia] = useState(false);
 
   const { data: venda } = useQuery({
@@ -122,6 +124,7 @@ export function ReciboDialog({ vendaId, onClose }: Props) {
       printThermal(buildLines(), `Cupom ${v.numero} - Via Entregador`);
     }
     onClose();
+    navigate({ to: "/pdv", search: { nova: true } });
   }
 
 
