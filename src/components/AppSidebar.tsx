@@ -61,7 +61,7 @@ export function AppSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const navigate = useNavigate();
-  const { profile } = useAuth();
+  const { profile, isMaster } = useAuth();
   const { data: empresa } = useEmpresa();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const isAdmin = (profile?.roles ?? []).includes("admin");
