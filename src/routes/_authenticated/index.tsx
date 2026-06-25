@@ -150,14 +150,22 @@ function Dashboard() {
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
               <ShoppingCart className="h-4 w-4 text-primary" />
-              Operação de vendas
+              Faturamento — últimos 7 dias
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-sm text-muted-foreground">
-              O PDV, comandas, entregas e fiado serão liberados na <strong>Fase 2</strong> da
-              implementação. Concentre-se agora em cadastrar produtos, clientes e equipe.
-            </p>
+            <ul className="divide-y">
+              {(stats?.faturamentoDias ?? []).map((d) => (
+                <li key={d.dataISO} className="flex items-center justify-between text-sm py-2">
+                  <span className="text-muted-foreground">{d.label}</span>
+                  <span className="font-mono">{brl(d.total)}</span>
+                </li>
+              ))}
+              <li className="flex items-center justify-between text-sm py-2 font-semibold">
+                <span>Total</span>
+                <span className="font-mono text-primary">{brl(stats?.totalFaturamento ?? 0)}</span>
+              </li>
+            </ul>
           </CardContent>
         </Card>
       </div>
