@@ -6,6 +6,7 @@ export interface ProfileInfo {
   id: string;
   nome: string;
   email: string;
+  cpf: string | null;
   cargo_id: string | null;
   cargo_nome: string | null;
   roles: string[];
