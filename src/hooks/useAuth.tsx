@@ -73,6 +73,7 @@ export function useAuth() {
       id: uid,
       nome: prof?.nome ?? "",
       email: prof?.email ?? "",
+      cpf: (prof as any)?.cpf ?? null,
       cargo_id: cargoId,
       cargo_nome: cargoNome,
       roles: (roles ?? []).map((r) => r.role),
