@@ -8,6 +8,7 @@ import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useQuery } from "@tanstack/react-query";
 import { UserCircle2 } from "lucide-react";
+import { SystemBlockGate } from "@/components/SystemBlockGate";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -42,11 +43,17 @@ function AuthenticatedLayout() {
 
   // Clientes têm layout próprio (mobile-friendly) definido na rota /portal
   if (isCliente) {
-    return <Outlet />;
+    return (
+      <>
+        <SystemBlockGate />
+        <Outlet />
+      </>
+    );
   }
 
   return (
     <SidebarProvider>
+      <SystemBlockGate />
       <div className="min-h-screen flex w-full bg-background">
         <AppSidebar />
         <div className="flex-1 flex flex-col min-w-0">
