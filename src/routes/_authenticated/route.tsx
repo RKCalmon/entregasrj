@@ -67,3 +67,27 @@ function AuthenticatedLayout() {
     </SidebarProvider>
   );
 }
+
+function CaixaOperadorBadge() {
+  const { data: caixa } = useCaixaAberto();
+  const { data: nome } = useQuery({
+    queryKey: ["caixa_operador_nome", caixa?.aberto_por],
+    enabled: !!caixa?.aberto_por,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("nome")
+        .eq("id", caixa!.aberto_por)
+        .maybeSingle();
+      return data?.nome ?? null;
+    },
+  });
+  if (!caixa) return null;
+  return (
+    <div className="flex items-center gap-2 text-sm rounded-md border bg-background px-3 py-1.5">
+      <UserCircle2 className="h-4 w-4 text-emerald-600" />
+      <span className="text-muted-foreground hidden sm:inline">Caixa aberto por</span>
+      <span className="font-semibold">{nome ?? "—"}</span>
+    </div>
+  );
+}
