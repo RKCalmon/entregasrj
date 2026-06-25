@@ -302,6 +302,7 @@ export type Database = {
           cnpj: string | null
           complemento: string | null
           created_at: string
+          data_limite_acesso: string | null
           email: string | null
           id: boolean
           logo_url: string | null
@@ -322,6 +323,7 @@ export type Database = {
           cnpj?: string | null
           complemento?: string | null
           created_at?: string
+          data_limite_acesso?: string | null
           email?: string | null
           id?: boolean
           logo_url?: string | null
@@ -342,6 +344,7 @@ export type Database = {
           cnpj?: string | null
           complemento?: string | null
           created_at?: string
+          data_limite_acesso?: string | null
           email?: string | null
           id?: boolean
           logo_url?: string | null
