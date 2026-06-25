@@ -5,6 +5,9 @@ import { AppSidebar } from "@/components/AppSidebar";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
+import { useCaixaAberto } from "@/hooks/useCaixaAberto";
+import { useQuery } from "@tanstack/react-query";
+import { UserCircle2 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -52,6 +55,9 @@ function AuthenticatedLayout() {
             <div className="ml-3 text-sm font-medium text-muted-foreground">
               Sistema de Gestão
             </div>
+            <div className="ml-auto mr-3">
+              <CaixaOperadorBadge />
+            </div>
           </header>
           <main className="flex-1 p-4 md:p-6 overflow-x-hidden">
             <Outlet />
@@ -59,5 +65,29 @@ function AuthenticatedLayout() {
         </div>
       </div>
     </SidebarProvider>
+  );
+}
+
+function CaixaOperadorBadge() {
+  const { data: caixa } = useCaixaAberto();
+  const { data: nome } = useQuery({
+    queryKey: ["caixa_operador_nome", caixa?.aberto_por],
+    enabled: !!caixa?.aberto_por,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("nome")
+        .eq("id", caixa!.aberto_por)
+        .maybeSingle();
+      return data?.nome ?? null;
+    },
+  });
+  if (!caixa) return null;
+  return (
+    <div className="flex items-center gap-2 text-sm rounded-md border bg-background px-3 py-1.5">
+      <UserCircle2 className="h-4 w-4 text-emerald-600" />
+      <span className="text-muted-foreground hidden sm:inline">Caixa aberto por</span>
+      <span className="font-semibold">{nome ?? "—"}</span>
+    </div>
   );
 }
