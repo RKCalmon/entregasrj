@@ -13,8 +13,14 @@ import { EnderecoFields, type EnderecoData, emptyEndereco } from "@/components/E
 import { formatCNPJ, formatPhone, isValidCNPJ, onlyDigits } from "@/lib/validators";
 import { toast } from "sonner";
 import { Textarea } from "@/components/ui/textarea";
-import { Upload, ShieldAlert, Megaphone } from "lucide-react";
+import { Upload, ShieldAlert, Megaphone, CalendarIcon, Lock } from "lucide-react";
 import { DivulgacaoDialog } from "@/components/DivulgacaoDialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   component: ConfiguracoesPage,
@@ -37,7 +43,9 @@ function ConfiguracoesPage() {
   const [endereco, setEndereco] = useState<EnderecoData>(emptyEndereco);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [mensagemFaleConosco, setMensagemFaleConosco] = useState("");
+  const [dataLimite, setDataLimite] = useState<Date | undefined>(undefined);
   const [saving, setSaving] = useState(false);
+  const [savingBloqueio, setSavingBloqueio] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [divulgacaoOpen, setDivulgacaoOpen] = useState(false);
 
@@ -62,6 +70,8 @@ function ConfiguracoesPage() {
     });
     setLogoUrl(empresa.logo_url ?? null);
     setMensagemFaleConosco((empresa as any).mensagem_fale_conosco ?? "");
+    const dl = (empresa as any).data_limite_acesso as string | null | undefined;
+    setDataLimite(dl ? new Date(dl + "T00:00:00") : undefined);
   }, [empresa]);
 
   if (loading) return null;
