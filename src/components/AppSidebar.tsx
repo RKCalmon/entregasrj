@@ -125,7 +125,7 @@ export function AppSidebar() {
         {renderGroup("Operação", operacaoItems)}
         {renderGroup("Cadastros", cadastroItems)}
         {renderGroup("Financeiro & Análise", financeiroItems)}
-        {isAdmin && renderGroup("Sistema", [{ title: "Configurações", url: "/configuracoes", icon: Settings }])}
+        {isMaster && renderGroup("Sistema", [{ title: "Configurações", url: "/configuracoes", icon: Settings }])}
       </SidebarContent>
 
       <SidebarFooter>
