@@ -136,98 +136,147 @@ function ConfiguracoesPage() {
     toast.success("Configurações salvas");
   }
 
+  async function handleSaveBloqueio() {
+    setSavingBloqueio(true);
+    const value = dataLimite ? format(dataLimite, "yyyy-MM-dd") : null;
+    const { error } = await supabase
+      .from("empresa_config")
+      .update({ data_limite_acesso: value } as any)
+      .eq("id", true);
+    setSavingBloqueio(false);
+    if (error) return toast.error("Erro ao salvar: " + error.message);
+    qc.invalidateQueries({ queryKey: ["empresa_config"] });
+    toast.success(value ? "Data de bloqueio atualizada" : "Bloqueio removido");
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader title="Configurações da Empresa" description="Estes dados aparecem em recibos, relatórios e na tela de login." />
 
-      <Card>
-        <CardHeader><CardTitle>Logomarca</CardTitle></CardHeader>
-        <CardContent className="flex items-center gap-4 flex-wrap">
-          <div className="h-24 w-24 rounded-lg border bg-muted flex items-center justify-center overflow-hidden">
-            {logoUrl ? <img src={logoUrl} alt="Logo" className="h-full w-full object-contain" /> : <span className="text-xs text-muted-foreground">Sem logo</span>}
+      <Tabs defaultValue="empresa">
+        <TabsList>
+          <TabsTrigger value="empresa">Empresa</TabsTrigger>
+          <TabsTrigger value="mensagens">Mensagens</TabsTrigger>
+          <TabsTrigger value="bloqueio">Bloqueio do sistema</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="empresa" className="space-y-6 pt-4">
+          <Card>
+            <CardHeader><CardTitle>Logomarca</CardTitle></CardHeader>
+            <CardContent className="flex items-center gap-4 flex-wrap">
+              <div className="h-24 w-24 rounded-lg border bg-muted flex items-center justify-center overflow-hidden">
+                {logoUrl ? <img src={logoUrl} alt="Logo" className="h-full w-full object-contain" /> : <span className="text-xs text-muted-foreground">Sem logo</span>}
+              </div>
+              <div>
+                <Label htmlFor="logo-upload" className="cursor-pointer inline-flex items-center gap-2 px-3 py-2 rounded-md border bg-background hover:bg-accent text-sm">
+                  <Upload className="h-4 w-4" /> {uploading ? "Enviando..." : "Enviar logomarca"}
+                </Label>
+                <Input id="logo-upload" type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} disabled={uploading} />
+                <p className="text-xs text-muted-foreground mt-2">PNG, JPG ou SVG.</p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle>Dados da empresa</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="space-y-2"><Label>Razão Social</Label><Input value={razaoSocial} onChange={(e) => setRazaoSocial(e.target.value)} /></div>
+                <div className="space-y-2"><Label>Nome Fantasia</Label><Input value={nomeFantasia} onChange={(e) => setNomeFantasia(e.target.value)} /></div>
+                <div className="space-y-2"><Label>CNPJ</Label><Input value={cnpj} onChange={(e) => setCnpj(formatCNPJ(e.target.value))} placeholder="00.000.000/0000-00" /></div>
+                <div className="space-y-2"><Label>E-mail</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+                <div className="space-y-2"><Label>Telefone</Label><Input value={telefone} onChange={(e) => setTelefone(formatPhone(e.target.value))} placeholder="(00) 0000-0000" /></div>
+                <div className="space-y-2"><Label>WhatsApp</Label><Input value={whatsapp} onChange={(e) => setWhatsapp(formatPhone(e.target.value))} placeholder="(00) 00000-0000" /></div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle>Endereço</CardTitle></CardHeader>
+            <CardContent><EnderecoFields value={endereco} onChange={setEndereco} /></CardContent>
+          </Card>
+
+          <div className="flex justify-end">
+            <Button onClick={handleSave} disabled={saving}>{saving ? "Salvando..." : "Salvar configurações"}</Button>
           </div>
-          <div>
-            <Label htmlFor="logo-upload" className="cursor-pointer inline-flex items-center gap-2 px-3 py-2 rounded-md border bg-background hover:bg-accent text-sm">
-              <Upload className="h-4 w-4" /> {uploading ? "Enviando..." : "Enviar logomarca"}
-            </Label>
-            <Input id="logo-upload" type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} disabled={uploading} />
-            <p className="text-xs text-muted-foreground mt-2">PNG, JPG ou SVG.</p>
+        </TabsContent>
+
+        <TabsContent value="mensagens" className="space-y-6 pt-4">
+          <Card>
+            <CardHeader><CardTitle>Mensagem "Fale conosco"</CardTitle></CardHeader>
+            <CardContent className="space-y-2">
+              <Label>Mensagem enviada quando o cliente clica em "Fale conosco" no portal</Label>
+              <Textarea rows={3} value={mensagemFaleConosco} onChange={(e) => setMensagemFaleConosco(e.target.value)} placeholder="Olá {nome}, estou precisando de ajuda, favor me retornar assim que possível" />
+              <p className="text-xs text-muted-foreground">
+                Use <code className="px-1 rounded bg-muted">{"{nome}"}</code> para inserir automaticamente o nome fantasia do depósito.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle>Mensagem de Divulgação</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Componha uma mensagem com imagem e envie para o WhatsApp dos clientes selecionados.
+              </p>
+              <Button variant="outline" onClick={() => setDivulgacaoOpen(true)}>
+                <Megaphone className="h-4 w-4 mr-2" /> Abrir mensagem de divulgação
+              </Button>
+            </CardContent>
+          </Card>
+
+          <div className="flex justify-end">
+            <Button onClick={handleSave} disabled={saving}>{saving ? "Salvando..." : "Salvar configurações"}</Button>
           </div>
-        </CardContent>
-      </Card>
+        </TabsContent>
 
-      <Card>
-        <CardHeader><CardTitle>Dados da empresa</CardTitle></CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label>Razão Social</Label>
-              <Input value={razaoSocial} onChange={(e) => setRazaoSocial(e.target.value)} />
-            </div>
-            <div className="space-y-2">
-              <Label>Nome Fantasia</Label>
-              <Input value={nomeFantasia} onChange={(e) => setNomeFantasia(e.target.value)} />
-            </div>
-            <div className="space-y-2">
-              <Label>CNPJ</Label>
-              <Input value={cnpj} onChange={(e) => setCnpj(formatCNPJ(e.target.value))} placeholder="00.000.000/0000-00" />
-            </div>
-            <div className="space-y-2">
-              <Label>E-mail</Label>
-              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </div>
-            <div className="space-y-2">
-              <Label>Telefone</Label>
-              <Input value={telefone} onChange={(e) => setTelefone(formatPhone(e.target.value))} placeholder="(00) 0000-0000" />
-            </div>
-            <div className="space-y-2">
-              <Label>WhatsApp</Label>
-              <Input value={whatsapp} onChange={(e) => setWhatsapp(formatPhone(e.target.value))} placeholder="(00) 00000-0000" />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+        <TabsContent value="bloqueio" className="space-y-6 pt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Lock className="h-5 w-5" /> Bloqueio do sistema</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Defina uma data limite para que os demais usuários possam acessar o sistema.
+                A partir do dia seguinte à data informada, todos (exceto o Master) verão o aviso de "SISTEMA BLOQUEADO".
+                Deixe em branco para liberar o acesso por tempo indeterminado.
+              </p>
 
-      <Card>
-        <CardHeader><CardTitle>Endereço</CardTitle></CardHeader>
-        <CardContent>
-          <EnderecoFields value={endereco} onChange={setEndereco} />
-        </CardContent>
-      </Card>
+              <div className="space-y-2">
+                <Label>Data limite de acesso</Label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" className={cn("w-[260px] justify-start text-left font-normal", !dataLimite && "text-muted-foreground")}>
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {dataLimite ? format(dataLimite, "PPP", { locale: ptBR }) : <span>Selecione uma data</span>}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar mode="single" selected={dataLimite} onSelect={setDataLimite} initialFocus locale={ptBR} className={cn("p-3 pointer-events-auto")} />
+                    </PopoverContent>
+                  </Popover>
+                  {dataLimite && (
+                    <Button variant="ghost" onClick={() => setDataLimite(undefined)}>Limpar</Button>
+                  )}
+                </div>
+              </div>
 
-      <Card>
-        <CardHeader><CardTitle>Mensagem "Fale conosco"</CardTitle></CardHeader>
-        <CardContent className="space-y-2">
-          <Label>Mensagem enviada quando o cliente clica em "Fale conosco" no portal</Label>
-          <Textarea
-            rows={3}
-            value={mensagemFaleConosco}
-            onChange={(e) => setMensagemFaleConosco(e.target.value)}
-            placeholder="Olá {nome}, estou precisando de ajuda, favor me retornar assim que possível"
-          />
-          <p className="text-xs text-muted-foreground">
-            Use <code className="px-1 rounded bg-muted">{"{nome}"}</code> para inserir automaticamente o nome fantasia do depósito.
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader><CardTitle>Mensagem de Divulgação</CardTitle></CardHeader>
-        <CardContent className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            Componha uma mensagem com imagem e envie para o WhatsApp dos clientes selecionados.
-            Cada conversa abre em uma nova aba do WhatsApp Web já com a mensagem digitada.
-          </p>
-          <Button variant="outline" onClick={() => setDivulgacaoOpen(true)}>
-            <Megaphone className="h-4 w-4 mr-2" /> Abrir mensagem de divulgação
-          </Button>
-        </CardContent>
-      </Card>
+              <div className="flex justify-end">
+                <Button onClick={handleSaveBloqueio} disabled={savingBloqueio}>
+                  {savingBloqueio ? "Salvando..." : "Salvar bloqueio"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
 
       <DivulgacaoDialog open={divulgacaoOpen} onOpenChange={setDivulgacaoOpen} />
+    </div>
+  );
+}
 
-      <div className="flex justify-end">
-        <Button onClick={handleSave} disabled={saving}>{saving ? "Salvando..." : "Salvar configurações"}</Button>
       </div>
     </div>
   );
