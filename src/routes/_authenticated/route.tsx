@@ -30,6 +30,7 @@ function AuthenticatedLayout() {
   const navigate = useNavigate();
   const isCliente = (profile?.roles ?? []).includes("cliente");
   useRealtimeSync();
+  const blocked = useSystemBlocked();
 
   useEffect(() => {
     if (profile?.must_change_password && location.pathname !== "/trocar-senha") {
@@ -42,8 +43,13 @@ function AuthenticatedLayout() {
       location.pathname !== "/trocar-senha"
     ) {
       navigate({ to: "/portal", replace: true });
+      return;
     }
-  }, [profile?.must_change_password, isCliente, location.pathname, navigate]);
+    if (blocked && BLOCKED_PATHS.some((p) => location.pathname.startsWith(p))) {
+      toast.error("Sistema bloqueado. Acesso indisponível.");
+      navigate({ to: "/", replace: true });
+    }
+  }, [profile?.must_change_password, isCliente, location.pathname, navigate, blocked]);
 
   // Clientes têm layout próprio (mobile-friendly) definido na rota /portal
   if (isCliente) {
