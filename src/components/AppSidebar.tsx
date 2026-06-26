@@ -33,15 +33,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useEmpresa } from "@/hooks/useEmpresa";
+import { useSystemBlocked } from "@/hooks/useSystemBlocked";
 
-const operacaoItems = [
+const operacaoItemsAll = [
   { title: "Painel", url: "/", icon: LayoutDashboard },
   { title: "Caixa", url: "/caixa", icon: Wallet },
   { title: "PDV / Balcão", url: "/pdv", icon: ShoppingCart },
   { title: "Comandas", url: "/comandas", icon: ClipboardList },
   { title: "Entregas", url: "/entregas", icon: Bike },
 ];
+const BLOCKED_URLS = ["/caixa", "/pdv", "/comandas", "/entregas"];
 
 const cadastroItems = [
   { title: "Produtos", url: "/produtos", icon: Package },
