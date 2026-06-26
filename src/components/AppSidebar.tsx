@@ -65,6 +65,7 @@ export function AppSidebar() {
   const navigate = useNavigate();
   const { profile, isMaster } = useAuth();
   const { data: empresa } = useEmpresa();
+  const blocked = useSystemBlocked();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const isAdmin = (profile?.roles ?? []).includes("admin");
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
