@@ -9,6 +9,10 @@ import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useQuery } from "@tanstack/react-query";
 import { UserCircle2 } from "lucide-react";
 import { SystemBlockGate } from "@/components/SystemBlockGate";
+import { useSystemBlocked } from "@/hooks/useSystemBlocked";
+import { toast } from "sonner";
+
+const BLOCKED_PATHS = ["/caixa", "/pdv", "/comandas", "/entregas"];
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
