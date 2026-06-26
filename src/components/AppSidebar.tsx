@@ -76,7 +76,7 @@ export function AppSidebar() {
     navigate({ to: "/auth", replace: true });
   }
 
-  const renderGroup = (label: string, items: typeof operacaoItems) => (
+  const renderGroup = (label: string, items: typeof operacaoItemsAll) => (
     <SidebarGroup>
       {!collapsed && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
       <SidebarGroupContent>
