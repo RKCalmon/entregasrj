@@ -34,14 +34,16 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
+import { useSystemBlocked } from "@/hooks/useSystemBlocked";
 
-const operacaoItems = [
+const operacaoItemsAll = [
   { title: "Painel", url: "/", icon: LayoutDashboard },
   { title: "Caixa", url: "/caixa", icon: Wallet },
   { title: "PDV / Balcão", url: "/pdv", icon: ShoppingCart },
   { title: "Comandas", url: "/comandas", icon: ClipboardList },
   { title: "Entregas", url: "/entregas", icon: Bike },
 ];
+const BLOCKED_URLS = ["/caixa", "/pdv", "/comandas", "/entregas"];
 
 const cadastroItems = [
   { title: "Produtos", url: "/produtos", icon: Package },
@@ -63,6 +65,7 @@ export function AppSidebar() {
   const navigate = useNavigate();
   const { profile, isMaster } = useAuth();
   const { data: empresa } = useEmpresa();
+  const blocked = useSystemBlocked();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const isAdmin = (profile?.roles ?? []).includes("admin");
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
@@ -74,7 +77,7 @@ export function AppSidebar() {
     navigate({ to: "/auth", replace: true });
   }
 
-  const renderGroup = (label: string, items: typeof operacaoItems) => (
+  const renderGroup = (label: string, items: typeof operacaoItemsAll) => (
     <SidebarGroup>
       {!collapsed && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
       <SidebarGroupContent>
@@ -122,7 +125,7 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
-        {renderGroup("Operação", operacaoItems)}
+        {renderGroup("Operação", blocked ? operacaoItemsAll.filter((i) => !BLOCKED_URLS.includes(i.url)) : operacaoItemsAll)}
         {renderGroup("Cadastros", cadastroItems)}
         {renderGroup("Financeiro & Análise", financeiroItems)}
         {isMaster && renderGroup("Sistema", [{ title: "Configurações", url: "/configuracoes", icon: Settings }])}
