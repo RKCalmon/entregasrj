@@ -124,7 +124,7 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
-        {renderGroup("Operação", operacaoItems)}
+        {renderGroup("Operação", blocked ? operacaoItemsAll.filter((i) => !BLOCKED_URLS.includes(i.url)) : operacaoItemsAll)}
         {renderGroup("Cadastros", cadastroItems)}
         {renderGroup("Financeiro & Análise", financeiroItems)}
         {isMaster && renderGroup("Sistema", [{ title: "Configurações", url: "/configuracoes", icon: Settings }])}
