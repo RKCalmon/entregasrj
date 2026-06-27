@@ -88,6 +88,11 @@ export function ReciboDialog({ vendaId, onClose, taxaServico = false }: Props) {
     if (Number(v.desconto ?? 0) > 0) lines.push(row("Desconto:", "-" + money(Number(v.desconto))));
     if (Number(v.taxa_entrega ?? 0) > 0) lines.push(row("Taxa entrega:", money(Number(v.taxa_entrega))));
     lines.push(row("TOTAL:", money(Number(v.total ?? 0))));
+    if (taxaServico) {
+      const tx = Number(v.total ?? 0) * 0.1;
+      lines.push(row("Taxa de serviço - 10%:", money(tx)));
+      lines.push(row("Total + Taxa de serviço:", money(Number(v.total ?? 0) + tx)));
+    }
     lines.push(row("Pagamento:", String(v.forma_pagamento ?? "").toUpperCase()));
     if (String(v.forma_pagamento) === "dinheiro" && Number(v.valor_recebido ?? 0) > 0) {
       const recebido = Number(v.valor_recebido);
