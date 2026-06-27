@@ -45,6 +45,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const [reciboId, setReciboId] = useState<string | null>(null);
   const [wasFinalized, setWasFinalized] = useState(false);
   const [draftClienteId, setDraftClienteId] = useState<string | null>(draft?.clienteId ?? null);
+  const [taxaServico, setTaxaServico] = useState(false);
 
   const { data: venda } = useQuery({
     queryKey: ["venda", currentVendaId],
