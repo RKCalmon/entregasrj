@@ -175,6 +175,12 @@ export function ReciboDialog({ vendaId, onClose, taxaServico = false }: Props) {
               {Number((venda as any)?.desconto ?? 0) > 0 && <Row k="Desconto" v={"-" + fmt(Number((venda as any).desconto))} />}
               {Number((venda as any)?.taxa_entrega ?? 0) > 0 && <Row k="Taxa entrega" v={fmt(Number((venda as any).taxa_entrega))} />}
               <Row k="TOTAL" v={fmt(Number((venda as any)?.total ?? 0))} bold />
+              {taxaServico && (
+                <>
+                  <Row k="Taxa de serviço - 10%" v={fmt(Number((venda as any)?.total ?? 0) * 0.1)} />
+                  <Row k="Total + Taxa de serviço" v={fmt(Number((venda as any)?.total ?? 0) * 1.1)} bold />
+                </>
+              )}
               <Row k="Pagamento" v={String((venda as any)?.forma_pagamento ?? "").toUpperCase()} />
               {String((venda as any)?.forma_pagamento) === "dinheiro" && Number((venda as any)?.valor_recebido ?? 0) > 0 && (
                 <>
