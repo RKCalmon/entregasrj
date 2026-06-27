@@ -67,6 +67,21 @@ function ComandasPage() {
     enabled: openNew && aba === "cliente",
   });
 
+  const { data: fechadas = [] } = useQuery({
+    queryKey: ["comandas_fechadas_caixa", caixa?.id],
+    enabled: !!caixa?.id && openFechadas,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("vendas")
+        .select("id, numero, mesa_numero, total, finalizada_em, forma_pagamento, cliente:clientes(nome)")
+        .eq("tipo", "mesa")
+        .eq("status", "finalizada")
+        .eq("sessao_caixa_id", caixa!.id)
+        .order("finalizada_em", { ascending: false });
+      return data ?? [];
+    },
+  });
+
   const clientesFiltrados = useMemo(() => {
     const q = buscaCliente.trim().toLowerCase();
     if (!q) return clientes as any[];
