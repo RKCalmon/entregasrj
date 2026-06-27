@@ -419,6 +419,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
       <ReciboDialog
         vendaId={reciboId}
+        taxaServico={taxaServico}
         onClose={() => {
           setReciboId(null);
           if (wasFinalized) {
