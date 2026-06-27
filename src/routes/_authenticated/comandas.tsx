@@ -12,8 +12,9 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/supabase/client";
 import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, ClipboardList, AlertCircle, User } from "lucide-react";
+import { Plus, ClipboardList, AlertCircle, User, History } from "lucide-react";
 import { VendaEditor } from "@/components/VendaEditor";
+import { ReciboDialog } from "@/components/ReciboDialog";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/comandas")({
