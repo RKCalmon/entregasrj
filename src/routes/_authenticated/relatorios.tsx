@@ -404,6 +404,7 @@ function RelatoriosPage() {
         open={!!verCaixaId}
         onClose={() => setVerCaixaId(null)}
       />
+      <ReciboDialog vendaId={reciboId} onClose={() => setReciboId(null)} />
     </div>
   );
 }
