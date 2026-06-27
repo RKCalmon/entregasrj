@@ -109,6 +109,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       setDraftClienteId(draft?.clienteId ?? null);
       setWasFinalized(false);
       setValorRecebido(0);
+      setTaxaServico(false);
     }
   }, [vendaId, open, draft?.tipo, draft?.sessaoCaixaId, draft?.mesaNumero, draft?.clienteId]);
 
