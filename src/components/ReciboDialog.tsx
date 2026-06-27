@@ -24,6 +24,7 @@ import { useState } from "react";
 interface Props {
   vendaId: string | null;
   onClose: () => void;
+  taxaServico?: boolean;
 }
 
 const fmt = (n: number) => money(n);
