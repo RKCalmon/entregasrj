@@ -280,6 +280,38 @@ function RelatoriosPage() {
           </Card>
         </TabsContent>
 
+        <TabsContent value="comandas" className="space-y-4">
+          <Card>
+            <CardContent className="p-0 overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>#</TableHead>
+                    <TableHead>Data fechamento</TableHead>
+                    <TableHead>Mesa / Cliente</TableHead>
+                    <TableHead>Pagamento</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {lComandas && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+                  {!lComandas && comandas.length === 0 && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">Nenhuma comanda fechada no período.</TableCell></TableRow>}
+                  {(comandas as any[]).map((c) => (
+                    <TableRow key={c.id} className="cursor-pointer hover:bg-accent" onClick={() => setReciboId(c.id)}>
+                      <TableCell className="font-mono text-xs">#{c.numero}</TableCell>
+                      <TableCell className="text-xs">{c.finalizada_em ? new Date(c.finalizada_em).toLocaleString("pt-BR") : "-"}</TableCell>
+                      <TableCell>{c.mesa_numero ? `Mesa ${c.mesa_numero}` : (c.cliente?.nome ?? "—")}</TableCell>
+                      <TableCell className="capitalize">{c.forma_pagamento ?? "-"}</TableCell>
+                      <TableCell className="text-right font-semibold">{brl(Number(c.total ?? 0))}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+
         <TabsContent value="estoque" className="space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             <Card><CardContent className="p-4">
