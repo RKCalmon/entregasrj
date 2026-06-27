@@ -32,6 +32,8 @@ function ComandasPage() {
   const [pendingMesa, setPendingMesa] = useState<number | null>(null);
   const [pendingCliente, setPendingCliente] = useState<string | null>(null);
   const [openNew, setOpenNew] = useState(false);
+  const [openFechadas, setOpenFechadas] = useState(false);
+  const [reciboId, setReciboId] = useState<string | null>(null);
   const [mesa, setMesa] = useState("");
   const [aba, setAba] = useState<"mesa" | "cliente">("mesa");
   const [buscaCliente, setBuscaCliente] = useState("");
