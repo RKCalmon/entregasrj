@@ -237,6 +237,40 @@ function ComandasPage() {
           : undefined}
         onClose={() => { setVendaId(null); setPendingMesa(null); setPendingCliente(null); setEditorOpen(false); qc.invalidateQueries({ queryKey: ["comandas_abertas"] }); }}
       />
+
+      <Dialog open={openFechadas} onOpenChange={setOpenFechadas}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>Comandas fechadas no caixa atual</DialogTitle></DialogHeader>
+          <ScrollArea className="max-h-[60vh]">
+            {(fechadas as any[]).length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-8">Nenhuma comanda fechada neste caixa.</p>
+            ) : (
+              <div className="space-y-1 p-1">
+                {(fechadas as any[]).map((c) => {
+                  const titulo = c.mesa_numero ? `Mesa ${c.mesa_numero}` : (c.cliente?.nome ?? "Comanda");
+                  return (
+                    <button
+                      key={c.id}
+                      onClick={() => { setReciboId(c.id); setOpenFechadas(false); }}
+                      className="w-full flex items-center justify-between px-3 py-2 rounded border hover:bg-accent text-left"
+                    >
+                      <div>
+                        <div className="font-medium text-sm">#{c.numero} · {titulo}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {c.finalizada_em ? new Date(c.finalizada_em).toLocaleString("pt-BR") : "-"} · {String(c.forma_pagamento ?? "").toUpperCase()}
+                        </div>
+                      </div>
+                      <span className="font-semibold">{fmt(Number(c.total ?? 0))}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
+
+      <ReciboDialog vendaId={reciboId} onClose={() => setReciboId(null)} />
     </div>
   );
 }
