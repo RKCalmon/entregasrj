@@ -8,9 +8,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { TrendingUp, Package, Trophy, Wallet, Printer, Eye } from "lucide-react";
+import { TrendingUp, Package, Trophy, Wallet, Eye, ClipboardList } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
+import { ReciboDialog } from "@/components/ReciboDialog";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
   head: () => ({ meta: [{ title: "Relatórios — Gestão Total" }] }),
@@ -31,6 +32,7 @@ function RelatoriosPage() {
   const [de, setDe] = useState(startOfMonth());
   const [ate, setAte] = useState(today());
   const [verCaixaId, setVerCaixaId] = useState<string | null>(null);
+  const [reciboId, setReciboId] = useState<string | null>(null);
 
   const periodo = useMemo(() => {
     const ini = new Date(de + "T00:00:00").toISOString();
@@ -124,6 +126,23 @@ function RelatoriosPage() {
     },
   });
 
+  // Comandas (vendas tipo=mesa) fechadas no período
+  const { data: comandas = [], isLoading: lComandas } = useQuery({
+    queryKey: ["rel-comandas", periodo.ini, periodo.fim],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("vendas")
+        .select("id, numero, mesa_numero, total, finalizada_em, forma_pagamento, cliente:clientes(nome)")
+        .eq("tipo", "mesa")
+        .eq("status", "finalizada")
+        .gte("finalizada_em", periodo.ini)
+        .lte("finalizada_em", periodo.fim)
+        .order("finalizada_em", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   return (
     <div>
       <PageHeader
@@ -151,6 +170,7 @@ function RelatoriosPage() {
         <TabsList>
           <TabsTrigger value="vendas"><TrendingUp className="h-4 w-4 mr-1" /> Vendas</TabsTrigger>
           <TabsTrigger value="caixas"><Wallet className="h-4 w-4 mr-1" /> Caixas</TabsTrigger>
+          <TabsTrigger value="comandas"><ClipboardList className="h-4 w-4 mr-1" /> Comandas</TabsTrigger>
           <TabsTrigger value="estoque"><Package className="h-4 w-4 mr-1" /> Estoque</TabsTrigger>
           <TabsTrigger value="clientes"><Trophy className="h-4 w-4 mr-1" /> Melhores Clientes</TabsTrigger>
         </TabsList>
@@ -260,6 +280,38 @@ function RelatoriosPage() {
           </Card>
         </TabsContent>
 
+        <TabsContent value="comandas" className="space-y-4">
+          <Card>
+            <CardContent className="p-0 overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>#</TableHead>
+                    <TableHead>Data fechamento</TableHead>
+                    <TableHead>Mesa / Cliente</TableHead>
+                    <TableHead>Pagamento</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {lComandas && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+                  {!lComandas && comandas.length === 0 && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">Nenhuma comanda fechada no período.</TableCell></TableRow>}
+                  {(comandas as any[]).map((c) => (
+                    <TableRow key={c.id} className="cursor-pointer hover:bg-accent" onClick={() => setReciboId(c.id)}>
+                      <TableCell className="font-mono text-xs">#{c.numero}</TableCell>
+                      <TableCell className="text-xs">{c.finalizada_em ? new Date(c.finalizada_em).toLocaleString("pt-BR") : "-"}</TableCell>
+                      <TableCell>{c.mesa_numero ? `Mesa ${c.mesa_numero}` : (c.cliente?.nome ?? "—")}</TableCell>
+                      <TableCell className="capitalize">{c.forma_pagamento ?? "-"}</TableCell>
+                      <TableCell className="text-right font-semibold">{brl(Number(c.total ?? 0))}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+
         <TabsContent value="estoque" className="space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             <Card><CardContent className="p-4">
@@ -352,6 +404,7 @@ function RelatoriosPage() {
         open={!!verCaixaId}
         onClose={() => setVerCaixaId(null)}
       />
+      <ReciboDialog vendaId={reciboId} onClose={() => setReciboId(null)} />
     </div>
   );
 }

@@ -12,8 +12,9 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/supabase/client";
 import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, ClipboardList, AlertCircle, User } from "lucide-react";
+import { Plus, ClipboardList, AlertCircle, User, History } from "lucide-react";
 import { VendaEditor } from "@/components/VendaEditor";
+import { ReciboDialog } from "@/components/ReciboDialog";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/comandas")({
@@ -31,6 +32,8 @@ function ComandasPage() {
   const [pendingMesa, setPendingMesa] = useState<number | null>(null);
   const [pendingCliente, setPendingCliente] = useState<string | null>(null);
   const [openNew, setOpenNew] = useState(false);
+  const [openFechadas, setOpenFechadas] = useState(false);
+  const [reciboId, setReciboId] = useState<string | null>(null);
   const [mesa, setMesa] = useState("");
   const [aba, setAba] = useState<"mesa" | "cliente">("mesa");
   const [buscaCliente, setBuscaCliente] = useState("");
@@ -62,6 +65,21 @@ function ComandasPage() {
       return data ?? [];
     },
     enabled: openNew && aba === "cliente",
+  });
+
+  const { data: fechadas = [] } = useQuery({
+    queryKey: ["comandas_fechadas_caixa", caixa?.id],
+    enabled: !!caixa?.id && openFechadas,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("vendas")
+        .select("id, numero, mesa_numero, total, finalizada_em, forma_pagamento, cliente:clientes(nome)")
+        .eq("tipo", "mesa")
+        .eq("status", "finalizada")
+        .eq("sessao_caixa_id", caixa!.id)
+        .order("finalizada_em", { ascending: false });
+      return data ?? [];
+    },
   });
 
   const clientesFiltrados = useMemo(() => {
@@ -117,7 +135,14 @@ function ComandasPage() {
 
   return (
     <div>
-      <PageHeader title="Comandas (Mesas)" description="Comandas abertas por mesa ou por cliente." actions={<Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Abrir comanda</Button>} />
+      <PageHeader title="Comandas (Mesas)" description="Comandas abertas por mesa ou por cliente." actions={
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setOpenFechadas(true)} disabled={!caixa}>
+            <History className="h-4 w-4 mr-2" />Visualizar Comandas Fechadas
+          </Button>
+          <Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Abrir comanda</Button>
+        </div>
+      } />
 
       {!caixa && (
         <Card className="mb-4 border-amber-500/40 bg-amber-50/40">
@@ -212,6 +237,40 @@ function ComandasPage() {
           : undefined}
         onClose={() => { setVendaId(null); setPendingMesa(null); setPendingCliente(null); setEditorOpen(false); qc.invalidateQueries({ queryKey: ["comandas_abertas"] }); }}
       />
+
+      <Dialog open={openFechadas} onOpenChange={setOpenFechadas}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>Comandas fechadas no caixa atual</DialogTitle></DialogHeader>
+          <ScrollArea className="max-h-[60vh]">
+            {(fechadas as any[]).length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-8">Nenhuma comanda fechada neste caixa.</p>
+            ) : (
+              <div className="space-y-1 p-1">
+                {(fechadas as any[]).map((c) => {
+                  const titulo = c.mesa_numero ? `Mesa ${c.mesa_numero}` : (c.cliente?.nome ?? "Comanda");
+                  return (
+                    <button
+                      key={c.id}
+                      onClick={() => { setReciboId(c.id); setOpenFechadas(false); }}
+                      className="w-full flex items-center justify-between px-3 py-2 rounded border hover:bg-accent text-left"
+                    >
+                      <div>
+                        <div className="font-medium text-sm">#{c.numero} · {titulo}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {c.finalizada_em ? new Date(c.finalizada_em).toLocaleString("pt-BR") : "-"} · {String(c.forma_pagamento ?? "").toUpperCase()}
+                        </div>
+                      </div>
+                      <span className="font-semibold">{fmt(Number(c.total ?? 0))}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
+
+      <ReciboDialog vendaId={reciboId} onClose={() => setReciboId(null)} />
     </div>
   );
 }
