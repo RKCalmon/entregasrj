@@ -135,7 +135,14 @@ function ComandasPage() {
 
   return (
     <div>
-      <PageHeader title="Comandas (Mesas)" description="Comandas abertas por mesa ou por cliente." actions={<Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Abrir comanda</Button>} />
+      <PageHeader title="Comandas (Mesas)" description="Comandas abertas por mesa ou por cliente." actions={
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setOpenFechadas(true)} disabled={!caixa}>
+            <History className="h-4 w-4 mr-2" />Visualizar Comandas Fechadas
+          </Button>
+          <Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Abrir comanda</Button>
+        </div>
+      } />
 
       {!caixa && (
         <Card className="mb-4 border-amber-500/40 bg-amber-50/40">
