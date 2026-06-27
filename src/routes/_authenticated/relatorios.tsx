@@ -73,8 +73,8 @@ function RelatoriosPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("produtos")
-        .select("id, codigo, nome, estoque_atual, estoque_minimo, preco_venda, ativo, categorias(nome)")
-        .order("nome");
+        .select("id, codigo, descricao, estoque_atual, estoque_minimo, preco_venda, ativo, categorias(nome)")
+        .order("descricao");
       if (error) throw error;
       return data ?? [];
     },
