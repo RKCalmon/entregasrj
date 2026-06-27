@@ -297,7 +297,7 @@ function RelatoriosPage() {
                     return (
                       <TableRow key={p.id}>
                         <TableCell className="font-mono text-xs">{p.codigo}</TableCell>
-                        <TableCell className="font-medium">{p.nome}</TableCell>
+                        <TableCell className="font-medium">{p.descricao}</TableCell>
                         <TableCell>{p.categorias?.nome ?? "-"}</TableCell>
                         <TableCell className={`text-right ${abaixo ? "text-warning font-semibold" : ""}`}>
                           {Number(p.estoque_atual ?? 0)}
