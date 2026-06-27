@@ -383,6 +383,25 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             </div>
           )}
 
+          {vendaTipo === "mesa" && (
+            <div className="flex items-center gap-2 mt-3 p-3 border rounded-md bg-muted/30">
+              <Checkbox
+                id="taxa-servico"
+                checked={taxaServico}
+                onCheckedChange={(v) => setTaxaServico(!!v)}
+                disabled={!canEdit && vendaStatus !== "finalizada"}
+              />
+              <Label htmlFor="taxa-servico" className="cursor-pointer flex-1">
+                Incluir Taxa de serviço - 10%
+              </Label>
+              {taxaServico && (
+                <span className="text-sm font-semibold">
+                  + {fmt(total * 0.1)} = {fmt(total * 1.1)}
+                </span>
+              )}
+            </div>
+          )}
+
           <div className="flex gap-2 mt-4">
             <Button variant="outline" onClick={handleClose} className="flex-1"><X className="h-4 w-4 mr-2" />Fechar</Button>
             {canEdit && (
