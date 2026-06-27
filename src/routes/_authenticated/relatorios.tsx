@@ -126,6 +126,23 @@ function RelatoriosPage() {
     },
   });
 
+  // Comandas (vendas tipo=mesa) fechadas no período
+  const { data: comandas = [], isLoading: lComandas } = useQuery({
+    queryKey: ["rel-comandas", periodo.ini, periodo.fim],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("vendas")
+        .select("id, numero, mesa_numero, total, finalizada_em, forma_pagamento, cliente:clientes(nome)")
+        .eq("tipo", "mesa")
+        .eq("status", "finalizada")
+        .gte("finalizada_em", periodo.ini)
+        .lte("finalizada_em", periodo.fim)
+        .order("finalizada_em", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   return (
     <div>
       <PageHeader
