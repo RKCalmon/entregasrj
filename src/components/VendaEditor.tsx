@@ -98,8 +98,25 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     if (venda) {
       setTaxaEntrega(Number(venda.taxa_entrega ?? 0));
       setDesconto(Number(venda.desconto ?? 0));
+      if ((venda as any).status === "finalizada") {
+        if ((venda as any).forma_pagamento) setFormaPagto((venda as any).forma_pagamento);
+        if ((venda as any).valor_recebido != null) setValorRecebido(Number((venda as any).valor_recebido));
+      }
     }
   }, [venda?.id]);
+
+  async function salvarPagamentoEntrega() {
+    if (!currentVendaId) return;
+    const patch: any = { forma_pagamento: formaPagto };
+    if (formaPagto === "dinheiro") patch.valor_recebido = valorRecebido;
+    else patch.valor_recebido = null;
+    const { error } = await supabase.from("vendas").update(patch).eq("id", currentVendaId);
+    if (error) return toast.error(error.message);
+    toast.success("Pagamento atualizado");
+    qc.invalidateQueries({ queryKey: ["venda", currentVendaId] });
+    qc.invalidateQueries({ queryKey: ["vendas"] });
+    qc.invalidateQueries({ queryKey: ["entregas"] });
+  }
 
   useEffect(() => {
     if (open) {
