@@ -127,6 +127,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const vendaStatus = (venda as any)?.status ?? (open && (draft || createdVendaId) ? "aberta" : undefined);
   const vendaTipo = (venda as any)?.tipo ?? draft?.tipo;
   const canEdit = vendaStatus === "aberta";
+  const canEditPagamento = canEdit || (vendaStatus === "finalizada" && vendaTipo === "entrega");
 
   async function ensureVendaId() {
     const activeVendaId = vendaId ?? createdVendaIdRef.current ?? createdVendaId;
