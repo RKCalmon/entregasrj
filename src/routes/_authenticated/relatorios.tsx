@@ -143,6 +143,22 @@ function RelatoriosPage() {
     },
   });
 
+  // Entregas concluídas (status=entregue) no período
+  const { data: entregasRel = [], isLoading: lEntregas } = useQuery({
+    queryKey: ["rel-entregas", periodo.ini, periodo.fim],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("entregas")
+        .select("id, status, entregue_em, created_at, destinatario, entregador:funcionarios(nome), venda:vendas!inner(id, numero, total, forma_pagamento, finalizada_em, cliente:clientes(nome))")
+        .eq("status", "entregue")
+        .gte("entregue_em", periodo.ini)
+        .lte("entregue_em", periodo.fim)
+        .order("entregue_em", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   return (
     <div>
       <PageHeader
