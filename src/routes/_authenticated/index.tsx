@@ -40,7 +40,7 @@ function Dashboard() {
           .order("descricao"),
         supabase
           .from("vendas")
-          .select("total, finalizada_em")
+          .select("total, finalizada_em, tipo, entrega:entregas(status)")
           .eq("status", "finalizada")
           .gte("finalizada_em", inicio.toISOString()),
       ]);
@@ -60,6 +60,8 @@ function Dashboard() {
       const idx = new Map(dias.map((d, i) => [d.dataISO, i]));
       for (const v of vendas7d.data ?? []) {
         if (!v.finalizada_em) continue;
+        // entregas só contam quando status = entregue
+        if ((v as any).tipo === "entrega" && (v as any).entrega?.[0]?.status !== "entregue") continue;
         const iso = fmt.format(new Date(v.finalizada_em as string));
         const i = idx.get(iso);
         if (i !== undefined) dias[i].total += Number(v.total ?? 0);

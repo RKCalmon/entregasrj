@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { TrendingUp, Package, Trophy, Wallet, Eye, ClipboardList } from "lucide-react";
+import { TrendingUp, Package, Trophy, Wallet, Eye, ClipboardList, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 import { ReciboDialog } from "@/components/ReciboDialog";
@@ -40,19 +40,19 @@ function RelatoriosPage() {
     return { ini, fim };
   }, [de, ate]);
 
-  // Vendas no período
+  // Vendas no período (entregas só contam quando status=entregue)
   const { data: vendas = [], isLoading: lVendas } = useQuery({
     queryKey: ["rel-vendas", periodo.ini, periodo.fim],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("vendas")
-        .select("id, numero, tipo, total, forma_pagamento, finalizada_em, cliente_id, clientes(nome)")
+        .select("id, numero, tipo, total, forma_pagamento, finalizada_em, cliente_id, clientes(nome), entrega:entregas(status)")
         .eq("status", "finalizada")
         .gte("finalizada_em", periodo.ini)
         .lte("finalizada_em", periodo.fim)
         .order("finalizada_em", { ascending: false });
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []).filter((v: any) => v.tipo !== "entrega" || v.entrega?.[0]?.status === "entregue");
     },
   });
 
@@ -143,6 +143,22 @@ function RelatoriosPage() {
     },
   });
 
+  // Entregas concluídas (status=entregue) no período
+  const { data: entregasRel = [], isLoading: lEntregas } = useQuery({
+    queryKey: ["rel-entregas", periodo.ini, periodo.fim],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("entregas")
+        .select("id, status, entregue_em, created_at, destinatario, entregador:funcionarios(nome), venda:vendas!inner(id, numero, total, forma_pagamento, finalizada_em, cliente:clientes(nome))")
+        .eq("status", "entregue")
+        .gte("entregue_em", periodo.ini)
+        .lte("entregue_em", periodo.fim)
+        .order("entregue_em", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   return (
     <div>
       <PageHeader
@@ -171,6 +187,7 @@ function RelatoriosPage() {
           <TabsTrigger value="vendas"><TrendingUp className="h-4 w-4 mr-1" /> Vendas</TabsTrigger>
           <TabsTrigger value="caixas"><Wallet className="h-4 w-4 mr-1" /> Caixas</TabsTrigger>
           <TabsTrigger value="comandas"><ClipboardList className="h-4 w-4 mr-1" /> Comandas</TabsTrigger>
+          <TabsTrigger value="entregas"><Truck className="h-4 w-4 mr-1" /> Entregas</TabsTrigger>
           <TabsTrigger value="estoque"><Package className="h-4 w-4 mr-1" /> Estoque</TabsTrigger>
           <TabsTrigger value="clientes"><Trophy className="h-4 w-4 mr-1" /> Melhores Clientes</TabsTrigger>
         </TabsList>
@@ -310,6 +327,41 @@ function RelatoriosPage() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        <TabsContent value="entregas" className="space-y-4">
+          <Card>
+            <CardContent className="p-0 overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>#</TableHead>
+                    <TableHead>Data entrega</TableHead>
+                    <TableHead>Cliente</TableHead>
+                    <TableHead>Entregador</TableHead>
+                    <TableHead>Pagamento</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {lEntregas && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+                  {!lEntregas && entregasRel.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Nenhuma entrega concluída no período.</TableCell></TableRow>}
+                  {(entregasRel as any[]).map((e) => (
+                    <TableRow key={e.id} className="cursor-pointer hover:bg-accent" onClick={() => setReciboId(e.venda?.id)}>
+                      <TableCell className="font-mono text-xs">#{e.venda?.numero}</TableCell>
+                      <TableCell className="text-xs">{e.entregue_em ? new Date(e.entregue_em).toLocaleString("pt-BR") : "-"}</TableCell>
+                      <TableCell>{e.venda?.cliente?.nome ?? e.destinatario ?? "—"}</TableCell>
+                      <TableCell>{e.entregador?.nome ?? "—"}</TableCell>
+                      <TableCell className="capitalize">{e.venda?.forma_pagamento ?? "-"}</TableCell>
+                      <TableCell className="text-right font-semibold">{brl(Number(e.venda?.total ?? 0))}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+
 
 
         <TabsContent value="estoque" className="space-y-4">

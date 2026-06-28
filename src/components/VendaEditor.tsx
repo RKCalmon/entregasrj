@@ -98,8 +98,25 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     if (venda) {
       setTaxaEntrega(Number(venda.taxa_entrega ?? 0));
       setDesconto(Number(venda.desconto ?? 0));
+      if ((venda as any).status === "finalizada") {
+        if ((venda as any).forma_pagamento) setFormaPagto((venda as any).forma_pagamento);
+        if ((venda as any).valor_recebido != null) setValorRecebido(Number((venda as any).valor_recebido));
+      }
     }
   }, [venda?.id]);
+
+  async function salvarPagamentoEntrega() {
+    if (!currentVendaId) return;
+    const patch: any = { forma_pagamento: formaPagto };
+    if (formaPagto === "dinheiro") patch.valor_recebido = valorRecebido;
+    else patch.valor_recebido = null;
+    const { error } = await supabase.from("vendas").update(patch).eq("id", currentVendaId);
+    if (error) return toast.error(error.message);
+    toast.success("Pagamento atualizado");
+    qc.invalidateQueries({ queryKey: ["venda", currentVendaId] });
+    qc.invalidateQueries({ queryKey: ["vendas"] });
+    qc.invalidateQueries({ queryKey: ["entregas"] });
+  }
 
   useEffect(() => {
     if (open) {
@@ -127,6 +144,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const vendaStatus = (venda as any)?.status ?? (open && (draft || createdVendaId) ? "aberta" : undefined);
   const vendaTipo = (venda as any)?.tipo ?? draft?.tipo;
   const canEdit = vendaStatus === "aberta";
+  const canEditPagamento = canEdit || (vendaStatus === "finalizada" && vendaTipo === "entrega");
 
   async function ensureVendaId() {
     const activeVendaId = vendaId ?? createdVendaIdRef.current ?? createdVendaId;
@@ -351,7 +369,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             )}
             <div>
               <Label>Forma pagamento</Label>
-              <Select value={formaPagto} onValueChange={setFormaPagto} disabled={!canEdit}>
+              <Select value={formaPagto} onValueChange={setFormaPagto} disabled={!canEditPagamento}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="dinheiro">Dinheiro</SelectItem>
@@ -374,7 +392,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             <div className="grid md:grid-cols-2 gap-3 mt-3">
               <div>
                 <Label>Valor recebido</Label>
-                <CurrencyInput value={valorRecebido} onChange={setValorRecebido} disabled={!canEdit} />
+                <CurrencyInput value={valorRecebido} onChange={setValorRecebido} disabled={!canEditPagamento} />
               </div>
               <div>
                 <Label>Troco</Label>
@@ -411,7 +429,12 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
               </>
             )}
             {vendaStatus === "finalizada" && (
-              <Button onClick={() => setReciboId(currentVendaId)} className="flex-1"><Receipt className="h-4 w-4 mr-2" />Imprimir comprovante</Button>
+              <>
+                {vendaTipo === "entrega" && (
+                  <Button variant="secondary" onClick={salvarPagamentoEntrega}>Salvar pagamento</Button>
+                )}
+                <Button onClick={() => setReciboId(currentVendaId)} className="flex-1"><Receipt className="h-4 w-4 mr-2" />Imprimir comprovante</Button>
+              </>
             )}
           </div>
         </DialogContent>
