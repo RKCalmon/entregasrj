@@ -187,6 +187,7 @@ function RelatoriosPage() {
           <TabsTrigger value="vendas"><TrendingUp className="h-4 w-4 mr-1" /> Vendas</TabsTrigger>
           <TabsTrigger value="caixas"><Wallet className="h-4 w-4 mr-1" /> Caixas</TabsTrigger>
           <TabsTrigger value="comandas"><ClipboardList className="h-4 w-4 mr-1" /> Comandas</TabsTrigger>
+          <TabsTrigger value="entregas"><Truck className="h-4 w-4 mr-1" /> Entregas</TabsTrigger>
           <TabsTrigger value="estoque"><Package className="h-4 w-4 mr-1" /> Estoque</TabsTrigger>
           <TabsTrigger value="clientes"><Trophy className="h-4 w-4 mr-1" /> Melhores Clientes</TabsTrigger>
         </TabsList>
