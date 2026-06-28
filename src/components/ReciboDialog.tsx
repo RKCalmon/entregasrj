@@ -137,16 +137,16 @@ export function ReciboDialog({ vendaId, onClose, taxaServico = false }: Props) {
   return (
     <>
       <Dialog open={!!vendaId} onOpenChange={(v) => !v && onClose()}>
-        <DialogContent className="max-w-sm p-0">
-          <div className="p-4 bg-white text-black font-mono text-xs" id="recibo-print">
-            <div className="text-center mb-2">
-              {empresa?.logo_url && <img src={empresa.logo_url} className="h-12 mx-auto mb-1 object-contain" alt="logo" />}
-              <p className="font-bold text-sm">{empresa?.nome_fantasia || empresa?.razao_social || "Empresa"}</p>
+        <DialogContent className="max-w-sm p-0 max-h-[95vh] flex flex-col gap-0">
+          <div className="p-2 bg-white text-black font-mono text-[11px] leading-tight overflow-y-auto" id="recibo-print">
+            <div className="text-center mb-1">
+              {empresa?.logo_url && <img src={empresa.logo_url} className="h-10 mx-auto mb-0.5 object-contain" alt="logo" />}
+              <p className="font-bold text-xs">{empresa?.nome_fantasia || empresa?.razao_social || "Empresa"}</p>
               {empresa?.cnpj && <p>CNPJ {empresa.cnpj}</p>}
               <p>{enderecoLinha(empresa as any)}</p>
               {empresa?.telefone && <p>Tel: {empresa.telefone}</p>}
             </div>
-            <div className="border-t border-dashed border-black pt-2 mb-2 text-center">
+            <div className="border-t border-dashed border-black pt-1 mb-1 text-center">
               <p className="font-bold">CUPOM NÃO FISCAL</p>
               <p>Venda nº {(venda as any)?.numero} · {(venda as any)?.tipo}</p>
               {(venda as any)?.finalizada_em && (
@@ -154,7 +154,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico = false }: Props) {
               )}
               {(venda as any)?.cliente?.nome && <p>Cliente: {(venda as any).cliente.nome}</p>}
             </div>
-            <div className="border-t border-dashed border-black pt-2">
+            <div className="border-t border-dashed border-black pt-1">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-dashed border-black"><th className="text-left">Item</th><th className="text-right">Qtd</th><th className="text-right">Total</th></tr>
@@ -162,15 +162,15 @@ export function ReciboDialog({ vendaId, onClose, taxaServico = false }: Props) {
                 <tbody>
                   {((venda as any)?.itens ?? []).map((i: any) => (
                     <tr key={i.id}>
-                      <td className="py-0.5">{i.produto?.descricao}</td>
-                      <td className="text-right">{Number(i.quantidade)}x{fmt(Number(i.preco_unitario))}</td>
-                      <td className="text-right">{fmt(Number(i.quantidade) * Number(i.preco_unitario))}</td>
+                      <td>{i.produto?.descricao}</td>
+                      <td className="text-right whitespace-nowrap">{Number(i.quantidade)}x{fmt(Number(i.preco_unitario))}</td>
+                      <td className="text-right whitespace-nowrap">{fmt(Number(i.quantidade) * Number(i.preco_unitario))}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-dashed border-black pt-2 mt-2 space-y-0.5">
+            <div className="border-t border-dashed border-black pt-1 mt-1">
               <Row k="Subtotal" v={fmt(Number((venda as any)?.subtotal ?? 0))} />
               {Number((venda as any)?.desconto ?? 0) > 0 && <Row k="Desconto" v={"-" + fmt(Number((venda as any).desconto))} />}
               {Number((venda as any)?.taxa_entrega ?? 0) > 0 && <Row k="Taxa entrega" v={fmt(Number((venda as any).taxa_entrega))} />}
@@ -190,20 +190,20 @@ export function ReciboDialog({ vendaId, onClose, taxaServico = false }: Props) {
               )}
             </div>
             {isEntrega && (
-              <div className="border-t border-dashed border-black pt-2 mt-2">
+              <div className="border-t border-dashed border-black pt-1 mt-1">
                 <p className="font-bold text-center">INFORMAÇÕES DA ENTREGA</p>
                 <p>Cliente: {v?.cliente?.nome || entrega.destinatario}</p>
                 {enderecoEntrega && <p>Endereço: {enderecoEntrega}</p>}
                 {(entrega.telefone || v?.cliente?.telefone) && <p>Telefone: {entrega.telefone || v?.cliente?.telefone}</p>}
                 {entrega.referencia && <p>Ponto de Referência: {entrega.referencia}</p>}
-                <p className="mt-1">Entrega realizada por {entrega.entregador?.nome || "—"}.</p>
+                <p>Entrega realizada por {entrega.entregador?.nome || "—"}.</p>
               </div>
             )}
-            <p className="text-center mt-3">*** Obrigado pela preferência ***</p>
+            <p className="text-center mt-1">*** Obrigado pela preferência ***</p>
           </div>
-          <div className="p-3 border-t flex gap-2">
-            <Button variant="outline" onClick={onClose} className="flex-1">Fechar</Button>
-            <Button onClick={imprimir} className="flex-1"><Printer className="h-4 w-4 mr-2" />Imprimir</Button>
+          <div className="p-2 border-t flex gap-2 shrink-0">
+            <Button variant="outline" onClick={onClose} className="flex-1" size="sm">Fechar</Button>
+            <Button onClick={imprimir} className="flex-1" size="sm"><Printer className="h-4 w-4 mr-2" />Imprimir</Button>
           </div>
         </DialogContent>
       </Dialog>
