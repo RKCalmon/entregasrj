@@ -369,7 +369,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             )}
             <div>
               <Label>Forma pagamento</Label>
-              <Select value={formaPagto} onValueChange={setFormaPagto} disabled={!canEdit}>
+              <Select value={formaPagto} onValueChange={setFormaPagto} disabled={!canEditPagamento}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="dinheiro">Dinheiro</SelectItem>
@@ -392,7 +392,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             <div className="grid md:grid-cols-2 gap-3 mt-3">
               <div>
                 <Label>Valor recebido</Label>
-                <CurrencyInput value={valorRecebido} onChange={setValorRecebido} disabled={!canEdit} />
+                <CurrencyInput value={valorRecebido} onChange={setValorRecebido} disabled={!canEditPagamento} />
               </div>
               <div>
                 <Label>Troco</Label>
