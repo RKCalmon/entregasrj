@@ -40,19 +40,19 @@ function RelatoriosPage() {
     return { ini, fim };
   }, [de, ate]);
 
-  // Vendas no período
+  // Vendas no período (entregas só contam quando status=entregue)
   const { data: vendas = [], isLoading: lVendas } = useQuery({
     queryKey: ["rel-vendas", periodo.ini, periodo.fim],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("vendas")
-        .select("id, numero, tipo, total, forma_pagamento, finalizada_em, cliente_id, clientes(nome)")
+        .select("id, numero, tipo, total, forma_pagamento, finalizada_em, cliente_id, clientes(nome), entrega:entregas(status)")
         .eq("status", "finalizada")
         .gte("finalizada_em", periodo.ini)
         .lte("finalizada_em", periodo.fim)
         .order("finalizada_em", { ascending: false });
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []).filter((v: any) => v.tipo !== "entrega" || v.entrega?.[0]?.status === "entregue");
     },
   });
 
