@@ -429,7 +429,12 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
               </>
             )}
             {vendaStatus === "finalizada" && (
-              <Button onClick={() => setReciboId(currentVendaId)} className="flex-1"><Receipt className="h-4 w-4 mr-2" />Imprimir comprovante</Button>
+              <>
+                {vendaTipo === "entrega" && (
+                  <Button variant="secondary" onClick={salvarPagamentoEntrega}>Salvar pagamento</Button>
+                )}
+                <Button onClick={() => setReciboId(currentVendaId)} className="flex-1"><Receipt className="h-4 w-4 mr-2" />Imprimir comprovante</Button>
+              </>
             )}
           </div>
         </DialogContent>
