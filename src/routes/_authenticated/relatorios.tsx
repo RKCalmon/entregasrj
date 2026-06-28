@@ -328,6 +328,41 @@ function RelatoriosPage() {
           </Card>
         </TabsContent>
 
+        <TabsContent value="entregas" className="space-y-4">
+          <Card>
+            <CardContent className="p-0 overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>#</TableHead>
+                    <TableHead>Data entrega</TableHead>
+                    <TableHead>Cliente</TableHead>
+                    <TableHead>Entregador</TableHead>
+                    <TableHead>Pagamento</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {lEntregas && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+                  {!lEntregas && entregasRel.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Nenhuma entrega concluída no período.</TableCell></TableRow>}
+                  {(entregasRel as any[]).map((e) => (
+                    <TableRow key={e.id} className="cursor-pointer hover:bg-accent" onClick={() => setReciboId(e.venda?.id)}>
+                      <TableCell className="font-mono text-xs">#{e.venda?.numero}</TableCell>
+                      <TableCell className="text-xs">{e.entregue_em ? new Date(e.entregue_em).toLocaleString("pt-BR") : "-"}</TableCell>
+                      <TableCell>{e.venda?.cliente?.nome ?? e.destinatario ?? "—"}</TableCell>
+                      <TableCell>{e.entregador?.nome ?? "—"}</TableCell>
+                      <TableCell className="capitalize">{e.venda?.forma_pagamento ?? "-"}</TableCell>
+                      <TableCell className="text-right font-semibold">{brl(Number(e.venda?.total ?? 0))}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+
+
 
         <TabsContent value="estoque" className="space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
