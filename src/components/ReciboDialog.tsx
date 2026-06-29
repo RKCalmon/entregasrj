@@ -92,7 +92,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
     if (Number(v.taxa_entrega ?? 0) > 0) lines.push(row("Taxa entrega:", money(Number(v.taxa_entrega))));
     lines.push(row("TOTAL:", money(Number(v.total ?? 0))));
     if (taxaServico) {
-      const tx = Number(v.total ?? 0) * 0.1;
+      const tx = taxaServicoValor;
       lines.push(row("Taxa de serviço - 10%:", money(tx)));
       lines.push(row("Total + Taxa de serviço:", money(Number(v.total ?? 0) + tx)));
     }
