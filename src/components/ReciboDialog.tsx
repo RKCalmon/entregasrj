@@ -29,7 +29,7 @@ interface Props {
 
 const fmt = (n: number) => money(n);
 
-export function ReciboDialog({ vendaId, onClose, taxaServico = false }: Props) {
+export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = false }: Props) {
   const { data: empresa } = useEmpresa();
   const navigate = useNavigate();
   const [askSegundaVia, setAskSegundaVia] = useState(false);
@@ -48,6 +48,9 @@ export function ReciboDialog({ vendaId, onClose, taxaServico = false }: Props) {
   });
 
   const v: any = venda;
+  const taxaServicoStored = Number(v?.taxa_servico ?? 0) > 0;
+  const taxaServico = taxaServicoProp || taxaServicoStored;
+  const taxaServicoValor = taxaServicoStored ? Number(v.taxa_servico) : Number(v?.total ?? 0) * 0.1;
   const entrega = Array.isArray(v?.entrega) ? v?.entrega?.[0] : v?.entrega;
   const isEntrega = v?.tipo === "entrega" && entrega;
   const enderecoEntrega = entrega
@@ -89,7 +92,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico = false }: Props) {
     if (Number(v.taxa_entrega ?? 0) > 0) lines.push(row("Taxa entrega:", money(Number(v.taxa_entrega))));
     lines.push(row("TOTAL:", money(Number(v.total ?? 0))));
     if (taxaServico) {
-      const tx = Number(v.total ?? 0) * 0.1;
+      const tx = taxaServicoValor;
       lines.push(row("Taxa de serviço - 10%:", money(tx)));
       lines.push(row("Total + Taxa de serviço:", money(Number(v.total ?? 0) + tx)));
     }
@@ -177,8 +180,8 @@ export function ReciboDialog({ vendaId, onClose, taxaServico = false }: Props) {
               <Row k="TOTAL" v={fmt(Number((venda as any)?.total ?? 0))} bold />
               {taxaServico && (
                 <>
-                  <Row k="Taxa de serviço - 10%" v={fmt(Number((venda as any)?.total ?? 0) * 0.1)} />
-                  <Row k="Total + Taxa de serviço" v={fmt(Number((venda as any)?.total ?? 0) * 1.1)} bold />
+                  <Row k="Taxa de serviço - 10%" v={fmt(taxaServicoValor)} />
+                  <Row k="Total + Taxa de serviço" v={fmt(Number((venda as any)?.total ?? 0) + taxaServicoValor)} bold />
                 </>
               )}
               <Row k="Pagamento" v={String((venda as any)?.forma_pagamento ?? "").toUpperCase()} />

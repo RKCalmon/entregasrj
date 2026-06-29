@@ -24,6 +24,12 @@ export const Route = createFileRoute("/_authenticated/entregas")({
 
 const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const STATUS_LABEL: Record<string, string> = { pendente: "Pendente", em_rota: "Em rota", entregue: "Entregue", cancelada: "Cancelada" };
+const STATUS_COLOR: Record<string, string> = {
+  pendente: "bg-blue-600 text-white hover:bg-blue-600",
+  em_rota: "bg-yellow-400 text-black hover:bg-yellow-400",
+  entregue: "bg-green-600 text-white hover:bg-green-600",
+  cancelada: "bg-red-600 text-white hover:bg-red-600",
+};
 
 function EntregasPage() {
   const qc = useQueryClient();
@@ -160,7 +166,7 @@ function EntregasPage() {
                   {e.telefone && <p className="text-xs text-muted-foreground">Tel: {e.telefone}</p>}
                 </div>
                 <Badge variant="outline">{format(new Date(e.created_at), "dd/MM HH:mm")}</Badge>
-                <Badge>{fmt(Number(e.venda?.total ?? 0))}</Badge>
+                <Badge className={STATUS_COLOR[e.status] ?? ""}>{fmt(Number(e.venda?.total ?? 0))}</Badge>
                 <Select value={e.status} onValueChange={(v) => mudaStatus(e.id, v)}>
                   <SelectTrigger className="w-36 h-8"><SelectValue /></SelectTrigger>
                   <SelectContent>

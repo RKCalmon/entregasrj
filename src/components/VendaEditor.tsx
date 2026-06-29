@@ -98,6 +98,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     if (venda) {
       setTaxaEntrega(Number(venda.taxa_entrega ?? 0));
       setDesconto(Number(venda.desconto ?? 0));
+      if (Number((venda as any).taxa_servico ?? 0) > 0) setTaxaServico(true);
       if ((venda as any).status === "finalizada") {
         if ((venda as any).forma_pagamento) setFormaPagto((venda as any).forma_pagamento);
         if ((venda as any).valor_recebido != null) setValorRecebido(Number((venda as any).valor_recebido));
@@ -219,8 +220,11 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       _taxa_entrega: Number(taxaEntrega || 0),
     });
     if (error) return toast.error(error.message);
-    if (formaPagto === "dinheiro" && valorRecebido > 0) {
-      await supabase.from("vendas").update({ valor_recebido: valorRecebido } as any).eq("id", currentVendaId);
+    const patch: any = {};
+    if (formaPagto === "dinheiro" && valorRecebido > 0) patch.valor_recebido = valorRecebido;
+    if (vendaTipo === "mesa" && taxaServico) patch.taxa_servico = Number((total * 0.1).toFixed(2));
+    if (Object.keys(patch).length) {
+      await supabase.from("vendas").update(patch).eq("id", currentVendaId);
     }
     toast.success("Venda finalizada");
     setWasFinalized(true);

@@ -1,0 +1,1 @@
+ALTER TABLE public.vendas ADD COLUMN IF NOT EXISTS taxa_servico numeric NOT NULL DEFAULT 0;

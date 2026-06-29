@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, Package, Truck, Briefcase, ShoppingCart, AlertTriangle } from "lucide-react";
+import { Users, Package, Truck, Briefcase, ShoppingCart, AlertTriangle, Wallet } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 
 export const Route = createFileRoute("/_authenticated/")({
@@ -28,7 +28,7 @@ function Dashboard() {
       const inicio = new Date(`${hojeStr}T00:00:00-03:00`);
       inicio.setDate(inicio.getDate() - 6);
 
-      const [clientes, produtos, fornecedores, funcionarios, estoqueBaixo, vendas7d] = await Promise.all([
+      const [clientes, produtos, fornecedores, funcionarios, estoqueBaixo, vendas7d, saldos] = await Promise.all([
         supabase.from("clientes").select("id", { count: "exact", head: true }),
         supabase.from("produtos").select("id", { count: "exact", head: true }),
         supabase.from("fornecedores").select("id", { count: "exact", head: true }),
@@ -43,6 +43,7 @@ function Dashboard() {
           .select("total, finalizada_em, tipo, entrega:entregas(status)")
           .eq("status", "finalizada")
           .gte("finalizada_em", inicio.toISOString()),
+        supabase.from("v_cliente_saldo").select("saldo"),
       ]);
       const baixo = (estoqueBaixo.data ?? []).filter(
         (p: any) => Number(p.estoque_atual) <= Number(p.estoque_minimo),
@@ -67,6 +68,10 @@ function Dashboard() {
         if (i !== undefined) dias[i].total += Number(v.total ?? 0);
       }
       const totalFaturamento = dias.reduce((s, d) => s + d.total, 0);
+      const totalReceber = (saldos.data ?? []).reduce(
+        (s: number, r: any) => s + Math.max(0, Number(r.saldo ?? 0)),
+        0,
+      );
 
       return {
         clientes: clientes.count ?? 0,
@@ -76,6 +81,7 @@ function Dashboard() {
         estoqueBaixo: baixo,
         faturamentoDias: dias,
         totalFaturamento,
+        totalReceber,
       };
     },
   });
@@ -84,10 +90,11 @@ function Dashboard() {
     n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
   const cards = [
-    { label: "Clientes", value: stats?.clientes ?? 0, icon: Users, to: "/clientes", color: "text-blue-600" },
-    { label: "Produtos", value: stats?.produtos ?? 0, icon: Package, to: "/produtos", color: "text-emerald-600" },
-    { label: "Fornecedores", value: stats?.fornecedores ?? 0, icon: Truck, to: "/fornecedores", color: "text-amber-600" },
-    { label: "Equipe", value: stats?.funcionarios ?? 0, icon: Briefcase, to: "/equipe", color: "text-violet-600" },
+    { label: "Clientes", value: stats?.clientes ?? 0, icon: Users, to: "/clientes", color: "text-blue-600", isMoney: false },
+    { label: "Produtos", value: stats?.produtos ?? 0, icon: Package, to: "/produtos", color: "text-emerald-600", isMoney: false },
+    { label: "Fornecedores", value: stats?.fornecedores ?? 0, icon: Truck, to: "/fornecedores", color: "text-amber-600", isMoney: false },
+    { label: "Equipe", value: stats?.funcionarios ?? 0, icon: Briefcase, to: "/equipe", color: "text-violet-600", isMoney: false },
+    { label: "Fiado / a receber", value: stats?.totalReceber ?? 0, icon: Wallet, to: "/fiado", color: "text-rose-600", isMoney: true },
   ];
 
   return (
@@ -99,16 +106,16 @@ function Dashboard() {
         <p className="text-muted-foreground text-sm">Aqui está um resumo do seu negócio hoje.</p>
       </header>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
         {cards.map((c) => (
           <Link key={c.label} to={c.to}>
             <Card className="hover:shadow-md transition-shadow cursor-pointer">
-              <CardContent className="p-4 flex items-center justify-between">
+              <CardContent className="p-3 flex items-center justify-between">
                 <div>
-                  <p className="text-xs text-muted-foreground uppercase tracking-wide">{c.label}</p>
-                  <p className="text-2xl font-bold mt-1">{c.value}</p>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wide">{c.label}</p>
+                  <p className="text-lg font-bold mt-1">{c.isMoney ? brl(Number(c.value)) : c.value}</p>
                 </div>
-                <c.icon className={`h-8 w-8 ${c.color}`} />
+                <c.icon className={`h-6 w-6 ${c.color}`} />
               </CardContent>
             </Card>
           </Link>

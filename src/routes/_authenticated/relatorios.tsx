@@ -46,7 +46,7 @@ function RelatoriosPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("vendas")
-        .select("id, numero, tipo, total, forma_pagamento, finalizada_em, cliente_id, clientes(nome), entrega:entregas(status)")
+        .select("id, numero, tipo, total, taxa_servico, forma_pagamento, finalizada_em, cliente_id, clientes(nome), entrega:entregas(status)")
         .eq("status", "finalizada")
         .gte("finalizada_em", periodo.ini)
         .lte("finalizada_em", periodo.fim)
@@ -61,12 +61,14 @@ function RelatoriosPage() {
     const ticket = vendas.length ? total / vendas.length : 0;
     const porTipo: Record<string, number> = {};
     const porPag: Record<string, number> = {};
+    let taxaServico = 0;
     for (const v of vendas as any[]) {
       porTipo[v.tipo] = (porTipo[v.tipo] ?? 0) + Number(v.total);
       const fp = v.forma_pagamento ?? "—";
       porPag[fp] = (porPag[fp] ?? 0) + Number(v.total);
+      taxaServico += Number(v.taxa_servico ?? 0);
     }
-    return { total, ticket, qtd: vendas.length, porTipo, porPag };
+    return { total, ticket, qtd: vendas.length, porTipo, porPag, taxaServico };
   }, [vendas]);
 
   // Estoque
@@ -214,6 +216,11 @@ function RelatoriosPage() {
                     <span className="capitalize">{k}</span><strong>{brl(v)}</strong>
                   </div>
                 ))}
+                {totaisVendas.taxaServico > 0 && (
+                  <div className="flex justify-between border-t pt-0.5 mt-0.5">
+                    <span>Taxa de serviço (10%)</span><strong>{brl(totaisVendas.taxaServico)}</strong>
+                  </div>
+                )}
                 {Object.keys(totaisVendas.porPag).length === 0 && <span className="text-muted-foreground">—</span>}
               </div>
             </CardContent></Card>
