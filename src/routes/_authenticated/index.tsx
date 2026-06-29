@@ -68,6 +68,10 @@ function Dashboard() {
         if (i !== undefined) dias[i].total += Number(v.total ?? 0);
       }
       const totalFaturamento = dias.reduce((s, d) => s + d.total, 0);
+      const totalReceber = (saldos.data ?? []).reduce(
+        (s: number, r: any) => s + Math.max(0, Number(r.saldo ?? 0)),
+        0,
+      );
 
       return {
         clientes: clientes.count ?? 0,
@@ -77,6 +81,7 @@ function Dashboard() {
         estoqueBaixo: baixo,
         faturamentoDias: dias,
         totalFaturamento,
+        totalReceber,
       };
     },
   });
