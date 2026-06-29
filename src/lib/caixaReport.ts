@@ -111,7 +111,7 @@ export async function fetchCaixaReport(sessaoId: string): Promise<CaixaReportDat
   const { data: movimentos } = await supabase
     .from("caixa_movimentos").select("*").eq("sessao_id", sessaoId).order("created_at", { ascending: true });
   const { data: vendas } = await supabase
-    .from("vendas").select("id, total, forma_pagamento, status")
+    .from("vendas").select("id, total, forma_pagamento, status, taxa_servico")
     .eq("sessao_caixa_id", sessaoId).eq("status", "finalizada");
   const { data: empresa } = await supabase.from("empresa_config").select("nome_fantasia, razao_social, cnpj").maybeSingle();
   let abertoPorNome: string | null = null;
