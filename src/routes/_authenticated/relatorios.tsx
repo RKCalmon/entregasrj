@@ -216,6 +216,11 @@ function RelatoriosPage() {
                     <span className="capitalize">{k}</span><strong>{brl(v)}</strong>
                   </div>
                 ))}
+                {totaisVendas.taxaServico > 0 && (
+                  <div className="flex justify-between border-t pt-0.5 mt-0.5">
+                    <span>Taxa de serviço (10%)</span><strong>{brl(totaisVendas.taxaServico)}</strong>
+                  </div>
+                )}
                 {Object.keys(totaisVendas.porPag).length === 0 && <span className="text-muted-foreground">—</span>}
               </div>
             </CardContent></Card>
