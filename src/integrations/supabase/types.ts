@@ -827,6 +827,7 @@ export type Database = {
           status: string
           subtotal: number
           taxa_entrega: number
+          taxa_servico: number
           tipo: string
           total: number
           updated_at: string
@@ -847,6 +848,7 @@ export type Database = {
           status?: string
           subtotal?: number
           taxa_entrega?: number
+          taxa_servico?: number
           tipo: string
           total?: number
           updated_at?: string
@@ -867,6 +869,7 @@ export type Database = {
           status?: string
           subtotal?: number
           taxa_entrega?: number
+          taxa_servico?: number
           tipo?: string
           total?: number
           updated_at?: string
