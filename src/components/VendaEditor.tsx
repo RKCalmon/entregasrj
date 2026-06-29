@@ -256,7 +256,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   return (
     <>
       <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-4xl max-h-[92vh] p-3 overflow-hidden flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center justify-between pr-6">
               <span>
@@ -269,7 +269,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
               </Badge>
             </DialogTitle>
             <DialogDescription asChild>
-              <div className="flex items-center gap-2 pt-1">
+              <div className="flex items-center gap-2 pt-0">
                 <span className="text-sm">Cliente:</span>
                 <Select
                   value={(venda as any)?.cliente_id ?? draftClienteId ?? "__none__"}
@@ -290,11 +290,11 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid md:grid-cols-2 gap-4 mt-4">
+          <div className="grid md:grid-cols-2 gap-3 mt-2 flex-1 min-h-0">
             <div>
               <Label>Buscar produto</Label>
               <Input placeholder="Digite código ou descrição..." value={busca} onChange={(e) => setBusca(e.target.value)} />
-              <ScrollArea className="h-72 mt-2 border rounded-md">
+              <ScrollArea className="h-52 mt-1 border rounded-md">
                 <div className="divide-y">
                   {filtrados.map((p: any) => (
                     <button
@@ -319,7 +319,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
             <div>
               <Label>Itens da venda</Label>
-              <ScrollArea className="h-72 border rounded-md">
+              <ScrollArea className="h-52 border rounded-md">
                 <div className="divide-y">
                   {itens.length === 0 && <p className="p-3 text-sm text-muted-foreground">Nenhum item.</p>}
                   {itens.map((i: any) => (
@@ -354,7 +354,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             </div>
           </div>
 
-          <Separator className="my-4" />
+          <Separator className="my-2" />
 
           <div className="grid md:grid-cols-4 gap-3">
             <div>
@@ -389,7 +389,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
           </div>
 
           {formaPagto === "dinheiro" && (
-            <div className="grid md:grid-cols-2 gap-3 mt-3">
+            <div className="grid md:grid-cols-2 gap-3 mt-2">
               <div>
                 <Label>Valor recebido</Label>
                 <CurrencyInput value={valorRecebido} onChange={setValorRecebido} disabled={!canEditPagamento} />
@@ -402,14 +402,14 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
           )}
 
           {vendaTipo === "mesa" && (
-            <div className="flex items-center gap-2 mt-3 p-3 border rounded-md bg-muted/30">
+            <div className="flex items-center gap-2 mt-2 p-2 border rounded-md bg-muted/30">
               <Checkbox
                 id="taxa-servico"
                 checked={taxaServico}
                 onCheckedChange={(v) => setTaxaServico(!!v)}
                 disabled={!canEdit && vendaStatus !== "finalizada"}
               />
-              <Label htmlFor="taxa-servico" className="cursor-pointer flex-1">
+              <Label htmlFor="taxa-servico" className="cursor-pointer flex-1 text-sm">
                 Incluir Taxa de serviço - 10%
               </Label>
               {taxaServico && (
@@ -420,7 +420,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             </div>
           )}
 
-          <div className="flex gap-2 mt-4">
+          <div className="flex gap-2 mt-2 shrink-0">
             <Button variant="outline" onClick={handleClose} className="flex-1"><X className="h-4 w-4 mr-2" />Fechar</Button>
             {canEdit && (
               <>
