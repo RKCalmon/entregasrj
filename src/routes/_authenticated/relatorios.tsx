@@ -61,12 +61,14 @@ function RelatoriosPage() {
     const ticket = vendas.length ? total / vendas.length : 0;
     const porTipo: Record<string, number> = {};
     const porPag: Record<string, number> = {};
+    let taxaServico = 0;
     for (const v of vendas as any[]) {
       porTipo[v.tipo] = (porTipo[v.tipo] ?? 0) + Number(v.total);
       const fp = v.forma_pagamento ?? "—";
       porPag[fp] = (porPag[fp] ?? 0) + Number(v.total);
+      taxaServico += Number(v.taxa_servico ?? 0);
     }
-    return { total, ticket, qtd: vendas.length, porTipo, porPag };
+    return { total, ticket, qtd: vendas.length, porTipo, porPag, taxaServico };
   }, [vendas]);
 
   // Estoque
