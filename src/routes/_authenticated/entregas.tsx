@@ -166,7 +166,7 @@ function EntregasPage() {
                   {e.telefone && <p className="text-xs text-muted-foreground">Tel: {e.telefone}</p>}
                 </div>
                 <Badge variant="outline">{format(new Date(e.created_at), "dd/MM HH:mm")}</Badge>
-                <Badge>{fmt(Number(e.venda?.total ?? 0))}</Badge>
+                <Badge className={STATUS_COLOR[e.status] ?? ""}>{fmt(Number(e.venda?.total ?? 0))}</Badge>
                 <Select value={e.status} onValueChange={(v) => mudaStatus(e.id, v)}>
                   <SelectTrigger className="w-36 h-8"><SelectValue /></SelectTrigger>
                   <SelectContent>
