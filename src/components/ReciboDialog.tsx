@@ -48,6 +48,9 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
   });
 
   const v: any = venda;
+  const taxaServicoStored = Number(v?.taxa_servico ?? 0) > 0;
+  const taxaServico = taxaServicoProp || taxaServicoStored;
+  const taxaServicoValor = taxaServicoStored ? Number(v.taxa_servico) : Number(v?.total ?? 0) * 0.1;
   const entrega = Array.isArray(v?.entrega) ? v?.entrega?.[0] : v?.entrega;
   const isEntrega = v?.tipo === "entrega" && entrega;
   const enderecoEntrega = entrega
