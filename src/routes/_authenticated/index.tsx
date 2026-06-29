@@ -28,7 +28,7 @@ function Dashboard() {
       const inicio = new Date(`${hojeStr}T00:00:00-03:00`);
       inicio.setDate(inicio.getDate() - 6);
 
-      const [clientes, produtos, fornecedores, funcionarios, estoqueBaixo, vendas7d] = await Promise.all([
+      const [clientes, produtos, fornecedores, funcionarios, estoqueBaixo, vendas7d, saldos] = await Promise.all([
         supabase.from("clientes").select("id", { count: "exact", head: true }),
         supabase.from("produtos").select("id", { count: "exact", head: true }),
         supabase.from("fornecedores").select("id", { count: "exact", head: true }),
@@ -43,6 +43,7 @@ function Dashboard() {
           .select("total, finalizada_em, tipo, entrega:entregas(status)")
           .eq("status", "finalizada")
           .gte("finalizada_em", inicio.toISOString()),
+        supabase.from("v_cliente_saldo").select("saldo"),
       ]);
       const baixo = (estoqueBaixo.data ?? []).filter(
         (p: any) => Number(p.estoque_atual) <= Number(p.estoque_minimo),
