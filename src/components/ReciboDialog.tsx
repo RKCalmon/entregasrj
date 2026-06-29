@@ -29,7 +29,7 @@ interface Props {
 
 const fmt = (n: number) => money(n);
 
-export function ReciboDialog({ vendaId, onClose, taxaServico = false }: Props) {
+export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = false }: Props) {
   const { data: empresa } = useEmpresa();
   const navigate = useNavigate();
   const [askSegundaVia, setAskSegundaVia] = useState(false);
