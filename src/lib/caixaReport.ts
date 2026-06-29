@@ -18,11 +18,12 @@ export type CaixaReportTotais = {
   esperado: number;
   totalDinheiroVendas: number;
   totalEmDinheiro: number;
+  taxaServico: number;
   porForma: Map<string, { count: number; total: number }>;
 };
 
 export function calcTotais(d: CaixaReportData): CaixaReportTotais {
-  let vendas = 0, entradas = 0, saidas = 0;
+  let vendas = 0, entradas = 0, saidas = 0, taxaServico = 0;
   for (const m of d.movimentos) {
     if (m.tipo === "venda") vendas += Number(m.valor);
     else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
@@ -37,10 +38,11 @@ export function calcTotais(d: CaixaReportData): CaixaReportTotais {
     cur.count += 1;
     cur.total += Number(v.total || 0);
     porForma.set(fp, cur);
+    taxaServico += Number((v as any).taxa_servico || 0);
   }
   const totalDinheiroVendas = porForma.get("dinheiro")?.total ?? 0;
   const totalEmDinheiro = abertura + totalDinheiroVendas + entradas - saidas;
-  return { vendas, entradas, saidas, esperado, totalDinheiroVendas, totalEmDinheiro, porForma };
+  return { vendas, entradas, saidas, esperado, totalDinheiroVendas, totalEmDinheiro, taxaServico, porForma };
 }
 
 export function buildCaixaReportLines(d: CaixaReportData): string[] {
