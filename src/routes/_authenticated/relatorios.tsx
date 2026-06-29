@@ -46,7 +46,7 @@ function RelatoriosPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("vendas")
-        .select("id, numero, tipo, total, forma_pagamento, finalizada_em, cliente_id, clientes(nome), entrega:entregas(status)")
+        .select("id, numero, tipo, total, taxa_servico, forma_pagamento, finalizada_em, cliente_id, clientes(nome), entrega:entregas(status)")
         .eq("status", "finalizada")
         .gte("finalizada_em", periodo.ini)
         .lte("finalizada_em", periodo.fim)
