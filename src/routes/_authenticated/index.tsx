@@ -123,7 +123,7 @@ function Dashboard() {
         <p className="text-muted-foreground text-sm">Aqui está um resumo do seu negócio hoje.</p>
       </header>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         {cards.map((c) => (
           <Link key={c.label} to={c.to}>
             <Card className="hover:shadow-md transition-shadow cursor-pointer">
