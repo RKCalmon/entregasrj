@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, Package, Truck, Briefcase, ShoppingCart, AlertTriangle, Wallet } from "lucide-react";
+import { Users, Package, Truck, Briefcase, ShoppingCart, AlertTriangle, Wallet, TrendingUp } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 
 export const Route = createFileRoute("/_authenticated/")({
