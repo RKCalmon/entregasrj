@@ -60,7 +60,7 @@ function CaixaPage() {
     queryFn: async () => {
       const { data } = await supabase
         .from("vendas")
-        .select("id, total, forma_pagamento, status")
+        .select("id, total, forma_pagamento, status, taxa_servico")
         .eq("sessao_caixa_id", caixa!.id)
         .eq("status", "finalizada");
       return data ?? [];
@@ -88,8 +88,10 @@ function CaixaPage() {
       else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
       else if (m.tipo === "saida" || m.tipo === "sangria") saidas += Number(m.valor);
     }
+    let taxaServico = 0;
+    for (const v of vendasSessao as any[]) taxaServico += Number(v.taxa_servico || 0);
     const esperado = Number(caixa?.valor_abertura ?? 0) + vendas + entradas - saidas;
-    return { vendas, entradas, saidas, esperado };
+    return { vendas, entradas, saidas, esperado, taxaServico };
   })();
 
   async function abrirCaixa() {
@@ -177,8 +179,9 @@ function CaixaPage() {
         lines.push(row(label, money(info.total)));
         totalVendas += info.total;
       }
+      if (resumo.taxaServico > 0) lines.push(row("TAXA DE SERVICO (10%)", money(resumo.taxaServico)));
       lines.push(sep("-"));
-      lines.push(row("TOTAL DE VENDAS:", money(totalVendas)));
+      lines.push(row("TOTAL DE VENDAS:", money(totalVendas + resumo.taxaServico)));
     }
     lines.push("");
     lines.push("MOVIMENTOS DE CAIXA");
@@ -242,9 +245,10 @@ function CaixaPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-sm">
                 <Stat label="Abertura" value={fmt(Number(caixa.valor_abertura))} />
                 <Stat label="Vendas" value={fmt(resumo.vendas)} accent="text-emerald-600" />
+                <Stat label="Taxa de Serviço" value={fmt(resumo.taxaServico)} accent="text-indigo-600" />
                 <Stat label="Suprimentos/Entradas" value={fmt(resumo.entradas)} />
                 <Stat label="Sangrias/Saídas" value={fmt(resumo.saidas)} accent="text-rose-600" />
               </div>
