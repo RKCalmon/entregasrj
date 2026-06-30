@@ -82,6 +82,11 @@ function Dashboard() {
         (s: number, r: any) => s + Math.max(0, Number(r.saldo ?? 0)),
         0,
       );
+      let totalVendasMes = 0;
+      for (const v of vendasMes.data ?? []) {
+        if ((v as any).tipo === "entrega" && (v as any).entrega?.[0]?.status !== "entregue") continue;
+        totalVendasMes += Number(v.total ?? 0);
+      }
 
       return {
         clientes: clientes.count ?? 0,
@@ -92,6 +97,7 @@ function Dashboard() {
         faturamentoDias: dias,
         totalFaturamento,
         totalReceber,
+        totalVendasMes,
       };
     },
   });
