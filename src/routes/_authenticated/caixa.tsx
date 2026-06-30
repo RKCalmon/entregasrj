@@ -88,8 +88,10 @@ function CaixaPage() {
       else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
       else if (m.tipo === "saida" || m.tipo === "sangria") saidas += Number(m.valor);
     }
+    let taxaServico = 0;
+    for (const v of vendasSessao as any[]) taxaServico += Number(v.taxa_servico || 0);
     const esperado = Number(caixa?.valor_abertura ?? 0) + vendas + entradas - saidas;
-    return { vendas, entradas, saidas, esperado };
+    return { vendas, entradas, saidas, esperado, taxaServico };
   })();
 
   async function abrirCaixa() {
