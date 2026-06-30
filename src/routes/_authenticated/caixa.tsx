@@ -60,7 +60,7 @@ function CaixaPage() {
     queryFn: async () => {
       const { data } = await supabase
         .from("vendas")
-        .select("id, total, forma_pagamento, status")
+        .select("id, total, forma_pagamento, status, taxa_servico")
         .eq("sessao_caixa_id", caixa!.id)
         .eq("status", "finalizada");
       return data ?? [];
