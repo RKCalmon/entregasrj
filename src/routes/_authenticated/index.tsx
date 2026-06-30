@@ -111,6 +111,7 @@ function Dashboard() {
     { label: "Fornecedores", value: stats?.fornecedores ?? 0, icon: Truck, to: "/fornecedores", color: "text-amber-600", isMoney: false },
     { label: "Equipe", value: stats?.funcionarios ?? 0, icon: Briefcase, to: "/equipe", color: "text-violet-600", isMoney: false },
     { label: "Fiado / a receber", value: stats?.totalReceber ?? 0, icon: Wallet, to: "/fiado", color: "text-rose-600", isMoney: true },
+    { label: "Total de Vendas no Mês", value: stats?.totalVendasMes ?? 0, icon: TrendingUp, to: "/relatorios", color: "text-cyan-600", isMoney: true },
   ];
 
   return (
