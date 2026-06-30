@@ -244,9 +244,10 @@ function CaixaPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-sm">
                 <Stat label="Abertura" value={fmt(Number(caixa.valor_abertura))} />
                 <Stat label="Vendas" value={fmt(resumo.vendas)} accent="text-emerald-600" />
+                <Stat label="Taxa de Serviço" value={fmt(resumo.taxaServico)} accent="text-indigo-600" />
                 <Stat label="Suprimentos/Entradas" value={fmt(resumo.entradas)} />
                 <Stat label="Sangrias/Saídas" value={fmt(resumo.saidas)} accent="text-rose-600" />
               </div>
