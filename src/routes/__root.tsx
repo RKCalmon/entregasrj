@@ -4,6 +4,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useNavigate,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
@@ -116,11 +117,41 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+function GlobalHotkeys() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const isTyping = (el: EventTarget | null) => {
+      const t = el as HTMLElement | null;
+      if (!t) return false;
+      const tag = t.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t.isContentEditable;
+    };
+    const map: Record<string, string> = {
+      Escape: "/",
+      F2: "/caixa",
+      F3: "/pdv?nova=true",
+      F4: "/comandas",
+      F5: "/entregas",
+    };
+    const handler = (e: KeyboardEvent) => {
+      const dest = map[e.key];
+      if (!dest) return;
+      if (e.key !== "Escape" && isTyping(e.target)) return;
+      e.preventDefault();
+      navigate({ to: dest.split("?")[0], search: dest.includes("?nova=true") ? { nova: "true" } as any : undefined });
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [navigate]);
+  return null;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   return (
     <QueryClientProvider client={queryClient}>
+      <GlobalHotkeys />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <Toaster richColors position="top-right" />
