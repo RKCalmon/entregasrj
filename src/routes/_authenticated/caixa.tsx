@@ -179,8 +179,9 @@ function CaixaPage() {
         lines.push(row(label, money(info.total)));
         totalVendas += info.total;
       }
+      if (resumo.taxaServico > 0) lines.push(row("TAXA DE SERVICO (10%)", money(resumo.taxaServico)));
       lines.push(sep("-"));
-      lines.push(row("TOTAL DE VENDAS:", money(totalVendas)));
+      lines.push(row("TOTAL DE VENDAS:", money(totalVendas + resumo.taxaServico)));
     }
     lines.push("");
     lines.push("MOVIMENTOS DE CAIXA");
