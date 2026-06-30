@@ -127,7 +127,7 @@ function GlobalHotkeys() {
       return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t.isContentEditable;
     };
     const map: Record<string, string> = {
-      Escape: "/",
+      F1: "/",
       F2: "/caixa",
       F3: "/pdv?nova=true",
       F4: "/comandas",
