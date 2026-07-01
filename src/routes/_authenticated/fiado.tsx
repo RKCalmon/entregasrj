@@ -264,7 +264,21 @@ function FiadoPage() {
             <Button className="w-full" onClick={registrarPagamento}>Registrar pagamento</Button>
           </div>
 
-          <h3 className="mt-5 mb-2 text-sm font-semibold">Lançamentos</h3>
+          <div className="mt-5 flex items-end gap-2 flex-wrap">
+            <div className="space-y-1">
+              <Label className="text-xs">De</Label>
+              <Input type="date" value={de} onChange={(e) => setDe(e.target.value)} className="h-9 w-[140px]" />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Até</Label>
+              <Input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="h-9 w-[140px]" />
+            </div>
+            <Button size="sm" variant="outline" onClick={imprimirExtrato} className="ml-auto">
+              <Printer className="h-4 w-4 mr-1" /> Imprimir
+            </Button>
+          </div>
+
+          <h3 className="mt-3 mb-2 text-sm font-semibold">Lançamentos</h3>
           <div className="border rounded-lg overflow-hidden">
             <Table>
               <TableHeader>
@@ -275,10 +289,10 @@ function FiadoPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {extrato.length === 0 && (
-                  <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">Sem movimentações.</TableCell></TableRow>
+                {extratoFiltrado.length === 0 && (
+                  <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">Sem movimentações no período.</TableCell></TableRow>
                 )}
-                {extrato.map((l) => (
+                {extratoFiltrado.map((l) => (
                   <TableRow key={l.id}>
                     <TableCell className="text-xs">{new Date(l.created_at).toLocaleString("pt-BR")}</TableCell>
                     <TableCell className="text-sm">
