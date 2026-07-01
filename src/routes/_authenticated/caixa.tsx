@@ -80,7 +80,23 @@ function CaixaPage() {
     },
   });
 
-  const { data: abertoPor } = useQuery({
+  const { data: comandasAbertas = [] } = useQuery({
+    queryKey: ["comandas_abertas_caixa_check"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("vendas")
+        .select("id, numero, mesa_numero, total, subtotal, cliente:clientes(nome), itens:venda_itens(quantidade, preco_unitario)")
+        .eq("tipo", "mesa")
+        .eq("status", "aberta")
+        .order("mesa_numero", { ascending: true });
+      return (data ?? []).filter((v: any) => {
+        const subtotal = (v.itens ?? []).reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
+        return subtotal > 0 || Number(v.total ?? 0) > 0;
+      });
+    },
+  });
+
+
     queryKey: ["profile_nome", caixa?.aberto_por],
     enabled: !!caixa?.aberto_por,
     queryFn: async () => {
