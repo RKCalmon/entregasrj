@@ -226,6 +226,13 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     if (Object.keys(patch).length) {
       await supabase.from("vendas").update(patch).eq("id", currentVendaId);
     }
+    if (patch.taxa_servico) {
+      await supabase
+        .from("caixa_movimentos")
+        .update({ valor: Number((total + patch.taxa_servico).toFixed(2)) })
+        .eq("venda_id", currentVendaId)
+        .eq("tipo", "venda");
+    }
     toast.success("Venda finalizada");
     setWasFinalized(true);
     setReciboId(currentVendaId);
