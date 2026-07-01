@@ -1,9 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,25 +43,46 @@ function PdvPage() {
   const [vendaId, setVendaId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [askNew, setAskNew] = useState(false);
+  const [dataDe, setDataDe] = useState("");
+  const [dataAte, setDataAte] = useState("");
   const { nova } = Route.useSearch();
 
+  const periodo = useMemo(() => {
+    if (dataDe || dataAte) {
+      const de = dataDe ? new Date(`${dataDe}T00:00:00`) : null;
+      const ate = dataAte ? new Date(`${dataAte}T23:59:59.999`) : null;
+      return { de, ate, custom: true };
+    }
+    if (caixa?.aberto_em) {
+      const d = new Date(caixa.aberto_em);
+      const de = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0);
+      const ate = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+      return { de, ate, custom: false };
+    }
+    return { de: null as Date | null, ate: null as Date | null, custom: false };
+  }, [dataDe, dataAte, caixa?.aberto_em]);
+
   const { data: vendas = [] } = useQuery({
-    queryKey: ["vendas", "balcao", caixa?.id],
-    enabled: !!caixa,
+    queryKey: ["vendas", "balcao", periodo.de?.toISOString(), periodo.ate?.toISOString()],
+    enabled: !!caixa && !!periodo.de && !!periodo.ate,
     queryFn: async () => {
-      const { data } = await supabase
+      let q = supabase
         .from("vendas")
         .select("*, cliente:clientes(nome), itens:venda_itens(quantidade, preco_unitario)")
         .eq("tipo", "balcao")
-        .eq("sessao_caixa_id", caixa!.id)
+        .eq("status", "finalizada")
         .order("created_at", { ascending: false })
-        .limit(50);
+        .limit(500);
+      if (periodo.de) q = q.gte("created_at", periodo.de.toISOString());
+      if (periodo.ate) q = q.lte("created_at", periodo.ate.toISOString());
+      const { data } = await q;
       return (data ?? []).filter((v: any) => {
         const subtotal = (v.itens ?? []).reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
         return Number(v.total ?? 0) > 0 || subtotal > 0;
       });
     },
   });
+
 
   async function novaVenda() {
     if (!caixa) return;
