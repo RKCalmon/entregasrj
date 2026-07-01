@@ -3,6 +3,7 @@ import { useState } from "react";
 import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 import { TotalizacaoVendasDialog } from "@/components/TotalizacaoVendasDialog";
 import { ComandasPendentesDialog } from "@/components/ComandasPendentesDialog";
+import { EntregasPendentesDialog } from "@/components/EntregasPendentesDialog";
 import { VendaEditor } from "@/components/VendaEditor";
 import { ReciboDialog } from "@/components/ReciboDialog";
 import { PageHeader } from "@/components/PageHeader";
