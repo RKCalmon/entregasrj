@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gift, PackageX, Plus, Pencil, Trash2 } from "lucide-react";
 import { CortesiaEditor } from "@/components/CortesiaEditor";
 import { format } from "date-fns";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/cortesias")({
   head: () => ({ meta: [{ title: "Cortesia / Desperdício — Gestão Total" }] }),
