@@ -2,6 +2,8 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 import { TotalizacaoVendasDialog } from "@/components/TotalizacaoVendasDialog";
+import { ComandasPendentesDialog } from "@/components/ComandasPendentesDialog";
+import { VendaEditor } from "@/components/VendaEditor";
 import { ReciboDialog } from "@/components/ReciboDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
