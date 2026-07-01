@@ -95,8 +95,7 @@ function CaixaPage() {
       });
     },
   });
-
-
+  const { data: abertoPor } = useQuery({
     queryKey: ["profile_nome", caixa?.aberto_por],
     enabled: !!caixa?.aberto_por,
     queryFn: async () => {
