@@ -45,7 +45,7 @@ export function calcTotais(d: CaixaReportData): CaixaReportTotais {
       taxaServico += taxa;
     }
   }
-  const vendas = vendasMov + taxaServico;
+  const vendas = vendasMov;
   const faturamentoTotal = vendas + vendasFiado;
   const abertura = Number(d.sessao?.valor_abertura ?? 0);
   const esperado = abertura + vendas + entradas - saidas;
