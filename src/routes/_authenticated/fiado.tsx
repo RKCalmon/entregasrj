@@ -34,9 +34,14 @@ interface Lancamento {
 
 function FiadoPage() {
   const qc = useQueryClient();
+  const { data: empresa } = useEmpresa();
   const [search, setSearch] = useState("");
   const [openCliente, setOpenCliente] = useState<{ id: string; nome: string } | null>(null);
   const [pagto, setPagto] = useState({ valor: "", forma: "dinheiro", descricao: "" });
+  const hojeStr = new Date().toISOString().slice(0, 10);
+  const inicioMesStr = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
+  const [de, setDe] = useState(inicioMesStr);
+  const [ate, setAte] = useState(hojeStr);
 
   const { data: rows = [], isLoading } = useQuery({
     queryKey: ["fiado-clientes"],
