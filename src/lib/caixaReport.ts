@@ -76,9 +76,9 @@ export function buildCaixaReportLines(d: CaixaReportData): string[] {
       lines.push(row(label, money(info.total)));
       totalVendas += info.total;
     }
-    if (t.taxaServico > 0) lines.push(row("TAXA DE SERVICO (10%)", money(t.taxaServico)));
+    if (t.taxaServico > 0) lines.push(row("(inclui Taxa de Serviço 10%)", money(t.taxaServico)));
     lines.push(sep("-"));
-    lines.push(row("TOTAL DE VENDAS:", money(totalVendas + t.taxaServico)));
+    lines.push(row("TOTAL DE VENDAS:", money(totalVendas)));
   }
   lines.push("");
   lines.push("MOVIMENTOS DE CAIXA");
