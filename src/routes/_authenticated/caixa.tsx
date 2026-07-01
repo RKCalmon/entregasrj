@@ -2,6 +2,8 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 import { TotalizacaoVendasDialog } from "@/components/TotalizacaoVendasDialog";
+import { ComandasPendentesDialog } from "@/components/ComandasPendentesDialog";
+import { VendaEditor } from "@/components/VendaEditor";
 import { ReciboDialog } from "@/components/ReciboDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +46,8 @@ function CaixaPage() {
   const [relatorioSessaoId, setRelatorioSessaoId] = useState<string | null>(null);
   const [reciboVendaId, setReciboVendaId] = useState<string | null>(null);
   const [mostrarTotalizacao, setMostrarTotalizacao] = useState(false);
+  const [mostrarPendentes, setMostrarPendentes] = useState(false);
+  const [comandaEditandoId, setComandaEditandoId] = useState<string | null>(null);
 
   const { data: movimentos = [] } = useQuery({
     queryKey: ["caixa_movimentos", caixa?.id],
@@ -76,6 +80,21 @@ function CaixaPage() {
     },
   });
 
+  const { data: comandasAbertas = [] } = useQuery({
+    queryKey: ["comandas_abertas_caixa_check"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("vendas")
+        .select("id, numero, mesa_numero, total, subtotal, cliente:clientes(nome), itens:venda_itens(quantidade, preco_unitario)")
+        .eq("tipo", "mesa")
+        .eq("status", "aberta")
+        .order("mesa_numero", { ascending: true });
+      return (data ?? []).filter((v: any) => {
+        const subtotal = (v.itens ?? []).reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
+        return subtotal > 0 || Number(v.total ?? 0) > 0;
+      });
+    },
+  });
   const { data: abertoPor } = useQuery({
     queryKey: ["profile_nome", caixa?.aberto_por],
     enabled: !!caixa?.aberto_por,
@@ -372,7 +391,10 @@ function CaixaPage() {
                 </div>
                 <Textarea placeholder="Observações" value={fechObs} onChange={(e) => setFechObs(e.target.value)} />
                 <p className="text-xs text-muted-foreground">Se deixar em branco, será considerado o saldo esperado ({fmt(resumo.esperado)}).</p>
-                <Button variant="destructive" onClick={() => setMostrarTotalizacao(true)} disabled={loading} className="w-full">Fechar caixa</Button>
+                <Button variant="destructive" onClick={() => {
+                  if ((comandasAbertas as any[]).length > 0) setMostrarPendentes(true);
+                  else setMostrarTotalizacao(true);
+                }} disabled={loading} className="w-full">Fechar caixa</Button>
               </CardContent>
             </Card>
           </div>
@@ -395,6 +417,30 @@ function CaixaPage() {
         onClose={() => setMostrarTotalizacao(false)}
         onConfirm={fecharCaixa}
         vendasSessao={vendasSessao as any[]}
+      />
+
+      <ComandasPendentesDialog
+        open={mostrarPendentes}
+        onClose={() => setMostrarPendentes(false)}
+        comandas={comandasAbertas as any[]}
+        onSelect={(id) => {
+          setMostrarPendentes(false);
+          setComandaEditandoId(id);
+        }}
+      />
+
+      <VendaEditor
+        vendaId={comandaEditandoId}
+        open={!!comandaEditandoId}
+        onClose={() => {
+          setComandaEditandoId(null);
+          qc.invalidateQueries({ queryKey: ["comandas_abertas_caixa_check"] });
+          qc.invalidateQueries({ queryKey: ["caixa_vendas_sessao"] });
+          qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
+        }}
+        onFinalized={() => {
+          qc.invalidateQueries({ queryKey: ["comandas_abertas_caixa_check"] });
+        }}
       />
     </div>
   );
