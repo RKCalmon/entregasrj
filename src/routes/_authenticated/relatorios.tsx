@@ -196,6 +196,27 @@ function RelatoriosPage() {
         </TabsList>
 
         <TabsContent value="vendas" className="space-y-4">
+          <div className="flex justify-end">
+            <ReportActions buildSpec={() => ({
+              title: "Relatório de Vendas",
+              subtitle: `Período ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`,
+              columns: [
+                { header: "#", accessor: (v: any) => `#${v.numero}`, width: 6 },
+                { header: "Data", accessor: (v: any) => v.finalizada_em ? new Date(v.finalizada_em).toLocaleString("pt-BR") : "-", width: 18 },
+                { header: "Tipo", accessor: (v: any) => v.tipo, width: 8 },
+                { header: "Cliente", accessor: (v: any) => v.clientes?.nome ?? "-" },
+                { header: "Pagto", accessor: (v: any) => v.forma_pagamento ?? "-", width: 10 },
+                { header: "Total", accessor: (v: any) => brl(Number(v.total)), align: "right", width: 12 },
+              ],
+              rows: vendas,
+              footer: [
+                { label: "Qtd. vendas", value: String(totaisVendas.qtd) },
+                { label: "Faturamento", value: brl(totaisVendas.total) },
+                { label: "Ticket médio", value: brl(totaisVendas.ticket) },
+                ...(totaisVendas.taxaServico > 0 ? [{ label: "Taxa de serviço (10%)", value: brl(totaisVendas.taxaServico) }] : []),
+              ],
+            })} />
+          </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Card><CardContent className="p-4">
               <div className="text-xs text-muted-foreground">Qtd. vendas</div>
