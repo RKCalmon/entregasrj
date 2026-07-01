@@ -48,6 +48,7 @@ function CaixaPage() {
   const [reciboVendaId, setReciboVendaId] = useState<string | null>(null);
   const [mostrarTotalizacao, setMostrarTotalizacao] = useState(false);
   const [mostrarPendentes, setMostrarPendentes] = useState(false);
+  const [mostrarEntregasPendentes, setMostrarEntregasPendentes] = useState(false);
   const [comandaEditandoId, setComandaEditandoId] = useState<string | null>(null);
 
   const { data: movimentos = [] } = useQuery({
