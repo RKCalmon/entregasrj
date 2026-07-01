@@ -1,9 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,25 +43,46 @@ function PdvPage() {
   const [vendaId, setVendaId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [askNew, setAskNew] = useState(false);
+  const [dataDe, setDataDe] = useState("");
+  const [dataAte, setDataAte] = useState("");
   const { nova } = Route.useSearch();
 
+  const periodo = useMemo(() => {
+    if (dataDe || dataAte) {
+      const de = dataDe ? new Date(`${dataDe}T00:00:00`) : null;
+      const ate = dataAte ? new Date(`${dataAte}T23:59:59.999`) : null;
+      return { de, ate, custom: true };
+    }
+    if (caixa?.aberto_em) {
+      const d = new Date(caixa.aberto_em);
+      const de = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0);
+      const ate = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+      return { de, ate, custom: false };
+    }
+    return { de: null as Date | null, ate: null as Date | null, custom: false };
+  }, [dataDe, dataAte, caixa?.aberto_em]);
+
   const { data: vendas = [] } = useQuery({
-    queryKey: ["vendas", "balcao", caixa?.id],
-    enabled: !!caixa,
+    queryKey: ["vendas", "balcao", periodo.de?.toISOString(), periodo.ate?.toISOString()],
+    enabled: !!caixa && !!periodo.de && !!periodo.ate,
     queryFn: async () => {
-      const { data } = await supabase
+      let q = supabase
         .from("vendas")
         .select("*, cliente:clientes(nome), itens:venda_itens(quantidade, preco_unitario)")
         .eq("tipo", "balcao")
-        .eq("sessao_caixa_id", caixa!.id)
+        .eq("status", "finalizada")
         .order("created_at", { ascending: false })
-        .limit(50);
+        .limit(500);
+      if (periodo.de) q = q.gte("created_at", periodo.de.toISOString());
+      if (periodo.ate) q = q.lte("created_at", periodo.ate.toISOString());
+      const { data } = await q;
       return (data ?? []).filter((v: any) => {
         const subtotal = (v.itens ?? []).reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
         return Number(v.total ?? 0) > 0 || subtotal > 0;
       });
     },
   });
+
 
   async function novaVenda() {
     if (!caixa) return;
@@ -95,12 +118,33 @@ function PdvPage() {
     <div>
       <PageHeader title="PDV - Balcão" description="Vendas no balcão com cupom não fiscal." actions={<Button onClick={novaVenda}><Plus className="h-4 w-4 mr-2" />Nova venda</Button>} />
 
+      <Card className="mb-3">
+        <CardContent className="p-3 flex flex-wrap items-end gap-3">
+          <div>
+            <Label className="text-xs">De</Label>
+            <Input type="date" value={dataDe} onChange={(e) => setDataDe(e.target.value)} className="h-9" />
+          </div>
+          <div>
+            <Label className="text-xs">Até</Label>
+            <Input type="date" value={dataAte} onChange={(e) => setDataAte(e.target.value)} className="h-9" />
+          </div>
+          {(dataDe || dataAte) && (
+            <Button variant="outline" size="sm" onClick={() => { setDataDe(""); setDataAte(""); }}>Limpar</Button>
+          )}
+          <p className="text-xs text-muted-foreground ml-auto">
+            {periodo.custom
+              ? "Período personalizado"
+              : `Vendas do dia da abertura do caixa (${caixa?.aberto_em ? format(new Date(caixa.aberto_em), "dd/MM/yyyy") : ""})`}
+          </p>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardContent className="p-0">
           {vendas.length === 0 ? (
             <div className="p-10 text-center text-sm text-muted-foreground">
               <ShoppingCart className="h-10 w-10 mx-auto mb-2" />
-              Nenhuma venda nesta sessão. Clique em "Nova venda".
+              Nenhuma venda finalizada no período selecionado.
             </div>
           ) : (
             <div className="divide-y">
@@ -108,7 +152,7 @@ function PdvPage() {
                 <button key={v.id} onClick={() => { setVendaId(v.id); setEditorOpen(true); }} className="w-full p-3 flex items-center justify-between hover:bg-accent text-left">
                   <div>
                     <p className="font-medium">#{v.numero} · {v.cliente?.nome ?? "Consumidor"}</p>
-                    <p className="text-xs text-muted-foreground">{format(new Date(v.created_at), "dd/MM HH:mm")}</p>
+                    <p className="text-xs text-muted-foreground">{format(new Date(v.created_at), "dd/MM/yyyy HH:mm")}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant={v.status === "finalizada" ? "default" : v.status === "cancelada" ? "destructive" : "secondary"} className="capitalize">{v.status}</Badge>
@@ -120,6 +164,7 @@ function PdvPage() {
           )}
         </CardContent>
       </Card>
+
 
       <VendaEditor
         vendaId={vendaId}
