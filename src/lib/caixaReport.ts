@@ -23,23 +23,25 @@ export type CaixaReportTotais = {
 };
 
 export function calcTotais(d: CaixaReportData): CaixaReportTotais {
-  let vendas = 0, entradas = 0, saidas = 0, taxaServico = 0;
+  let vendasMov = 0, entradas = 0, saidas = 0, taxaServico = 0;
   for (const m of d.movimentos) {
-    if (m.tipo === "venda") vendas += Number(m.valor);
+    if (m.tipo === "venda") vendasMov += Number(m.valor);
     else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
     else if (m.tipo === "saida" || m.tipo === "sangria") saidas += Number(m.valor);
   }
-  const abertura = Number(d.sessao?.valor_abertura ?? 0);
-  const esperado = abertura + vendas + entradas - saidas;
   const porForma = new Map<string, { count: number; total: number }>();
   for (const v of d.vendas) {
     const fp = (v.forma_pagamento || "—").toString();
     const cur = porForma.get(fp) ?? { count: 0, total: 0 };
     cur.count += 1;
-    cur.total += Number(v.total || 0);
+    const taxa = Number((v as any).taxa_servico || 0);
+    cur.total += Number(v.total || 0) + taxa;
     porForma.set(fp, cur);
-    taxaServico += Number((v as any).taxa_servico || 0);
+    taxaServico += taxa;
   }
+  const vendas = vendasMov + taxaServico;
+  const abertura = Number(d.sessao?.valor_abertura ?? 0);
+  const esperado = abertura + vendas + entradas - saidas;
   const totalDinheiroVendas = porForma.get("dinheiro")?.total ?? 0;
   const totalEmDinheiro = abertura + totalDinheiroVendas + entradas - saidas;
   return { vendas, entradas, saidas, esperado, totalDinheiroVendas, totalEmDinheiro, taxaServico, porForma };
