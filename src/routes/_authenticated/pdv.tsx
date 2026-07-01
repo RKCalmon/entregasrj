@@ -54,9 +54,8 @@ function PdvPage() {
       return { de, ate, custom: true };
     }
     if (caixa?.aberto_em) {
-      const d = new Date(caixa.aberto_em);
-      const de = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0);
-      const ate = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+      const de = new Date(caixa.aberto_em);
+      const ate = new Date();
       return { de, ate, custom: false };
     }
     return { de: null as Date | null, ate: null as Date | null, custom: false };
@@ -134,7 +133,7 @@ function PdvPage() {
           <p className="text-xs text-muted-foreground ml-auto">
             {periodo.custom
               ? "Período personalizado"
-              : `Vendas do dia da abertura do caixa (${caixa?.aberto_em ? format(new Date(caixa.aberto_em), "dd/MM/yyyy") : ""})`}
+              : `Todas as vendas do caixa aberto em ${caixa?.aberto_em ? format(new Date(caixa.aberto_em), "dd/MM/yyyy HH:mm") : ""}`}
           </p>
         </CardContent>
       </Card>
