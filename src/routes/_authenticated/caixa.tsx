@@ -149,7 +149,7 @@ function CaixaPage() {
       const fp = (v.forma_pagamento || "—").toString();
       const cur = porForma.get(fp) ?? { count: 0, total: 0 };
       cur.count += 1;
-      cur.total += Number(v.total || 0);
+      cur.total += Number(v.total || 0) + Number(v.taxa_servico || 0);
       porForma.set(fp, cur);
     }
     const totalDinheiroVendas = porForma.get("dinheiro")?.total ?? 0;
