@@ -19,6 +19,8 @@ export type CaixaReportTotais = {
   totalDinheiroVendas: number;
   totalEmDinheiro: number;
   taxaServico: number;
+  vendasFiado: number;
+  faturamentoTotal: number;
   porForma: Map<string, { count: number; total: number }>;
 };
 
