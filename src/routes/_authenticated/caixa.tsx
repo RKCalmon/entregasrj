@@ -273,26 +273,59 @@ function CaixaPage() {
               <Separator className="my-4" />
               <h4 className="font-semibold mb-2">Últimos movimentos</h4>
               <div className="max-h-64 overflow-auto space-y-1 text-sm">
-                {movimentos.length === 0 && <p className="text-muted-foreground">Nenhum movimento ainda.</p>}
-                {(movimentos as any[]).map((m) => {
-                  const clickable = m.tipo === "venda" && m.venda_id;
-                  return (
-                    <div
-                      key={m.id}
-                      onClick={clickable ? () => setReciboVendaId(m.venda_id) : undefined}
-                      className={`flex items-center justify-between py-1 border-b last:border-b-0 ${clickable ? "cursor-pointer hover:bg-muted/50 rounded px-1" : ""}`}
-                      title={clickable ? "Abrir venda para consulta / reimpressão" : undefined}
-                    >
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="capitalize">{m.tipo}</Badge>
-                        <span className={clickable ? "text-primary underline-offset-2 hover:underline" : "text-muted-foreground"}>{m.descricao ?? "—"}</span>
+                {(() => {
+                  const items: Array<{ key: string; when: string; tipo: string; descricao: string; valor: number; sign: "+" | "-"; vendaId?: string; accent: string; }> = [];
+                  // Todas as vendas finalizadas da sessão (PDV, Comandas, Entregas, qualquer forma de pagamento)
+                  for (const v of vendasSessao as any[]) {
+                    const total = Number(v.total || 0) + Number(v.taxa_servico || 0);
+                    const tipoLabel = (v.tipo || "venda").toString();
+                    const fp = (v.forma_pagamento || "—").toString();
+                    const cliente = v.clientes?.nome ? ` — ${v.clientes.nome}` : "";
+                    items.push({
+                      key: `v-${v.id}`,
+                      when: v.finalizada_em || v.created_at,
+                      tipo: tipoLabel,
+                      descricao: `Venda #${v.numero} • ${fp}${cliente}`,
+                      valor: total,
+                      sign: "+",
+                      vendaId: v.id,
+                      accent: fp === "fiado" ? "text-amber-600" : "text-emerald-600",
+                    });
+                  }
+                  // Movimentos que não são vendas (sangria, suprimento, entrada de fiado etc.)
+                  for (const m of movimentos as any[]) {
+                    if (m.tipo === "venda") continue;
+                    const isOut = m.tipo === "saida" || m.tipo === "sangria";
+                    items.push({
+                      key: `m-${m.id}`,
+                      when: m.created_at,
+                      tipo: m.tipo,
+                      descricao: m.descricao ?? "—",
+                      valor: Number(m.valor),
+                      sign: isOut ? "-" : "+",
+                      accent: isOut ? "text-rose-600" : "text-emerald-600",
+                    });
+                  }
+                  items.sort((a, b) => (b.when || "").localeCompare(a.when || ""));
+                  if (items.length === 0) return <p className="text-muted-foreground">Nenhum movimento ainda.</p>;
+                  return items.map((it) => {
+                    const clickable = !!it.vendaId;
+                    return (
+                      <div
+                        key={it.key}
+                        onClick={clickable ? () => setReciboVendaId(it.vendaId!) : undefined}
+                        className={`flex items-center justify-between py-1 border-b last:border-b-0 ${clickable ? "cursor-pointer hover:bg-muted/50 rounded px-1" : ""}`}
+                        title={clickable ? "Abrir venda para consulta / reimpressão" : undefined}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className="capitalize">{it.tipo}</Badge>
+                          <span className={clickable ? "text-primary underline-offset-2 hover:underline" : "text-muted-foreground"}>{it.descricao}</span>
+                        </div>
+                        <span className={it.accent}>{it.sign}{fmt(it.valor)}</span>
                       </div>
-                      <span className={m.tipo === "saida" || m.tipo === "sangria" ? "text-rose-600" : "text-emerald-600"}>
-                        {m.tipo === "saida" || m.tipo === "sangria" ? "-" : "+"}{fmt(Number(m.valor))}
-                      </span>
-                    </div>
-                  );
-                })}
+                    );
+                  });
+                })()}
               </div>
             </CardContent>
           </Card>
