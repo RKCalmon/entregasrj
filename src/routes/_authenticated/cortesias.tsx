@@ -99,27 +99,19 @@ function CortesiasPage() {
               <p className="p-4 text-sm text-muted-foreground text-center">Nenhum registro no período.</p>
             )}
             {(registros as any[]).map((r) => (
-              <div key={r.id} className="p-3 flex items-start gap-3">
-                <Badge variant={r.tipo === "cortesia" ? "default" : "secondary"} className="capitalize shrink-0">
-                  {r.tipo}
-                </Badge>
-                <div className="flex-1 min-w-0">
-                  <div className="flex flex-wrap gap-2 items-center">
-                    <span className="text-sm font-medium">
-                      {r.cliente?.nome ?? (r.tipo === "cortesia" ? "Sem cliente" : "—")}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {format(new Date(r.created_at), "dd/MM/yyyy HH:mm")}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-0.5">
+              <div key={r.id} className="p-3 flex flex-col gap-1">
+                <div className="flex items-center gap-3">
+                  <Badge variant={r.tipo === "cortesia" ? "default" : "secondary"} className="capitalize shrink-0">
+                    {r.tipo}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground shrink-0">
+                    {format(new Date(r.created_at), "dd/MM/yyyy HH:mm")}
+                  </span>
+                  <p className="text-xs text-muted-foreground flex-1 min-w-0 truncate">
                     {(r.itens ?? []).map((i: any) => `${i.produto?.descricao ?? ""} x${Number(i.quantidade)}`).join(", ")}
                   </p>
-                  <p className="text-xs mt-1"><span className="font-medium">Justificativa:</span> {r.justificativa}</p>
-                </div>
-                <div className="text-right shrink-0 flex flex-col items-end gap-1">
-                  <p className="text-sm font-bold">{fmt(Number(r.total_custo))}</p>
-                  <div className="flex items-center gap-1">
+                  <span className="text-sm font-bold shrink-0">{fmt(Number(r.total_custo))}</span>
+                  <div className="flex items-center gap-1 shrink-0">
                     <Button size="icon" variant="ghost" onClick={() => setEditando(r)}><Pencil className="h-4 w-4" /></Button>
                     <Button size="icon" variant="ghost" onClick={async () => {
                       if (!confirm("Deseja excluir este registro?")) return;
@@ -131,6 +123,7 @@ function CortesiasPage() {
                     }}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                   </div>
                 </div>
+                <p className="text-xs"><span className="font-medium">Justificativa:</span> {r.justificativa}</p>
               </div>
             ))}
           </div>
