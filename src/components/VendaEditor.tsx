@@ -282,21 +282,14 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             <DialogDescription asChild>
               <div className="flex items-center gap-2 pt-0">
                 <span className="text-sm">Cliente:</span>
-                <Select
-                  value={(venda as any)?.cliente_id ?? draftClienteId ?? "__none__"}
-                  onValueChange={(v) => setCliente(v === "__none__" ? null : v)}
+                <ClienteCombobox
+                  value={((venda as any)?.cliente_id ?? draftClienteId) || null}
+                  onChange={(id) => setCliente(id)}
+                  options={clientes as any[]}
                   disabled={!canEdit}
-                >
-                  <SelectTrigger className="h-8 w-[260px]">
-                    <SelectValue placeholder="Consumidor não identificado" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">Consumidor não identificado</SelectItem>
-                    {(clientes as any[]).map((c) => (
-                      <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  placeholder="Consumidor não identificado"
+                  triggerClassName="w-[260px]"
+                />
               </div>
             </DialogDescription>
           </DialogHeader>
