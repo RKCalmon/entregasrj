@@ -90,8 +90,9 @@ function CaixaPage() {
     }
     let taxaServico = 0;
     for (const v of vendasSessao as any[]) taxaServico += Number(v.taxa_servico || 0);
-    const esperado = Number(caixa?.valor_abertura ?? 0) + vendas + entradas - saidas;
-    return { vendas, entradas, saidas, esperado, taxaServico };
+    const vendasComTaxa = vendas + taxaServico;
+    const esperado = Number(caixa?.valor_abertura ?? 0) + vendasComTaxa + entradas - saidas;
+    return { vendas: vendasComTaxa, entradas, saidas, esperado, taxaServico };
   })();
 
   async function abrirCaixa() {
