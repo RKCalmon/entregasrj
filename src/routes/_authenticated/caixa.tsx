@@ -418,6 +418,30 @@ function CaixaPage() {
         onConfirm={fecharCaixa}
         vendasSessao={vendasSessao as any[]}
       />
+
+      <ComandasPendentesDialog
+        open={mostrarPendentes}
+        onClose={() => setMostrarPendentes(false)}
+        comandas={comandasAbertas as any[]}
+        onSelect={(id) => {
+          setMostrarPendentes(false);
+          setComandaEditandoId(id);
+        }}
+      />
+
+      <VendaEditor
+        vendaId={comandaEditandoId}
+        open={!!comandaEditandoId}
+        onClose={() => {
+          setComandaEditandoId(null);
+          qc.invalidateQueries({ queryKey: ["comandas_abertas_caixa_check"] });
+          qc.invalidateQueries({ queryKey: ["caixa_vendas_sessao"] });
+          qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
+        }}
+        onFinalized={() => {
+          qc.invalidateQueries({ queryKey: ["comandas_abertas_caixa_check"] });
+        }}
+      />
     </div>
   );
 }
