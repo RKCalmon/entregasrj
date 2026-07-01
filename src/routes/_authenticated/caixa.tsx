@@ -451,6 +451,17 @@ function CaixaPage() {
         }}
       />
 
+      <EntregasPendentesDialog
+        open={mostrarEntregasPendentes}
+        onClose={() => setMostrarEntregasPendentes(false)}
+        entregas={entregasPendentes as any[]}
+        onSelect={(vendaId) => {
+          setMostrarEntregasPendentes(false);
+          setComandaEditandoId(vendaId);
+        }}
+      />
+
+
       <VendaEditor
         vendaId={comandaEditandoId}
         open={!!comandaEditandoId}
