@@ -468,11 +468,13 @@ function CaixaPage() {
         onClose={() => {
           setComandaEditandoId(null);
           qc.invalidateQueries({ queryKey: ["comandas_abertas_caixa_check"] });
+          qc.invalidateQueries({ queryKey: ["entregas_pendentes_caixa_check"] });
           qc.invalidateQueries({ queryKey: ["caixa_vendas_sessao"] });
           qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
         }}
         onFinalized={() => {
           qc.invalidateQueries({ queryKey: ["comandas_abertas_caixa_check"] });
+          qc.invalidateQueries({ queryKey: ["entregas_pendentes_caixa_check"] });
         }}
       />
     </div>
