@@ -62,10 +62,15 @@ function CaixaPage() {
     queryFn: async () => {
       const { data } = await supabase
         .from("vendas")
-        .select("id, numero, total, forma_pagamento, status, taxa_servico, tipo, finalizada_em, created_at, cliente_id, clientes(nome)")
+        .select("id, numero, total, forma_pagamento, status, taxa_servico, tipo, finalizada_em, created_at, cliente_id, clientes(nome), entregas(status)")
         .eq("sessao_caixa_id", caixa!.id)
         .eq("status", "finalizada");
-      return data ?? [];
+      // Entregas só contam quando status = 'entregue'
+      return (data ?? []).filter((v: any) => {
+        if (v.tipo !== "entrega") return true;
+        const ent = Array.isArray(v.entregas) ? v.entregas[0] : v.entregas;
+        return ent?.status === "entregue";
+      });
     },
   });
 
