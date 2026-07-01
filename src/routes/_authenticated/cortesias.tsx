@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Gift, PackageX, Plus } from "lucide-react";
+import { Gift, PackageX, Plus, Pencil, Trash2 } from "lucide-react";
 import { CortesiaEditor } from "@/components/CortesiaEditor";
 import { format } from "date-fns";
 
