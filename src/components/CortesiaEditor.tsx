@@ -26,7 +26,7 @@ const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curren
 
 type ItemLocal = { produto_id: string; descricao: string; quantidade: number; preco_custo: number };
 
-export function CortesiaEditor({ open, tipo, onClose, onSaved }: Props) {
+export function CortesiaEditor({ open, tipo, registro, onClose, onSaved }: Props) {
   const qc = useQueryClient();
   const { data: caixa } = useCaixaAberto();
   const [busca, setBusca] = useState("");
