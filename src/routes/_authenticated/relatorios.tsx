@@ -511,7 +511,21 @@ function RelatoriosPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="clientes">
+        <TabsContent value="clientes" className="space-y-4">
+          <div className="flex justify-end">
+            <ReportActions buildSpec={() => ({
+              title: "Melhores Clientes",
+              subtitle: `Período ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`,
+              columns: [
+                { header: "#", accessor: (_r: any, ) => "", width: 4 },
+                { header: "Cliente", accessor: (r: any) => r.nome },
+                { header: "Compras", accessor: (r: any) => String(r.qtd), align: "right", width: 8 },
+                { header: "Total", accessor: (r: any) => brl(r.total), align: "right", width: 12 },
+                { header: "Ticket médio", accessor: (r: any) => brl(r.total / r.qtd), align: "right", width: 14 },
+              ],
+              rows: ranking.map((r, i) => ({ ...r, __i: i + 1 })),
+            })} />
+          </div>
           <Card>
             <CardContent className="p-0 overflow-x-auto">
               <Table>
