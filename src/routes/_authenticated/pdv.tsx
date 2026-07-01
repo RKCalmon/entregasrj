@@ -54,9 +54,8 @@ function PdvPage() {
       return { de, ate, custom: true };
     }
     if (caixa?.aberto_em) {
-      const d = new Date(caixa.aberto_em);
-      const de = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0);
-      const ate = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+      const de = new Date(caixa.aberto_em);
+      const ate = new Date();
       return { de, ate, custom: false };
     }
     return { de: null as Date | null, ate: null as Date | null, custom: false };
