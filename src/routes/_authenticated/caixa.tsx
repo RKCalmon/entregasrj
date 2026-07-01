@@ -338,6 +338,8 @@ function CaixaPage() {
           navigate({ to: "/" });
         }}
       />
+
+      <ReciboDialog vendaId={reciboVendaId} onClose={() => setReciboVendaId(null)} />
     </div>
   );
 }
