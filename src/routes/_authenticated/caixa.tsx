@@ -94,7 +94,26 @@ function CaixaPage() {
       return (data ?? []).filter((v: any) => {
         const subtotal = (v.itens ?? []).reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
         return subtotal > 0 || Number(v.total ?? 0) > 0;
-      });
+  });
+
+  const { data: entregasPendentes = [] } = useQuery({
+    queryKey: ["entregas_pendentes_caixa_check"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("entregas")
+        .select("id, venda_id, status, destinatario, venda:vendas(numero, total)")
+        .not("status", "in", "(entregue,cancelada)")
+        .order("created_at", { ascending: false });
+      return (data ?? []).map((e: any) => ({
+        id: e.id,
+        venda_id: e.venda_id,
+        status: e.status,
+        destinatario: e.destinatario,
+        numero: e.venda?.numero ?? null,
+        total: e.venda?.total ?? 0,
+      }));
+    },
+  });
     },
   });
   const { data: abertoPor } = useQuery({
