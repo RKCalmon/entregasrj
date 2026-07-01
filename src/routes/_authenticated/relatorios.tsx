@@ -12,6 +12,7 @@ import { TrendingUp, Package, Trophy, Wallet, Eye, ClipboardList, Truck } from "
 import { Button } from "@/components/ui/button";
 import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 import { ReciboDialog } from "@/components/ReciboDialog";
+import { ReportActions } from "@/components/ReportActions";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
   head: () => ({ meta: [{ title: "Relatórios — Gestão Total" }] }),
