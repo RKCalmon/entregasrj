@@ -17,6 +17,7 @@ import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 interface Props {
   open: boolean;
   tipo: "cortesia" | "desperdicio";
+  registro?: any;
   onClose: () => void;
   onSaved?: () => void;
 }
