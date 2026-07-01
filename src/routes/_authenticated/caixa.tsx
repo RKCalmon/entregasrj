@@ -389,6 +389,13 @@ function CaixaPage() {
       />
 
       <ReciboDialog vendaId={reciboVendaId} onClose={() => setReciboVendaId(null)} />
+
+      <TotalizacaoVendasDialog
+        open={mostrarTotalizacao}
+        onClose={() => setMostrarTotalizacao(false)}
+        onConfirm={fecharCaixa}
+        vendasSessao={vendasSessao as any[]}
+      />
     </div>
   );
 }
