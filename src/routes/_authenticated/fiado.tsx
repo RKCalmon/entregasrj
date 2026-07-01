@@ -97,6 +97,49 @@ function FiadoPage() {
     [extrato],
   );
 
+  const extratoFiltrado = useMemo(() => {
+    const ini = new Date(de + "T00:00:00").getTime();
+    const fim = new Date(ate + "T23:59:59").getTime();
+    return [...extrato]
+      .filter((l) => {
+        const t = new Date(l.created_at).getTime();
+        return t >= ini && t <= fim;
+      })
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+  }, [extrato, de, ate]);
+
+  function imprimirExtrato() {
+    if (!openCliente) return;
+    const lines: string[] = [];
+    if (empresa?.nome_fantasia || empresa?.razao_social) {
+      lines.push(center(String(empresa.nome_fantasia ?? empresa.razao_social)));
+      if (empresa.cnpj) lines.push(center(`CNPJ: ${empresa.cnpj}`));
+      const end = enderecoLinha(empresa);
+      if (end) lines.push(center(end));
+    }
+    lines.push(sep("="));
+    lines.push(center("EXTRATO DE CONTA CORRENTE"));
+    lines.push(center(openCliente.nome));
+    lines.push(center(`Período: ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`));
+    lines.push(sep("="));
+    lines.push("Data       Descrição                                        Valor");
+    lines.push(sep("-"));
+    let saldo = 0;
+    for (const l of extratoFiltrado) {
+      const d = new Date(l.created_at).toLocaleDateString("pt-BR");
+      const desc = (l.descricao ?? (l.tipo === "debito" ? "Compra" : "Pagamento")).slice(0, 48);
+      const sinal = l.tipo === "debito" ? "+" : "-";
+      const val = `${sinal}${brl(Number(l.valor))}`;
+      saldo += l.tipo === "debito" ? Number(l.valor) : -Number(l.valor);
+      lines.push(`${d.padEnd(10)} ${desc.padEnd(49)} ${val.padStart(18)}`);
+    }
+    lines.push(sep("-"));
+    lines.push(row("Saldo do período", brl(saldo)));
+    lines.push(row("Saldo atual", brl(saldoCliente)));
+    lines.push(sep("="));
+    printThermal(lines, "Extrato");
+  }
+
   async function registrarPagamento() {
     if (!openCliente) return;
     const valor = Number(pagto.valor.replace(",", "."));
@@ -113,6 +156,7 @@ function FiadoPage() {
     qc.invalidateQueries({ queryKey: ["fiado-extrato", openCliente.id] });
     qc.invalidateQueries({ queryKey: ["fiado-clientes"] });
   }
+
 
   return (
     <div>
