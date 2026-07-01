@@ -48,7 +48,13 @@ export function calcTotais(d: CaixaReportData): CaixaReportTotais {
   const vendas = vendasMov;
   const faturamentoTotal = vendas + vendasFiado;
   const abertura = Number(d.sessao?.valor_abertura ?? 0);
-  const esperado = abertura + vendas + entradas - saidas;
+  // Saldo esperado em caixa considera SOMENTE vendas em dinheiro
+  // (cartão de crédito, débito e pix não entram no valor contado em caixa).
+  const totalDinheiroVendasCalc = d.vendas.reduce((acc, v: any) => {
+    if (v.forma_pagamento !== "dinheiro") return acc;
+    return acc + Number(v.total || 0) + Number(v.taxa_servico || 0);
+  }, 0);
+  const esperado = abertura + totalDinheiroVendasCalc + entradas - saidas;
   const totalDinheiroVendas = porForma.get("dinheiro")?.total ?? 0;
   const totalEmDinheiro = abertura + totalDinheiroVendas + entradas - saidas;
   return { vendas, entradas, saidas, esperado, totalDinheiroVendas, totalEmDinheiro, taxaServico, vendasFiado, faturamentoTotal, porForma };
