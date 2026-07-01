@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { ReciboDialog } from "@/components/ReciboDialog";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ClienteCombobox } from "@/components/ClienteCombobox";
 
 interface Props {
   vendaId: string | null;
