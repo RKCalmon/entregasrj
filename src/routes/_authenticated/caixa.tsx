@@ -82,9 +82,9 @@ function CaixaPage() {
 
 
   const resumo = (() => {
-    let vendasPagas = 0, entradas = 0, saidas = 0;
+    let vendas = 0, entradas = 0, saidas = 0;
     for (const m of movimentos as any[]) {
-      if (m.tipo === "venda") vendasPagas += Number(m.valor);
+      if (m.tipo === "venda") vendas += Number(m.valor);
       else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
       else if (m.tipo === "saida" || m.tipo === "sangria") saidas += Number(m.valor);
     }
@@ -97,7 +97,6 @@ function CaixaPage() {
         taxaServico += taxa;
       }
     }
-    const vendas = vendasPagas + taxaServico;
     const faturamentoTotal = vendas + vendasFiado;
     const esperado = Number(caixa?.valor_abertura ?? 0) + vendas + entradas - saidas;
     return { vendas, entradas, saidas, esperado, taxaServico, vendasFiado, faturamentoTotal };
