@@ -73,7 +73,7 @@ function ComandasPage() {
     queryFn: async () => {
       const { data } = await supabase
         .from("vendas")
-        .select("id, numero, mesa_numero, total, finalizada_em, forma_pagamento, cliente:clientes(nome)")
+        .select("id, numero, mesa_numero, total, taxa_servico, finalizada_em, forma_pagamento, cliente:clientes(nome)")
         .eq("tipo", "mesa")
         .eq("status", "finalizada")
         .eq("sessao_caixa_id", caixa!.id)
