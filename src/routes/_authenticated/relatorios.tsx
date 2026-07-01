@@ -437,6 +437,25 @@ function RelatoriosPage() {
 
 
         <TabsContent value="estoque" className="space-y-4">
+          <div className="flex justify-end">
+            <ReportActions buildSpec={() => ({
+              title: "Relatório de Estoque",
+              columns: [
+                { header: "Código", accessor: (p: any) => p.codigo ?? "-", width: 8 },
+                { header: "Produto", accessor: (p: any) => p.descricao ?? "-" },
+                { header: "Categoria", accessor: (p: any) => p.categorias?.nome ?? "-", width: 16 },
+                { header: "Atual", accessor: (p: any) => String(Number(p.estoque_atual ?? 0)), align: "right", width: 8 },
+                { header: "Mínimo", accessor: (p: any) => String(Number(p.estoque_minimo ?? 0)), align: "right", width: 8 },
+                { header: "Preço", accessor: (p: any) => brl(Number(p.preco_venda ?? 0)), align: "right", width: 12 },
+              ],
+              rows: produtos,
+              footer: [
+                { label: "Produtos cadastrados", value: String(produtos.length) },
+                { label: "Valor total em estoque", value: brl(totaisEstoque.valor) },
+                { label: "Abaixo do mínimo", value: String(totaisEstoque.abaixo) },
+              ],
+            })} />
+          </div>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             <Card><CardContent className="p-4">
               <div className="text-xs text-muted-foreground">Produtos cadastrados</div>
