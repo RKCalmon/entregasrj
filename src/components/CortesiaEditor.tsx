@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Plus, Trash2, Save, X } from "lucide-react";
+import { Plus, Trash2, Save, X, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -17,6 +17,7 @@ import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 interface Props {
   open: boolean;
   tipo: "cortesia" | "desperdicio";
+  registro?: any;
   onClose: () => void;
   onSaved?: () => void;
 }
@@ -25,7 +26,7 @@ const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curren
 
 type ItemLocal = { produto_id: string; descricao: string; quantidade: number; preco_custo: number };
 
-export function CortesiaEditor({ open, tipo, onClose, onSaved }: Props) {
+export function CortesiaEditor({ open, tipo, registro, onClose, onSaved }: Props) {
   const qc = useQueryClient();
   const { data: caixa } = useCaixaAberto();
   const [busca, setBusca] = useState("");
@@ -36,9 +37,23 @@ export function CortesiaEditor({ open, tipo, onClose, onSaved }: Props) {
 
   useEffect(() => {
     if (open) {
-      setBusca(""); setClienteId(null); setJustificativa(""); setItens([]);
+      if (registro) {
+        setBusca("");
+        setClienteId(registro.cliente_id ?? null);
+        setJustificativa(registro.justificativa ?? "");
+        setItens(
+          (registro.itens ?? []).map((i: any) => ({
+            produto_id: i.produto_id,
+            descricao: i.produto?.descricao ?? i.descricao ?? "",
+            quantidade: Number(i.quantidade),
+            preco_custo: Number(i.preco_custo),
+          }))
+        );
+      } else {
+        setBusca(""); setClienteId(null); setJustificativa(""); setItens([]);
+      }
     }
-  }, [open]);
+  }, [open, registro]);
 
   const { data: produtos = [] } = useQuery({
     queryKey: ["produtos_ativos_cortesia"],
@@ -81,7 +96,10 @@ export function CortesiaEditor({ open, tipo, onClose, onSaved }: Props) {
   }
 
   const total = itens.reduce((s, i) => s + i.quantidade * i.preco_custo, 0);
-  const titulo = tipo === "cortesia" ? "Nova Cortesia" : "Novo Desperdício";
+  const isEdit = !!registro?.id;
+  const titulo = isEdit
+    ? (tipo === "cortesia" ? "Editar Cortesia" : "Editar Desperdício")
+    : (tipo === "cortesia" ? "Nova Cortesia" : "Novo Desperdício");
 
   async function salvar() {
     if (!justificativa.trim()) return toast.error("Justificativa é obrigatória");
@@ -89,35 +107,75 @@ export function CortesiaEditor({ open, tipo, onClose, onSaved }: Props) {
     setSaving(true);
     try {
       const { data: u } = await supabase.auth.getUser();
-      const { data: cort, error } = await supabase.from("cortesias").insert({
-        tipo,
-        cliente_id: tipo === "cortesia" ? clienteId : null,
-        justificativa: justificativa.trim(),
-        total_custo: Number(total.toFixed(2)),
-        sessao_caixa_id: caixa?.id ?? null,
-        created_by: u.user?.id,
-      } as any).select("id").single();
-      if (error || !cort) throw error;
-      const rows = itens.map((i) => ({
-        cortesia_id: cort.id,
-        produto_id: i.produto_id,
-        quantidade: i.quantidade,
-        preco_custo: i.preco_custo,
-      }));
-      const { error: e2 } = await supabase.from("cortesia_itens").insert(rows as any);
-      if (e2) throw e2;
-      // baixa estoque
-      for (const i of itens) {
-        const p: any = produtos.find((x: any) => x.id === i.produto_id);
-        const novo = Number(p?.estoque_atual ?? 0) - i.quantidade;
-        await supabase.from("produtos").update({ estoque_atual: novo }).eq("id", i.produto_id);
-        await supabase.from("estoque_movimentos").insert({
-          produto_id: i.produto_id, tipo: "saida", quantidade: i.quantidade,
-          descricao: tipo === "cortesia" ? "Cortesia" : "Desperdício",
+      if (isEdit && registro?.id) {
+        // 1. Buscar itens antigos para reverter estoque
+        const { data: oldItems } = await supabase.from("cortesia_itens").select("produto_id, quantidade").eq("cortesia_id", registro.id);
+        // 2. Reverter estoque
+        for (const oi of (oldItems ?? [])) {
+          const { data: pOld } = await supabase.from("produtos").select("estoque_atual").eq("id", oi.produto_id).single();
+          const rev = Number(pOld?.estoque_atual ?? 0) + Number(oi.quantidade);
+          await supabase.from("produtos").update({ estoque_atual: rev }).eq("id", oi.produto_id);
+        }
+        // 3. Deletar itens antigos
+        await supabase.from("cortesia_itens").delete().eq("cortesia_id", registro.id);
+        // 4. Update cortesia
+        const { error } = await supabase.from("cortesias").update({
+          cliente_id: tipo === "cortesia" ? clienteId : null,
+          justificativa: justificativa.trim(),
+          total_custo: Number(total.toFixed(2)),
+        } as any).eq("id", registro.id);
+        if (error) throw error;
+        // 5. Inserir novos itens
+        const rows = itens.map((i) => ({
+          cortesia_id: registro.id,
+          produto_id: i.produto_id,
+          quantidade: i.quantidade,
+          preco_custo: i.preco_custo,
+        }));
+        const { error: e2 } = await supabase.from("cortesia_itens").insert(rows as any);
+        if (e2) throw e2;
+        // 6. Baixar estoque
+        for (const i of itens) {
+          const { data: pNew } = await supabase.from("produtos").select("estoque_atual").eq("id", i.produto_id).single();
+          const novo = Number(pNew?.estoque_atual ?? 0) - i.quantidade;
+          await supabase.from("produtos").update({ estoque_atual: novo }).eq("id", i.produto_id);
+          await supabase.from("estoque_movimentos").insert({
+            produto_id: i.produto_id, tipo: "saida", quantidade: i.quantidade,
+            descricao: tipo === "cortesia" ? "Cortesia" : "Desperdício",
+            created_by: u.user?.id,
+          } as any);
+        }
+        toast.success(tipo === "cortesia" ? "Cortesia atualizada" : "Desperdício atualizado");
+      } else {
+        const { data: cort, error } = await supabase.from("cortesias").insert({
+          tipo,
+          cliente_id: tipo === "cortesia" ? clienteId : null,
+          justificativa: justificativa.trim(),
+          total_custo: Number(total.toFixed(2)),
+          sessao_caixa_id: caixa?.id ?? null,
           created_by: u.user?.id,
-        } as any);
+        } as any).select("id").single();
+        if (error || !cort) throw error;
+        const rows = itens.map((i) => ({
+          cortesia_id: cort.id,
+          produto_id: i.produto_id,
+          quantidade: i.quantidade,
+          preco_custo: i.preco_custo,
+        }));
+        const { error: e2 } = await supabase.from("cortesia_itens").insert(rows as any);
+        if (e2) throw e2;
+        for (const i of itens) {
+          const p: any = produtos.find((x: any) => x.id === i.produto_id);
+          const novo = Number(p?.estoque_atual ?? 0) - i.quantidade;
+          await supabase.from("produtos").update({ estoque_atual: novo }).eq("id", i.produto_id);
+          await supabase.from("estoque_movimentos").insert({
+            produto_id: i.produto_id, tipo: "saida", quantidade: i.quantidade,
+            descricao: tipo === "cortesia" ? "Cortesia" : "Desperdício",
+            created_by: u.user?.id,
+          } as any);
+        }
+        toast.success(tipo === "cortesia" ? "Cortesia registrada" : "Desperdício registrado");
       }
-      toast.success(tipo === "cortesia" ? "Cortesia registrada" : "Desperdício registrado");
       qc.invalidateQueries({ queryKey: ["cortesias"] });
       qc.invalidateQueries({ queryKey: ["produtos_ativos"] });
       onSaved?.();
