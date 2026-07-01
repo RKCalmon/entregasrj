@@ -16,6 +16,7 @@ import {
   Wallet,
   Bike,
   Receipt,
+  Gift,
 } from "lucide-react";
 import {
   Sidebar,
