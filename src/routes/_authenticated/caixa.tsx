@@ -90,8 +90,9 @@ function CaixaPage() {
     }
     let taxaServico = 0;
     for (const v of vendasSessao as any[]) taxaServico += Number(v.taxa_servico || 0);
-    const esperado = Number(caixa?.valor_abertura ?? 0) + vendas + entradas - saidas;
-    return { vendas, entradas, saidas, esperado, taxaServico };
+    const vendasComTaxa = vendas + taxaServico;
+    const esperado = Number(caixa?.valor_abertura ?? 0) + vendasComTaxa + entradas - saidas;
+    return { vendas: vendasComTaxa, entradas, saidas, esperado, taxaServico };
   })();
 
   async function abrirCaixa() {
@@ -148,7 +149,7 @@ function CaixaPage() {
       const fp = (v.forma_pagamento || "—").toString();
       const cur = porForma.get(fp) ?? { count: 0, total: 0 };
       cur.count += 1;
-      cur.total += Number(v.total || 0);
+      cur.total += Number(v.total || 0) + Number(v.taxa_servico || 0);
       porForma.set(fp, cur);
     }
     const totalDinheiroVendas = porForma.get("dinheiro")?.total ?? 0;
@@ -179,9 +180,9 @@ function CaixaPage() {
         lines.push(row(label, money(info.total)));
         totalVendas += info.total;
       }
-      if (resumo.taxaServico > 0) lines.push(row("TAXA DE SERVICO (10%)", money(resumo.taxaServico)));
+      if (resumo.taxaServico > 0) lines.push(row("(inclui Taxa de Serviço 10%)", money(resumo.taxaServico)));
       lines.push(sep("-"));
-      lines.push(row("TOTAL DE VENDAS:", money(totalVendas + resumo.taxaServico)));
+      lines.push(row("TOTAL DE VENDAS:", money(totalVendas)));
     }
     lines.push("");
     lines.push("MOVIMENTOS DE CAIXA");
