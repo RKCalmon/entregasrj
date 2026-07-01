@@ -94,25 +94,28 @@ function CaixaPage() {
     let vendas = 0, entradas = 0, saidas = 0;
     for (const m of movimentos as any[]) {
       if (m.tipo === "venda") {
-        // Só conta se a venda ainda for válida (entregas pendentes ficam de fora)
         if (m.venda_id && !allowedVendaIds.has(m.venda_id)) continue;
         vendas += Number(m.valor);
       }
       else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
       else if (m.tipo === "saida" || m.tipo === "sangria") saidas += Number(m.valor);
     }
-    let taxaServico = 0, vendasFiado = 0;
+    let taxaServico = 0, vendasFiado = 0, vendasDinheiro = 0;
     for (const v of vendasSessao as any[]) {
       const taxa = Number(v.taxa_servico || 0);
+      const totalVenda = Number(v.total || 0) + taxa;
       if (v.forma_pagamento === "fiado") {
-        vendasFiado += Number(v.total || 0) + taxa;
+        vendasFiado += totalVenda;
       } else {
         taxaServico += taxa;
+        if (v.forma_pagamento === "dinheiro") vendasDinheiro += totalVenda;
       }
     }
     const faturamentoTotal = vendas + vendasFiado;
-    const esperado = Number(caixa?.valor_abertura ?? 0) + vendas + entradas - saidas;
-    return { vendas, entradas, saidas, esperado, taxaServico, vendasFiado, faturamentoTotal };
+    // Saldo esperado em caixa considera SOMENTE vendas em dinheiro
+    // (cartão de crédito, débito e pix não entram no valor contado em caixa).
+    const esperado = Number(caixa?.valor_abertura ?? 0) + vendasDinheiro + entradas - saidas;
+    return { vendas, entradas, saidas, esperado, taxaServico, vendasFiado, vendasDinheiro, faturamentoTotal };
   })();
 
   async function abrirCaixa() {
