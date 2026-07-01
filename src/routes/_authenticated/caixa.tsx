@@ -414,6 +414,7 @@ function CaixaPage() {
                 <p className="text-xs text-muted-foreground">Se deixar em branco, será considerado o saldo esperado ({fmt(resumo.esperado)}).</p>
                 <Button variant="destructive" onClick={() => {
                   if ((comandasAbertas as any[]).length > 0) setMostrarPendentes(true);
+                  else if ((entregasPendentes as any[]).length > 0) setMostrarEntregasPendentes(true);
                   else setMostrarTotalizacao(true);
                 }} disabled={loading} className="w-full">Fechar caixa</Button>
               </CardContent>
