@@ -12,6 +12,7 @@ import { TrendingUp, Package, Trophy, Wallet, Eye, ClipboardList, Truck } from "
 import { Button } from "@/components/ui/button";
 import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 import { ReciboDialog } from "@/components/ReciboDialog";
+import { ReportActions } from "@/components/ReportActions";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
   head: () => ({ meta: [{ title: "Relatórios — Gestão Total" }] }),
@@ -195,6 +196,27 @@ function RelatoriosPage() {
         </TabsList>
 
         <TabsContent value="vendas" className="space-y-4">
+          <div className="flex justify-end">
+            <ReportActions buildSpec={() => ({
+              title: "Relatório de Vendas",
+              subtitle: `Período ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`,
+              columns: [
+                { header: "#", accessor: (v: any) => `#${v.numero}`, width: 6 },
+                { header: "Data", accessor: (v: any) => v.finalizada_em ? new Date(v.finalizada_em).toLocaleString("pt-BR") : "-", width: 18 },
+                { header: "Tipo", accessor: (v: any) => v.tipo, width: 8 },
+                { header: "Cliente", accessor: (v: any) => v.clientes?.nome ?? "-" },
+                { header: "Pagto", accessor: (v: any) => v.forma_pagamento ?? "-", width: 10 },
+                { header: "Total", accessor: (v: any) => brl(Number(v.total)), align: "right", width: 12 },
+              ],
+              rows: vendas,
+              footer: [
+                { label: "Qtd. vendas", value: String(totaisVendas.qtd) },
+                { label: "Faturamento", value: brl(totaisVendas.total) },
+                { label: "Ticket médio", value: brl(totaisVendas.ticket) },
+                ...(totaisVendas.taxaServico > 0 ? [{ label: "Taxa de serviço (10%)", value: brl(totaisVendas.taxaServico) }] : []),
+              ],
+            })} />
+          </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Card><CardContent className="p-4">
               <div className="text-xs text-muted-foreground">Qtd. vendas</div>
@@ -259,6 +281,21 @@ function RelatoriosPage() {
         </TabsContent>
 
         <TabsContent value="caixas" className="space-y-4">
+          <div className="flex justify-end">
+            <ReportActions buildSpec={() => ({
+              title: "Relatório de Caixas",
+              subtitle: `Período ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`,
+              columns: [
+                { header: "Nº", accessor: (c: any) => c.numero_dia ?? "-", width: 4 },
+                { header: "Abertura", accessor: (c: any) => c.aberto_em ? new Date(c.aberto_em).toLocaleString("pt-BR") : "-", width: 18 },
+                { header: "Fechamento", accessor: (c: any) => c.fechado_em ? new Date(c.fechado_em).toLocaleString("pt-BR") : "-", width: 18 },
+                { header: "Troco", accessor: (c: any) => brl(Number(c.valor_abertura ?? 0)), align: "right", width: 10 },
+                { header: "Esperado", accessor: (c: any) => brl(Number(c.valor_esperado ?? 0)), align: "right", width: 12 },
+                { header: "Contado", accessor: (c: any) => brl(Number(c.valor_fechamento ?? 0)), align: "right", width: 12 },
+              ],
+              rows: caixas,
+            })} />
+          </div>
           <Card>
             <CardContent className="p-0 overflow-x-auto">
               <Table>
@@ -305,6 +342,20 @@ function RelatoriosPage() {
         </TabsContent>
 
         <TabsContent value="comandas" className="space-y-4">
+          <div className="flex justify-end">
+            <ReportActions buildSpec={() => ({
+              title: "Relatório de Comandas",
+              subtitle: `Período ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`,
+              columns: [
+                { header: "#", accessor: (c: any) => `#${c.numero}`, width: 6 },
+                { header: "Data", accessor: (c: any) => c.finalizada_em ? new Date(c.finalizada_em).toLocaleString("pt-BR") : "-", width: 18 },
+                { header: "Mesa/Cliente", accessor: (c: any) => c.mesa_numero ? `Mesa ${c.mesa_numero}` : (c.cliente?.nome ?? "—") },
+                { header: "Pagto", accessor: (c: any) => c.forma_pagamento ?? "-", width: 10 },
+                { header: "Total", accessor: (c: any) => brl(Number(c.total ?? 0)), align: "right", width: 12 },
+              ],
+              rows: comandas,
+            })} />
+          </div>
           <Card>
             <CardContent className="p-0 overflow-x-auto">
               <Table>
@@ -336,6 +387,20 @@ function RelatoriosPage() {
         </TabsContent>
 
         <TabsContent value="entregas" className="space-y-4">
+          <div className="flex justify-end">
+            <ReportActions buildSpec={() => ({
+              title: "Relatório de Entregas",
+              subtitle: `Período ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`,
+              columns: [
+                { header: "#", accessor: (e: any) => `#${e.venda?.numero ?? "-"}`, width: 6 },
+                { header: "Data", accessor: (e: any) => e.entregue_em ? new Date(e.entregue_em).toLocaleString("pt-BR") : "-", width: 18 },
+                { header: "Cliente", accessor: (e: any) => e.venda?.cliente?.nome ?? e.destinatario ?? "—" },
+                { header: "Entregador", accessor: (e: any) => e.entregador?.nome ?? "—", width: 16 },
+                { header: "Total", accessor: (e: any) => brl(Number(e.venda?.total ?? 0)), align: "right", width: 12 },
+              ],
+              rows: entregasRel,
+            })} />
+          </div>
           <Card>
             <CardContent className="p-0 overflow-x-auto">
               <Table>
@@ -372,6 +437,25 @@ function RelatoriosPage() {
 
 
         <TabsContent value="estoque" className="space-y-4">
+          <div className="flex justify-end">
+            <ReportActions buildSpec={() => ({
+              title: "Relatório de Estoque",
+              columns: [
+                { header: "Código", accessor: (p: any) => p.codigo ?? "-", width: 8 },
+                { header: "Produto", accessor: (p: any) => p.descricao ?? "-" },
+                { header: "Categoria", accessor: (p: any) => p.categorias?.nome ?? "-", width: 16 },
+                { header: "Atual", accessor: (p: any) => String(Number(p.estoque_atual ?? 0)), align: "right", width: 8 },
+                { header: "Mínimo", accessor: (p: any) => String(Number(p.estoque_minimo ?? 0)), align: "right", width: 8 },
+                { header: "Preço", accessor: (p: any) => brl(Number(p.preco_venda ?? 0)), align: "right", width: 12 },
+              ],
+              rows: produtos,
+              footer: [
+                { label: "Produtos cadastrados", value: String(produtos.length) },
+                { label: "Valor total em estoque", value: brl(totaisEstoque.valor) },
+                { label: "Abaixo do mínimo", value: String(totaisEstoque.abaixo) },
+              ],
+            })} />
+          </div>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             <Card><CardContent className="p-4">
               <div className="text-xs text-muted-foreground">Produtos cadastrados</div>
@@ -427,7 +511,21 @@ function RelatoriosPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="clientes">
+        <TabsContent value="clientes" className="space-y-4">
+          <div className="flex justify-end">
+            <ReportActions buildSpec={() => ({
+              title: "Melhores Clientes",
+              subtitle: `Período ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`,
+              columns: [
+                { header: "#", accessor: (_r: any, ) => "", width: 4 },
+                { header: "Cliente", accessor: (r: any) => r.nome },
+                { header: "Compras", accessor: (r: any) => String(r.qtd), align: "right", width: 8 },
+                { header: "Total", accessor: (r: any) => brl(r.total), align: "right", width: 12 },
+                { header: "Ticket médio", accessor: (r: any) => brl(r.total / r.qtd), align: "right", width: 14 },
+              ],
+              rows: ranking.map((r, i) => ({ ...r, __i: i + 1 })),
+            })} />
+          </div>
           <Card>
             <CardContent className="p-0 overflow-x-auto">
               <Table>

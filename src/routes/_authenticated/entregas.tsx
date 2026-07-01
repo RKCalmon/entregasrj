@@ -13,6 +13,7 @@ import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Truck, AlertCircle } from "lucide-react";
 import { VendaEditor } from "@/components/VendaEditor";
+import { ClienteCombobox } from "@/components/ClienteCombobox";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -186,12 +187,13 @@ function EntregasPage() {
           <div className="space-y-3">
             <div>
               <Label>Cliente (opcional)</Label>
-              <Select value={clienteId} onValueChange={setClienteId}>
-                <SelectTrigger><SelectValue placeholder="Selecionar cliente cadastrado" /></SelectTrigger>
-                <SelectContent>
-                  {(clientes as any[]).map((c) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <ClienteCombobox
+                value={clienteId || null}
+                onChange={(id) => setClienteId(id ?? "")}
+                options={clientes as any[]}
+                placeholder="Selecionar cliente cadastrado"
+                triggerClassName="w-full"
+              />
             </div>
             <div className="grid md:grid-cols-2 gap-3">
               <div><Label>Destinatário *</Label><Input value={destinatario} onChange={(e) => setDestinatario(e.target.value)} /></div>

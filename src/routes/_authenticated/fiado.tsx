@@ -10,8 +10,10 @@ import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, Wallet, FileText } from "lucide-react";
+import { Search, Wallet, FileText, Printer } from "lucide-react";
 import { toast } from "sonner";
+import { useEmpresa, enderecoLinha } from "@/hooks/useEmpresa";
+import { printThermal, center, sep, row } from "@/lib/thermalPrint";
 
 export const Route = createFileRoute("/_authenticated/fiado")({
   head: () => ({ meta: [{ title: "Fiado / Conta Corrente — Gestão Total" }] }),
@@ -32,9 +34,14 @@ interface Lancamento {
 
 function FiadoPage() {
   const qc = useQueryClient();
+  const { data: empresa } = useEmpresa();
   const [search, setSearch] = useState("");
   const [openCliente, setOpenCliente] = useState<{ id: string; nome: string } | null>(null);
   const [pagto, setPagto] = useState({ valor: "", forma: "dinheiro", descricao: "" });
+  const hojeStr = new Date().toISOString().slice(0, 10);
+  const inicioMesStr = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
+  const [de, setDe] = useState(inicioMesStr);
+  const [ate, setAte] = useState(hojeStr);
 
   const { data: rows = [], isLoading } = useQuery({
     queryKey: ["fiado-clientes"],
@@ -90,6 +97,49 @@ function FiadoPage() {
     [extrato],
   );
 
+  const extratoFiltrado = useMemo(() => {
+    const ini = new Date(de + "T00:00:00").getTime();
+    const fim = new Date(ate + "T23:59:59").getTime();
+    return [...extrato]
+      .filter((l) => {
+        const t = new Date(l.created_at).getTime();
+        return t >= ini && t <= fim;
+      })
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+  }, [extrato, de, ate]);
+
+  function imprimirExtrato() {
+    if (!openCliente) return;
+    const lines: string[] = [];
+    if (empresa?.nome_fantasia || empresa?.razao_social) {
+      lines.push(center(String(empresa.nome_fantasia ?? empresa.razao_social)));
+      if (empresa.cnpj) lines.push(center(`CNPJ: ${empresa.cnpj}`));
+      const end = enderecoLinha(empresa);
+      if (end) lines.push(center(end));
+    }
+    lines.push(sep("="));
+    lines.push(center("EXTRATO DE CONTA CORRENTE"));
+    lines.push(center(openCliente.nome));
+    lines.push(center(`Período: ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`));
+    lines.push(sep("="));
+    lines.push("Data       Descrição                                        Valor");
+    lines.push(sep("-"));
+    let saldo = 0;
+    for (const l of extratoFiltrado) {
+      const d = new Date(l.created_at).toLocaleDateString("pt-BR");
+      const desc = (l.descricao ?? (l.tipo === "debito" ? "Compra" : "Pagamento")).slice(0, 48);
+      const sinal = l.tipo === "debito" ? "+" : "-";
+      const val = `${sinal}${brl(Number(l.valor))}`;
+      saldo += l.tipo === "debito" ? Number(l.valor) : -Number(l.valor);
+      lines.push(`${d.padEnd(10)} ${desc.padEnd(49)} ${val.padStart(18)}`);
+    }
+    lines.push(sep("-"));
+    lines.push(row("Saldo do período", brl(saldo)));
+    lines.push(row("Saldo atual", brl(saldoCliente)));
+    lines.push(sep("="));
+    printThermal(lines, "Extrato");
+  }
+
   async function registrarPagamento() {
     if (!openCliente) return;
     const valor = Number(pagto.valor.replace(",", "."));
@@ -106,6 +156,7 @@ function FiadoPage() {
     qc.invalidateQueries({ queryKey: ["fiado-extrato", openCliente.id] });
     qc.invalidateQueries({ queryKey: ["fiado-clientes"] });
   }
+
 
   return (
     <div>
@@ -213,7 +264,21 @@ function FiadoPage() {
             <Button className="w-full" onClick={registrarPagamento}>Registrar pagamento</Button>
           </div>
 
-          <h3 className="mt-5 mb-2 text-sm font-semibold">Lançamentos</h3>
+          <div className="mt-5 flex items-end gap-2 flex-wrap">
+            <div className="space-y-1">
+              <Label className="text-xs">De</Label>
+              <Input type="date" value={de} onChange={(e) => setDe(e.target.value)} className="h-9 w-[140px]" />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Até</Label>
+              <Input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="h-9 w-[140px]" />
+            </div>
+            <Button size="sm" variant="outline" onClick={imprimirExtrato} className="ml-auto">
+              <Printer className="h-4 w-4 mr-1" /> Imprimir
+            </Button>
+          </div>
+
+          <h3 className="mt-3 mb-2 text-sm font-semibold">Lançamentos</h3>
           <div className="border rounded-lg overflow-hidden">
             <Table>
               <TableHeader>
@@ -224,10 +289,10 @@ function FiadoPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {extrato.length === 0 && (
-                  <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">Sem movimentações.</TableCell></TableRow>
+                {extratoFiltrado.length === 0 && (
+                  <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">Sem movimentações no período.</TableCell></TableRow>
                 )}
-                {extrato.map((l) => (
+                {extratoFiltrado.map((l) => (
                   <TableRow key={l.id}>
                     <TableCell className="text-xs">{new Date(l.created_at).toLocaleString("pt-BR")}</TableCell>
                     <TableCell className="text-sm">
