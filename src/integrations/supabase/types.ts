@@ -294,6 +294,100 @@ export type Database = {
         }
         Relationships: []
       }
+      cortesia_itens: {
+        Row: {
+          cortesia_id: string
+          id: string
+          preco_custo: number
+          produto_id: string
+          quantidade: number
+        }
+        Insert: {
+          cortesia_id: string
+          id?: string
+          preco_custo?: number
+          produto_id: string
+          quantidade: number
+        }
+        Update: {
+          cortesia_id?: string
+          id?: string
+          preco_custo?: number
+          produto_id?: string
+          quantidade?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cortesia_itens_cortesia_id_fkey"
+            columns: ["cortesia_id"]
+            isOneToOne: false
+            referencedRelation: "cortesias"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cortesia_itens_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cortesias: {
+        Row: {
+          cliente_id: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          justificativa: string
+          sessao_caixa_id: string | null
+          tipo: string
+          total_custo: number
+        }
+        Insert: {
+          cliente_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          justificativa: string
+          sessao_caixa_id?: string | null
+          tipo: string
+          total_custo?: number
+        }
+        Update: {
+          cliente_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          justificativa?: string
+          sessao_caixa_id?: string | null
+          tipo?: string
+          total_custo?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cortesias_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cortesias_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_cliente_saldo"
+            referencedColumns: ["cliente_id"]
+          },
+          {
+            foreignKeyName: "cortesias_sessao_caixa_id_fkey"
+            columns: ["sessao_caixa_id"]
+            isOneToOne: false
+            referencedRelation: "caixa_sessoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       empresa_config: {
         Row: {
           bairro: string | null
