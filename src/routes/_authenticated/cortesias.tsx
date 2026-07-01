@@ -137,11 +137,12 @@ function CortesiasPage() {
         </CardContent>
       </Card>
 
-      {editor && (
+      {(editor || editando) && (
         <CortesiaEditor
-          open={!!editor}
-          tipo={editor}
-          onClose={() => setEditor(null)}
+          open={!!(editor || editando)}
+          tipo={editor ?? editando?.tipo}
+          registro={editando}
+          onClose={() => { setEditor(null); setEditando(null); }}
           onSaved={() => qc.invalidateQueries({ queryKey: ["cortesias"] })}
         />
       )}
