@@ -3,6 +3,7 @@ import { useState } from "react";
 import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 import { TotalizacaoVendasDialog } from "@/components/TotalizacaoVendasDialog";
 import { ComandasPendentesDialog } from "@/components/ComandasPendentesDialog";
+import { EntregasPendentesDialog } from "@/components/EntregasPendentesDialog";
 import { VendaEditor } from "@/components/VendaEditor";
 import { ReciboDialog } from "@/components/ReciboDialog";
 import { PageHeader } from "@/components/PageHeader";
@@ -47,6 +48,7 @@ function CaixaPage() {
   const [reciboVendaId, setReciboVendaId] = useState<string | null>(null);
   const [mostrarTotalizacao, setMostrarTotalizacao] = useState(false);
   const [mostrarPendentes, setMostrarPendentes] = useState(false);
+  const [mostrarEntregasPendentes, setMostrarEntregasPendentes] = useState(false);
   const [comandaEditandoId, setComandaEditandoId] = useState<string | null>(null);
 
   const { data: movimentos = [] } = useQuery({
@@ -93,6 +95,25 @@ function CaixaPage() {
         const subtotal = (v.itens ?? []).reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
         return subtotal > 0 || Number(v.total ?? 0) > 0;
       });
+    },
+  });
+
+  const { data: entregasPendentes = [] } = useQuery({
+    queryKey: ["entregas_pendentes_caixa_check"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("entregas")
+        .select("id, venda_id, status, destinatario, venda:vendas(numero, total)")
+        .not("status", "in", "(entregue,cancelada)")
+        .order("created_at", { ascending: false });
+      return (data ?? []).map((e: any) => ({
+        id: e.id,
+        venda_id: e.venda_id,
+        status: e.status,
+        destinatario: e.destinatario,
+        numero: e.venda?.numero ?? null,
+        total: e.venda?.total ?? 0,
+      }));
     },
   });
   const { data: abertoPor } = useQuery({
@@ -393,6 +414,7 @@ function CaixaPage() {
                 <p className="text-xs text-muted-foreground">Se deixar em branco, será considerado o saldo esperado ({fmt(resumo.esperado)}).</p>
                 <Button variant="destructive" onClick={() => {
                   if ((comandasAbertas as any[]).length > 0) setMostrarPendentes(true);
+                  else if ((entregasPendentes as any[]).length > 0) setMostrarEntregasPendentes(true);
                   else setMostrarTotalizacao(true);
                 }} disabled={loading} className="w-full">Fechar caixa</Button>
               </CardContent>
@@ -429,17 +451,30 @@ function CaixaPage() {
         }}
       />
 
+      <EntregasPendentesDialog
+        open={mostrarEntregasPendentes}
+        onClose={() => setMostrarEntregasPendentes(false)}
+        entregas={entregasPendentes as any[]}
+        onSelect={(vendaId) => {
+          setMostrarEntregasPendentes(false);
+          setComandaEditandoId(vendaId);
+        }}
+      />
+
+
       <VendaEditor
         vendaId={comandaEditandoId}
         open={!!comandaEditandoId}
         onClose={() => {
           setComandaEditandoId(null);
           qc.invalidateQueries({ queryKey: ["comandas_abertas_caixa_check"] });
+          qc.invalidateQueries({ queryKey: ["entregas_pendentes_caixa_check"] });
           qc.invalidateQueries({ queryKey: ["caixa_vendas_sessao"] });
           qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
         }}
         onFinalized={() => {
           qc.invalidateQueries({ queryKey: ["comandas_abertas_caixa_check"] });
+          qc.invalidateQueries({ queryKey: ["entregas_pendentes_caixa_check"] });
         }}
       />
     </div>
