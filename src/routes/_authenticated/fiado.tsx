@@ -10,8 +10,10 @@ import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, Wallet, FileText } from "lucide-react";
+import { Search, Wallet, FileText, Printer } from "lucide-react";
 import { toast } from "sonner";
+import { useEmpresa, enderecoLinha } from "@/hooks/useEmpresa";
+import { printThermal, center, sep, row } from "@/lib/thermalPrint";
 
 export const Route = createFileRoute("/_authenticated/fiado")({
   head: () => ({ meta: [{ title: "Fiado / Conta Corrente — Gestão Total" }] }),
