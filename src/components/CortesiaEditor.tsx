@@ -96,7 +96,10 @@ export function CortesiaEditor({ open, tipo, registro, onClose, onSaved }: Props
   }
 
   const total = itens.reduce((s, i) => s + i.quantidade * i.preco_custo, 0);
-  const titulo = tipo === "cortesia" ? "Nova Cortesia" : "Novo Desperdício";
+  const isEdit = !!registro?.id;
+  const titulo = isEdit
+    ? (tipo === "cortesia" ? "Editar Cortesia" : "Editar Desperdício")
+    : (tipo === "cortesia" ? "Nova Cortesia" : "Novo Desperdício");
 
   async function salvar() {
     if (!justificativa.trim()) return toast.error("Justificativa é obrigatória");
