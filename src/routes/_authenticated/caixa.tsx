@@ -41,6 +41,7 @@ function CaixaPage() {
   const [movDesc, setMovDesc] = useState("");
   const [loading, setLoading] = useState(false);
   const [relatorioSessaoId, setRelatorioSessaoId] = useState<string | null>(null);
+  const [reciboVendaId, setReciboVendaId] = useState<string | null>(null);
 
   const { data: movimentos = [] } = useQuery({
     queryKey: ["caixa_movimentos", caixa?.id],
