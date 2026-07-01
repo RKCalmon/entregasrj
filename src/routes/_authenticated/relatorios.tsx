@@ -281,6 +281,21 @@ function RelatoriosPage() {
         </TabsContent>
 
         <TabsContent value="caixas" className="space-y-4">
+          <div className="flex justify-end">
+            <ReportActions buildSpec={() => ({
+              title: "Relatório de Caixas",
+              subtitle: `Período ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`,
+              columns: [
+                { header: "Nº", accessor: (c: any) => c.numero_dia ?? "-", width: 4 },
+                { header: "Abertura", accessor: (c: any) => c.aberto_em ? new Date(c.aberto_em).toLocaleString("pt-BR") : "-", width: 18 },
+                { header: "Fechamento", accessor: (c: any) => c.fechado_em ? new Date(c.fechado_em).toLocaleString("pt-BR") : "-", width: 18 },
+                { header: "Troco", accessor: (c: any) => brl(Number(c.valor_abertura ?? 0)), align: "right", width: 10 },
+                { header: "Esperado", accessor: (c: any) => brl(Number(c.valor_esperado ?? 0)), align: "right", width: 12 },
+                { header: "Contado", accessor: (c: any) => brl(Number(c.valor_fechamento ?? 0)), align: "right", width: 12 },
+              ],
+              rows: caixas,
+            })} />
+          </div>
           <Card>
             <CardContent className="p-0 overflow-x-auto">
               <Table>
