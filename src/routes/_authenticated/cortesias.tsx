@@ -116,8 +116,19 @@ function CortesiasPage() {
                   </p>
                   <p className="text-xs mt-1"><span className="font-medium">Justificativa:</span> {r.justificativa}</p>
                 </div>
-                <div className="text-right shrink-0">
+                <div className="text-right shrink-0 flex flex-col items-end gap-1">
                   <p className="text-sm font-bold">{fmt(Number(r.total_custo))}</p>
+                  <div className="flex items-center gap-1">
+                    <Button size="icon" variant="ghost" onClick={() => setEditando(r)}><Pencil className="h-4 w-4" /></Button>
+                    <Button size="icon" variant="ghost" onClick={async () => {
+                      if (!confirm("Deseja excluir este registro?")) return;
+                      const { error } = await supabase.from("cortesias").delete().eq("id", r.id);
+                      if (error) return toast.error(error.message);
+                      toast.success("Registro excluído");
+                      qc.invalidateQueries({ queryKey: ["cortesias"] });
+                      qc.invalidateQueries({ queryKey: ["produtos_ativos"] });
+                    }}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                  </div>
                 </div>
               </div>
             ))}
