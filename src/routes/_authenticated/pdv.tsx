@@ -133,7 +133,7 @@ function PdvPage() {
           <p className="text-xs text-muted-foreground ml-auto">
             {periodo.custom
               ? "Período personalizado"
-              : `Vendas do dia da abertura do caixa (${caixa?.aberto_em ? format(new Date(caixa.aberto_em), "dd/MM/yyyy") : ""})`}
+              : `Todas as vendas do caixa aberto em ${caixa?.aberto_em ? format(new Date(caixa.aberto_em), "dd/MM/yyyy HH:mm") : ""}`}
           </p>
         </CardContent>
       </Card>
