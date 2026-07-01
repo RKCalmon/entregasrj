@@ -25,6 +25,7 @@ function CortesiasPage() {
   const [de, setDe] = useState(hoje);
   const [ate, setAte] = useState(hoje);
   const [editor, setEditor] = useState<null | "cortesia" | "desperdicio">(null);
+  const [editando, setEditando] = useState<any>(null);
 
   const { data: registros = [] } = useQuery({
     queryKey: ["cortesias", de, ate],
