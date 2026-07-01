@@ -62,10 +62,15 @@ function CaixaPage() {
     queryFn: async () => {
       const { data } = await supabase
         .from("vendas")
-        .select("id, numero, total, forma_pagamento, status, taxa_servico, tipo, finalizada_em, created_at, cliente_id, clientes(nome)")
+        .select("id, numero, total, forma_pagamento, status, taxa_servico, tipo, finalizada_em, created_at, cliente_id, clientes(nome), entregas(status)")
         .eq("sessao_caixa_id", caixa!.id)
         .eq("status", "finalizada");
-      return data ?? [];
+      // Entregas só contam quando status = 'entregue'
+      return (data ?? []).filter((v: any) => {
+        if (v.tipo !== "entrega") return true;
+        const ent = Array.isArray(v.entregas) ? v.entregas[0] : v.entregas;
+        return ent?.status === "entregue";
+      });
     },
   });
 
@@ -83,10 +88,16 @@ function CaixaPage() {
   });
 
 
+  const allowedVendaIds = new Set((vendasSessao as any[]).map((v) => v.id));
+
   const resumo = (() => {
     let vendas = 0, entradas = 0, saidas = 0;
     for (const m of movimentos as any[]) {
-      if (m.tipo === "venda") vendas += Number(m.valor);
+      if (m.tipo === "venda") {
+        // Só conta se a venda ainda for válida (entregas pendentes ficam de fora)
+        if (m.venda_id && !allowedVendaIds.has(m.venda_id)) continue;
+        vendas += Number(m.valor);
+      }
       else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
       else if (m.tipo === "saida" || m.tipo === "sangria") saidas += Number(m.valor);
     }
