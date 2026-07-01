@@ -118,12 +118,33 @@ function PdvPage() {
     <div>
       <PageHeader title="PDV - Balcão" description="Vendas no balcão com cupom não fiscal." actions={<Button onClick={novaVenda}><Plus className="h-4 w-4 mr-2" />Nova venda</Button>} />
 
+      <Card className="mb-3">
+        <CardContent className="p-3 flex flex-wrap items-end gap-3">
+          <div>
+            <Label className="text-xs">De</Label>
+            <Input type="date" value={dataDe} onChange={(e) => setDataDe(e.target.value)} className="h-9" />
+          </div>
+          <div>
+            <Label className="text-xs">Até</Label>
+            <Input type="date" value={dataAte} onChange={(e) => setDataAte(e.target.value)} className="h-9" />
+          </div>
+          {(dataDe || dataAte) && (
+            <Button variant="outline" size="sm" onClick={() => { setDataDe(""); setDataAte(""); }}>Limpar</Button>
+          )}
+          <p className="text-xs text-muted-foreground ml-auto">
+            {periodo.custom
+              ? "Período personalizado"
+              : `Vendas do dia da abertura do caixa (${caixa?.aberto_em ? format(new Date(caixa.aberto_em), "dd/MM/yyyy") : ""})`}
+          </p>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardContent className="p-0">
           {vendas.length === 0 ? (
             <div className="p-10 text-center text-sm text-muted-foreground">
               <ShoppingCart className="h-10 w-10 mx-auto mb-2" />
-              Nenhuma venda nesta sessão. Clique em "Nova venda".
+              Nenhuma venda finalizada no período selecionado.
             </div>
           ) : (
             <div className="divide-y">
@@ -131,7 +152,7 @@ function PdvPage() {
                 <button key={v.id} onClick={() => { setVendaId(v.id); setEditorOpen(true); }} className="w-full p-3 flex items-center justify-between hover:bg-accent text-left">
                   <div>
                     <p className="font-medium">#{v.numero} · {v.cliente?.nome ?? "Consumidor"}</p>
-                    <p className="text-xs text-muted-foreground">{format(new Date(v.created_at), "dd/MM HH:mm")}</p>
+                    <p className="text-xs text-muted-foreground">{format(new Date(v.created_at), "dd/MM/yyyy HH:mm")}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant={v.status === "finalizada" ? "default" : v.status === "cancelada" ? "destructive" : "secondary"} className="capitalize">{v.status}</Badge>
@@ -143,6 +164,7 @@ function PdvPage() {
           )}
         </CardContent>
       </Card>
+
 
       <VendaEditor
         vendaId={vendaId}
