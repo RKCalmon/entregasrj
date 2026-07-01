@@ -52,7 +52,7 @@ function CortesiasPage() {
 
   return (
     <div className="p-4 md:p-6 space-y-4">
-      <PageHeader title="Cortesia / Desperdício" subtitle="Registros que não impactam o faturamento" />
+      <PageHeader title="Cortesia / Desperdício" description="Registros que não impactam o faturamento" />
 
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => setEditor("cortesia")}>

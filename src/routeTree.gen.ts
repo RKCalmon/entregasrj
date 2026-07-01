@@ -21,6 +21,7 @@ import { Route as AuthenticatedFornecedoresRouteImport } from './routes/_authent
 import { Route as AuthenticatedFiadoRouteImport } from './routes/_authenticated/fiado'
 import { Route as AuthenticatedEquipeRouteImport } from './routes/_authenticated/equipe'
 import { Route as AuthenticatedEntregasRouteImport } from './routes/_authenticated/entregas'
+import { Route as AuthenticatedCortesiasRouteImport } from './routes/_authenticated/cortesias'
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedComandasRouteImport } from './routes/_authenticated/comandas'
 import { Route as AuthenticatedClientesRouteImport } from './routes/_authenticated/clientes'
@@ -93,6 +94,11 @@ const AuthenticatedEntregasRoute = AuthenticatedEntregasRouteImport.update({
   path: '/entregas',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedCortesiasRoute = AuthenticatedCortesiasRouteImport.update({
+  id: '/cortesias',
+  path: '/cortesias',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedConfiguracoesRoute =
   AuthenticatedConfiguracoesRouteImport.update({
     id: '/configuracoes',
@@ -158,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/clientes': typeof AuthenticatedClientesRoute
   '/comandas': typeof AuthenticatedComandasRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/cortesias': typeof AuthenticatedCortesiasRoute
   '/entregas': typeof AuthenticatedEntregasRoute
   '/equipe': typeof AuthenticatedEquipeRoute
   '/fiado': typeof AuthenticatedFiadoRoute
@@ -180,6 +187,7 @@ export interface FileRoutesByTo {
   '/clientes': typeof AuthenticatedClientesRoute
   '/comandas': typeof AuthenticatedComandasRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/cortesias': typeof AuthenticatedCortesiasRoute
   '/entregas': typeof AuthenticatedEntregasRoute
   '/equipe': typeof AuthenticatedEquipeRoute
   '/fiado': typeof AuthenticatedFiadoRoute
@@ -204,6 +212,7 @@ export interface FileRoutesById {
   '/_authenticated/clientes': typeof AuthenticatedClientesRoute
   '/_authenticated/comandas': typeof AuthenticatedComandasRoute
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/_authenticated/cortesias': typeof AuthenticatedCortesiasRoute
   '/_authenticated/entregas': typeof AuthenticatedEntregasRoute
   '/_authenticated/equipe': typeof AuthenticatedEquipeRoute
   '/_authenticated/fiado': typeof AuthenticatedFiadoRoute
@@ -230,6 +239,7 @@ export interface FileRouteTypes {
     | '/clientes'
     | '/comandas'
     | '/configuracoes'
+    | '/cortesias'
     | '/entregas'
     | '/equipe'
     | '/fiado'
@@ -252,6 +262,7 @@ export interface FileRouteTypes {
     | '/clientes'
     | '/comandas'
     | '/configuracoes'
+    | '/cortesias'
     | '/entregas'
     | '/equipe'
     | '/fiado'
@@ -275,6 +286,7 @@ export interface FileRouteTypes {
     | '/_authenticated/clientes'
     | '/_authenticated/comandas'
     | '/_authenticated/configuracoes'
+    | '/_authenticated/cortesias'
     | '/_authenticated/entregas'
     | '/_authenticated/equipe'
     | '/_authenticated/fiado'
@@ -382,6 +394,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedEntregasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/cortesias': {
+      id: '/_authenticated/cortesias'
+      path: '/cortesias'
+      fullPath: '/cortesias'
+      preLoaderRoute: typeof AuthenticatedCortesiasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/configuracoes': {
       id: '/_authenticated/configuracoes'
       path: '/configuracoes'
@@ -479,6 +498,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedClientesRoute: typeof AuthenticatedClientesRoute
   AuthenticatedComandasRoute: typeof AuthenticatedComandasRoute
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
+  AuthenticatedCortesiasRoute: typeof AuthenticatedCortesiasRoute
   AuthenticatedEntregasRoute: typeof AuthenticatedEntregasRoute
   AuthenticatedEquipeRoute: typeof AuthenticatedEquipeRoute
   AuthenticatedFiadoRoute: typeof AuthenticatedFiadoRoute
@@ -498,6 +518,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedClientesRoute: AuthenticatedClientesRoute,
   AuthenticatedComandasRoute: AuthenticatedComandasRoute,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
+  AuthenticatedCortesiasRoute: AuthenticatedCortesiasRoute,
   AuthenticatedEntregasRoute: AuthenticatedEntregasRoute,
   AuthenticatedEquipeRoute: AuthenticatedEquipeRoute,
   AuthenticatedFiadoRoute: AuthenticatedFiadoRoute,
