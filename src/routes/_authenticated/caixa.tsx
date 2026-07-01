@@ -82,17 +82,25 @@ function CaixaPage() {
 
 
   const resumo = (() => {
-    let vendas = 0, entradas = 0, saidas = 0;
+    let vendasPagas = 0, entradas = 0, saidas = 0;
     for (const m of movimentos as any[]) {
-      if (m.tipo === "venda") vendas += Number(m.valor);
+      if (m.tipo === "venda") vendasPagas += Number(m.valor);
       else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
       else if (m.tipo === "saida" || m.tipo === "sangria") saidas += Number(m.valor);
     }
-    let taxaServico = 0;
-    for (const v of vendasSessao as any[]) taxaServico += Number(v.taxa_servico || 0);
-    const vendasComTaxa = vendas + taxaServico;
-    const esperado = Number(caixa?.valor_abertura ?? 0) + vendasComTaxa + entradas - saidas;
-    return { vendas: vendasComTaxa, entradas, saidas, esperado, taxaServico };
+    let taxaServico = 0, vendasFiado = 0;
+    for (const v of vendasSessao as any[]) {
+      const taxa = Number(v.taxa_servico || 0);
+      if (v.forma_pagamento === "fiado") {
+        vendasFiado += Number(v.total || 0) + taxa;
+      } else {
+        taxaServico += taxa;
+      }
+    }
+    const vendas = vendasPagas + taxaServico;
+    const faturamentoTotal = vendas + vendasFiado;
+    const esperado = Number(caixa?.valor_abertura ?? 0) + vendas + entradas - saidas;
+    return { vendas, entradas, saidas, esperado, taxaServico, vendasFiado, faturamentoTotal };
   })();
 
   async function abrirCaixa() {
@@ -246,10 +254,12 @@ function CaixaPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-sm">
+              <div className="grid grid-cols-2 md:grid-cols-7 gap-2 text-sm">
                 <Stat label="Abertura" value={fmt(Number(caixa.valor_abertura))} />
                 <Stat label="Vendas" value={fmt(resumo.vendas)} accent="text-emerald-600" />
                 <Stat label="Taxa de Serviço" value={fmt(resumo.taxaServico)} accent="text-indigo-600" />
+                <Stat label="Vendas Fiado" value={fmt(resumo.vendasFiado)} accent="text-amber-600" />
+                <Stat label="Faturamento Total" value={fmt(resumo.faturamentoTotal)} accent="text-blue-600" />
                 <Stat label="Suprimentos/Entradas" value={fmt(resumo.entradas)} />
                 <Stat label="Sangrias/Saídas" value={fmt(resumo.saidas)} accent="text-rose-600" />
               </div>
