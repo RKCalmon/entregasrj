@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
+import { TotalizacaoVendasDialog } from "@/components/TotalizacaoVendasDialog";
 import { ReciboDialog } from "@/components/ReciboDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,6 +43,7 @@ function CaixaPage() {
   const [loading, setLoading] = useState(false);
   const [relatorioSessaoId, setRelatorioSessaoId] = useState<string | null>(null);
   const [reciboVendaId, setReciboVendaId] = useState<string | null>(null);
+  const [mostrarTotalizacao, setMostrarTotalizacao] = useState(false);
 
   const { data: movimentos = [] } = useQuery({
     queryKey: ["caixa_movimentos", caixa?.id],
@@ -370,7 +372,7 @@ function CaixaPage() {
                 </div>
                 <Textarea placeholder="Observações" value={fechObs} onChange={(e) => setFechObs(e.target.value)} />
                 <p className="text-xs text-muted-foreground">Se deixar em branco, será considerado o saldo esperado ({fmt(resumo.esperado)}).</p>
-                <Button variant="destructive" onClick={fecharCaixa} disabled={loading} className="w-full">Fechar caixa</Button>
+                <Button variant="destructive" onClick={() => setMostrarTotalizacao(true)} disabled={loading} className="w-full">Fechar caixa</Button>
               </CardContent>
             </Card>
           </div>
@@ -387,6 +389,13 @@ function CaixaPage() {
       />
 
       <ReciboDialog vendaId={reciboVendaId} onClose={() => setReciboVendaId(null)} />
+
+      <TotalizacaoVendasDialog
+        open={mostrarTotalizacao}
+        onClose={() => setMostrarTotalizacao(false)}
+        onConfirm={fecharCaixa}
+        vendasSessao={vendasSessao as any[]}
+      />
     </div>
   );
 }
