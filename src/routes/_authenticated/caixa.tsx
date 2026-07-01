@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
+import { ReciboDialog } from "@/components/ReciboDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ function CaixaPage() {
   const [movDesc, setMovDesc] = useState("");
   const [loading, setLoading] = useState(false);
   const [relatorioSessaoId, setRelatorioSessaoId] = useState<string | null>(null);
+  const [reciboVendaId, setReciboVendaId] = useState<string | null>(null);
 
   const { data: movimentos = [] } = useQuery({
     queryKey: ["caixa_movimentos", caixa?.id],
@@ -272,17 +274,25 @@ function CaixaPage() {
               <h4 className="font-semibold mb-2">Últimos movimentos</h4>
               <div className="max-h-64 overflow-auto space-y-1 text-sm">
                 {movimentos.length === 0 && <p className="text-muted-foreground">Nenhum movimento ainda.</p>}
-                {(movimentos as any[]).map((m) => (
-                  <div key={m.id} className="flex items-center justify-between py-1 border-b last:border-b-0">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="outline" className="capitalize">{m.tipo}</Badge>
-                      <span className="text-muted-foreground">{m.descricao ?? "—"}</span>
+                {(movimentos as any[]).map((m) => {
+                  const clickable = m.tipo === "venda" && m.venda_id;
+                  return (
+                    <div
+                      key={m.id}
+                      onClick={clickable ? () => setReciboVendaId(m.venda_id) : undefined}
+                      className={`flex items-center justify-between py-1 border-b last:border-b-0 ${clickable ? "cursor-pointer hover:bg-muted/50 rounded px-1" : ""}`}
+                      title={clickable ? "Abrir venda para consulta / reimpressão" : undefined}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline" className="capitalize">{m.tipo}</Badge>
+                        <span className={clickable ? "text-primary underline-offset-2 hover:underline" : "text-muted-foreground"}>{m.descricao ?? "—"}</span>
+                      </div>
+                      <span className={m.tipo === "saida" || m.tipo === "sangria" ? "text-rose-600" : "text-emerald-600"}>
+                        {m.tipo === "saida" || m.tipo === "sangria" ? "-" : "+"}{fmt(Number(m.valor))}
+                      </span>
                     </div>
-                    <span className={m.tipo === "saida" || m.tipo === "sangria" ? "text-rose-600" : "text-emerald-600"}>
-                      {m.tipo === "saida" || m.tipo === "sangria" ? "-" : "+"}{fmt(Number(m.valor))}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </CardContent>
           </Card>
@@ -328,6 +338,8 @@ function CaixaPage() {
           navigate({ to: "/" });
         }}
       />
+
+      <ReciboDialog vendaId={reciboVendaId} onClose={() => setReciboVendaId(null)} />
     </div>
   );
 }
