@@ -94,6 +94,8 @@ function CaixaPage() {
       return (data ?? []).filter((v: any) => {
         const subtotal = (v.itens ?? []).reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
         return subtotal > 0 || Number(v.total ?? 0) > 0;
+      });
+    },
   });
 
   const { data: entregasPendentes = [] } = useQuery({
@@ -112,8 +114,6 @@ function CaixaPage() {
         numero: e.venda?.numero ?? null,
         total: e.venda?.total ?? 0,
       }));
-    },
-  });
     },
   });
   const { data: abertoPor } = useQuery({
