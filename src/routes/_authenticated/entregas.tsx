@@ -13,6 +13,7 @@ import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Truck, AlertCircle } from "lucide-react";
 import { VendaEditor } from "@/components/VendaEditor";
+import { ClienteCombobox } from "@/components/ClienteCombobox";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { toast } from "sonner";
 import { format } from "date-fns";
