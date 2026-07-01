@@ -37,9 +37,23 @@ export function CortesiaEditor({ open, tipo, registro, onClose, onSaved }: Props
 
   useEffect(() => {
     if (open) {
-      setBusca(""); setClienteId(null); setJustificativa(""); setItens([]);
+      if (registro) {
+        setBusca("");
+        setClienteId(registro.cliente_id ?? null);
+        setJustificativa(registro.justificativa ?? "");
+        setItens(
+          (registro.itens ?? []).map((i: any) => ({
+            produto_id: i.produto_id,
+            descricao: i.produto?.descricao ?? i.descricao ?? "",
+            quantidade: Number(i.quantidade),
+            preco_custo: Number(i.preco_custo),
+          }))
+        );
+      } else {
+        setBusca(""); setClienteId(null); setJustificativa(""); setItens([]);
+      }
     }
-  }, [open]);
+  }, [open, registro]);
 
   const { data: produtos = [] } = useQuery({
     queryKey: ["produtos_ativos_cortesia"],
