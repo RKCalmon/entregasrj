@@ -14,6 +14,7 @@ import { Search, Wallet, FileText, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { useEmpresa, enderecoLinha } from "@/hooks/useEmpresa";
 import { printThermal, center, sep, row } from "@/lib/thermalPrint";
+import { CurrencyInput } from "@/components/CurrencyInput";
 
 export const Route = createFileRoute("/_authenticated/fiado")({
   head: () => ({ meta: [{ title: "Fiado / Conta Corrente — Gestão Total" }] }),
