@@ -760,6 +760,81 @@ export type Database = {
         }
         Relationships: []
       }
+      pedidos_app: {
+        Row: {
+          cliente_bairro: string | null
+          cliente_cep: string | null
+          cliente_cidade: string | null
+          cliente_complemento: string | null
+          cliente_id: string | null
+          cliente_logradouro: string | null
+          cliente_nome: string
+          cliente_numero: string | null
+          cliente_ponto_referencia: string | null
+          cliente_telefone: string | null
+          cliente_uf: string | null
+          created_at: string
+          id: string
+          itens: Json
+          status: string
+          total: number
+          updated_at: string
+        }
+        Insert: {
+          cliente_bairro?: string | null
+          cliente_cep?: string | null
+          cliente_cidade?: string | null
+          cliente_complemento?: string | null
+          cliente_id?: string | null
+          cliente_logradouro?: string | null
+          cliente_nome: string
+          cliente_numero?: string | null
+          cliente_ponto_referencia?: string | null
+          cliente_telefone?: string | null
+          cliente_uf?: string | null
+          created_at?: string
+          id?: string
+          itens?: Json
+          status?: string
+          total?: number
+          updated_at?: string
+        }
+        Update: {
+          cliente_bairro?: string | null
+          cliente_cep?: string | null
+          cliente_cidade?: string | null
+          cliente_complemento?: string | null
+          cliente_id?: string | null
+          cliente_logradouro?: string | null
+          cliente_nome?: string
+          cliente_numero?: string | null
+          cliente_ponto_referencia?: string | null
+          cliente_telefone?: string | null
+          cliente_uf?: string | null
+          created_at?: string
+          id?: string
+          itens?: Json
+          status?: string
+          total?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pedidos_app_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedidos_app_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_cliente_saldo"
+            referencedColumns: ["cliente_id"]
+          },
+        ]
+      }
       produtos: {
         Row: {
           ativo: boolean
