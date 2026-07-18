@@ -1,15 +1,21 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Beer } from "lucide-react";
+import { Beer, UserPlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useServerFn } from "@tanstack/react-start";
 import { resolverLoginIdentificador } from "@/lib/auth-login.functions";
+import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
+import { DocumentoInput } from "@/components/DocumentoInput";
+import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
+import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -21,13 +27,22 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
+const emptyCadastro = {
+  nome: "", cpf: "", telefone: "", whatsapp: "", email: "",
+  ponto_referencia: "", ...emptyEndereco,
+};
+
 function AuthPage() {
   const navigate = useNavigate();
   const { data: empresa } = useEmpresa();
   const resolver = useServerFn(resolverLoginIdentificador);
+  const cadastrar = useServerFn(cadastrarClientePublico);
   const [loading, setLoading] = useState(false);
   const [identificador, setIdentificador] = useState("");
   const [password, setPassword] = useState("");
+  const [openCadastro, setOpenCadastro] = useState(false);
+  const [savingCad, setSavingCad] = useState(false);
+  const [cad, setCad] = useState({ ...emptyCadastro });
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
 
   useEffect(() => {
@@ -54,6 +69,47 @@ function AuthPage() {
       setLoading(false);
     }
   }
+
+  async function handleCadastro() {
+    if (!cad.nome.trim()) return toast.error("Informe seu nome");
+    if (!isValidCPF(cad.cpf)) return toast.error("CPF inválido");
+    setSavingCad(true);
+    try {
+      await cadastrar({
+        data: {
+          nome: cad.nome,
+          cpf: onlyDigits(cad.cpf),
+          telefone: onlyDigits(cad.telefone) || undefined,
+          whatsapp: onlyDigits(cad.whatsapp) || undefined,
+          email: cad.email || undefined,
+          cep: onlyDigits(cad.cep) || undefined,
+          logradouro: cad.logradouro || undefined,
+          numero: cad.numero || undefined,
+          complemento: cad.complemento || undefined,
+          bairro: cad.bairro || undefined,
+          cidade: cad.cidade || undefined,
+          uf: cad.uf || undefined,
+          ponto_referencia: cad.ponto_referencia || undefined,
+        },
+      });
+      toast.success("Cadastro realizado!", {
+        description: "Sua senha inicial é 123456. Você deverá trocá-la no primeiro acesso.",
+        duration: 10000,
+      });
+      setOpenCadastro(false);
+      setCad({ ...emptyCadastro });
+      setIdentificador(formatCPF(cad.cpf));
+    } catch (e: any) {
+      toast.error(e?.message || "Não foi possível concluir o cadastro");
+    } finally {
+      setSavingCad(false);
+    }
+  }
+
+  const enderecoValue: EnderecoData = {
+    cep: cad.cep, logradouro: cad.logradouro, numero: cad.numero,
+    complemento: cad.complemento, bairro: cad.bairro, cidade: cad.cidade, uf: cad.uf,
+  };
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4" style={{ background: "var(--gradient-subtle)" }}>
@@ -99,12 +155,86 @@ function AuthPage() {
                 {loading ? "Entrando..." : "Entrar"}
               </Button>
             </form>
+
+            <div className="mt-4 pt-4 border-t text-center space-y-3">
+              <p className="text-sm text-muted-foreground">Ainda não é cliente?</p>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={() => setOpenCadastro(true)}
+              >
+                <UserPlus className="h-4 w-4 mr-2" /> Cadastre-se aqui
+              </Button>
+            </div>
+
             <p className="text-xs text-muted-foreground text-center mt-4">
               <Link to="/" className="hover:text-primary">← Voltar</Link>
             </p>
           </CardContent>
         </Card>
       </div>
+
+      <Dialog open={openCadastro} onOpenChange={setOpenCadastro}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Novo cliente</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="grid grid-cols-12 gap-3">
+              <div className="col-span-12 md:col-span-7 space-y-2">
+                <Label>Nome completo *</Label>
+                <Input value={cad.nome} onChange={(e) => setCad({ ...cad, nome: e.target.value })} />
+              </div>
+              <div className="col-span-12 md:col-span-5 space-y-2">
+                <Label>CPF *</Label>
+                <DocumentoInput
+                  kind="cpf"
+                  value={cad.cpf}
+                  onChange={(e) => setCad({ ...cad, cpf: formatCPF(e.target.value) })}
+                  placeholder="000.000.000-00"
+                />
+              </div>
+              <div className="col-span-6 space-y-2">
+                <Label>Telefone</Label>
+                <Input value={formatPhone(cad.telefone)} onChange={(e) => setCad({ ...cad, telefone: e.target.value })} />
+              </div>
+              <div className="col-span-6 space-y-2">
+                <Label>WhatsApp</Label>
+                <Input value={formatPhone(cad.whatsapp)} onChange={(e) => setCad({ ...cad, whatsapp: e.target.value })} />
+              </div>
+              <div className="col-span-12 space-y-2">
+                <Label>E-mail</Label>
+                <Input type="email" value={cad.email} onChange={(e) => setCad({ ...cad, email: e.target.value })} />
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-sm font-semibold mb-2">Endereço</h3>
+              <EnderecoFields value={enderecoValue} onChange={(v) => setCad({ ...cad, ...v })} />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Ponto de Referência</Label>
+              <Textarea rows={2} value={cad.ponto_referencia}
+                onChange={(e) => setCad({ ...cad, ponto_referencia: e.target.value })}
+                placeholder="Ex: próximo à padaria, portão azul..." />
+            </div>
+
+            <div className="rounded-md bg-muted p-3 text-sm">
+              Sua <strong>senha inicial</strong> será <strong>123456</strong>. Você deverá trocá-la no primeiro acesso.
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpenCadastro(false)} disabled={savingCad}>Cancelar</Button>
+            <Button onClick={handleCadastro} disabled={savingCad}>
+              {savingCad ? "Cadastrando..." : "Cadastrar"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

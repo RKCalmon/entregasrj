@@ -1,0 +1,68 @@
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { UserPlus } from "lucide-react";
+
+interface Notif {
+  id: string;
+  titulo: string;
+  mensagem: string;
+}
+
+export function NovoClienteNotifier() {
+  const [current, setCurrent] = useState<Notif | null>(null);
+  const [queue, setQueue] = useState<Notif[]>([]);
+
+  useEffect(() => {
+    let stop = false;
+    async function poll() {
+      const { data } = await supabase
+        .from("notificacoes")
+        .select("id, titulo, mensagem")
+        .eq("lida", false)
+        .eq("tipo", "novo_cliente")
+        .order("created_at", { ascending: true });
+      if (stop || !data || data.length === 0) return;
+      setQueue((q) => {
+        const seen = new Set([...q.map((n) => n.id), current?.id].filter(Boolean));
+        const novos = (data as Notif[]).filter((n) => !seen.has(n.id));
+        return [...q, ...novos];
+      });
+    }
+    poll();
+    const id = setInterval(poll, 15000);
+    return () => { stop = true; clearInterval(id); };
+  }, [current?.id]);
+
+  useEffect(() => {
+    if (!current && queue.length > 0) {
+      setCurrent(queue[0]);
+      setQueue((q) => q.slice(1));
+    }
+  }, [current, queue]);
+
+  async function handleOk() {
+    if (!current) return;
+    await supabase.from("notificacoes").update({ lida: true }).eq("id", current.id);
+    setCurrent(null);
+  }
+
+  return (
+    <AlertDialog open={!!current}>
+      <AlertDialogContent onEscapeKeyDown={(e) => e.preventDefault()}>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="flex items-center gap-2">
+            <UserPlus className="h-5 w-5 text-primary" />
+            {current?.titulo}
+          </AlertDialogTitle>
+          <AlertDialogDescription className="text-base pt-2">
+            {current?.mensagem}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogAction onClick={handleOk}>Ok</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
