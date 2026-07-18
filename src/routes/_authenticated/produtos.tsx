@@ -272,15 +272,15 @@ function ProdutosPage() {
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">
               <Label>Preço custo</Label>
-              <Input type="number" step="0.01" value={form.preco_custo} onChange={(e) => setForm({ ...form, preco_custo: e.target.value })} />
+              <CurrencyInput value={form.preco_custo} onChange={(n) => setForm({ ...form, preco_custo: String(n) })} />
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">
               <Label>Preço depósito</Label>
-              <Input type="number" step="0.01" value={form.preco_venda} onChange={(e) => setForm({ ...form, preco_venda: e.target.value })} />
+              <CurrencyInput value={form.preco_venda} onChange={(n) => setForm({ ...form, preco_venda: String(n) })} />
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">
               <Label>Preço Loja</Label>
-              <Input type="number" step="0.01" value={form.preco_loja} onChange={(e) => setForm({ ...form, preco_loja: e.target.value })} />
+              <CurrencyInput value={form.preco_loja} onChange={(n) => setForm({ ...form, preco_loja: String(n) })} />
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">
               <Label>Estoque atual</Label>
