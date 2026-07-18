@@ -30,6 +30,9 @@ interface Produto {
   unidade: string;
   preco_custo: number;
   preco_venda: number;
+  preco_loja: number;
+  mostrar_cardapio: boolean;
+  mostrar_app: boolean;
   estoque_atual: number;
   estoque_minimo: number;
   fornecedor_id: string | null;
@@ -39,7 +42,8 @@ interface Produto {
 
 const empty = {
   descricao: "", categoria_id: "", unidade: "UN",
-  preco_custo: "0", preco_venda: "0",
+  preco_custo: "0", preco_venda: "0", preco_loja: "0",
+  mostrar_cardapio: false, mostrar_app: false,
   estoque_atual: "0", estoque_minimo: "0",
   fornecedor_id: "", ativo: true,
 };
