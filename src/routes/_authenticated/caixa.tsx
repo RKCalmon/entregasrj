@@ -288,7 +288,7 @@ function CaixaPage() {
           <CardContent className="space-y-3">
             <div>
               <Label>Valor de abertura (troco)</Label>
-              <Input type="number" step="0.01" value={abrirValor} onChange={(e) => setAbrirValor(e.target.value)} />
+              <CurrencyInput value={abrirValor} onChange={(n) => setAbrirValor(String(n))} />
             </div>
             <div>
               <Label>Observações</Label>
