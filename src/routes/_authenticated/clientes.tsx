@@ -115,6 +115,8 @@ function ClientesPage() {
       observacoes: data.observacoes ?? "",
       ponto_referencia: (data as any).ponto_referencia ?? "",
       ativo: data.ativo,
+      pode_pedir_app: (data as any).pode_pedir_app ?? true,
+
       cep: data.cep ?? "",
       logradouro: data.logradouro ?? "",
       numero: data.numero ?? "",
