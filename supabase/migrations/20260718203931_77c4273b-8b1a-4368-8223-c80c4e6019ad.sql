@@ -1,0 +1,2 @@
+ALTER TABLE public.entregas DROP CONSTRAINT entregas_status_check;
+ALTER TABLE public.entregas ADD CONSTRAINT entregas_status_check CHECK (status = ANY (ARRAY['pendente'::text, 'recebido'::text, 'preparando'::text, 'em_rota'::text, 'entregue'::text, 'cancelada'::text]));
