@@ -742,7 +742,10 @@ export type Database = {
           estoque_minimo: number
           fornecedor_id: string | null
           id: string
+          mostrar_app: boolean
+          mostrar_cardapio: boolean
           preco_custo: number
+          preco_loja: number
           preco_venda: number
           unidade: string
           updated_at: string
@@ -758,7 +761,10 @@ export type Database = {
           estoque_minimo?: number
           fornecedor_id?: string | null
           id?: string
+          mostrar_app?: boolean
+          mostrar_cardapio?: boolean
           preco_custo?: number
+          preco_loja?: number
           preco_venda?: number
           unidade?: string
           updated_at?: string
@@ -774,7 +780,10 @@ export type Database = {
           estoque_minimo?: number
           fornecedor_id?: string | null
           id?: string
+          mostrar_app?: boolean
+          mostrar_cardapio?: boolean
           preco_custo?: number
+          preco_loja?: number
           preco_venda?: number
           unidade?: string
           updated_at?: string

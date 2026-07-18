@@ -30,6 +30,9 @@ interface Produto {
   unidade: string;
   preco_custo: number;
   preco_venda: number;
+  preco_loja: number;
+  mostrar_cardapio: boolean;
+  mostrar_app: boolean;
   estoque_atual: number;
   estoque_minimo: number;
   fornecedor_id: string | null;
@@ -39,7 +42,8 @@ interface Produto {
 
 const empty = {
   descricao: "", categoria_id: "", unidade: "UN",
-  preco_custo: "0", preco_venda: "0",
+  preco_custo: "0", preco_venda: "0", preco_loja: "0",
+  mostrar_cardapio: false, mostrar_app: false,
   estoque_atual: "0", estoque_minimo: "0",
   fornecedor_id: "", ativo: true,
 };
@@ -95,6 +99,9 @@ function ProdutosPage() {
       unidade: p.unidade,
       preco_custo: String(p.preco_custo),
       preco_venda: String(p.preco_venda),
+      preco_loja: String(p.preco_loja ?? 0),
+      mostrar_cardapio: !!p.mostrar_cardapio,
+      mostrar_app: !!p.mostrar_app,
       estoque_atual: String(p.estoque_atual),
       estoque_minimo: String(p.estoque_minimo),
       fornecedor_id: p.fornecedor_id ?? "",
@@ -125,6 +132,9 @@ function ProdutosPage() {
       unidade: form.unidade,
       preco_custo: Number(form.preco_custo) || 0,
       preco_venda: Number(form.preco_venda) || 0,
+      preco_loja: Number(form.preco_loja) || 0,
+      mostrar_cardapio: !!form.mostrar_cardapio,
+      mostrar_app: !!form.mostrar_app,
       estoque_atual: Number(form.estoque_atual) || 0,
       estoque_minimo: Number(form.estoque_minimo) || 0,
       fornecedor_id: form.fornecedor_id || null,
@@ -264,8 +274,12 @@ function ProdutosPage() {
               <Input type="number" step="0.01" value={form.preco_custo} onChange={(e) => setForm({ ...form, preco_custo: e.target.value })} />
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">
-              <Label>Preço venda</Label>
+              <Label>Preço depósito</Label>
               <Input type="number" step="0.01" value={form.preco_venda} onChange={(e) => setForm({ ...form, preco_venda: e.target.value })} />
+            </div>
+            <div className="col-span-6 md:col-span-3 space-y-2">
+              <Label>Preço Loja</Label>
+              <Input type="number" step="0.01" value={form.preco_loja} onChange={(e) => setForm({ ...form, preco_loja: e.target.value })} />
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">
               <Label>Estoque atual</Label>
@@ -274,6 +288,16 @@ function ProdutosPage() {
             <div className="col-span-6 md:col-span-3 space-y-2">
               <Label>Estoque mínimo</Label>
               <Input type="number" step="0.001" value={form.estoque_minimo} onChange={(e) => setForm({ ...form, estoque_minimo: e.target.value })} />
+            </div>
+            <div className="col-span-12 flex flex-wrap gap-6 pt-1">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" className="h-4 w-4" checked={form.mostrar_cardapio} onChange={(e) => setForm({ ...form, mostrar_cardapio: e.target.checked })} />
+                <span className="text-sm font-medium">Cardápio</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" className="h-4 w-4" checked={form.mostrar_app} onChange={(e) => setForm({ ...form, mostrar_app: e.target.checked })} />
+                <span className="text-sm font-medium">App</span>
+              </label>
             </div>
             <div className="col-span-12 text-sm text-muted-foreground">
               Margem: <strong className={margem >= 0 ? "text-success" : "text-destructive"}>{formatCurrency(margem)} ({margemPct.toFixed(1)}%)</strong>
