@@ -48,6 +48,7 @@ function PortalLayout() {
 
   const items = [
     { to: "/portal", label: "Início", icon: Home, exact: true },
+    { to: "/portal/pedido", label: "Fazer pedido", icon: ShoppingCart },
     { to: "/portal/dados", label: "Meus dados", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", icon: ShoppingBag },
     { to: "/portal/conta", label: "Minha conta", icon: Wallet },
