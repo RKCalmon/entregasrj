@@ -163,8 +163,11 @@ function ProdutosPage() {
     qc.invalidateQueries({ queryKey: ["produtos"] });
   }
 
-  const margem = (Number(form.preco_venda) - Number(form.preco_custo));
-  const margemPct = Number(form.preco_custo) > 0 ? (margem / Number(form.preco_custo)) * 100 : 0;
+  const custo = Number(form.preco_custo) || 0;
+  const margemDep = (Number(form.preco_venda) || 0) - custo;
+  const margemDepPct = custo > 0 ? (margemDep / custo) * 100 : 0;
+  const margemLoja = (Number(form.preco_loja) || 0) - custo;
+  const margemLojaPct = custo > 0 ? (margemLoja / custo) * 100 : 0;
 
   return (
     <div>
@@ -300,8 +303,19 @@ function ProdutosPage() {
                 <span className="text-sm font-medium">App</span>
               </label>
             </div>
-            <div className="col-span-12 text-sm text-muted-foreground">
-              Margem: <strong className={margem >= 0 ? "text-success" : "text-destructive"}>{formatCurrency(margem)} ({margemPct.toFixed(1)}%)</strong>
+            <div className="col-span-12 grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-muted-foreground">
+              <div>
+                Margem Depósito:{" "}
+                <strong className={margemDep >= 0 ? "text-success" : "text-destructive"}>
+                  {formatCurrency(margemDep)} ({margemDepPct.toFixed(1)}%)
+                </strong>
+              </div>
+              <div>
+                Margem Loja:{" "}
+                <strong className={margemLoja >= 0 ? "text-success" : "text-destructive"}>
+                  {formatCurrency(margemLoja)} ({margemLojaPct.toFixed(1)}%)
+                </strong>
+              </div>
             </div>
           </div>
 
