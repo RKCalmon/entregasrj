@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Minus, Plus, ShoppingCart, Trash2, Send } from "lucide-react";
 import { BackToPortal } from "@/components/BackToPortal";
 import { toast } from "sonner";
+import { useMutation } from "@tanstack/react-query";
 
 export const Route = createFileRoute("/_authenticated/portal/pedido")({
   head: () => ({ meta: [{ title: "Fazer pedido — Minha conta" }] }),
