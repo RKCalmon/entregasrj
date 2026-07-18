@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Card, CardContent } from "@/components/ui/card";
-import { User, ShoppingBag, Wallet, KeyRound, MessageCircle } from "lucide-react";
+import { User, ShoppingBag, Wallet, KeyRound, MessageCircle, ShoppingCart } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
