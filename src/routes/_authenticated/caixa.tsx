@@ -398,7 +398,7 @@ function CaixaPage() {
                   <Button size="sm" variant={movTipo === "sangria" ? "default" : "outline"} onClick={() => setMovTipo("sangria")} className="flex-1">Sangria</Button>
                   <Button size="sm" variant={movTipo === "suprimento" ? "default" : "outline"} onClick={() => setMovTipo("suprimento")} className="flex-1">Suprimento</Button>
                 </div>
-                <Input type="number" step="0.01" placeholder="Valor" value={movValor} onChange={(e) => setMovValor(e.target.value)} />
+                <CurrencyInput value={movValor} onChange={(n) => setMovValor(String(n))} />
                 <Input placeholder="Descrição" value={movDesc} onChange={(e) => setMovDesc(e.target.value)} />
                 <Button onClick={registrarMov} disabled={loading || !movValor} className="w-full">Registrar</Button>
               </CardContent>
