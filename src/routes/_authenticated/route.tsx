@@ -12,6 +12,7 @@ import { SystemBlockGate } from "@/components/SystemBlockGate";
 import { useSystemBlocked } from "@/hooks/useSystemBlocked";
 import { toast } from "sonner";
 import { NovoClienteNotifier } from "@/components/NovoClienteNotifier";
+import { NovoPedidoAppNotifier } from "@/components/NovoPedidoAppNotifier";
 
 const BLOCKED_PATHS = ["/caixa", "/pdv", "/comandas", "/entregas"];
 
@@ -66,6 +67,7 @@ function AuthenticatedLayout() {
     <SidebarProvider>
       <SystemBlockGate />
       {!isCliente && <NovoClienteNotifier />}
+      {!isCliente && <NovoPedidoAppNotifier />}
       <div className="min-h-screen flex w-full bg-background">
         <AppSidebar />
         <div className="flex-1 flex flex-col min-w-0">

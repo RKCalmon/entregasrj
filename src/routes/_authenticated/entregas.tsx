@@ -20,6 +20,9 @@ import { format } from "date-fns";
 
 export const Route = createFileRoute("/_authenticated/entregas")({
   head: () => ({ meta: [{ title: "Entregas — Gestão Total" }] }),
+  validateSearch: (s: Record<string, unknown>) => ({
+    pedido: typeof s.pedido === "string" ? s.pedido : undefined,
+  }),
   component: EntregasPage,
 });
 
@@ -34,11 +37,15 @@ const STATUS_COLOR: Record<string, string> = {
 
 function EntregasPage() {
   const qc = useQueryClient();
+  const navigate = Route.useNavigate();
+  const { pedido: pedidoIdParam } = Route.useSearch();
   const { data: caixa } = useCaixaAberto();
   const [vendaId, setVendaId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [openNew, setOpenNew] = useState(false);
   const [pendingEntrega, setPendingEntrega] = useState<any>(null);
+  const [pedidoOrigemItens, setPedidoOrigemItens] = useState<Array<{ produto_id: string; quantidade: number; preco: number }> | null>(null);
+  const [pedidoOrigemId, setPedidoOrigemId] = useState<string | null>(null);
   const [clienteId, setClienteId] = useState<string>("");
   const [entregadorId, setEntregadorId] = useState<string>("");
   const [destinatario, setDestinatario] = useState("");
@@ -92,9 +99,53 @@ function EntregasPage() {
     });
   }, [clienteId, clientes]);
 
+  // Pré-preenche a partir de um pedido do App (?pedido=uuid)
+  useEffect(() => {
+    if (!pedidoIdParam) return;
+    let cancel = false;
+    (async () => {
+      const { data: p } = await supabase
+        .from("pedidos_app")
+        .select("*")
+        .eq("id", pedidoIdParam)
+        .maybeSingle();
+      if (cancel || !p) return;
+      const pAny = p as any;
+      if (pAny.cliente_id) setClienteId(pAny.cliente_id);
+      setDestinatario(pAny.cliente_nome ?? "");
+      setTelefone(pAny.cliente_telefone ?? "");
+      setReferencia(pAny.cliente_ponto_referencia ?? "");
+      setEndereco({
+        cep: pAny.cliente_cep ?? "",
+        logradouro: pAny.cliente_logradouro ?? "",
+        numero: pAny.cliente_numero ?? "",
+        complemento: pAny.cliente_complemento ?? "",
+        bairro: pAny.cliente_bairro ?? "",
+        cidade: pAny.cliente_cidade ?? "",
+        uf: pAny.cliente_uf ?? "",
+      });
+      const itensRaw = Array.isArray(pAny.itens) ? pAny.itens : [];
+      setPedidoOrigemItens(
+        itensRaw.map((it: any) => ({
+          produto_id: it.produto_id,
+          quantidade: Number(it.quantidade) || 1,
+          preco: Number(it.preco) || 0,
+        })),
+      );
+      setPedidoOrigemId(pAny.id);
+      setOpenNew(true);
+      // limpa o parâmetro da URL sem recarregar
+      navigate({ to: "/entregas", search: {} as any, replace: true });
+    })();
+    return () => {
+      cancel = true;
+    };
+  }, [pedidoIdParam, navigate]);
+
   async function criarEntrega() {
     if (!caixa) return toast.error("Abra o caixa primeiro");
     if (!destinatario || !endereco.logradouro) return toast.error("Informe destinatário e endereço");
+    if (!entregadorId) return toast.error("Selecione o entregador");
     setPendingEntrega({
       clienteId: clienteId || null, destinatario, telefone, referencia,
       entregador_id: entregadorId || null,
@@ -124,8 +175,30 @@ function EntregasPage() {
       uf: pendingEntrega.uf,
     } as any);
     if (error) throw new Error(error.message);
+
+    // Se veio de um pedido do App, insere os itens automaticamente
+    if (pedidoOrigemItens && pedidoOrigemItens.length > 0) {
+      const rows = pedidoOrigemItens
+        .filter((it) => it.produto_id)
+        .map((it) => ({
+          venda_id: vendaId,
+          produto_id: it.produto_id,
+          quantidade: it.quantidade,
+          preco_unitario: it.preco,
+        }));
+      if (rows.length > 0) {
+        await supabase.from("venda_itens").insert(rows as any);
+      }
+      if (pedidoOrigemId) {
+        await supabase.from("pedidos_app").update({ status: "convertido" }).eq("id", pedidoOrigemId);
+      }
+      setPedidoOrigemItens(null);
+      setPedidoOrigemId(null);
+    }
+
     setVendaId(vendaId);
     qc.invalidateQueries({ queryKey: ["entregas"] });
+    qc.invalidateQueries({ queryKey: ["venda", vendaId] });
   }
 
   async function mudaStatus(id: string, status: string) {
