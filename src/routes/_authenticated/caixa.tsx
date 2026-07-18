@@ -22,6 +22,7 @@ import { DoorOpen, DoorClosed, ArrowDownCircle, ArrowUpCircle, Wallet, Printer }
 import { format } from "date-fns";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { printThermal, row, center, sep, money, COLS } from "@/lib/thermalPrint";
+import { CurrencyInput } from "@/components/CurrencyInput";
 import { ptBR } from "date-fns/locale";
 
 export const Route = createFileRoute("/_authenticated/caixa")({
@@ -287,7 +288,7 @@ function CaixaPage() {
           <CardContent className="space-y-3">
             <div>
               <Label>Valor de abertura (troco)</Label>
-              <Input type="number" step="0.01" value={abrirValor} onChange={(e) => setAbrirValor(e.target.value)} />
+              <CurrencyInput value={abrirValor} onChange={(n) => setAbrirValor(String(n))} />
             </div>
             <div>
               <Label>Observações</Label>
@@ -397,7 +398,7 @@ function CaixaPage() {
                   <Button size="sm" variant={movTipo === "sangria" ? "default" : "outline"} onClick={() => setMovTipo("sangria")} className="flex-1">Sangria</Button>
                   <Button size="sm" variant={movTipo === "suprimento" ? "default" : "outline"} onClick={() => setMovTipo("suprimento")} className="flex-1">Suprimento</Button>
                 </div>
-                <Input type="number" step="0.01" placeholder="Valor" value={movValor} onChange={(e) => setMovValor(e.target.value)} />
+                <CurrencyInput value={movValor} onChange={(n) => setMovValor(String(n))} />
                 <Input placeholder="Descrição" value={movDesc} onChange={(e) => setMovDesc(e.target.value)} />
                 <Button onClick={registrarMov} disabled={loading || !movValor} className="w-full">Registrar</Button>
               </CardContent>
@@ -408,7 +409,7 @@ function CaixaPage() {
               <CardContent className="space-y-3">
                 <div>
                   <Label className="text-xs">Valor contado em caixa</Label>
-                  <Input type="number" step="0.01" value={fechValor} onChange={(e) => setFechValor(e.target.value)} placeholder={fmt(resumo.esperado)} />
+                  <CurrencyInput value={fechValor} onChange={(n) => setFechValor(String(n))} placeholder={fmt(resumo.esperado)} />
                 </div>
                 <Textarea placeholder="Observações" value={fechObs} onChange={(e) => setFechObs(e.target.value)} />
                 <p className="text-xs text-muted-foreground">Se deixar em branco, será considerado o saldo esperado ({fmt(resumo.esperado)}).</p>

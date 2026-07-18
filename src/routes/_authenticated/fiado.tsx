@@ -14,6 +14,7 @@ import { Search, Wallet, FileText, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { useEmpresa, enderecoLinha } from "@/hooks/useEmpresa";
 import { printThermal, center, sep, row } from "@/lib/thermalPrint";
+import { CurrencyInput } from "@/components/CurrencyInput";
 
 export const Route = createFileRoute("/_authenticated/fiado")({
   head: () => ({ meta: [{ title: "Fiado / Conta Corrente — Gestão Total" }] }),
@@ -241,8 +242,7 @@ function FiadoPage() {
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label>Valor</Label>
-                <Input inputMode="decimal" placeholder="0,00" value={pagto.valor}
-                  onChange={(e) => setPagto({ ...pagto, valor: e.target.value })} />
+                <CurrencyInput value={pagto.valor} onChange={(n) => setPagto({ ...pagto, valor: String(n) })} />
               </div>
               <div className="space-y-1">
                 <Label>Forma</Label>
