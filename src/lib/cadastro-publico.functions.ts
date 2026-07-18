@@ -1,0 +1,84 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+const DEFAULT_PASSWORD = "123456";
+
+/**
+ * Auto-cadastro público de cliente (a partir da tela de login).
+ * Não requer autenticação. Cria registro em `clientes`, conta de auth
+ * com senha padrão 123456 e uma notificação para a equipe.
+ */
+export const cadastrarClientePublico = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      nome: z.string().min(2),
+      cpf: z.string().regex(/^\d{11}$/, "CPF deve ter 11 dígitos"),
+      telefone: z.string().optional(),
+      whatsapp: z.string().optional(),
+      email: z.string().email().optional().or(z.literal("")),
+      cep: z.string().optional(),
+      logradouro: z.string().optional(),
+      numero: z.string().optional(),
+      complemento: z.string().optional(),
+      bairro: z.string().optional(),
+      cidade: z.string().optional(),
+      uf: z.string().optional(),
+      ponto_referencia: z.string().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // Verifica duplicidade por CPF
+    const { data: existente } = await supabaseAdmin
+      .from("clientes")
+      .select("id")
+      .eq("cpf", data.cpf)
+      .maybeSingle();
+    if (existente) throw new Error("Já existe um cliente cadastrado com esse CPF.");
+
+    // Insere cliente
+    const { error: insErr } = await supabaseAdmin.from("clientes").insert({
+      nome: data.nome,
+      cpf: data.cpf,
+      telefone: data.telefone || null,
+      whatsapp: data.whatsapp || null,
+      email: data.email || null,
+      cep: data.cep || null,
+      logradouro: data.logradouro || null,
+      numero: data.numero || null,
+      complemento: data.complemento || null,
+      bairro: data.bairro || null,
+      cidade: data.cidade || null,
+      uf: data.uf || null,
+      ponto_referencia: data.ponto_referencia || null,
+      ativo: true,
+    });
+    if (insErr) throw new Error(insErr.message);
+
+    // Cria conta de auth (senha 123456)
+    const email = `${data.cpf}@gestao.local`;
+    const { error: authErr } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password: DEFAULT_PASSWORD,
+      email_confirm: true,
+      user_metadata: {
+        nome: data.nome,
+        cpf: data.cpf,
+        role: "cliente",
+        must_change_password: true,
+      },
+    });
+    if (authErr && !authErr.message.toLowerCase().includes("already")) {
+      throw new Error(authErr.message);
+    }
+
+    // Notifica a equipe
+    await supabaseAdmin.from("notificacoes").insert({
+      tipo: "novo_cliente",
+      titulo: "Novo cliente cadastrado",
+      mensagem: `${data.nome} acabou de se cadastrar pelo portal.`,
+    });
+
+    return { ok: true };
+  });
