@@ -74,7 +74,7 @@ function FazerPedido() {
           .select("nome, telefone, endereco, numero, bairro, cidade, ponto_referencia")
           .eq("cpf", prof.cpf)
           .maybeSingle();
-        if (c) return { ...c, cpf: prof.cpf };
+        if (c) return { ...(c as any), cpf: prof.cpf };
       }
       return prof ? { nome: prof.nome, cpf: prof.cpf } : null;
     },
