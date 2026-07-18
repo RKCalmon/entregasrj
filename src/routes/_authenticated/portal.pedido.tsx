@@ -72,8 +72,7 @@ function FazerPedido() {
       if (prof?.cpf) {
         const { data: c } = await supabase
           .from("clientes")
-          .select("nome, telefone, logradouro, numero, complemento, bairro, cidade, uf, cep, ponto_referencia, pode_pedir_app")
-
+          .select("id, nome, telefone, logradouro, numero, complemento, bairro, cidade, uf, cep, ponto_referencia, pode_pedir_app")
           .eq("cpf", prof.cpf)
           .maybeSingle();
         if (c) return { ...(c as any), cpf: prof.cpf };
