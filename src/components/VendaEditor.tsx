@@ -66,7 +66,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     queryFn: async () => {
       const { data } = await supabase
         .from("produtos")
-        .select("id, codigo, descricao, preco_venda, estoque_atual, unidade")
+        .select("id, codigo, descricao, preco_venda, preco_loja, estoque_atual, unidade")
         .eq("ativo", true)
         .order("descricao");
       return data ?? [];
