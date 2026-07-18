@@ -41,8 +41,9 @@ interface Cliente {
 
 const empty = {
   nome: "", cpf: "", telefone: "", whatsapp: "", email: "",
-  limite_fiado: "0", observacoes: "", ponto_referencia: "", ativo: true, ...emptyEndereco,
+  limite_fiado: "0", observacoes: "", ponto_referencia: "", ativo: true, pode_pedir_app: true, ...emptyEndereco,
 };
+
 
 function ClientesPage() {
   const qc = useQueryClient();
