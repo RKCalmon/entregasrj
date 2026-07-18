@@ -304,23 +304,43 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
               <Input placeholder="Digite código ou descrição..." value={busca} onChange={(e) => setBusca(e.target.value)} />
               <ScrollArea className="h-52 mt-1 border rounded-md">
                 <div className="divide-y">
-                  {filtrados.map((p: any) => (
-                    <button
-                      key={p.id}
-                      onClick={() => addItem(p)}
-                    disabled={!canEdit}
-                      className="w-full text-left p-2 hover:bg-accent disabled:opacity-50 flex items-center justify-between"
-                    >
-                      <div>
-                        <p className="text-sm font-medium">{p.descricao}</p>
-                        <p className="text-xs text-muted-foreground">{p.codigo} · estoque {Number(p.estoque_atual)} {p.unidade}</p>
+                  {filtrados.map((p: any) => {
+                    const temLoja = Number(p.preco_loja) > 0;
+                    return (
+                      <div key={p.id} className="p-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium truncate">{p.descricao}</p>
+                          <p className="text-xs text-muted-foreground">{p.codigo} · estoque {Number(p.estoque_atual)} {p.unidade}</p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={!canEdit}
+                            onClick={() => addItem(p, "deposito")}
+                            title="Adicionar com preço de depósito"
+                            className="h-8 flex flex-col leading-tight py-1 px-2"
+                          >
+                            <span className="text-[10px] uppercase text-muted-foreground">Depósito</span>
+                            <span className="text-xs font-semibold">{fmt(Number(p.preco_venda))}</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={!canEdit || !temLoja}
+                            onClick={() => addItem(p, "loja")}
+                            title={temLoja ? "Adicionar com preço de loja" : "Preço de loja não cadastrado"}
+                            className="h-8 flex flex-col leading-tight py-1 px-2"
+                          >
+                            <span className="text-[10px] uppercase text-muted-foreground">Loja</span>
+                            <span className="text-xs font-semibold">{temLoja ? fmt(Number(p.preco_loja)) : "—"}</span>
+                          </Button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold">{fmt(Number(p.preco_venda))}</span>
-                        <Plus className="h-4 w-4" />
-                      </div>
-                    </button>
-                  ))}
+                    );
+                  })}
                 </div>
               </ScrollArea>
             </div>
