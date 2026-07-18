@@ -1,0 +1,1 @@
+ALTER TABLE public.clientes ADD COLUMN IF NOT EXISTS pode_pedir_app BOOLEAN NOT NULL DEFAULT true;
