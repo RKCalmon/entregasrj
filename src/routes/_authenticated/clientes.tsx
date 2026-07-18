@@ -337,6 +337,17 @@ function ClientesPage() {
               <Label>Observações</Label>
               <Textarea value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} />
             </div>
+
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="h-4 w-4"
+                checked={form.pode_pedir_app}
+                onChange={(e) => setForm({ ...form, pode_pedir_app: e.target.checked })}
+              />
+              Fazer pedido pelo App
+            </label>
+
           </div>
 
           <DialogFooter>
