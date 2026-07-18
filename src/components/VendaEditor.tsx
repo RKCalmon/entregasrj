@@ -184,10 +184,13 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     return creatingVendaRef.current;
   }
 
-  async function addItem(produto: any) {
+  async function addItem(produto: any, precoTipo: "deposito" | "loja" = "deposito") {
     const activeVendaId = await ensureVendaId();
     if (!activeVendaId) return;
-    const existente = itens.find((i: any) => i.produto_id === produto.id);
+    const preco = precoTipo === "loja" && Number(produto.preco_loja) > 0
+      ? Number(produto.preco_loja)
+      : Number(produto.preco_venda);
+    const existente = itens.find((i: any) => i.produto_id === produto.id && Number(i.preco_unitario) === preco);
     if (existente) {
       await supabase.from("venda_itens").update({ quantidade: Number(existente.quantidade) + 1 }).eq("id", existente.id);
     } else {
@@ -195,7 +198,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
         venda_id: activeVendaId,
         produto_id: produto.id,
         quantidade: 1,
-        preco_unitario: produto.preco_venda,
+        preco_unitario: preco,
       } as any);
     }
     qc.invalidateQueries({ queryKey: ["venda", activeVendaId] });
