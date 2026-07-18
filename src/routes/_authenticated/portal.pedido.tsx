@@ -146,48 +146,53 @@ function FazerPedido() {
     });
   }
 
-  function enviarWhatsApp() {
-    const numero = (empresa?.whatsapp || empresa?.telefone || "").replace(/\D/g, "");
-    if (!numero) {
-      toast.error("O depósito não tem WhatsApp cadastrado.");
-      return;
-    }
-    if (Object.keys(cart).length === 0) {
-      toast.error("Seu carrinho está vazio.");
-      return;
-    }
-    const nome = clienteInfo?.nome || "Cliente";
-    const tel = (clienteInfo as any)?.telefone
-      ? String((clienteInfo as any).telefone).replace(/\D/g, "")
-      : "";
-    const ci: any = clienteInfo || {};
-    const rua = [ci.logradouro, ci.numero].filter(Boolean).join(", ");
-    const compl = ci.complemento ? ` - ${ci.complemento}` : "";
-    const bairro = ci.bairro ? ` - ${ci.bairro}` : "";
-    const cidadeUf = [ci.cidade, ci.uf].filter(Boolean).join("/");
-    const end = [rua + compl + bairro, cidadeUf].filter((s) => s && s.trim()).join(" - ");
-    const ref = ci.ponto_referencia;
+  const enviarMut = useMutation({
+    mutationFn: async () => {
+      if (Object.keys(cart).length === 0) throw new Error("Seu carrinho está vazio.");
+      const ci: any = clienteInfo || {};
+      const nome = ci.nome || "Cliente";
+      const itensJson = Object.values(cart).map((it) => ({
+        produto_id: it.id,
+        descricao: it.descricao,
+        unidade: it.unidade,
+        quantidade: it.qtd,
+        preco: it.preco,
+      }));
+      const { error } = await supabase.from("pedidos_app").insert({
+        cliente_id: ci.id ?? null,
+        cliente_nome: nome,
+        cliente_telefone: ci.telefone ?? null,
+        cliente_cep: ci.cep ?? null,
+        cliente_logradouro: ci.logradouro ?? null,
+        cliente_numero: ci.numero ?? null,
+        cliente_complemento: ci.complemento ?? null,
+        cliente_bairro: ci.bairro ?? null,
+        cliente_cidade: ci.cidade ?? null,
+        cliente_uf: ci.uf ?? null,
+        cliente_ponto_referencia: ci.ponto_referencia ?? null,
+        itens: itensJson,
+        total,
+        status: "pendente",
+      } as any);
+      if (error) throw new Error(error.message);
 
-    const linhas: string[] = [];
-    linhas.push(`*NOVO PEDIDO*`);
-    linhas.push(`Cliente: ${nome}`);
-    if (end) linhas.push(`Endereço: ${end}`);
-    if (ref) linhas.push(`Referência: ${ref}`);
-    if (tel) linhas.push(`Telefone: ${tel}`);
+      // Notifica a equipe (aparece também como aviso na tela)
+      await supabase.from("notificacoes").insert({
+        tipo: "novo_pedido_app",
+        titulo: "Novo pedido pelo App",
+        mensagem: `${nome} enviou um pedido de ${fmt(total)}.`,
+      });
+    },
+    onSuccess: () => {
+      toast.success("Pedido enviado! O depósito foi avisado.");
+      setCart({});
+      setTab("produtos");
+    },
+    onError: (err: any) => toast.error(err?.message ?? "Erro ao enviar o pedido"),
+  });
 
-    linhas.push("");
-    linhas.push("*Itens:*");
-    for (const it of Object.values(cart)) {
-      linhas.push(
-        `• ${it.qtd} ${it.unidade} — ${it.descricao} — ${fmt(it.preco)} = ${fmt(it.preco * it.qtd)}`,
-      );
-    }
-    linhas.push("");
-    linhas.push(`*Total: ${fmt(total)}*`);
-
-    const msg = encodeURIComponent(linhas.join("\n"));
-    const wa = numero.startsWith("55") ? numero : "55" + numero;
-    window.open(`https://wa.me/${wa}?text=${msg}`, "_blank");
+  function enviarPedido() {
+    enviarMut.mutate();
   }
 
   if (clienteInfo && (clienteInfo as any).pode_pedir_app === false) {
