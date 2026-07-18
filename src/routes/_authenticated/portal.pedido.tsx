@@ -332,8 +332,8 @@ function FazerPedido() {
                 <span className="text-sm text-muted-foreground">Total do seu pedido</span>
                 <span className="text-lg font-bold">{fmt(total)}</span>
               </div>
-              <Button className="w-full" onClick={enviarWhatsApp} disabled={totalItens === 0}>
-                <Send className="h-4 w-4 mr-2" /> Fazer o pedido
+              <Button className="w-full" onClick={enviarPedido} disabled={totalItens === 0 || enviarMut.isPending}>
+                <Send className="h-4 w-4 mr-2" /> {enviarMut.isPending ? "Enviando..." : "Fazer o pedido"}
               </Button>
             </CardContent>
           </Card>
