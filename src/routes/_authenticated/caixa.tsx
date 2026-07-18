@@ -409,7 +409,7 @@ function CaixaPage() {
               <CardContent className="space-y-3">
                 <div>
                   <Label className="text-xs">Valor contado em caixa</Label>
-                  <Input type="number" step="0.01" value={fechValor} onChange={(e) => setFechValor(e.target.value)} placeholder={fmt(resumo.esperado)} />
+                  <CurrencyInput value={fechValor} onChange={(n) => setFechValor(String(n))} placeholder={fmt(resumo.esperado)} />
                 </div>
                 <Textarea placeholder="Observações" value={fechObs} onChange={(e) => setFechObs(e.target.value)} />
                 <p className="text-xs text-muted-foreground">Se deixar em branco, será considerado o saldo esperado ({fmt(resumo.esperado)}).</p>
