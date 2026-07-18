@@ -22,6 +22,7 @@ import { DoorOpen, DoorClosed, ArrowDownCircle, ArrowUpCircle, Wallet, Printer }
 import { format } from "date-fns";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { printThermal, row, center, sep, money, COLS } from "@/lib/thermalPrint";
+import { CurrencyInput } from "@/components/CurrencyInput";
 import { ptBR } from "date-fns/locale";
 
 export const Route = createFileRoute("/_authenticated/caixa")({
