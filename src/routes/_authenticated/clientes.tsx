@@ -151,6 +151,8 @@ function ClientesPage() {
       observacoes: form.observacoes || null,
       ponto_referencia: form.ponto_referencia || null,
       ativo: form.ativo,
+      pode_pedir_app: form.pode_pedir_app,
+
       cep: onlyDigits(form.cep) || null,
       logradouro: form.logradouro || null,
       numero: form.numero || null,
