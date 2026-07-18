@@ -20,6 +20,9 @@ import { format } from "date-fns";
 
 export const Route = createFileRoute("/_authenticated/entregas")({
   head: () => ({ meta: [{ title: "Entregas — Gestão Total" }] }),
+  validateSearch: (s: Record<string, unknown>) => ({
+    pedido: typeof s.pedido === "string" ? s.pedido : undefined,
+  }),
   component: EntregasPage,
 });
 
@@ -34,11 +37,15 @@ const STATUS_COLOR: Record<string, string> = {
 
 function EntregasPage() {
   const qc = useQueryClient();
+  const navigate = Route.useNavigate();
+  const { pedido: pedidoIdParam } = Route.useSearch();
   const { data: caixa } = useCaixaAberto();
   const [vendaId, setVendaId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [openNew, setOpenNew] = useState(false);
   const [pendingEntrega, setPendingEntrega] = useState<any>(null);
+  const [pedidoOrigemItens, setPedidoOrigemItens] = useState<Array<{ produto_id: string; quantidade: number; preco: number }> | null>(null);
+  const [pedidoOrigemId, setPedidoOrigemId] = useState<string | null>(null);
   const [clienteId, setClienteId] = useState<string>("");
   const [entregadorId, setEntregadorId] = useState<string>("");
   const [destinatario, setDestinatario] = useState("");
