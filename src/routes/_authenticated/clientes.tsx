@@ -41,8 +41,9 @@ interface Cliente {
 
 const empty = {
   nome: "", cpf: "", telefone: "", whatsapp: "", email: "",
-  limite_fiado: "0", observacoes: "", ponto_referencia: "", ativo: true, ...emptyEndereco,
+  limite_fiado: "0", observacoes: "", ponto_referencia: "", ativo: true, pode_pedir_app: true, ...emptyEndereco,
 };
+
 
 function ClientesPage() {
   const qc = useQueryClient();
@@ -114,6 +115,8 @@ function ClientesPage() {
       observacoes: data.observacoes ?? "",
       ponto_referencia: (data as any).ponto_referencia ?? "",
       ativo: data.ativo,
+      pode_pedir_app: (data as any).pode_pedir_app ?? true,
+
       cep: data.cep ?? "",
       logradouro: data.logradouro ?? "",
       numero: data.numero ?? "",
@@ -148,6 +151,8 @@ function ClientesPage() {
       observacoes: form.observacoes || null,
       ponto_referencia: form.ponto_referencia || null,
       ativo: form.ativo,
+      pode_pedir_app: form.pode_pedir_app,
+
       cep: onlyDigits(form.cep) || null,
       logradouro: form.logradouro || null,
       numero: form.numero || null,
@@ -332,6 +337,17 @@ function ClientesPage() {
               <Label>Observações</Label>
               <Textarea value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} />
             </div>
+
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="h-4 w-4"
+                checked={form.pode_pedir_app}
+                onChange={(e) => setForm({ ...form, pode_pedir_app: e.target.checked })}
+              />
+              Fazer pedido pelo App
+            </label>
+
           </div>
 
           <DialogFooter>

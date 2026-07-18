@@ -244,6 +244,7 @@ export type Database = {
           nome: string
           numero: string | null
           observacoes: string | null
+          pode_pedir_app: boolean
           ponto_referencia: string | null
           telefone: string | null
           uf: string | null
@@ -265,6 +266,7 @@ export type Database = {
           nome: string
           numero?: string | null
           observacoes?: string | null
+          pode_pedir_app?: boolean
           ponto_referencia?: string | null
           telefone?: string | null
           uf?: string | null
@@ -286,6 +288,7 @@ export type Database = {
           nome?: string
           numero?: string | null
           observacoes?: string | null
+          pode_pedir_app?: boolean
           ponto_referencia?: string | null
           telefone?: string | null
           uf?: string | null

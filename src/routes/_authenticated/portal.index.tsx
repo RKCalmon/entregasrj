@@ -15,7 +15,7 @@ function PortalHome() {
   const { user, profile } = useAuth();
   const { data: empresa } = useEmpresa();
 
-  const { data: clienteNome } = useQuery({
+  const { data: clienteInfo } = useQuery({
     queryKey: ["portal-nome", user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
@@ -27,17 +27,18 @@ function PortalHome() {
       if (prof?.cpf) {
         const { data: c } = await supabase
           .from("clientes")
-          .select("nome")
+          .select("nome, pode_pedir_app")
           .eq("cpf", prof.cpf)
           .maybeSingle();
-        if (c?.nome) return c.nome as string;
+        if (c) return { nome: c.nome as string, pode_pedir_app: c.pode_pedir_app ?? true };
       }
-      return prof?.nome ?? null;
+      return { nome: prof?.nome ?? null, pode_pedir_app: true };
     },
   });
 
-  const baseNome = (clienteNome ?? profile?.nome ?? "").trim();
+  const baseNome = (clienteInfo?.nome ?? profile?.nome ?? "").trim();
   const primeiroNome = baseNome ? baseNome.split(/\s+/)[0] : "cliente";
+  const podeApp = clienteInfo?.pode_pedir_app ?? true;
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "nosso sistema";
 
   const whatsappEmpresa = (empresa?.whatsapp ?? "").replace(/\D/g, "");
@@ -53,12 +54,13 @@ function PortalHome() {
     : null;
 
   const cards: Array<{ to?: string; href?: string; label: string; desc: string; icon: any }> = [
-    { to: "/portal/pedido", label: "Fazer pedido", desc: "Monte seu pedido e envie pelo WhatsApp.", icon: ShoppingCart },
+    ...(podeApp ? [{ to: "/portal/pedido", label: "Fazer pedido", desc: "Monte seu pedido e envie pelo WhatsApp.", icon: ShoppingCart }] : []),
     { to: "/portal/dados", label: "Meus dados", desc: "Veja suas informações de cadastro.", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", desc: "Acompanhe o histórico de pedidos.", icon: ShoppingBag },
     { to: "/portal/conta", label: "Minha conta", desc: "Extrato de compras e pagamentos.", icon: Wallet },
     { to: "/trocar-senha", label: "Alterar a senha", desc: "Troque sua senha de acesso.", icon: KeyRound },
   ];
+
 
   return (
     <div className="space-y-6">

@@ -22,8 +22,8 @@ function PortalLayout() {
   const [open, setOpen] = useState(false);
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
 
-  const { data: clienteNome } = useQuery({
-    queryKey: ["portal-nome", user?.id],
+  const { data: clienteInfo } = useQuery({
+    queryKey: ["portal-cliente-menu", user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
       const { data: prof } = await supabase
@@ -34,25 +34,27 @@ function PortalLayout() {
       if (prof?.cpf) {
         const { data: c } = await supabase
           .from("clientes")
-          .select("nome")
+          .select("nome, pode_pedir_app")
           .eq("cpf", prof.cpf)
           .maybeSingle();
-        if (c?.nome) return c.nome as string;
+        if (c) return { nome: c.nome as string, pode_pedir_app: c.pode_pedir_app ?? true };
       }
-      return prof?.nome ?? null;
+      return { nome: prof?.nome ?? null, pode_pedir_app: true };
     },
   });
-  const baseNome = (clienteNome ?? profile?.nome ?? "").trim();
+  const baseNome = (clienteInfo?.nome ?? profile?.nome ?? "").trim();
   const primeiroNome = baseNome ? baseNome.split(/\s+/)[0] : "cliente";
+  const podeApp = clienteInfo?.pode_pedir_app ?? true;
 
 
   const items = [
     { to: "/portal", label: "Início", icon: Home, exact: true },
-    { to: "/portal/pedido", label: "Fazer pedido", icon: ShoppingCart },
+    ...(podeApp ? [{ to: "/portal/pedido", label: "Fazer pedido", icon: ShoppingCart }] : []),
     { to: "/portal/dados", label: "Meus dados", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", icon: ShoppingBag },
     { to: "/portal/conta", label: "Minha conta", icon: Wallet },
   ];
+
 
   async function sair() {
     await supabase.auth.signOut();
