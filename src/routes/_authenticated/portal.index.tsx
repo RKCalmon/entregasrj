@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Card, CardContent } from "@/components/ui/card";
-import { User, ShoppingBag, Wallet, KeyRound, MessageCircle } from "lucide-react";
+import { User, ShoppingBag, Wallet, KeyRound, MessageCircle, ShoppingCart } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -53,6 +53,7 @@ function PortalHome() {
     : null;
 
   const cards: Array<{ to?: string; href?: string; label: string; desc: string; icon: any }> = [
+    { to: "/portal/pedido", label: "Fazer pedido", desc: "Monte seu pedido e envie pelo WhatsApp.", icon: ShoppingCart },
     { to: "/portal/dados", label: "Meus dados", desc: "Veja suas informações de cadastro.", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", desc: "Acompanhe o histórico de pedidos.", icon: ShoppingBag },
     { to: "/portal/conta", label: "Minha conta", desc: "Extrato de compras e pagamentos.", icon: Wallet },

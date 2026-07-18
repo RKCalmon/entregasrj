@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
-import { Menu, User, ShoppingBag, Wallet, LogOut, Home } from "lucide-react";
+import { Menu, User, ShoppingBag, Wallet, LogOut, Home, ShoppingCart } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -48,6 +48,7 @@ function PortalLayout() {
 
   const items = [
     { to: "/portal", label: "Início", icon: Home, exact: true },
+    { to: "/portal/pedido", label: "Fazer pedido", icon: ShoppingCart },
     { to: "/portal/dados", label: "Meus dados", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", icon: ShoppingBag },
     { to: "/portal/conta", label: "Minha conta", icon: Wallet },
