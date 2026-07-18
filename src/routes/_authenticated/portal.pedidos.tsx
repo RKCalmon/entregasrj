@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,8 +16,26 @@ export const Route = createFileRoute("/_authenticated/portal/pedidos")({
 
 const fmt = (n: number) => Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
+const ENTREGA_LABEL: Record<string, string> = {
+  pendente: "Pendente",
+  recebido: "Pedido recebido",
+  preparando: "Pedido sendo preparado",
+  em_rota: "Saiu para entrega",
+  entregue: "Seu pedido foi entregue",
+  cancelada: "Pedido cancelado",
+};
+const ENTREGA_COLOR: Record<string, string> = {
+  pendente: "bg-blue-600 text-white hover:bg-blue-600",
+  recebido: "bg-sky-500 text-white hover:bg-sky-500",
+  preparando: "bg-orange-500 text-white hover:bg-orange-500",
+  em_rota: "bg-yellow-400 text-black hover:bg-yellow-400",
+  entregue: "bg-green-600 text-white hover:bg-green-600",
+  cancelada: "bg-red-600 text-white hover:bg-red-600",
+};
+
 function MeusPedidos() {
   const { user } = useAuth();
+  const qc = useQueryClient();
 
   const { data: pedidos = [], isLoading } = useQuery({
     queryKey: ["meus-pedidos", user?.id],
@@ -36,13 +55,29 @@ function MeusPedidos() {
       if (!cli) return [];
       const { data } = await supabase
         .from("vendas")
-        .select("id, numero, tipo, status, total, finalizada_em, created_at, forma_pagamento, itens:venda_itens(quantidade, preco_unitario, produto:produtos(descricao))")
+        .select("id, numero, tipo, status, total, finalizada_em, created_at, forma_pagamento, itens:venda_itens(quantidade, preco_unitario, produto:produtos(descricao)), entrega:entregas(status)")
         .eq("cliente_id", cli.id)
         .order("created_at", { ascending: false })
         .limit(100);
       return (data ?? []).filter((v: any) => Number(v.total || 0) > 0);
     },
   });
+
+  // Atualiza em tempo real quando o status da entrega muda
+  useEffect(() => {
+    if (!user?.id) return;
+    const channel = supabase
+      .channel("portal-entregas")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "entregas" },
+        () => qc.invalidateQueries({ queryKey: ["meus-pedidos", user.id] }),
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id, qc]);
 
   return (
     <div className="space-y-4">
@@ -54,6 +89,9 @@ function MeusPedidos() {
       <div className="space-y-2">
         {(pedidos as any[]).map((p) => {
           const data = p.finalizada_em ?? p.created_at;
+          const entregaStatus: string | undefined = Array.isArray(p.entrega)
+            ? p.entrega[0]?.status
+            : p.entrega?.status;
           return (
             <Card key={p.id}>
               <CardContent className="p-4 space-y-2">
@@ -69,6 +107,13 @@ function MeusPedidos() {
                     <span className="font-bold">{fmt(Number(p.total))}</span>
                   </div>
                 </div>
+                {entregaStatus && (
+                  <div>
+                    <Badge className={ENTREGA_COLOR[entregaStatus] ?? ""}>
+                      {ENTREGA_LABEL[entregaStatus] ?? entregaStatus}
+                    </Badge>
+                  </div>
+                )}
                 <div className="text-xs text-muted-foreground capitalize">
                   {p.tipo} · {String(p.forma_pagamento ?? "—").toUpperCase()}
                 </div>
