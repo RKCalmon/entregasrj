@@ -163,8 +163,11 @@ function ProdutosPage() {
     qc.invalidateQueries({ queryKey: ["produtos"] });
   }
 
-  const margem = (Number(form.preco_venda) - Number(form.preco_custo));
-  const margemPct = Number(form.preco_custo) > 0 ? (margem / Number(form.preco_custo)) * 100 : 0;
+  const custo = Number(form.preco_custo) || 0;
+  const margemDep = (Number(form.preco_venda) || 0) - custo;
+  const margemDepPct = custo > 0 ? (margemDep / custo) * 100 : 0;
+  const margemLoja = (Number(form.preco_loja) || 0) - custo;
+  const margemLojaPct = custo > 0 ? (margemLoja / custo) * 100 : 0;
 
   return (
     <div>
