@@ -20,6 +20,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCurrency } from "@/lib/validators";
 import { findDuplicates, type DuplicateItem } from "@/lib/duplicateCheck";
 import { useDuplicateConfirm } from "@/components/DuplicateConfirm";
+import { CurrencyInput } from "@/components/CurrencyInput";
 
 export const Route = createFileRoute("/_authenticated/clientes")({
   head: () => ({ meta: [{ title: "Clientes — Gestão Total" }] }),
