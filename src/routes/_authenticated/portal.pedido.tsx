@@ -191,9 +191,24 @@ function FazerPedido() {
     window.open(`https://wa.me/${wa}?text=${msg}`, "_blank");
   }
 
+  if (clienteInfo && (clienteInfo as any).pode_pedir_app === false) {
+    return (
+      <div className="space-y-3">
+        <BackToPortal />
+        <Card>
+          <CardContent className="p-6 text-center text-sm text-muted-foreground">
+            A opção de fazer pedido pelo app não está habilitada para o seu cadastro.
+            Fale com o depósito para liberar.
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
       <BackToPortal />
+
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold">Fazer pedido</h1>
         <Badge variant="secondary" className="text-sm">
