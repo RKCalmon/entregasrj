@@ -11,6 +11,7 @@ import { UserCircle2 } from "lucide-react";
 import { SystemBlockGate } from "@/components/SystemBlockGate";
 import { useSystemBlocked } from "@/hooks/useSystemBlocked";
 import { toast } from "sonner";
+import { NovoClienteNotifier } from "@/components/NovoClienteNotifier";
 
 const BLOCKED_PATHS = ["/caixa", "/pdv", "/comandas", "/entregas"];
 
@@ -64,6 +65,7 @@ function AuthenticatedLayout() {
   return (
     <SidebarProvider>
       <SystemBlockGate />
+      {!isCliente && <NovoClienteNotifier />}
       <div className="min-h-screen flex w-full bg-background">
         <AppSidebar />
         <div className="flex-1 flex flex-col min-w-0">
