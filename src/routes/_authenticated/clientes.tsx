@@ -279,8 +279,8 @@ function ClientesPage() {
                 <DocumentoInput kind="cpf" value={form.cpf} onChange={(e) => setForm({ ...form, cpf: formatCPF(e.target.value) })} placeholder="000.000.000-00" />
               </div>
               <div className="col-span-6 md:col-span-3 space-y-2">
-                <Label>Limite fiado (R$)</Label>
-                <Input type="number" step="0.01" value={form.limite_fiado} onChange={(e) => setForm({ ...form, limite_fiado: e.target.value })} />
+                <Label>Limite fiado</Label>
+                <CurrencyInput value={form.limite_fiado} onChange={(n) => setForm({ ...form, limite_fiado: String(n) })} />
               </div>
               <div className="col-span-6 md:col-span-4 space-y-2">
                 <Label>Telefone</Label>
