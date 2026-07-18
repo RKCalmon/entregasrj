@@ -274,8 +274,12 @@ function ProdutosPage() {
               <Input type="number" step="0.01" value={form.preco_custo} onChange={(e) => setForm({ ...form, preco_custo: e.target.value })} />
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">
-              <Label>Preço venda</Label>
+              <Label>Preço depósito</Label>
               <Input type="number" step="0.01" value={form.preco_venda} onChange={(e) => setForm({ ...form, preco_venda: e.target.value })} />
+            </div>
+            <div className="col-span-6 md:col-span-3 space-y-2">
+              <Label>Preço Loja</Label>
+              <Input type="number" step="0.01" value={form.preco_loja} onChange={(e) => setForm({ ...form, preco_loja: e.target.value })} />
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">
               <Label>Estoque atual</Label>
@@ -284,6 +288,16 @@ function ProdutosPage() {
             <div className="col-span-6 md:col-span-3 space-y-2">
               <Label>Estoque mínimo</Label>
               <Input type="number" step="0.001" value={form.estoque_minimo} onChange={(e) => setForm({ ...form, estoque_minimo: e.target.value })} />
+            </div>
+            <div className="col-span-12 flex flex-wrap gap-6 pt-1">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" className="h-4 w-4" checked={form.mostrar_cardapio} onChange={(e) => setForm({ ...form, mostrar_cardapio: e.target.checked })} />
+                <span className="text-sm font-medium">Cardápio</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" className="h-4 w-4" checked={form.mostrar_app} onChange={(e) => setForm({ ...form, mostrar_app: e.target.checked })} />
+                <span className="text-sm font-medium">App</span>
+              </label>
             </div>
             <div className="col-span-12 text-sm text-muted-foreground">
               Margem: <strong className={margem >= 0 ? "text-success" : "text-destructive"}>{formatCurrency(margem)} ({margemPct.toFixed(1)}%)</strong>
