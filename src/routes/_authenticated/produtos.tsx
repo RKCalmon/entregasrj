@@ -191,14 +191,15 @@ function ProdutosPage() {
                 <TableHead>Descrição</TableHead>
                 <TableHead>Categoria</TableHead>
                 <TableHead className="text-right">Custo</TableHead>
-                <TableHead className="text-right">Venda</TableHead>
+                <TableHead className="text-right">Venda Depósito</TableHead>
+                <TableHead className="text-right">Venda Loja</TableHead>
                 <TableHead className="text-right">Estoque</TableHead>
                 <TableHead className="text-right">Ações</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isLoading && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
-              {!isLoading && filtered.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Nenhum produto.</TableCell></TableRow>}
+              {isLoading && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+              {!isLoading && filtered.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">Nenhum produto.</TableCell></TableRow>}
               {filtered.map((p) => {
                 const baixo = Number(p.estoque_atual) <= Number(p.estoque_minimo);
                 return (
@@ -208,6 +209,7 @@ function ProdutosPage() {
                     <TableCell>{p.categorias?.nome ?? "-"}</TableCell>
                     <TableCell className="text-right">{formatCurrency(Number(p.preco_custo))}</TableCell>
                     <TableCell className="text-right font-semibold">{formatCurrency(Number(p.preco_venda))}</TableCell>
+                    <TableCell className="text-right font-semibold">{formatCurrency(Number(p.preco_loja ?? 0))}</TableCell>
                     <TableCell className="text-right">
                       <span className={`inline-flex items-center gap-1 ${baixo ? "text-warning font-semibold" : ""}`}>
                         {baixo && <AlertTriangle className="h-3 w-3" />}
