@@ -160,22 +160,21 @@ function FazerPedido() {
     const tel = (clienteInfo as any)?.telefone
       ? String((clienteInfo as any).telefone).replace(/\D/g, "")
       : "";
-    const end = [
-      (clienteInfo as any)?.endereco,
-      (clienteInfo as any)?.numero,
-      (clienteInfo as any)?.bairro,
-      (clienteInfo as any)?.cidade,
-    ]
-      .filter(Boolean)
-      .join(", ");
-    const ref = (clienteInfo as any)?.ponto_referencia;
+    const ci: any = clienteInfo || {};
+    const rua = [ci.logradouro, ci.numero].filter(Boolean).join(", ");
+    const compl = ci.complemento ? ` - ${ci.complemento}` : "";
+    const bairro = ci.bairro ? ` - ${ci.bairro}` : "";
+    const cidadeUf = [ci.cidade, ci.uf].filter(Boolean).join("/");
+    const end = [rua + compl + bairro, cidadeUf].filter((s) => s && s.trim()).join(" - ");
+    const ref = ci.ponto_referencia;
 
     const linhas: string[] = [];
     linhas.push(`*NOVO PEDIDO*`);
     linhas.push(`Cliente: ${nome}`);
-    if (tel) linhas.push(`Telefone: ${tel}`);
     if (end) linhas.push(`Endereço: ${end}`);
     if (ref) linhas.push(`Referência: ${ref}`);
+    if (tel) linhas.push(`Telefone: ${tel}`);
+
     linhas.push("");
     linhas.push("*Itens:*");
     for (const it of Object.values(cart)) {
