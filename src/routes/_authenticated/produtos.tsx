@@ -97,6 +97,7 @@ function ProdutosPage() {
     setForm({
       descricao: p.descricao,
       categoria_id: p.categoria_id ?? "",
+      subcategoria_id: (p as any).subcategoria_id ?? "",
       unidade: p.unidade,
       preco_custo: String(p.preco_custo),
       preco_venda: String(p.preco_venda),
