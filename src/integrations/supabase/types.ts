@@ -852,6 +852,7 @@ export type Database = {
           preco_custo: number
           preco_loja: number
           preco_venda: number
+          subcategoria_id: string | null
           unidade: string
           updated_at: string
         }
@@ -871,6 +872,7 @@ export type Database = {
           preco_custo?: number
           preco_loja?: number
           preco_venda?: number
+          subcategoria_id?: string | null
           unidade?: string
           updated_at?: string
         }
@@ -890,6 +892,7 @@ export type Database = {
           preco_custo?: number
           preco_loja?: number
           preco_venda?: number
+          subcategoria_id?: string | null
           unidade?: string
           updated_at?: string
         }
@@ -906,6 +909,13 @@ export type Database = {
             columns: ["fornecedor_id"]
             isOneToOne: false
             referencedRelation: "fornecedores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "produtos_subcategoria_id_fkey"
+            columns: ["subcategoria_id"]
+            isOneToOne: false
+            referencedRelation: "subcategorias"
             referencedColumns: ["id"]
           },
         ]
@@ -947,6 +957,38 @@ export type Database = {
             columns: ["cargo_id"]
             isOneToOne: false
             referencedRelation: "cargos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      subcategorias: {
+        Row: {
+          categoria_id: string
+          created_at: string
+          id: string
+          nome: string
+          updated_at: string
+        }
+        Insert: {
+          categoria_id: string
+          created_at?: string
+          id?: string
+          nome: string
+          updated_at?: string
+        }
+        Update: {
+          categoria_id?: string
+          created_at?: string
+          id?: string
+          nome?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subcategorias_categoria_id_fkey"
+            columns: ["categoria_id"]
+            isOneToOne: false
+            referencedRelation: "categorias"
             referencedColumns: ["id"]
           },
         ]
