@@ -207,7 +207,8 @@ function EntregasPage() {
 
     setVendaId(vendaId);
     qc.invalidateQueries({ queryKey: ["entregas"] });
-    qc.invalidateQueries({ queryKey: ["venda", vendaId] });
+    await qc.invalidateQueries({ queryKey: ["venda", vendaId] });
+    await qc.refetchQueries({ queryKey: ["venda", vendaId] });
   }
 
   async function mudaStatus(id: string, status: string) {
@@ -251,7 +252,7 @@ function EntregasPage() {
                 <Badge variant="outline">{format(new Date(e.created_at), "dd/MM HH:mm")}</Badge>
                 <Badge className={STATUS_COLOR[e.status] ?? ""}>{fmt(Number(e.venda?.total ?? 0))}</Badge>
                 <Select value={e.status} onValueChange={(v) => mudaStatus(e.id, v)}>
-                  <SelectTrigger className="w-36 h-8"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="w-56 h-8"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {Object.entries(STATUS_LABEL).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
                   </SelectContent>

@@ -54,7 +54,7 @@ function PortalHome() {
     : null;
 
   const cards: Array<{ to?: string; href?: string; label: string; desc: string; icon: any }> = [
-    ...(podeApp ? [{ to: "/portal/pedido", label: "Fazer pedido", desc: "Monte seu pedido e envie pelo WhatsApp.", icon: ShoppingCart }] : []),
+    ...(podeApp ? [{ to: "/portal/pedido", label: "Fazer pedido", desc: "Monte seu pedido e envie pelo sistema.", icon: ShoppingCart }] : []),
     { to: "/portal/dados", label: "Meus dados", desc: "Veja suas informações de cadastro.", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", desc: "Acompanhe o histórico de pedidos.", icon: ShoppingBag },
     { to: "/portal/conta", label: "Minha conta", desc: "Extrato de compras e pagamentos.", icon: Wallet },
