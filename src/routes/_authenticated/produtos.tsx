@@ -78,6 +78,14 @@ function ProdutosPage() {
     },
   });
 
+  const { data: subcategorias = [] } = useQuery({
+    queryKey: ["subcategorias"],
+    queryFn: async () => {
+      const { data } = await (supabase as any).from("subcategorias").select("id, nome, categoria_id").order("nome");
+      return (data ?? []) as Array<{ id: string; nome: string; categoria_id: string }>;
+    },
+  });
+
   const { data: fornecedores = [] } = useQuery({
     queryKey: ["fornecedores-mini"],
     queryFn: async () => {
@@ -131,6 +139,7 @@ function ProdutosPage() {
     const payload: any = {
       descricao: form.descricao,
       categoria_id: form.categoria_id,
+      subcategoria_id: form.subcategoria_id || null,
       unidade: form.unidade,
       preco_custo: Number(form.preco_custo) || 0,
       preco_venda: Number(form.preco_venda) || 0,
