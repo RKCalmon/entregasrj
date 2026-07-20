@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Fragment } from "react";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -9,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/categorias")({
@@ -17,11 +18,8 @@ export const Route = createFileRoute("/_authenticated/categorias")({
   component: CategoriasPage,
 });
 
-interface Categoria {
-  id: string;
-  nome: string;
-  prefixo: number;
-}
+interface Categoria { id: string; nome: string; prefixo: number; }
+interface Subcategoria { id: string; categoria_id: string; nome: string; }
 
 function CategoriasPage() {
   const qc = useQueryClient();
@@ -29,6 +27,13 @@ function CategoriasPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [nome, setNome] = useState("");
   const [prefixo, setPrefixo] = useState("");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+
+  // Subcategoria dialog
+  const [subOpen, setSubOpen] = useState(false);
+  const [subEditId, setSubEditId] = useState<string | null>(null);
+  const [subCategoriaId, setSubCategoriaId] = useState<string>("");
+  const [subNome, setSubNome] = useState("");
 
   const { data: categorias = [], isLoading } = useQuery({
     queryKey: ["categorias"],
@@ -39,23 +44,24 @@ function CategoriasPage() {
     },
   });
 
+  const { data: subs = [] } = useQuery({
+    queryKey: ["subcategorias"],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).from("subcategorias").select("*").order("nome");
+      if (error) throw error;
+      return (data ?? []) as Subcategoria[];
+    },
+  });
+
   function startNew() {
-    setEditId(null);
-    setNome("");
+    setEditId(null); setNome("");
     const used = new Set(categorias.map((c) => c.prefixo));
-    let next = 1;
-    while (used.has(next) && next < 100) next++;
-    setPrefixo(String(next));
-    setOpen(true);
+    let next = 1; while (used.has(next) && next < 100) next++;
+    setPrefixo(String(next)); setOpen(true);
   }
-
   function startEdit(c: Categoria) {
-    setEditId(c.id);
-    setNome(c.nome);
-    setPrefixo(String(c.prefixo));
-    setOpen(true);
+    setEditId(c.id); setNome(c.nome); setPrefixo(String(c.prefixo)); setOpen(true);
   }
-
   async function save() {
     if (!nome.trim()) return toast.error("Nome obrigatório");
     const p = Number(prefixo);
@@ -69,20 +75,48 @@ function CategoriasPage() {
     setOpen(false);
     qc.invalidateQueries({ queryKey: ["categorias"] });
   }
-
   async function remove(c: Categoria) {
-    if (!confirm(`Excluir categoria ${c.nome}?`)) return;
+    if (!confirm(`Excluir categoria ${c.nome}? Subcategorias serão removidas.`)) return;
     const { error } = await supabase.from("categorias").delete().eq("id", c.id);
     if (error) return toast.error(error.message);
     toast.success("Removida");
     qc.invalidateQueries({ queryKey: ["categorias"] });
+    qc.invalidateQueries({ queryKey: ["subcategorias"] });
   }
+
+  function startNewSub(cat: Categoria) {
+    setSubEditId(null); setSubCategoriaId(cat.id); setSubNome(""); setSubOpen(true);
+  }
+  function startEditSub(s: Subcategoria) {
+    setSubEditId(s.id); setSubCategoriaId(s.categoria_id); setSubNome(s.nome); setSubOpen(true);
+  }
+  async function saveSub() {
+    if (!subNome.trim()) return toast.error("Nome obrigatório");
+    const payload = { nome: subNome.trim(), categoria_id: subCategoriaId };
+    const { error } = subEditId
+      ? await (supabase as any).from("subcategorias").update(payload).eq("id", subEditId)
+      : await (supabase as any).from("subcategorias").insert(payload);
+    if (error) return toast.error(error.message);
+    toast.success(subEditId ? "Subcategoria atualizada" : "Subcategoria cadastrada");
+    setSubOpen(false);
+    qc.invalidateQueries({ queryKey: ["subcategorias"] });
+  }
+  async function removeSub(s: Subcategoria) {
+    if (!confirm(`Excluir subcategoria ${s.nome}?`)) return;
+    const { error } = await (supabase as any).from("subcategorias").delete().eq("id", s.id);
+    if (error) return toast.error(error.message);
+    toast.success("Removida");
+    qc.invalidateQueries({ queryKey: ["subcategorias"] });
+  }
+
+  function toggle(id: string) { setExpanded((e) => ({ ...e, [id]: !e[id] })); }
+  const subsByCat = (id: string) => subs.filter((s) => s.categoria_id === id);
 
   return (
     <div>
       <PageHeader
         title="Categorias"
-        description="Cadastre as categorias dos produtos. O prefixo (2 dígitos) é usado para compor o código do produto."
+        description="Cadastre as categorias e subcategorias dos produtos. O prefixo (2 dígitos) é usado para compor o código do produto."
         actions={<Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Nova categoria</Button>}
       />
 
@@ -91,26 +125,66 @@ function CategoriasPage() {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10"></TableHead>
                 <TableHead className="w-24">Prefixo</TableHead>
                 <TableHead>Nome</TableHead>
                 <TableHead className="text-right">Ações</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isLoading && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
-              {!isLoading && categorias.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">Nenhuma categoria.</TableCell></TableRow>}
-              {categorias.map((c) => (
-                <TableRow key={c.id}>
-                  <TableCell className="font-mono">{String(c.prefixo).padStart(2, "0")}</TableCell>
-                  <TableCell className="font-medium">{c.nome}</TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-1">
-                      <Button size="icon" variant="ghost" onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
-                      <Button size="icon" variant="ghost" onClick={() => remove(c)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
+              {isLoading && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+              {!isLoading && categorias.length === 0 && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">Nenhuma categoria.</TableCell></TableRow>}
+              {categorias.map((c) => {
+                const cSubs = subsByCat(c.id);
+                const isOpen = !!expanded[c.id];
+                return (
+                  <Fragment key={c.id}>
+                    <TableRow key={c.id}>
+                      <TableCell>
+                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => toggle(c.id)}>
+                          {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                        </Button>
+                      </TableCell>
+                      <TableCell className="font-mono">{String(c.prefixo).padStart(2, "0")}</TableCell>
+                      <TableCell className="font-medium">
+                        {c.nome}
+                        {cSubs.length > 0 && <span className="ml-2 text-xs text-muted-foreground">({cSubs.length} subcategoria{cSubs.length > 1 ? "s" : ""})</span>}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-1">
+                          <Button size="sm" variant="outline" onClick={() => startNewSub(c)}>
+                            <Plus className="h-3 w-3 mr-1" /> Subcategoria
+                          </Button>
+                          <Button size="icon" variant="ghost" onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
+                          <Button size="icon" variant="ghost" onClick={() => remove(c)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                    {isOpen && (
+                      <TableRow key={c.id + "-subs"}>
+                        <TableCell></TableCell>
+                        <TableCell colSpan={3} className="bg-muted/30">
+                          {cSubs.length === 0 ? (
+                            <p className="text-sm text-muted-foreground py-1">Nenhuma subcategoria cadastrada.</p>
+                          ) : (
+                            <ul className="divide-y">
+                              {cSubs.map((s) => (
+                                <li key={s.id} className="flex items-center justify-between py-1.5">
+                                  <span className="text-sm">↳ {s.nome}</span>
+                                  <div className="flex gap-1">
+                                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => startEditSub(s)}><Pencil className="h-3.5 w-3.5" /></Button>
+                                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => removeSub(s)}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </Fragment>
+                );
+              })}
             </TableBody>
           </Table>
         </CardContent>
@@ -135,6 +209,28 @@ function CategoriasPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
             <Button onClick={save}>Salvar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={subOpen} onOpenChange={setSubOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{subEditId ? "Editar subcategoria" : "Nova subcategoria"}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-2">
+              <Label>Categoria</Label>
+              <Input value={categorias.find((c) => c.id === subCategoriaId)?.nome ?? ""} disabled />
+            </div>
+            <div className="space-y-2">
+              <Label>Nome *</Label>
+              <Input value={subNome} onChange={(e) => setSubNome(e.target.value)} placeholder="Longneck, 600ml, Lata..." autoFocus />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSubOpen(false)}>Cancelar</Button>
+            <Button onClick={saveSub}>Salvar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

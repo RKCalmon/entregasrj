@@ -1,18 +1,15 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useEmpresa } from "@/hooks/useEmpresa";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Minus, Plus, ShoppingCart, Trash2, Send } from "lucide-react";
+import { Minus, Plus, ShoppingCart, Trash2, Send, ChevronRight, Home, LayoutGrid, ArrowLeft } from "lucide-react";
 import { BackToPortal } from "@/components/BackToPortal";
 import { toast } from "sonner";
-import { useMutation } from "@tanstack/react-query";
 
 export const Route = createFileRoute("/_authenticated/portal/pedido")({
   head: () => ({ meta: [{ title: "Fazer pedido — Minha conta" }] }),
@@ -29,35 +26,53 @@ interface Prod {
   preco_loja: number;
   preco_venda: number;
   categoria_id: string | null;
-  categorias?: { nome: string } | null;
+  subcategoria_id: string | null;
+}
+interface Cat { id: string; nome: string; }
+interface Sub { id: string; nome: string; categoria_id: string; }
+interface CartItem {
+  id: string; descricao: string; unidade: string; preco: number; qtd: number;
 }
 
-interface CartItem {
-  id: string;
-  descricao: string;
-  unidade: string;
-  preco: number;
-  qtd: number;
-}
+type View =
+  | { kind: "categorias" }
+  | { kind: "subcategorias"; categoriaId: string }
+  | { kind: "produtos"; categoriaId: string; subcategoriaId: string | null }
+  | { kind: "carrinho" };
 
 function FazerPedido() {
   const { user } = useAuth();
-  const { data: empresa } = useEmpresa();
   const navigate = useNavigate();
   const [cart, setCart] = useState<Record<string, CartItem>>({});
-  const [tab, setTab] = useState<"produtos" | "carrinho">("produtos");
+  const [view, setView] = useState<View>({ kind: "categorias" });
 
   const { data: produtos = [], isLoading } = useQuery({
     queryKey: ["portal-produtos-app"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("produtos")
-        .select("id, descricao, unidade, preco_loja, preco_venda, categoria_id, categorias(nome)")
+        .select("id, descricao, unidade, preco_loja, preco_venda, categoria_id, subcategoria_id")
         .eq("ativo", true)
         .eq("mostrar_app", true)
         .order("descricao");
       if (error) throw error;
-      return (data ?? []) as Prod[];
+      return (data ?? []) as unknown as Prod[];
+    },
+  });
+
+  const { data: categorias = [] } = useQuery({
+    queryKey: ["portal-categorias"],
+    queryFn: async () => {
+      const { data } = await supabase.from("categorias").select("id, nome").order("nome");
+      return (data ?? []) as Cat[];
+    },
+  });
+
+  const { data: subcategorias = [] } = useQuery({
+    queryKey: ["portal-subcategorias"],
+    queryFn: async () => {
+      const { data } = await (supabase as any).from("subcategorias").select("id, nome, categoria_id").order("nome");
+      return (data ?? []) as Sub[];
     },
   });
 
@@ -66,35 +81,36 @@ function FazerPedido() {
     enabled: !!user?.id,
     queryFn: async () => {
       const { data: prof } = await supabase
-        .from("profiles")
-        .select("cpf, nome")
-        .eq("id", user!.id)
-        .maybeSingle();
+        .from("profiles").select("cpf, nome").eq("id", user!.id).maybeSingle();
       if (prof?.cpf) {
         const { data: c } = await supabase
           .from("clientes")
           .select("id, nome, telefone, logradouro, numero, complemento, bairro, cidade, uf, cep, ponto_referencia, pode_pedir_app")
-          .eq("cpf", prof.cpf)
-          .maybeSingle();
+          .eq("cpf", prof.cpf).maybeSingle();
         if (c) return { ...(c as any), cpf: prof.cpf };
       }
       return prof ? { nome: prof.nome, cpf: prof.cpf } : null;
     },
   });
 
-  const grupos = useMemo(() => {
-    const map = new Map<string, { nome: string; itens: Prod[] }>();
-    for (const p of produtos) {
-      const nome = p.categorias?.nome ?? "Sem categoria";
-      const key = nome.toLowerCase();
-      if (!map.has(key)) map.set(key, { nome, itens: [] });
-      map.get(key)!.itens.push(p);
-    }
-    const arr = Array.from(map.values());
-    arr.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-    for (const g of arr) g.itens.sort((a, b) => a.descricao.localeCompare(b.descricao, "pt-BR"));
-    return arr;
-  }, [produtos]);
+  // Só mostra categorias que possuem produtos disponíveis no app
+  const catsComProdutos = useMemo(() => {
+    const catIds = new Set(produtos.map((p) => p.categoria_id).filter(Boolean) as string[]);
+    return categorias
+      .filter((c) => catIds.has(c.id))
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  }, [produtos, categorias]);
+
+  const subsDaCategoria = (catId: string) => {
+    const subIds = new Set(
+      produtos.filter((p) => p.categoria_id === catId && p.subcategoria_id).map((p) => p.subcategoria_id!),
+    );
+    return subcategorias
+      .filter((s) => s.categoria_id === catId && subIds.has(s.id))
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  };
+
+  const produtosSemSub = (catId: string) => produtos.filter((p) => p.categoria_id === catId && !p.subcategoria_id);
 
   const total = useMemo(
     () => Object.values(cart).reduce((s, i) => s + i.preco * i.qtd, 0),
@@ -102,49 +118,29 @@ function FazerPedido() {
   );
   const totalItens = Object.values(cart).reduce((s, i) => s + i.qtd, 0);
 
-  function precoDe(p: Prod) {
-    return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda);
-  }
-
+  function precoDe(p: Prod) { return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda); }
   function add(p: Prod) {
     setCart((c) => {
-      const cur = c[p.id];
-      const preco = precoDe(p);
-      return {
-        ...c,
-        [p.id]: cur
-          ? { ...cur, qtd: cur.qtd + 1 }
-          : { id: p.id, descricao: p.descricao, unidade: p.unidade, preco, qtd: 1 },
-      };
+      const cur = c[p.id]; const preco = precoDe(p);
+      return { ...c, [p.id]: cur ? { ...cur, qtd: cur.qtd + 1 } : { id: p.id, descricao: p.descricao, unidade: p.unidade, preco, qtd: 1 } };
     });
   }
   function dec(id: string) {
     setCart((c) => {
-      const cur = c[id];
-      if (!cur) return c;
-      if (cur.qtd <= 1) {
-        const { [id]: _, ...rest } = c;
-        return rest;
-      }
+      const cur = c[id]; if (!cur) return c;
+      if (cur.qtd <= 1) { const { [id]: _, ...rest } = c; return rest; }
       return { ...c, [id]: { ...cur, qtd: cur.qtd - 1 } };
     });
   }
   function setQtd(id: string, q: number) {
     setCart((c) => {
-      const cur = c[id];
-      if (!cur) return c;
-      if (q <= 0) {
-        const { [id]: _, ...rest } = c;
-        return rest;
-      }
+      const cur = c[id]; if (!cur) return c;
+      if (q <= 0) { const { [id]: _, ...rest } = c; return rest; }
       return { ...c, [id]: { ...cur, qtd: q } };
     });
   }
-  function remove(id: string) {
-    setCart((c) => {
-      const { [id]: _, ...rest } = c;
-      return rest;
-    });
+  function removeItem(id: string) {
+    setCart((c) => { const { [id]: _, ...rest } = c; return rest; });
   }
 
   const enviarMut = useMutation({
@@ -153,144 +149,202 @@ function FazerPedido() {
       const ci: any = clienteInfo || {};
       const nome = ci.nome || "Cliente";
       const itensJson = Object.values(cart).map((it) => ({
-        produto_id: it.id,
-        descricao: it.descricao,
-        unidade: it.unidade,
-        quantidade: it.qtd,
-        preco: it.preco,
+        produto_id: it.id, descricao: it.descricao, unidade: it.unidade, quantidade: it.qtd, preco: it.preco,
       }));
       const { error } = await supabase.from("pedidos_app").insert({
-        cliente_id: ci.id ?? null,
-        cliente_nome: nome,
-        cliente_telefone: ci.telefone ?? null,
-        cliente_cep: ci.cep ?? null,
-        cliente_logradouro: ci.logradouro ?? null,
-        cliente_numero: ci.numero ?? null,
-        cliente_complemento: ci.complemento ?? null,
-        cliente_bairro: ci.bairro ?? null,
-        cliente_cidade: ci.cidade ?? null,
-        cliente_uf: ci.uf ?? null,
-        cliente_ponto_referencia: ci.ponto_referencia ?? null,
-        itens: itensJson,
-        total,
-        status: "pendente",
+        cliente_id: ci.id ?? null, cliente_nome: nome, cliente_telefone: ci.telefone ?? null,
+        cliente_cep: ci.cep ?? null, cliente_logradouro: ci.logradouro ?? null, cliente_numero: ci.numero ?? null,
+        cliente_complemento: ci.complemento ?? null, cliente_bairro: ci.bairro ?? null, cliente_cidade: ci.cidade ?? null,
+        cliente_uf: ci.uf ?? null, cliente_ponto_referencia: ci.ponto_referencia ?? null,
+        itens: itensJson, total, status: "pendente",
       } as any);
       if (error) throw new Error(error.message);
-
-      // Notifica a equipe (aparece também como aviso na tela)
       await supabase.from("notificacoes").insert({
-        tipo: "novo_pedido_app",
-        titulo: "Novo pedido pelo App",
+        tipo: "novo_pedido_app", titulo: "Novo pedido pelo App",
         mensagem: `${nome} enviou um pedido de ${fmt(total)}.`,
       });
     },
     onSuccess: () => {
       toast.success("Pedido enviado! O depósito foi avisado.");
       setCart({});
-      setTab("produtos");
       navigate({ to: "/portal/pedidos" });
     },
     onError: (err: any) => toast.error(err?.message ?? "Erro ao enviar o pedido"),
   });
 
-  function enviarPedido() {
-    enviarMut.mutate();
-  }
-
   if (clienteInfo && (clienteInfo as any).pode_pedir_app === false) {
     return (
       <div className="space-y-3">
         <BackToPortal />
-        <Card>
-          <CardContent className="p-6 text-center text-sm text-muted-foreground">
-            A opção de fazer pedido pelo app não está habilitada para o seu cadastro.
-            Fale com o depósito para liberar.
-          </CardContent>
-        </Card>
+        <Card><CardContent className="p-6 text-center text-sm text-muted-foreground">
+          A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o depósito para liberar.
+        </CardContent></Card>
       </div>
     );
   }
 
+  const NavBar = () => (
+    <div className="flex gap-2">
+      <Link to="/portal">
+        <Button size="sm" variant="outline"><Home className="h-3.5 w-3.5 mr-1" /> Tela inicial</Button>
+      </Link>
+      <Button size="sm" variant="outline" onClick={() => setView({ kind: "categorias" })}>
+        <LayoutGrid className="h-3.5 w-3.5 mr-1" /> Categorias
+      </Button>
+    </div>
+  );
+
+  const HeaderBar = () => (
+    <div className="flex items-center justify-between gap-2">
+      <h1 className="text-xl font-bold">Fazer pedido</h1>
+      <Button
+        size="sm"
+        variant={totalItens > 0 ? "default" : "outline"}
+        onClick={() => setView({ kind: "carrinho" })}
+      >
+        <ShoppingCart className="h-4 w-4 mr-1" />
+        Carrinho
+        {totalItens > 0 && <Badge className="ml-2 h-5 px-1.5 bg-background text-foreground">{totalItens}</Badge>}
+      </Button>
+    </div>
+  );
+
+  const catNome = (id: string) => categorias.find((c) => c.id === id)?.nome ?? "";
+  const subNome = (id: string) => subcategorias.find((s) => s.id === id)?.nome ?? "";
+
   return (
     <div className="space-y-3">
       <BackToPortal />
+      <NavBar />
+      <HeaderBar />
+      <div className="text-xs text-muted-foreground">Total: <strong>{fmt(total)}</strong></div>
 
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Fazer pedido</h1>
-        <Badge variant="secondary" className="text-sm">
-          Total: {fmt(total)}
-        </Badge>
-      </div>
+      {isLoading && <p className="text-sm text-muted-foreground">Carregando...</p>}
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as any)}>
-        <TabsList className="grid grid-cols-2 w-full">
-          <TabsTrigger value="produtos">Produtos</TabsTrigger>
-          <TabsTrigger value="carrinho">
-            <ShoppingCart className="h-4 w-4 mr-1" /> Carrinho
-            {totalItens > 0 && (
-              <Badge className="ml-2 h-5 px-1.5">{totalItens}</Badge>
-            )}
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="produtos" className="space-y-4 mt-3">
-          {isLoading && <p className="text-sm text-muted-foreground">Carregando...</p>}
-          {!isLoading && grupos.length === 0 && (
+      {view.kind === "categorias" && (
+        <>
+          <p className="text-sm text-muted-foreground">Escolha uma categoria:</p>
+          {catsComProdutos.length === 0 && !isLoading && (
             <p className="text-sm text-muted-foreground">Nenhum produto disponível.</p>
           )}
-          {grupos.map((g) => (
-            <div key={g.nome} className="space-y-2">
-              <h2 className="text-sm font-semibold uppercase text-muted-foreground border-b pb-1">
-                {g.nome}
-              </h2>
-              <div className="space-y-2">
-                {g.itens.map((p) => {
-                  const cur = cart[p.id];
-                  return (
-                    <Card key={p.id}>
-                      <CardContent className="p-3 flex items-center gap-3">
-                        <div className="flex-1 min-w-0">
-                          <p className="font-medium text-sm truncate">{p.descricao}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {fmt(precoDe(p))} / {p.unidade}
-                          </p>
-                        </div>
-                        {cur ? (
-                          <div className="flex items-center gap-1">
-                            <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => dec(p.id)}>
-                              <Minus className="h-3 w-3" />
-                            </Button>
-                            <Input
-                              className="w-14 h-8 text-center"
-                              inputMode="numeric"
-                              value={cur.qtd}
-                              onChange={(e) => setQtd(p.id, Number(e.target.value) || 0)}
-                            />
-                            <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => add(p)}>
-                              <Plus className="h-3 w-3" />
-                            </Button>
-                          </div>
-                        ) : (
-                          <Button size="sm" onClick={() => add(p)}>
-                            <Plus className="h-4 w-4 mr-1" /> Adicionar
-                          </Button>
-                        )}
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </TabsContent>
+          <div className="grid grid-cols-2 gap-2">
+            {catsComProdutos.map((c) => (
+              <Button
+                key={c.id}
+                variant="outline"
+                className="h-20 text-base font-semibold whitespace-normal"
+                onClick={() => {
+                  const subs = subsDaCategoria(c.id);
+                  const sem = produtosSemSub(c.id);
+                  // Se existe subcategoria mas todos produtos são sem subcategoria, vai direto
+                  if (subs.length === 0) setView({ kind: "produtos", categoriaId: c.id, subcategoriaId: null });
+                  else if (sem.length === 0 && subs.length === 1)
+                    setView({ kind: "produtos", categoriaId: c.id, subcategoriaId: subs[0].id });
+                  else setView({ kind: "subcategorias", categoriaId: c.id });
+                }}
+              >
+                {c.nome}
+              </Button>
+            ))}
+          </div>
+        </>
+      )}
 
-        <TabsContent value="carrinho" className="space-y-3 mt-3">
+      {view.kind === "subcategorias" && (() => {
+        const subs = subsDaCategoria(view.categoriaId);
+        const sem = produtosSemSub(view.categoriaId);
+        return (
+          <>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setView({ kind: "categorias" })}>
+                <ArrowLeft className="h-4 w-4 mr-1" /> Voltar
+              </Button>
+              <p className="text-sm text-muted-foreground">Categoria: <strong>{catNome(view.categoriaId)}</strong></p>
+            </div>
+            <p className="text-sm text-muted-foreground">Escolha uma subcategoria:</p>
+            <div className="grid grid-cols-2 gap-2">
+              {sem.length > 0 && (
+                <Button
+                  variant="outline"
+                  className="h-16 text-base font-semibold whitespace-normal"
+                  onClick={() => setView({ kind: "produtos", categoriaId: view.categoriaId, subcategoriaId: null })}
+                >
+                  Sem subcategoria
+                </Button>
+              )}
+              {subs.map((s) => (
+                <Button
+                  key={s.id}
+                  variant="outline"
+                  className="h-16 text-base font-semibold whitespace-normal"
+                  onClick={() => setView({ kind: "produtos", categoriaId: view.categoriaId, subcategoriaId: s.id })}
+                >
+                  {s.nome}
+                </Button>
+              ))}
+            </div>
+          </>
+        );
+      })()}
+
+      {view.kind === "produtos" && (() => {
+        const list = produtos.filter((p) =>
+          p.categoria_id === view.categoriaId &&
+          (view.subcategoriaId === null ? !p.subcategoria_id : p.subcategoria_id === view.subcategoriaId),
+        ).sort((a, b) => a.descricao.localeCompare(b.descricao, "pt-BR"));
+        const temSub = subsDaCategoria(view.categoriaId).length > 0;
+        return (
+          <>
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button size="sm" variant="ghost" onClick={() => temSub ? setView({ kind: "subcategorias", categoriaId: view.categoriaId }) : setView({ kind: "categorias" })}>
+                <ArrowLeft className="h-4 w-4 mr-1" /> Voltar
+              </Button>
+              <p className="text-sm text-muted-foreground">
+                {catNome(view.categoriaId)}
+                {view.subcategoriaId && <> <ChevronRight className="inline h-3 w-3" /> {subNome(view.subcategoriaId)}</>}
+              </p>
+            </div>
+            {list.length === 0 && <p className="text-sm text-muted-foreground">Nenhum produto disponível.</p>}
+            <div className="space-y-2">
+              {list.map((p) => {
+                const cur = cart[p.id];
+                return (
+                  <Card key={p.id}>
+                    <CardContent className="p-3 flex items-center gap-3">
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-sm truncate">{p.descricao}</p>
+                        <p className="text-xs text-muted-foreground">{fmt(precoDe(p))} / {p.unidade}</p>
+                      </div>
+                      {cur ? (
+                        <div className="flex items-center gap-1">
+                          <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => dec(p.id)}><Minus className="h-3 w-3" /></Button>
+                          <Input className="w-14 h-8 text-center" inputMode="numeric" value={cur.qtd}
+                            onChange={(e) => setQtd(p.id, Number(e.target.value) || 0)} />
+                          <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => add(p)}><Plus className="h-3 w-3" /></Button>
+                        </div>
+                      ) : (
+                        <Button size="sm" onClick={() => add(p)}><Plus className="h-4 w-4 mr-1" /> Adicionar</Button>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          </>
+        );
+      })()}
+
+      {view.kind === "carrinho" && (
+        <>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setView({ kind: "categorias" })}>
+              <ArrowLeft className="h-4 w-4 mr-1" /> Continuar comprando
+            </Button>
+          </div>
           {Object.values(cart).length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-6">
-              Seu carrinho está vazio.
-            </p>
+            <p className="text-sm text-muted-foreground text-center py-6">Seu carrinho está vazio.</p>
           ) : (
-            <>
+            <div className="space-y-2">
               {Object.values(cart).map((it) => (
                 <Card key={it.id}>
                   <CardContent className="p-3 flex items-center gap-2">
@@ -301,46 +355,35 @@ function FazerPedido() {
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
-                      <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => dec(it.id)}>
-                        <Minus className="h-3 w-3" />
-                      </Button>
-                      <Input
-                        className="w-14 h-8 text-center"
-                        inputMode="numeric"
-                        value={it.qtd}
-                        onChange={(e) => setQtd(it.id, Number(e.target.value) || 0)}
-                      />
-                      <Button
-                        size="icon"
-                        variant="outline"
-                        className="h-8 w-8"
-                        onClick={() => setCart((c) => ({ ...c, [it.id]: { ...it, qtd: it.qtd + 1 } }))}
-                      >
+                      <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => dec(it.id)}><Minus className="h-3 w-3" /></Button>
+                      <Input className="w-14 h-8 text-center" inputMode="numeric" value={it.qtd}
+                        onChange={(e) => setQtd(it.id, Number(e.target.value) || 0)} />
+                      <Button size="icon" variant="outline" className="h-8 w-8"
+                        onClick={() => setCart((c) => ({ ...c, [it.id]: { ...it, qtd: it.qtd + 1 } }))}>
                         <Plus className="h-3 w-3" />
                       </Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => remove(it.id)}>
+                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => removeItem(it.id)}>
                         <Trash2 className="h-4 w-4 text-destructive" />
                       </Button>
                     </div>
                   </CardContent>
                 </Card>
               ))}
-            </>
+            </div>
           )}
-
           <Card className="sticky bottom-0 border-primary/40">
             <CardContent className="p-3 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted-foreground">Total do seu pedido</span>
                 <span className="text-lg font-bold">{fmt(total)}</span>
               </div>
-              <Button className="w-full" onClick={enviarPedido} disabled={totalItens === 0 || enviarMut.isPending}>
+              <Button className="w-full" onClick={() => enviarMut.mutate()} disabled={totalItens === 0 || enviarMut.isPending}>
                 <Send className="h-4 w-4 mr-2" /> {enviarMut.isPending ? "Enviando..." : "Fazer o pedido"}
               </Button>
             </CardContent>
           </Card>
-        </TabsContent>
-      </Tabs>
+        </>
+      )}
     </div>
   );
 }

@@ -42,7 +42,7 @@ interface Produto {
 }
 
 const empty = {
-  descricao: "", categoria_id: "", unidade: "UN",
+  descricao: "", categoria_id: "", subcategoria_id: "", unidade: "UN",
   preco_custo: "0", preco_venda: "0", preco_loja: "0",
   mostrar_cardapio: false, mostrar_app: false,
   estoque_atual: "0", estoque_minimo: "0",
@@ -78,6 +78,14 @@ function ProdutosPage() {
     },
   });
 
+  const { data: subcategorias = [] } = useQuery({
+    queryKey: ["subcategorias"],
+    queryFn: async () => {
+      const { data } = await (supabase as any).from("subcategorias").select("id, nome, categoria_id").order("nome");
+      return (data ?? []) as Array<{ id: string; nome: string; categoria_id: string }>;
+    },
+  });
+
   const { data: fornecedores = [] } = useQuery({
     queryKey: ["fornecedores-mini"],
     queryFn: async () => {
@@ -97,6 +105,7 @@ function ProdutosPage() {
     setForm({
       descricao: p.descricao,
       categoria_id: p.categoria_id ?? "",
+      subcategoria_id: (p as any).subcategoria_id ?? "",
       unidade: p.unidade,
       preco_custo: String(p.preco_custo),
       preco_venda: String(p.preco_venda),
@@ -130,6 +139,7 @@ function ProdutosPage() {
     const payload: any = {
       descricao: form.descricao,
       categoria_id: form.categoria_id,
+      subcategoria_id: form.subcategoria_id || null,
       unidade: form.unidade,
       preco_custo: Number(form.preco_custo) || 0,
       preco_venda: Number(form.preco_venda) || 0,
@@ -247,9 +257,9 @@ function ProdutosPage() {
               <Label>Descrição *</Label>
               <Input value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} />
             </div>
-            <div className="col-span-8 md:col-span-6 space-y-2">
+            <div className="col-span-8 md:col-span-4 space-y-2">
               <Label>Categoria *</Label>
-              <Select value={form.categoria_id} onValueChange={(v) => setForm({ ...form, categoria_id: v })}>
+              <Select value={form.categoria_id} onValueChange={(v) => setForm({ ...form, categoria_id: v, subcategoria_id: "" })}>
                 <SelectTrigger><SelectValue placeholder="Selecione uma categoria" /></SelectTrigger>
                 <SelectContent>
                   {categorias.length === 0 && <div className="px-2 py-1.5 text-sm text-muted-foreground">Cadastre uma categoria primeiro</div>}
@@ -262,7 +272,23 @@ function ProdutosPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="col-span-4 md:col-span-3 space-y-2">
+            <div className="col-span-8 md:col-span-3 space-y-2">
+              <Label>Subcategoria</Label>
+              <Select
+                value={form.subcategoria_id || "__none"}
+                onValueChange={(v) => setForm({ ...form, subcategoria_id: v === "__none" ? "" : v })}
+                disabled={!form.categoria_id}
+              >
+                <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none">— Nenhuma —</SelectItem>
+                  {subcategorias.filter((s) => s.categoria_id === form.categoria_id).map((s) => (
+                    <SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="col-span-4 md:col-span-2 space-y-2">
               <Label>Unidade</Label>
               <Input value={form.unidade} onChange={(e) => setForm({ ...form, unidade: e.target.value.toUpperCase() })} />
             </div>
