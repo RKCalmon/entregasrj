@@ -257,9 +257,9 @@ function ProdutosPage() {
               <Label>Descrição *</Label>
               <Input value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} />
             </div>
-            <div className="col-span-8 md:col-span-6 space-y-2">
+            <div className="col-span-8 md:col-span-4 space-y-2">
               <Label>Categoria *</Label>
-              <Select value={form.categoria_id} onValueChange={(v) => setForm({ ...form, categoria_id: v })}>
+              <Select value={form.categoria_id} onValueChange={(v) => setForm({ ...form, categoria_id: v, subcategoria_id: "" })}>
                 <SelectTrigger><SelectValue placeholder="Selecione uma categoria" /></SelectTrigger>
                 <SelectContent>
                   {categorias.length === 0 && <div className="px-2 py-1.5 text-sm text-muted-foreground">Cadastre uma categoria primeiro</div>}
@@ -272,7 +272,23 @@ function ProdutosPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="col-span-4 md:col-span-3 space-y-2">
+            <div className="col-span-8 md:col-span-3 space-y-2">
+              <Label>Subcategoria</Label>
+              <Select
+                value={form.subcategoria_id || "__none"}
+                onValueChange={(v) => setForm({ ...form, subcategoria_id: v === "__none" ? "" : v })}
+                disabled={!form.categoria_id}
+              >
+                <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none">— Nenhuma —</SelectItem>
+                  {subcategorias.filter((s) => s.categoria_id === form.categoria_id).map((s) => (
+                    <SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="col-span-4 md:col-span-2 space-y-2">
               <Label>Unidade</Label>
               <Input value={form.unidade} onChange={(e) => setForm({ ...form, unidade: e.target.value.toUpperCase() })} />
             </div>
