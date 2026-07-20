@@ -42,7 +42,7 @@ interface Produto {
 }
 
 const empty = {
-  descricao: "", categoria_id: "", unidade: "UN",
+  descricao: "", categoria_id: "", subcategoria_id: "", unidade: "UN",
   preco_custo: "0", preco_venda: "0", preco_loja: "0",
   mostrar_cardapio: false, mostrar_app: false,
   estoque_atual: "0", estoque_minimo: "0",
