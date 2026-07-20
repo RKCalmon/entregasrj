@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -43,6 +43,7 @@ interface CartItem {
 function FazerPedido() {
   const { user } = useAuth();
   const { data: empresa } = useEmpresa();
+  const navigate = useNavigate();
   const [cart, setCart] = useState<Record<string, CartItem>>({});
   const [tab, setTab] = useState<"produtos" | "carrinho">("produtos");
 
@@ -187,6 +188,7 @@ function FazerPedido() {
       toast.success("Pedido enviado! O depósito foi avisado.");
       setCart({});
       setTab("produtos");
+      navigate({ to: "/portal/pedidos" });
     },
     onError: (err: any) => toast.error(err?.message ?? "Erro ao enviar o pedido"),
   });
