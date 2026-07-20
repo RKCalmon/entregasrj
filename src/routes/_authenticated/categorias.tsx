@@ -138,7 +138,7 @@ function CategoriasPage() {
                 const cSubs = subsByCat(c.id);
                 const isOpen = !!expanded[c.id];
                 return (
-                  <>
+                  <Fragment key={c.id}>
                     <TableRow key={c.id}>
                       <TableCell>
                         <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => toggle(c.id)}>
@@ -182,7 +182,7 @@ function CategoriasPage() {
                         </TableCell>
                       </TableRow>
                     )}
-                  </>
+                  </Fragment>
                 );
               })}
             </TableBody>
