@@ -184,19 +184,10 @@ function FazerPedido() {
   }
 
   const NavBar = () => (
-    <div className="flex gap-2">
-      <Link to="/portal">
-        <Button size="sm" variant="outline"><Home className="h-3.5 w-3.5 mr-1" /> Tela inicial</Button>
-      </Link>
+    <div className="flex gap-2 items-center">
       <Button size="sm" variant="outline" onClick={() => setView({ kind: "categorias" })}>
         <LayoutGrid className="h-3.5 w-3.5 mr-1" /> Categorias
       </Button>
-    </div>
-  );
-
-  const HeaderBar = () => (
-    <div className="flex items-center justify-between gap-2">
-      <h1 className="text-xl font-bold">Fazer pedido</h1>
       <Button
         size="sm"
         variant={totalItens > 0 ? "default" : "outline"}
@@ -206,6 +197,12 @@ function FazerPedido() {
         Carrinho
         {totalItens > 0 && <Badge className="ml-2 h-5 px-1.5 bg-background text-foreground">{totalItens}</Badge>}
       </Button>
+    </div>
+  );
+
+  const HeaderBar = () => (
+    <div className="flex items-center justify-between gap-2">
+      <h1 className="text-xl font-bold">Fazer pedido</h1>
     </div>
   );
 
