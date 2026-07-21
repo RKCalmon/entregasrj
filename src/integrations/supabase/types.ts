@@ -408,6 +408,7 @@ export type Database = {
           nome_fantasia: string | null
           numero: string | null
           razao_social: string | null
+          taxa_entrega_padrao: number
           telefone: string | null
           uf: string | null
           updated_at: string
@@ -429,6 +430,7 @@ export type Database = {
           nome_fantasia?: string | null
           numero?: string | null
           razao_social?: string | null
+          taxa_entrega_padrao?: number
           telefone?: string | null
           uf?: string | null
           updated_at?: string
@@ -450,6 +452,7 @@ export type Database = {
           nome_fantasia?: string | null
           numero?: string | null
           razao_social?: string | null
+          taxa_entrega_padrao?: number
           telefone?: string | null
           uf?: string | null
           updated_at?: string
@@ -777,6 +780,7 @@ export type Database = {
           id: string
           itens: Json
           status: string
+          taxa_entrega: number
           total: number
           updated_at: string
         }
@@ -796,6 +800,7 @@ export type Database = {
           id?: string
           itens?: Json
           status?: string
+          taxa_entrega?: number
           total?: number
           updated_at?: string
         }
@@ -815,6 +820,7 @@ export type Database = {
           id?: string
           itens?: Json
           status?: string
+          taxa_entrega?: number
           total?: number
           updated_at?: string
         }
