@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Minus, Plus, ShoppingCart, Trash2, Send, ChevronRight, Home, LayoutGrid, ArrowLeft } from "lucide-react";
+import { Minus, Plus, ShoppingCart, Trash2, Send, ChevronRight, LayoutGrid, ArrowLeft } from "lucide-react";
 import { BackToPortal } from "@/components/BackToPortal";
 import { toast } from "sonner";
 
