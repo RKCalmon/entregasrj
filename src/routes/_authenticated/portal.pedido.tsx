@@ -227,7 +227,11 @@ function FazerPedido() {
       <BackToPortal />
       <NavBar />
       <HeaderBar />
-      <div className="text-xs text-muted-foreground">Total: <strong>{fmt(total)}</strong></div>
+      <div className="text-xs text-muted-foreground">
+        Subtotal: <strong>{fmt(subtotal)}</strong>
+        {taxaEntrega > 0 && <> · Taxa de entrega: <strong>{fmt(taxaEntrega)}</strong></>}
+        · Total: <strong>{fmt(total)}</strong>
+      </div>
 
       {isLoading && <p className="text-sm text-muted-foreground">Carregando...</p>}
 
