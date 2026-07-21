@@ -15,6 +15,7 @@ import { Plus, Truck, AlertCircle } from "lucide-react";
 import { VendaEditor } from "@/components/VendaEditor";
 import { ClienteCombobox } from "@/components/ClienteCombobox";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
+import { CurrencyInput } from "@/components/CurrencyInput";
 import { toast } from "sonner";
 import { format } from "date-fns";
 
