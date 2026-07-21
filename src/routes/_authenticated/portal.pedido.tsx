@@ -387,7 +387,15 @@ function FazerPedido() {
           )}
           <Card className="sticky bottom-0 border-primary/40">
             <CardContent className="p-3 space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Subtotal</span>
+                <span>{fmt(subtotal)}</span>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Taxa de entrega</span>
+                <span>{fmt(taxaEntrega)}</span>
+              </div>
+              <div className="flex items-center justify-between border-t pt-2">
                 <span className="text-sm text-muted-foreground">Total do seu pedido</span>
                 <span className="text-lg font-bold">{fmt(total)}</span>
               </div>
