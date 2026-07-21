@@ -124,10 +124,11 @@ function FazerPedido() {
 
   const produtosSemSub = (catId: string) => produtos.filter((p) => p.categoria_id === catId && !p.subcategoria_id);
 
-  const total = useMemo(
+  const subtotal = useMemo(
     () => Object.values(cart).reduce((s, i) => s + i.preco * i.qtd, 0),
     [cart],
   );
+  const total = subtotal + Number(taxaEntrega || 0);
   const totalItens = Object.values(cart).reduce((s, i) => s + i.qtd, 0);
 
   function precoDe(p: Prod) { return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda); }
