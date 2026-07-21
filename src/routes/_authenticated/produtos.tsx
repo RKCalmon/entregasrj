@@ -104,6 +104,7 @@ function ProdutosPage() {
   async function startEdit(p: Produto) {
     setEditId(p.id);
     setForm({
+      codigo: p.codigo ?? "",
       descricao: p.descricao,
       categoria_id: p.categoria_id ?? "",
       subcategoria_id: (p as any).subcategoria_id ?? "",
