@@ -154,6 +154,18 @@ function ProdutosPage() {
       ativo: form.ativo,
     };
     if (editId) {
+      const novoCodigo = (form.codigo || "").trim();
+      const atual = produtos.find((p) => p.id === editId);
+      if (novoCodigo && novoCodigo !== (atual?.codigo ?? "")) {
+        const { data: dup } = await supabase
+          .from("produtos")
+          .select("id")
+          .eq("codigo", novoCodigo)
+          .neq("id", editId)
+          .maybeSingle();
+        if (dup) return toast.error("Já existe um produto com esse código");
+        payload.codigo = novoCodigo;
+      }
       const { error } = await supabase.from("produtos").update(payload).eq("id", editId);
       if (error) return toast.error(error.message);
     } else {
