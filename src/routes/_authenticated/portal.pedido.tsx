@@ -76,6 +76,18 @@ function FazerPedido() {
     },
   });
 
+  const { data: taxaEntrega = 0 } = useQuery({
+    queryKey: ["portal-taxa-entrega"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("empresa_config")
+        .select("taxa_entrega_padrao")
+        .eq("id", true)
+        .maybeSingle();
+      return Number((data as any)?.taxa_entrega_padrao ?? 0);
+    },
+  });
+
   const { data: clienteInfo } = useQuery({
     queryKey: ["portal-cliente-info", user?.id],
     enabled: !!user?.id,
