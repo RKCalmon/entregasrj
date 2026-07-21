@@ -130,8 +130,9 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       setWasFinalized(false);
       setValorRecebido(0);
       setTaxaServico(false);
+      if (draft && !vendaId) setTaxaEntrega(Number(draft.taxaEntrega ?? 0));
     }
-  }, [vendaId, open, draft?.tipo, draft?.sessaoCaixaId, draft?.mesaNumero, draft?.clienteId]);
+  }, [vendaId, open, draft?.tipo, draft?.sessaoCaixaId, draft?.mesaNumero, draft?.clienteId, draft?.taxaEntrega]);
 
   const filtrados = useMemo(() => {
     const q = busca.toLowerCase();
