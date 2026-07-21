@@ -275,10 +275,6 @@ function ProdutosPage() {
               <Label>Descrição *</Label>
               <Input value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} />
             </div>
-            <div className={`col-span-12 ${editId ? "md:col-span-9" : ""} space-y-2`}>
-              <Label>Descrição *</Label>
-              <Input value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} />
-            </div>
             <div className="col-span-8 md:col-span-4 space-y-2">
               <Label>Categoria *</Label>
               <Select value={form.categoria_id} onValueChange={(v) => setForm({ ...form, categoria_id: v, subcategoria_id: "" })}>
