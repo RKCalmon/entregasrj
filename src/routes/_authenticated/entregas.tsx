@@ -248,6 +248,16 @@ function EntregasPage() {
     <div>
       <PageHeader title="Entregas" description="Pedidos com endereço de entrega." actions={<Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Nova entrega</Button>} />
 
+      <Card className="mb-4">
+        <CardContent className="p-3 flex items-center gap-3">
+          <Label className="text-sm whitespace-nowrap">Taxa de entrega (padrão)</Label>
+          <div className="w-40">
+            <CurrencyInput value={String(taxaPadrao)} onChange={(n) => salvarTaxaPadrao(Number(n) || 0)} />
+          </div>
+          <p className="text-xs text-muted-foreground">Aparece no app do cliente e é somada ao pedido. O operador pode alterar por venda.</p>
+        </CardContent>
+      </Card>
+
       {!caixa && (
         <Card className="mb-4 border-amber-500/40 bg-amber-50/40">
           <CardContent className="p-4 flex items-center gap-3">
