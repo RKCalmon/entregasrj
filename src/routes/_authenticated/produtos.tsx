@@ -264,9 +264,17 @@ function ProdutosPage() {
             {editId && (
               <div className="col-span-12 md:col-span-3 space-y-2">
                 <Label>Código</Label>
-                <Input value={produtos.find((p) => p.id === editId)?.codigo ?? ""} disabled />
+                <Input
+                  value={form.codigo}
+                  onChange={(e) => setForm({ ...form, codigo: e.target.value })}
+                  placeholder="Ex: 0101"
+                />
               </div>
             )}
+            <div className={`col-span-12 ${editId ? "md:col-span-9" : ""} space-y-2`}>
+              <Label>Descrição *</Label>
+              <Input value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} />
+            </div>
             <div className={`col-span-12 ${editId ? "md:col-span-9" : ""} space-y-2`}>
               <Label>Descrição *</Label>
               <Input value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} />
