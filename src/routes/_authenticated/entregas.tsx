@@ -84,6 +84,29 @@ function EntregasPage() {
     },
   });
 
+  const { data: taxaCfg } = useQuery({
+    queryKey: ["taxa_entrega_padrao"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("empresa_config")
+        .select("taxa_entrega_padrao")
+        .eq("id", true)
+        .maybeSingle();
+      return Number((data as any)?.taxa_entrega_padrao ?? 0);
+    },
+  });
+  const [taxaPadrao, setTaxaPadrao] = useState<number>(0);
+  useEffect(() => { if (typeof taxaCfg === "number") setTaxaPadrao(taxaCfg); }, [taxaCfg]);
+  async function salvarTaxaPadrao(v: number) {
+    setTaxaPadrao(v);
+    const { error } = await supabase
+      .from("empresa_config")
+      .update({ taxa_entrega_padrao: v } as any)
+      .eq("id", true);
+    if (error) toast.error(error.message);
+    else qc.invalidateQueries({ queryKey: ["taxa_entrega_padrao"] });
+  }
+
   const { data: entregas = [] } = useQuery({
     queryKey: ["entregas"],
     queryFn: async () => {
