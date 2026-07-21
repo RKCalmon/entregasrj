@@ -15,6 +15,7 @@ import { Plus, Truck, AlertCircle } from "lucide-react";
 import { VendaEditor } from "@/components/VendaEditor";
 import { ClienteCombobox } from "@/components/ClienteCombobox";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
+import { CurrencyInput } from "@/components/CurrencyInput";
 import { toast } from "sonner";
 import { format } from "date-fns";
 
@@ -82,6 +83,29 @@ function EntregasPage() {
       return data ?? [];
     },
   });
+
+  const { data: taxaCfg } = useQuery({
+    queryKey: ["taxa_entrega_padrao"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("empresa_config")
+        .select("taxa_entrega_padrao")
+        .eq("id", true)
+        .maybeSingle();
+      return Number((data as any)?.taxa_entrega_padrao ?? 0);
+    },
+  });
+  const [taxaPadrao, setTaxaPadrao] = useState<number>(0);
+  useEffect(() => { if (typeof taxaCfg === "number") setTaxaPadrao(taxaCfg); }, [taxaCfg]);
+  async function salvarTaxaPadrao(v: number) {
+    setTaxaPadrao(v);
+    const { error } = await supabase
+      .from("empresa_config")
+      .update({ taxa_entrega_padrao: v } as any)
+      .eq("id", true);
+    if (error) toast.error(error.message);
+    else qc.invalidateQueries({ queryKey: ["taxa_entrega_padrao"] });
+  }
 
   const { data: entregas = [] } = useQuery({
     queryKey: ["entregas"],
@@ -224,6 +248,16 @@ function EntregasPage() {
     <div>
       <PageHeader title="Entregas" description="Pedidos com endereço de entrega." actions={<Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Nova entrega</Button>} />
 
+      <Card className="mb-4">
+        <CardContent className="p-3 flex items-center gap-3">
+          <Label className="text-sm whitespace-nowrap">Taxa de entrega (padrão)</Label>
+          <div className="w-40">
+            <CurrencyInput value={String(taxaPadrao)} onChange={(n) => salvarTaxaPadrao(Number(n) || 0)} />
+          </div>
+          <p className="text-xs text-muted-foreground">Aparece no app do cliente e é somada ao pedido. O operador pode alterar por venda.</p>
+        </CardContent>
+      </Card>
+
       {!caixa && (
         <Card className="mb-4 border-amber-500/40 bg-amber-50/40">
           <CardContent className="p-4 flex items-center gap-3">
@@ -303,7 +337,7 @@ function EntregasPage() {
       <VendaEditor
         vendaId={vendaId}
         open={editorOpen}
-        draft={caixa && pendingEntrega && !vendaId ? { tipo: "entrega", sessaoCaixaId: caixa.id, clienteId: pendingEntrega.clienteId } : undefined}
+        draft={caixa && pendingEntrega && !vendaId ? { tipo: "entrega", sessaoCaixaId: caixa.id, clienteId: pendingEntrega.clienteId, taxaEntrega: taxaPadrao } : undefined}
         onVendaCreated={vincularEntrega}
         onClose={() => { setVendaId(null); setEditorOpen(false); setPendingEntrega(null); qc.invalidateQueries({ queryKey: ["entregas"] }); }}
       />

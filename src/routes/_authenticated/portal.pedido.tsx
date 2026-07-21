@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Minus, Plus, ShoppingCart, Trash2, Send, ChevronRight, Home, LayoutGrid, ArrowLeft } from "lucide-react";
+import { Minus, Plus, ShoppingCart, Trash2, Send, ChevronRight, LayoutGrid, ArrowLeft } from "lucide-react";
 import { BackToPortal } from "@/components/BackToPortal";
 import { toast } from "sonner";
 
@@ -76,6 +76,18 @@ function FazerPedido() {
     },
   });
 
+  const { data: taxaEntrega = 0 } = useQuery({
+    queryKey: ["portal-taxa-entrega"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("empresa_config")
+        .select("taxa_entrega_padrao")
+        .eq("id", true)
+        .maybeSingle();
+      return Number((data as any)?.taxa_entrega_padrao ?? 0);
+    },
+  });
+
   const { data: clienteInfo } = useQuery({
     queryKey: ["portal-cliente-info", user?.id],
     enabled: !!user?.id,
@@ -112,10 +124,11 @@ function FazerPedido() {
 
   const produtosSemSub = (catId: string) => produtos.filter((p) => p.categoria_id === catId && !p.subcategoria_id);
 
-  const total = useMemo(
+  const subtotal = useMemo(
     () => Object.values(cart).reduce((s, i) => s + i.preco * i.qtd, 0),
     [cart],
   );
+  const total = subtotal + Number(taxaEntrega || 0);
   const totalItens = Object.values(cart).reduce((s, i) => s + i.qtd, 0);
 
   function precoDe(p: Prod) { return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda); }
@@ -156,7 +169,7 @@ function FazerPedido() {
         cliente_cep: ci.cep ?? null, cliente_logradouro: ci.logradouro ?? null, cliente_numero: ci.numero ?? null,
         cliente_complemento: ci.complemento ?? null, cliente_bairro: ci.bairro ?? null, cliente_cidade: ci.cidade ?? null,
         cliente_uf: ci.uf ?? null, cliente_ponto_referencia: ci.ponto_referencia ?? null,
-        itens: itensJson, total, status: "pendente",
+        itens: itensJson, total, taxa_entrega: Number(taxaEntrega || 0), status: "pendente",
       } as any);
       if (error) throw new Error(error.message);
       await supabase.from("notificacoes").insert({
@@ -184,19 +197,10 @@ function FazerPedido() {
   }
 
   const NavBar = () => (
-    <div className="flex gap-2">
-      <Link to="/portal">
-        <Button size="sm" variant="outline"><Home className="h-3.5 w-3.5 mr-1" /> Tela inicial</Button>
-      </Link>
+    <div className="flex gap-2 items-center">
       <Button size="sm" variant="outline" onClick={() => setView({ kind: "categorias" })}>
         <LayoutGrid className="h-3.5 w-3.5 mr-1" /> Categorias
       </Button>
-    </div>
-  );
-
-  const HeaderBar = () => (
-    <div className="flex items-center justify-between gap-2">
-      <h1 className="text-xl font-bold">Fazer pedido</h1>
       <Button
         size="sm"
         variant={totalItens > 0 ? "default" : "outline"}
@@ -209,6 +213,12 @@ function FazerPedido() {
     </div>
   );
 
+  const HeaderBar = () => (
+    <div className="flex items-center justify-between gap-2">
+      <h1 className="text-xl font-bold">Fazer pedido</h1>
+    </div>
+  );
+
   const catNome = (id: string) => categorias.find((c) => c.id === id)?.nome ?? "";
   const subNome = (id: string) => subcategorias.find((s) => s.id === id)?.nome ?? "";
 
@@ -217,7 +227,11 @@ function FazerPedido() {
       <BackToPortal />
       <NavBar />
       <HeaderBar />
-      <div className="text-xs text-muted-foreground">Total: <strong>{fmt(total)}</strong></div>
+      <div className="text-xs text-muted-foreground">
+        Subtotal: <strong>{fmt(subtotal)}</strong>
+        {taxaEntrega > 0 && <> · Taxa de entrega: <strong>{fmt(taxaEntrega)}</strong></>}
+        · Total: <strong>{fmt(total)}</strong>
+      </div>
 
       {isLoading && <p className="text-sm text-muted-foreground">Carregando...</p>}
 
@@ -373,7 +387,15 @@ function FazerPedido() {
           )}
           <Card className="sticky bottom-0 border-primary/40">
             <CardContent className="p-3 space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Subtotal</span>
+                <span>{fmt(subtotal)}</span>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Taxa de entrega</span>
+                <span>{fmt(taxaEntrega)}</span>
+              </div>
+              <div className="flex items-center justify-between border-t pt-2">
                 <span className="text-sm text-muted-foreground">Total do seu pedido</span>
                 <span className="text-lg font-bold">{fmt(total)}</span>
               </div>

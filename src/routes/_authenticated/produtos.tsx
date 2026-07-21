@@ -42,6 +42,7 @@ interface Produto {
 }
 
 const empty = {
+  codigo: "",
   descricao: "", categoria_id: "", subcategoria_id: "", unidade: "UN",
   preco_custo: "0", preco_venda: "0", preco_loja: "0",
   mostrar_cardapio: false, mostrar_app: false,
@@ -103,6 +104,7 @@ function ProdutosPage() {
   async function startEdit(p: Produto) {
     setEditId(p.id);
     setForm({
+      codigo: p.codigo ?? "",
       descricao: p.descricao,
       categoria_id: p.categoria_id ?? "",
       subcategoria_id: (p as any).subcategoria_id ?? "",
@@ -152,6 +154,18 @@ function ProdutosPage() {
       ativo: form.ativo,
     };
     if (editId) {
+      const novoCodigo = (form.codigo || "").trim();
+      const atual = produtos.find((p) => p.id === editId);
+      if (novoCodigo && novoCodigo !== (atual?.codigo ?? "")) {
+        const { data: dup } = await supabase
+          .from("produtos")
+          .select("id")
+          .eq("codigo", novoCodigo)
+          .neq("id", editId)
+          .maybeSingle();
+        if (dup) return toast.error("Já existe um produto com esse código");
+        payload.codigo = novoCodigo;
+      }
       const { error } = await supabase.from("produtos").update(payload).eq("id", editId);
       if (error) return toast.error(error.message);
     } else {
@@ -250,7 +264,11 @@ function ProdutosPage() {
             {editId && (
               <div className="col-span-12 md:col-span-3 space-y-2">
                 <Label>Código</Label>
-                <Input value={produtos.find((p) => p.id === editId)?.codigo ?? ""} disabled />
+                <Input
+                  value={form.codigo}
+                  onChange={(e) => setForm({ ...form, codigo: e.target.value })}
+                  placeholder="Ex: 0101"
+                />
               </div>
             )}
             <div className={`col-span-12 ${editId ? "md:col-span-9" : ""} space-y-2`}>
