@@ -27,6 +27,7 @@ interface Props {
     sessaoCaixaId: string;
     mesaNumero?: number | null;
     clienteId?: string | null;
+    taxaEntrega?: number;
   };
 }
 
