@@ -169,7 +169,7 @@ function FazerPedido() {
         cliente_cep: ci.cep ?? null, cliente_logradouro: ci.logradouro ?? null, cliente_numero: ci.numero ?? null,
         cliente_complemento: ci.complemento ?? null, cliente_bairro: ci.bairro ?? null, cliente_cidade: ci.cidade ?? null,
         cliente_uf: ci.uf ?? null, cliente_ponto_referencia: ci.ponto_referencia ?? null,
-        itens: itensJson, total, status: "pendente",
+        itens: itensJson, total, taxa_entrega: Number(taxaEntrega || 0), status: "pendente",
       } as any);
       if (error) throw new Error(error.message);
       await supabase.from("notificacoes").insert({
