@@ -777,11 +777,13 @@ export type Database = {
           cliente_telefone: string | null
           cliente_uf: string | null
           created_at: string
+          forma_pagamento: string | null
           id: string
           itens: Json
           status: string
           taxa_entrega: number
           total: number
+          troco_para: number
           updated_at: string
         }
         Insert: {
@@ -797,11 +799,13 @@ export type Database = {
           cliente_telefone?: string | null
           cliente_uf?: string | null
           created_at?: string
+          forma_pagamento?: string | null
           id?: string
           itens?: Json
           status?: string
           taxa_entrega?: number
           total?: number
+          troco_para?: number
           updated_at?: string
         }
         Update: {
@@ -817,11 +821,13 @@ export type Database = {
           cliente_telefone?: string | null
           cliente_uf?: string | null
           created_at?: string
+          forma_pagamento?: string | null
           id?: string
           itens?: Json
           status?: string
           taxa_entrega?: number
           total?: number
+          troco_para?: number
           updated_at?: string
         }
         Relationships: [

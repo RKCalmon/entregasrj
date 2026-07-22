@@ -56,6 +56,8 @@ function EntregasPage() {
   const [pendingEntrega, setPendingEntrega] = useState<any>(null);
   const [pedidoOrigemItens, setPedidoOrigemItens] = useState<Array<{ produto_id: string; quantidade: number; preco: number }> | null>(null);
   const [pedidoOrigemId, setPedidoOrigemId] = useState<string | null>(null);
+  const [pedidoOrigemPagto, setPedidoOrigemPagto] = useState<{ forma: string | null; troco: number } | null>(null);
+
   const [clienteId, setClienteId] = useState<string>("");
   const [entregadorId, setEntregadorId] = useState<string>("");
   const [destinatario, setDestinatario] = useState("");
@@ -166,7 +168,12 @@ function EntregasPage() {
         })),
       );
       setPedidoOrigemId(pAny.id);
+      setPedidoOrigemPagto({
+        forma: pAny.forma_pagamento ?? null,
+        troco: Number(pAny.troco_para ?? 0),
+      });
       setOpenNew(true);
+
       // limpa o parâmetro da URL sem recarregar
       navigate({ to: "/entregas", search: {} as any, replace: true });
     })();
@@ -209,7 +216,7 @@ function EntregasPage() {
     } as any);
     if (error) throw new Error(error.message);
 
-    // Se veio de um pedido do App, insere os itens automaticamente
+    // Se veio de um pedido do App, insere os itens e forma de pagamento automaticamente
     if (pedidoOrigemItens && pedidoOrigemItens.length > 0) {
       const rows = pedidoOrigemItens
         .filter((it) => it.produto_id)
@@ -222,11 +229,19 @@ function EntregasPage() {
       if (rows.length > 0) {
         await supabase.from("venda_itens").insert(rows as any);
       }
+      if (pedidoOrigemPagto?.forma) {
+        const patch: any = { forma_pagamento: pedidoOrigemPagto.forma };
+        if (pedidoOrigemPagto.forma === "dinheiro") {
+          patch.valor_recebido = Number(pedidoOrigemPagto.troco || 0);
+        }
+        await supabase.from("vendas").update(patch).eq("id", vendaId);
+      }
       if (pedidoOrigemId) {
         await supabase.from("pedidos_app").update({ status: "convertido" }).eq("id", pedidoOrigemId);
       }
       setPedidoOrigemItens(null);
       setPedidoOrigemId(null);
+      setPedidoOrigemPagto(null);
     }
 
     setVendaId(vendaId);
@@ -234,6 +249,7 @@ function EntregasPage() {
     await qc.invalidateQueries({ queryKey: ["venda", vendaId] });
     await qc.refetchQueries({ queryKey: ["venda", vendaId] });
   }
+
 
   async function mudaStatus(id: string, status: string) {
     const patch: any = { status };
@@ -337,7 +353,7 @@ function EntregasPage() {
       <VendaEditor
         vendaId={vendaId}
         open={editorOpen}
-        draft={caixa && pendingEntrega && !vendaId ? { tipo: "entrega", sessaoCaixaId: caixa.id, clienteId: pendingEntrega.clienteId, taxaEntrega: taxaPadrao } : undefined}
+        draft={caixa && pendingEntrega && !vendaId ? { tipo: "entrega", sessaoCaixaId: caixa.id, clienteId: pendingEntrega.clienteId, taxaEntrega: taxaPadrao, autoCreate: !!pedidoOrigemItens } : undefined}
         onVendaCreated={vincularEntrega}
         onClose={() => { setVendaId(null); setEditorOpen(false); setPendingEntrega(null); qc.invalidateQueries({ queryKey: ["entregas"] }); }}
       />

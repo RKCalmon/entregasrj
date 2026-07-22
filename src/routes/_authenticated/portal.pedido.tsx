@@ -7,7 +7,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CurrencyInput } from "@/components/CurrencyInput";
 import { Minus, Plus, ShoppingCart, Trash2, Send, ChevronRight, LayoutGrid, ArrowLeft } from "lucide-react";
+
 import { BackToPortal } from "@/components/BackToPortal";
 import { toast } from "sonner";
 
@@ -45,6 +49,9 @@ function FazerPedido() {
   const navigate = useNavigate();
   const [cart, setCart] = useState<Record<string, CartItem>>({});
   const [view, setView] = useState<View>({ kind: "categorias" });
+  const [formaPagto, setFormaPagto] = useState<string>("");
+  const [trocoPara, setTrocoPara] = useState<string>("");
+
 
   const { data: produtos = [], isLoading } = useQuery({
     queryKey: ["portal-produtos-app"],
@@ -159,6 +166,9 @@ function FazerPedido() {
   const enviarMut = useMutation({
     mutationFn: async () => {
       if (Object.keys(cart).length === 0) throw new Error("Seu carrinho está vazio.");
+      if (!formaPagto) throw new Error("Selecione a forma de pagamento.");
+      const troco = formaPagto === "dinheiro" ? Number(trocoPara.replace(",", ".")) || 0 : 0;
+      if (formaPagto === "dinheiro" && trocoPara === "") throw new Error("Informe o valor para troco (pode ser R$ 0,00).");
       const ci: any = clienteInfo || {};
       const nome = ci.nome || "Cliente";
       const itensJson = Object.values(cart).map((it) => ({
@@ -170,20 +180,27 @@ function FazerPedido() {
         cliente_complemento: ci.complemento ?? null, cliente_bairro: ci.bairro ?? null, cliente_cidade: ci.cidade ?? null,
         cliente_uf: ci.uf ?? null, cliente_ponto_referencia: ci.ponto_referencia ?? null,
         itens: itensJson, total, taxa_entrega: Number(taxaEntrega || 0), status: "pendente",
+        forma_pagamento: formaPagto, troco_para: troco,
       } as any);
       if (error) throw new Error(error.message);
+      const trocoMsg = formaPagto === "dinheiro"
+        ? (troco > 0 ? ` — Troco para ${fmt(troco)}` : " — Sem troco")
+        : "";
       await supabase.from("notificacoes").insert({
         tipo: "novo_pedido_app", titulo: "Novo pedido pelo App",
-        mensagem: `${nome} enviou um pedido de ${fmt(total)}.`,
+        mensagem: `${nome} enviou um pedido de ${fmt(total)} (${formaPagto.toUpperCase()}${trocoMsg}).`,
       });
     },
     onSuccess: () => {
       toast.success("Pedido enviado! O depósito foi avisado.");
       setCart({});
+      setFormaPagto("");
+      setTrocoPara("");
       navigate({ to: "/portal/pedidos" });
     },
     onError: (err: any) => toast.error(err?.message ?? "Erro ao enviar o pedido"),
   });
+
 
   if (clienteInfo && (clienteInfo as any).pode_pedir_app === false) {
     return (
@@ -399,9 +416,39 @@ function FazerPedido() {
                 <span className="text-sm text-muted-foreground">Total do seu pedido</span>
                 <span className="text-lg font-bold">{fmt(total)}</span>
               </div>
-              <Button className="w-full" onClick={() => enviarMut.mutate()} disabled={totalItens === 0 || enviarMut.isPending}>
+              <div className="border-t pt-2 space-y-2">
+                <div>
+                  <Label className="text-xs">Forma de pagamento *</Label>
+                  <Select value={formaPagto} onValueChange={setFormaPagto}>
+                    <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="dinheiro">Dinheiro</SelectItem>
+                      <SelectItem value="pix">PIX</SelectItem>
+                      <SelectItem value="debito">Cartão Débito</SelectItem>
+                      <SelectItem value="credito">Cartão Crédito</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {formaPagto === "dinheiro" && (
+                  <div>
+                    <Label className="text-xs">Troco para * (informe R$ 0,00 se não precisar)</Label>
+                    <CurrencyInput value={trocoPara} onChange={(v) => setTrocoPara(String(v))} />
+                  </div>
+                )}
+              </div>
+              <Button
+                className="w-full"
+                onClick={() => enviarMut.mutate()}
+                disabled={
+                  totalItens === 0 ||
+                  enviarMut.isPending ||
+                  !formaPagto ||
+                  (formaPagto === "dinheiro" && trocoPara === "")
+                }
+              >
                 <Send className="h-4 w-4 mr-2" /> {enviarMut.isPending ? "Enviando..." : "Fazer o pedido"}
               </Button>
+
             </CardContent>
           </Card>
         </>

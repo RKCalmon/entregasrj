@@ -1,10 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Truck } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { BackToPortal } from "@/components/BackToPortal";
@@ -33,9 +42,45 @@ const ENTREGA_COLOR: Record<string, string> = {
   cancelada: "bg-red-600 text-white hover:bg-red-600",
 };
 
+const AVISADOS_KEY = "portal-saiu-para-entrega-avisados";
+
+function useBeep(active: boolean) {
+  const ctxRef = useRef<AudioContext | null>(null);
+  const intervalRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    const AC = (window.AudioContext || (window as any).webkitAudioContext) as
+      | typeof AudioContext
+      | undefined;
+    if (!AC) return;
+    const ctx = new AC();
+    ctxRef.current = ctx;
+    const play = () => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.4);
+    };
+    play();
+    intervalRef.current = window.setInterval(play, 1200);
+    return () => {
+      if (intervalRef.current) window.clearInterval(intervalRef.current);
+      ctx.close().catch(() => {});
+      ctxRef.current = null;
+    };
+  }, [active]);
+}
+
 function MeusPedidos() {
   const { user } = useAuth();
   const qc = useQueryClient();
+  const [saiuAviso, setSaiuAviso] = useState<{ numero: number; entregador: string } | null>(null);
 
   const { data: pedidos = [], isLoading } = useQuery({
     queryKey: ["meus-pedidos", user?.id],
@@ -55,7 +100,7 @@ function MeusPedidos() {
       if (!cli) return [];
       const { data } = await supabase
         .from("vendas")
-        .select("id, numero, tipo, status, total, finalizada_em, created_at, forma_pagamento, itens:venda_itens(quantidade, preco_unitario, produto:produtos(descricao)), entrega:entregas(status)")
+        .select("id, numero, tipo, status, total, finalizada_em, created_at, forma_pagamento, itens:venda_itens(quantidade, preco_unitario, produto:produtos(descricao)), entrega:entregas(status, entregador:funcionarios(nome))")
         .eq("cliente_id", cli.id)
         .order("created_at", { ascending: false })
         .limit(100);
@@ -78,6 +123,32 @@ function MeusPedidos() {
       supabase.removeChannel(channel);
     };
   }, [user?.id, qc]);
+
+  // Detecta transição para "em_rota" e exibe aviso com som
+  useEffect(() => {
+    if (!Array.isArray(pedidos) || pedidos.length === 0) return;
+    let avisados: string[] = [];
+    try {
+      avisados = JSON.parse(localStorage.getItem(AVISADOS_KEY) || "[]");
+    } catch {
+      avisados = [];
+    }
+    for (const p of pedidos as any[]) {
+      const entrega = Array.isArray(p.entrega) ? p.entrega[0] : p.entrega;
+      if (!entrega) continue;
+      if (entrega.status !== "em_rota") continue;
+      if (avisados.includes(p.id)) continue;
+      const entregadorNome =
+        (Array.isArray(entrega.entregador) ? entrega.entregador[0]?.nome : entrega.entregador?.nome) ||
+        "nosso entregador";
+      setSaiuAviso({ numero: p.numero, entregador: entregadorNome });
+      avisados.push(p.id);
+      localStorage.setItem(AVISADOS_KEY, JSON.stringify(avisados));
+      break;
+    }
+  }, [pedidos]);
+
+  useBeep(!!saiuAviso);
 
   return (
     <div className="space-y-4">
@@ -131,6 +202,29 @@ function MeusPedidos() {
         })}
       </div>
       <BackToPortal />
+
+      <AlertDialog open={!!saiuAviso}>
+        <AlertDialogContent
+          className="max-w-sm"
+          onEscapeKeyDown={(e) => e.preventDefault()}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <Truck className="h-5 w-5 text-primary" />
+              Seu pedido saiu para entrega
+            </AlertDialogTitle>
+          </AlertDialogHeader>
+          {saiuAviso && (
+            <p className="text-sm">
+              Seu pedido <strong>#{saiuAviso.numero}</strong> saiu para a entrega e será entregue por{" "}
+              <strong>{saiuAviso.entregador}</strong>.
+            </p>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setSaiuAviso(null)}>Ok</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
