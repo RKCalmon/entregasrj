@@ -45,6 +45,9 @@ function FazerPedido() {
   const navigate = useNavigate();
   const [cart, setCart] = useState<Record<string, CartItem>>({});
   const [view, setView] = useState<View>({ kind: "categorias" });
+  const [formaPagto, setFormaPagto] = useState<string>("");
+  const [trocoPara, setTrocoPara] = useState<string>("");
+
 
   const { data: produtos = [], isLoading } = useQuery({
     queryKey: ["portal-produtos-app"],
