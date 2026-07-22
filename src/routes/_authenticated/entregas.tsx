@@ -56,6 +56,8 @@ function EntregasPage() {
   const [pendingEntrega, setPendingEntrega] = useState<any>(null);
   const [pedidoOrigemItens, setPedidoOrigemItens] = useState<Array<{ produto_id: string; quantidade: number; preco: number }> | null>(null);
   const [pedidoOrigemId, setPedidoOrigemId] = useState<string | null>(null);
+  const [pedidoOrigemPagto, setPedidoOrigemPagto] = useState<{ forma: string | null; troco: number } | null>(null);
+
   const [clienteId, setClienteId] = useState<string>("");
   const [entregadorId, setEntregadorId] = useState<string>("");
   const [destinatario, setDestinatario] = useState("");
