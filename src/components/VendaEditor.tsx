@@ -133,8 +133,13 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       setValorRecebido(0);
       setTaxaServico(false);
       if (draft && !vendaId) setTaxaEntrega(Number(draft.taxaEntrega ?? 0));
+      if (draft && !vendaId && draft.autoCreate) {
+        // cria a venda imediatamente para pedidos vindos do app (itens serão inseridos por onVendaCreated)
+        void ensureVendaId();
+      }
     }
-  }, [vendaId, open, draft?.tipo, draft?.sessaoCaixaId, draft?.mesaNumero, draft?.clienteId, draft?.taxaEntrega]);
+  }, [vendaId, open, draft?.tipo, draft?.sessaoCaixaId, draft?.mesaNumero, draft?.clienteId, draft?.taxaEntrega, draft?.autoCreate]);
+
 
   const filtrados = useMemo(() => {
     const q = busca.toLowerCase();
