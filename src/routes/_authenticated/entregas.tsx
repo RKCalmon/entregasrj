@@ -168,7 +168,12 @@ function EntregasPage() {
         })),
       );
       setPedidoOrigemId(pAny.id);
+      setPedidoOrigemPagto({
+        forma: pAny.forma_pagamento ?? null,
+        troco: Number(pAny.troco_para ?? 0),
+      });
       setOpenNew(true);
+
       // limpa o parâmetro da URL sem recarregar
       navigate({ to: "/entregas", search: {} as any, replace: true });
     })();
