@@ -353,7 +353,7 @@ function EntregasPage() {
       <VendaEditor
         vendaId={vendaId}
         open={editorOpen}
-        draft={caixa && pendingEntrega && !vendaId ? { tipo: "entrega", sessaoCaixaId: caixa.id, clienteId: pendingEntrega.clienteId, taxaEntrega: taxaPadrao } : undefined}
+        draft={caixa && pendingEntrega && !vendaId ? { tipo: "entrega", sessaoCaixaId: caixa.id, clienteId: pendingEntrega.clienteId, taxaEntrega: taxaPadrao, autoCreate: !!pedidoOrigemItens } : undefined}
         onVendaCreated={vincularEntrega}
         onClose={() => { setVendaId(null); setEditorOpen(false); setPendingEntrega(null); qc.invalidateQueries({ queryKey: ["entregas"] }); }}
       />
