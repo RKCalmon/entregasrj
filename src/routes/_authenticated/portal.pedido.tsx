@@ -416,9 +416,39 @@ function FazerPedido() {
                 <span className="text-sm text-muted-foreground">Total do seu pedido</span>
                 <span className="text-lg font-bold">{fmt(total)}</span>
               </div>
-              <Button className="w-full" onClick={() => enviarMut.mutate()} disabled={totalItens === 0 || enviarMut.isPending}>
+              <div className="border-t pt-2 space-y-2">
+                <div>
+                  <Label className="text-xs">Forma de pagamento *</Label>
+                  <Select value={formaPagto} onValueChange={setFormaPagto}>
+                    <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="dinheiro">Dinheiro</SelectItem>
+                      <SelectItem value="pix">PIX</SelectItem>
+                      <SelectItem value="debito">Cartão Débito</SelectItem>
+                      <SelectItem value="credito">Cartão Crédito</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {formaPagto === "dinheiro" && (
+                  <div>
+                    <Label className="text-xs">Troco para * (informe R$ 0,00 se não precisar)</Label>
+                    <CurrencyInput value={trocoPara} onChange={(v) => setTrocoPara(String(v))} />
+                  </div>
+                )}
+              </div>
+              <Button
+                className="w-full"
+                onClick={() => enviarMut.mutate()}
+                disabled={
+                  totalItens === 0 ||
+                  enviarMut.isPending ||
+                  !formaPagto ||
+                  (formaPagto === "dinheiro" && trocoPara === "")
+                }
+              >
                 <Send className="h-4 w-4 mr-2" /> {enviarMut.isPending ? "Enviando..." : "Fazer o pedido"}
               </Button>
+
             </CardContent>
           </Card>
         </>
