@@ -216,7 +216,7 @@ function EntregasPage() {
     } as any);
     if (error) throw new Error(error.message);
 
-    // Se veio de um pedido do App, insere os itens automaticamente
+    // Se veio de um pedido do App, insere os itens e forma de pagamento automaticamente
     if (pedidoOrigemItens && pedidoOrigemItens.length > 0) {
       const rows = pedidoOrigemItens
         .filter((it) => it.produto_id)
@@ -229,11 +229,19 @@ function EntregasPage() {
       if (rows.length > 0) {
         await supabase.from("venda_itens").insert(rows as any);
       }
+      if (pedidoOrigemPagto?.forma) {
+        const patch: any = { forma_pagamento: pedidoOrigemPagto.forma };
+        if (pedidoOrigemPagto.forma === "dinheiro") {
+          patch.valor_recebido = Number(pedidoOrigemPagto.troco || 0);
+        }
+        await supabase.from("vendas").update(patch).eq("id", vendaId);
+      }
       if (pedidoOrigemId) {
         await supabase.from("pedidos_app").update({ status: "convertido" }).eq("id", pedidoOrigemId);
       }
       setPedidoOrigemItens(null);
       setPedidoOrigemId(null);
+      setPedidoOrigemPagto(null);
     }
 
     setVendaId(vendaId);
@@ -241,6 +249,7 @@ function EntregasPage() {
     await qc.invalidateQueries({ queryKey: ["venda", vendaId] });
     await qc.refetchQueries({ queryKey: ["venda", vendaId] });
   }
+
 
   async function mudaStatus(id: string, status: string) {
     const patch: any = { status };
