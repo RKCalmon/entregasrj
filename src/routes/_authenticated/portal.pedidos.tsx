@@ -47,15 +47,14 @@ const AVISADOS_KEY = "portal-saiu-para-entrega-avisados";
 function useBeep(active: boolean) {
   const ctxRef = useRef<AudioContext | null>(null);
   const intervalRef = useRef<number | null>(null);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     if (!active) return;
     const AC = (window.AudioContext || (window as any).webkitAudioContext) as
       | typeof AudioContext
       | undefined;
-    if (!AC) return;
-    const ctx = new AC();
-    ctxRef.current = ctx;
-    const play = () => {
+    let stopped = false;
+    const play = (ctx: AudioContext) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "sine";
@@ -67,12 +66,48 @@ function useBeep(active: boolean) {
       osc.start();
       osc.stop(ctx.currentTime + 0.4);
     };
-    play();
-    intervalRef.current = window.setInterval(play, 1200);
+    // Fallback WAV data-uri beep (loops) — funciona sem AudioContext resumido
+    const startFallback = () => {
+      if (audioElRef.current) return;
+      // Sine 880Hz, ~0.4s, 8kHz mono PCM WAV (base64)
+      const el = new Audio(
+        "data:audio/wav;base64,UklGRlwGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YTgGAACAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kA=",
+      );
+      el.loop = true;
+      el.volume = 1;
+      el.play().catch(() => {});
+      audioElRef.current = el;
+    };
+    const startCtx = async () => {
+      if (!AC) { startFallback(); return; }
+      try {
+        const ctx = new AC();
+        ctxRef.current = ctx;
+        if (ctx.state === "suspended") await ctx.resume();
+        if (stopped) { ctx.close().catch(() => {}); return; }
+        play(ctx);
+        intervalRef.current = window.setInterval(() => play(ctx), 1200);
+      } catch {
+        startFallback();
+      }
+    };
+    startCtx();
+    // Se o usuário tocar em qualquer lugar, tenta destravar áudio
+    const unlock = () => {
+      if (ctxRef.current && ctxRef.current.state === "suspended") {
+        ctxRef.current.resume().catch(() => {});
+      }
+      if (!audioElRef.current) startFallback();
+    };
+    window.addEventListener("click", unlock, { once: true });
+    window.addEventListener("touchstart", unlock, { once: true });
     return () => {
+      stopped = true;
+      window.removeEventListener("click", unlock);
+      window.removeEventListener("touchstart", unlock);
       if (intervalRef.current) window.clearInterval(intervalRef.current);
-      ctx.close().catch(() => {});
-      ctxRef.current = null;
+      if (audioElRef.current) { audioElRef.current.pause(); audioElRef.current = null; }
+      if (ctxRef.current) { ctxRef.current.close().catch(() => {}); ctxRef.current = null; }
     };
   }, [active]);
 }
