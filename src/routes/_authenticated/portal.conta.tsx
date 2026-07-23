@@ -111,7 +111,6 @@ function MinhaConta() {
           </ul>
         </CardContent>
       </Card>
-      <BackToPortal />
     </div>
   );
 }
