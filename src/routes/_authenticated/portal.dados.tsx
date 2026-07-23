@@ -44,6 +44,7 @@ function MeusDados() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">Meus dados</h1>
+      <BackToPortal />
       <Card>
         <CardHeader><CardTitle className="text-base">Informações</CardTitle></CardHeader>
         <CardContent className="space-y-3 text-sm">
@@ -57,7 +58,6 @@ function MeusDados() {
       <p className="text-xs text-muted-foreground">
         Para atualizar seus dados, procure o atendente.
       </p>
-      <BackToPortal />
     </div>
   );
 }
