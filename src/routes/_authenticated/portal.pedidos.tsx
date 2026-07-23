@@ -143,20 +143,39 @@ function MeusPedidos() {
     },
   });
 
-  // Atualiza em tempo real quando o status da entrega muda
+  const { data: pedidosApp = [] } = useQuery({
+    queryKey: ["meus-pedidos-app", user?.id],
+    enabled: !!user?.id,
+    queryFn: async () => {
+      const { data: prof } = await supabase
+        .from("profiles").select("cpf").eq("id", user!.id).maybeSingle();
+      if (!prof?.cpf) return [];
+      const { data: cli } = await supabase
+        .from("clientes").select("id").eq("cpf", prof.cpf).maybeSingle();
+      if (!cli) return [];
+      const { data } = await supabase
+        .from("pedidos_app")
+        .select("id, created_at, total, taxa_entrega, forma_pagamento, troco_para, status, itens")
+        .eq("cliente_id", cli.id)
+        .in("status", ["pendente", "vinculado"])
+        .order("created_at", { ascending: false });
+      return data ?? [];
+    },
+  });
+
+  // Realtime: entregas e pedidos_app
   useEffect(() => {
     if (!user?.id) return;
     const channel = supabase
-      .channel("portal-entregas")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "entregas" },
-        () => qc.invalidateQueries({ queryKey: ["meus-pedidos", user.id] }),
-      )
+      .channel("portal-pedidos-rt")
+      .on("postgres_changes", { event: "*", schema: "public", table: "entregas" },
+        () => qc.invalidateQueries({ queryKey: ["meus-pedidos", user.id] }))
+      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos_app" },
+        () => qc.invalidateQueries({ queryKey: ["meus-pedidos-app", user.id] }))
+      .on("postgres_changes", { event: "*", schema: "public", table: "vendas" },
+        () => qc.invalidateQueries({ queryKey: ["meus-pedidos", user.id] }))
       .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return () => { supabase.removeChannel(channel); };
   }, [user?.id, qc]);
 
   // Detecta transição para "em_rota" e exibe aviso com som
