@@ -115,13 +115,14 @@ export function NovoPedidoAppNotifier() {
 
   async function dismiss() {
     if (!current) return;
-    // apenas fecha, o pedido continua pendente até virar entrega
+    markDismissed(current.id);
     setCurrent(null);
   }
 
   async function novaEntrega() {
     if (!current) return;
     const id = current.id;
+    markDismissed(id);
     setCurrent(null);
     navigate({ to: "/entregas", search: { pedido: id } as any });
   }
