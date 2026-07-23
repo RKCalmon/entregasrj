@@ -185,6 +185,22 @@ export function NovoPedidoAppNotifier() {
               <span className="text-muted-foreground">Total do pedido</span>
               <span className="text-lg font-bold">{fmt(current.total)}</span>
             </div>
+            <div className="rounded-md bg-muted/50 p-2 text-sm">
+              <p>
+                <span className="text-muted-foreground">Forma de pagamento:</span>{" "}
+                <strong className="uppercase">{current.forma_pagamento ?? "—"}</strong>
+              </p>
+              {current.forma_pagamento === "dinheiro" && (
+                <p>
+                  <span className="text-muted-foreground">Troco para:</span>{" "}
+                  <strong>
+                    {Number(current.troco_para ?? 0) > 0
+                      ? `${fmt(Number(current.troco_para))} (levar ${fmt(Math.max(0, Number(current.troco_para) - Number(current.total)))} de troco)`
+                      : "Não precisa de troco"}
+                  </strong>
+                </p>
+              )}
+            </div>
           </div>
         )}
 
