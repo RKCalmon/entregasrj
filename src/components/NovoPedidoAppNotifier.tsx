@@ -23,7 +23,20 @@ interface Pedido {
   cliente_uf: string | null;
   cliente_ponto_referencia: string | null;
   total: number;
+  forma_pagamento: string | null;
+  troco_para: number | null;
   itens: Array<{ descricao: string; unidade: string; quantidade: number; preco: number }>;
+}
+
+const DISMISSED_KEY = "novo-pedido-app-dismissed";
+function readDismissed(): string[] {
+  try { return JSON.parse(localStorage.getItem(DISMISSED_KEY) || "[]"); } catch { return []; }
+}
+function markDismissed(id: string) {
+  const list = readDismissed();
+  if (!list.includes(id)) list.push(id);
+  // mantém apenas os últimos 500
+  localStorage.setItem(DISMISSED_KEY, JSON.stringify(list.slice(-500)));
 }
 
 const fmt = (n: number) =>
