@@ -89,8 +89,9 @@ export function NovoPedidoAppNotifier() {
         .eq("status", "pendente")
         .order("created_at", { ascending: true });
       if (stop || !data) return;
+      const dismissed = new Set(readDismissed());
       setQueue((q) => {
-        const seen = new Set([...q.map((n) => n.id), current?.id].filter(Boolean));
+        const seen = new Set([...q.map((n) => n.id), current?.id, ...dismissed].filter(Boolean));
         const novos = (data as any[]).filter((n) => !seen.has(n.id)) as Pedido[];
         return [...q, ...novos];
       });
