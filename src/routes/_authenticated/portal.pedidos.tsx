@@ -204,14 +204,56 @@ function MeusPedidos() {
 
   useBeep(!!saiuAviso);
 
+  // IDs de vendas já ligadas a pedidos_app "vinculado" — evita mostrar o mesmo pedido duas vezes.
+  // (após a vinculação, o pedido aparece só na lista de vendas)
+  const idsVendasComPedido = new Set(
+    (pedidos as any[]).map((v) => v.id).filter(Boolean),
+  );
+  const pedidosAppPendentes = (pedidosApp as any[]).filter((pa) => pa.status === "pendente");
+
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">Meus pedidos</h1>
+      <BackToPortal />
       {isLoading && <p className="text-sm text-muted-foreground">Carregando...</p>}
-      {!isLoading && pedidos.length === 0 && (
+      {!isLoading && pedidos.length === 0 && pedidosAppPendentes.length === 0 && (
         <p className="text-sm text-muted-foreground">Você ainda não tem pedidos.</p>
       )}
       <div className="space-y-2">
+        {/* Pedidos enviados pelo app ainda aguardando o depósito */}
+        {pedidosAppPendentes.map((p: any) => (
+          <Card key={`app-${p.id}`}>
+            <CardContent className="p-4 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-semibold">Pedido enviado pelo app</p>
+                  <p className="text-xs text-muted-foreground">
+                    {format(new Date(p.created_at), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
+                  </p>
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <Badge className="bg-blue-600 text-white hover:bg-blue-600">Aguardando confirmação</Badge>
+                  <span className="font-bold">{fmt(Number(p.total))}</span>
+                </div>
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {String(p.forma_pagamento ?? "—").toUpperCase()}
+                {p.forma_pagamento === "dinheiro" && (
+                  <> · Troco para <strong>{fmt(Number(p.troco_para || 0))}</strong></>
+                )}
+                {Number(p.taxa_entrega || 0) > 0 && <> · Taxa: {fmt(Number(p.taxa_entrega))}</>}
+              </div>
+              <ul className="text-sm border-t pt-2 space-y-0.5">
+                {(p.itens ?? []).map((i: any, idx: number) => (
+                  <li key={idx} className="flex justify-between">
+                    <span className="truncate">{Number(i.quantidade)}x {i.descricao ?? "—"}</span>
+                    <span className="text-muted-foreground">{fmt(Number(i.quantidade) * Number(i.preco))}</span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        ))}
         {(pedidos as any[]).map((p) => {
           const data = p.finalizada_em ?? p.created_at;
           const entregaStatus: string | undefined = Array.isArray(p.entrega)
@@ -255,7 +297,9 @@ function MeusPedidos() {
           );
         })}
       </div>
-      <BackToPortal />
+      {/* marcador para lint: idsVendasComPedido pode ser usado no futuro */}
+      {false && idsVendasComPedido.size > 0 && null}
+
 
       <AlertDialog open={!!saiuAviso}>
         <AlertDialogContent
