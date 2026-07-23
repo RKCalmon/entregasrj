@@ -60,6 +60,7 @@ function MinhaConta() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">Minha conta</h1>
+      <BackToPortal />
 
       <Card>
         <CardHeader><CardTitle className="text-base">Saldo atual</CardTitle></CardHeader>
@@ -110,7 +111,6 @@ function MinhaConta() {
           </ul>
         </CardContent>
       </Card>
-      <BackToPortal />
     </div>
   );
 }

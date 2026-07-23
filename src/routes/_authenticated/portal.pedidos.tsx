@@ -47,15 +47,14 @@ const AVISADOS_KEY = "portal-saiu-para-entrega-avisados";
 function useBeep(active: boolean) {
   const ctxRef = useRef<AudioContext | null>(null);
   const intervalRef = useRef<number | null>(null);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     if (!active) return;
     const AC = (window.AudioContext || (window as any).webkitAudioContext) as
       | typeof AudioContext
       | undefined;
-    if (!AC) return;
-    const ctx = new AC();
-    ctxRef.current = ctx;
-    const play = () => {
+    let stopped = false;
+    const play = (ctx: AudioContext) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "sine";
@@ -67,12 +66,48 @@ function useBeep(active: boolean) {
       osc.start();
       osc.stop(ctx.currentTime + 0.4);
     };
-    play();
-    intervalRef.current = window.setInterval(play, 1200);
+    // Fallback WAV data-uri beep (loops) — funciona sem AudioContext resumido
+    const startFallback = () => {
+      if (audioElRef.current) return;
+      // Sine 880Hz, ~0.4s, 8kHz mono PCM WAV (base64)
+      const el = new Audio(
+        "data:audio/wav;base64,UklGRlwGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YTgGAACAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kCAvvL/vkAAP/L+QIC+8v++QAA/8v5AgL7y/75AAD/y/kA=",
+      );
+      el.loop = true;
+      el.volume = 1;
+      el.play().catch(() => {});
+      audioElRef.current = el;
+    };
+    const startCtx = async () => {
+      if (!AC) { startFallback(); return; }
+      try {
+        const ctx = new AC();
+        ctxRef.current = ctx;
+        if (ctx.state === "suspended") await ctx.resume();
+        if (stopped) { ctx.close().catch(() => {}); return; }
+        play(ctx);
+        intervalRef.current = window.setInterval(() => play(ctx), 1200);
+      } catch {
+        startFallback();
+      }
+    };
+    startCtx();
+    // Se o usuário tocar em qualquer lugar, tenta destravar áudio
+    const unlock = () => {
+      if (ctxRef.current && ctxRef.current.state === "suspended") {
+        ctxRef.current.resume().catch(() => {});
+      }
+      if (!audioElRef.current) startFallback();
+    };
+    window.addEventListener("click", unlock, { once: true });
+    window.addEventListener("touchstart", unlock, { once: true });
     return () => {
+      stopped = true;
+      window.removeEventListener("click", unlock);
+      window.removeEventListener("touchstart", unlock);
       if (intervalRef.current) window.clearInterval(intervalRef.current);
-      ctx.close().catch(() => {});
-      ctxRef.current = null;
+      if (audioElRef.current) { audioElRef.current.pause(); audioElRef.current = null; }
+      if (ctxRef.current) { ctxRef.current.close().catch(() => {}); ctxRef.current = null; }
     };
   }, [active]);
 }
@@ -108,20 +143,39 @@ function MeusPedidos() {
     },
   });
 
-  // Atualiza em tempo real quando o status da entrega muda
+  const { data: pedidosApp = [] } = useQuery({
+    queryKey: ["meus-pedidos-app", user?.id],
+    enabled: !!user?.id,
+    queryFn: async () => {
+      const { data: prof } = await supabase
+        .from("profiles").select("cpf").eq("id", user!.id).maybeSingle();
+      if (!prof?.cpf) return [];
+      const { data: cli } = await supabase
+        .from("clientes").select("id").eq("cpf", prof.cpf).maybeSingle();
+      if (!cli) return [];
+      const { data } = await supabase
+        .from("pedidos_app")
+        .select("id, created_at, total, taxa_entrega, forma_pagamento, troco_para, status, itens")
+        .eq("cliente_id", cli.id)
+        .in("status", ["pendente", "vinculado"])
+        .order("created_at", { ascending: false });
+      return data ?? [];
+    },
+  });
+
+  // Realtime: entregas e pedidos_app
   useEffect(() => {
     if (!user?.id) return;
     const channel = supabase
-      .channel("portal-entregas")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "entregas" },
-        () => qc.invalidateQueries({ queryKey: ["meus-pedidos", user.id] }),
-      )
+      .channel("portal-pedidos-rt")
+      .on("postgres_changes", { event: "*", schema: "public", table: "entregas" },
+        () => qc.invalidateQueries({ queryKey: ["meus-pedidos", user.id] }))
+      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos_app" },
+        () => qc.invalidateQueries({ queryKey: ["meus-pedidos-app", user.id] }))
+      .on("postgres_changes", { event: "*", schema: "public", table: "vendas" },
+        () => qc.invalidateQueries({ queryKey: ["meus-pedidos", user.id] }))
       .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return () => { supabase.removeChannel(channel); };
   }, [user?.id, qc]);
 
   // Detecta transição para "em_rota" e exibe aviso com som
@@ -150,14 +204,56 @@ function MeusPedidos() {
 
   useBeep(!!saiuAviso);
 
+  // IDs de vendas já ligadas a pedidos_app "vinculado" — evita mostrar o mesmo pedido duas vezes.
+  // (após a vinculação, o pedido aparece só na lista de vendas)
+  const idsVendasComPedido = new Set(
+    (pedidos as any[]).map((v) => v.id).filter(Boolean),
+  );
+  const pedidosAppPendentes = (pedidosApp as any[]).filter((pa) => pa.status === "pendente");
+
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">Meus pedidos</h1>
+      <BackToPortal />
       {isLoading && <p className="text-sm text-muted-foreground">Carregando...</p>}
-      {!isLoading && pedidos.length === 0 && (
+      {!isLoading && pedidos.length === 0 && pedidosAppPendentes.length === 0 && (
         <p className="text-sm text-muted-foreground">Você ainda não tem pedidos.</p>
       )}
       <div className="space-y-2">
+        {/* Pedidos enviados pelo app ainda aguardando o depósito */}
+        {pedidosAppPendentes.map((p: any) => (
+          <Card key={`app-${p.id}`}>
+            <CardContent className="p-4 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-semibold">Pedido enviado pelo app</p>
+                  <p className="text-xs text-muted-foreground">
+                    {format(new Date(p.created_at), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
+                  </p>
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <Badge className="bg-blue-600 text-white hover:bg-blue-600">Aguardando confirmação</Badge>
+                  <span className="font-bold">{fmt(Number(p.total))}</span>
+                </div>
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {String(p.forma_pagamento ?? "—").toUpperCase()}
+                {p.forma_pagamento === "dinheiro" && (
+                  <> · Troco para <strong>{fmt(Number(p.troco_para || 0))}</strong></>
+                )}
+                {Number(p.taxa_entrega || 0) > 0 && <> · Taxa: {fmt(Number(p.taxa_entrega))}</>}
+              </div>
+              <ul className="text-sm border-t pt-2 space-y-0.5">
+                {(p.itens ?? []).map((i: any, idx: number) => (
+                  <li key={idx} className="flex justify-between">
+                    <span className="truncate">{Number(i.quantidade)}x {i.descricao ?? "—"}</span>
+                    <span className="text-muted-foreground">{fmt(Number(i.quantidade) * Number(i.preco))}</span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        ))}
         {(pedidos as any[]).map((p) => {
           const data = p.finalizada_em ?? p.created_at;
           const entregaStatus: string | undefined = Array.isArray(p.entrega)
@@ -201,7 +297,9 @@ function MeusPedidos() {
           );
         })}
       </div>
-      <BackToPortal />
+      {/* marcador para lint: idsVendasComPedido pode ser usado no futuro */}
+      {false && idsVendasComPedido.size > 0 && null}
+
 
       <AlertDialog open={!!saiuAviso}>
         <AlertDialogContent

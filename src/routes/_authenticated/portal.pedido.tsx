@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -163,33 +163,41 @@ function FazerPedido() {
     setCart((c) => { const { [id]: _, ...rest } = c; return rest; });
   }
 
+  const submittingRef = useRef(false);
   const enviarMut = useMutation({
     mutationFn: async () => {
-      if (Object.keys(cart).length === 0) throw new Error("Seu carrinho está vazio.");
-      if (!formaPagto) throw new Error("Selecione a forma de pagamento.");
-      const troco = formaPagto === "dinheiro" ? Number(trocoPara.replace(",", ".")) || 0 : 0;
-      if (formaPagto === "dinheiro" && trocoPara === "") throw new Error("Informe o valor para troco (pode ser R$ 0,00).");
-      const ci: any = clienteInfo || {};
-      const nome = ci.nome || "Cliente";
-      const itensJson = Object.values(cart).map((it) => ({
-        produto_id: it.id, descricao: it.descricao, unidade: it.unidade, quantidade: it.qtd, preco: it.preco,
-      }));
-      const { error } = await supabase.from("pedidos_app").insert({
-        cliente_id: ci.id ?? null, cliente_nome: nome, cliente_telefone: ci.telefone ?? null,
-        cliente_cep: ci.cep ?? null, cliente_logradouro: ci.logradouro ?? null, cliente_numero: ci.numero ?? null,
-        cliente_complemento: ci.complemento ?? null, cliente_bairro: ci.bairro ?? null, cliente_cidade: ci.cidade ?? null,
-        cliente_uf: ci.uf ?? null, cliente_ponto_referencia: ci.ponto_referencia ?? null,
-        itens: itensJson, total, taxa_entrega: Number(taxaEntrega || 0), status: "pendente",
-        forma_pagamento: formaPagto, troco_para: troco,
-      } as any);
-      if (error) throw new Error(error.message);
-      const trocoMsg = formaPagto === "dinheiro"
-        ? (troco > 0 ? ` — Troco para ${fmt(troco)}` : " — Sem troco")
-        : "";
-      await supabase.from("notificacoes").insert({
-        tipo: "novo_pedido_app", titulo: "Novo pedido pelo App",
-        mensagem: `${nome} enviou um pedido de ${fmt(total)} (${formaPagto.toUpperCase()}${trocoMsg}).`,
-      });
+      if (submittingRef.current) throw new Error("Já enviando...");
+      submittingRef.current = true;
+      try {
+        if (Object.keys(cart).length === 0) throw new Error("Seu carrinho está vazio.");
+        if (!formaPagto) throw new Error("Selecione a forma de pagamento.");
+        const troco = formaPagto === "dinheiro" ? Number(trocoPara.replace(",", ".")) || 0 : 0;
+        if (formaPagto === "dinheiro" && trocoPara === "") throw new Error("Informe o valor para troco (pode ser R$ 0,00).");
+        const ci: any = clienteInfo || {};
+        const nome = ci.nome || "Cliente";
+        const itensJson = Object.values(cart).map((it) => ({
+          produto_id: it.id, descricao: it.descricao, unidade: it.unidade, quantidade: it.qtd, preco: it.preco,
+        }));
+        const { error } = await supabase.from("pedidos_app").insert({
+          cliente_id: ci.id ?? null, cliente_nome: nome, cliente_telefone: ci.telefone ?? null,
+          cliente_cep: ci.cep ?? null, cliente_logradouro: ci.logradouro ?? null, cliente_numero: ci.numero ?? null,
+          cliente_complemento: ci.complemento ?? null, cliente_bairro: ci.bairro ?? null, cliente_cidade: ci.cidade ?? null,
+          cliente_uf: ci.uf ?? null, cliente_ponto_referencia: ci.ponto_referencia ?? null,
+          itens: itensJson, total, taxa_entrega: Number(taxaEntrega || 0), status: "pendente",
+          forma_pagamento: formaPagto, troco_para: troco,
+        } as any);
+        if (error) throw new Error(error.message);
+        const trocoMsg = formaPagto === "dinheiro"
+          ? (troco > 0 ? ` — Troco para ${fmt(troco)}` : " — Sem troco")
+          : "";
+        await supabase.from("notificacoes").insert({
+          tipo: "novo_pedido_app", titulo: "Novo pedido pelo App",
+          mensagem: `${nome} enviou um pedido de ${fmt(total)} (${formaPagto.toUpperCase()}${trocoMsg}).`,
+        });
+      } finally {
+        // libera após pequeno atraso, para evitar duplo-clique
+        setTimeout(() => { submittingRef.current = false; }, 1500);
+      }
     },
     onSuccess: () => {
       toast.success("Pedido enviado! O depósito foi avisado.");

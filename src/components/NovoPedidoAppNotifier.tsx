@@ -23,7 +23,20 @@ interface Pedido {
   cliente_uf: string | null;
   cliente_ponto_referencia: string | null;
   total: number;
+  forma_pagamento: string | null;
+  troco_para: number | null;
   itens: Array<{ descricao: string; unidade: string; quantidade: number; preco: number }>;
+}
+
+const DISMISSED_KEY = "novo-pedido-app-dismissed";
+function readDismissed(): string[] {
+  try { return JSON.parse(localStorage.getItem(DISMISSED_KEY) || "[]"); } catch { return []; }
+}
+function markDismissed(id: string) {
+  const list = readDismissed();
+  if (!list.includes(id)) list.push(id);
+  // mantém apenas os últimos 500
+  localStorage.setItem(DISMISSED_KEY, JSON.stringify(list.slice(-500)));
 }
 
 const fmt = (n: number) =>
@@ -76,8 +89,9 @@ export function NovoPedidoAppNotifier() {
         .eq("status", "pendente")
         .order("created_at", { ascending: true });
       if (stop || !data) return;
+      const dismissed = new Set(readDismissed());
       setQueue((q) => {
-        const seen = new Set([...q.map((n) => n.id), current?.id].filter(Boolean));
+        const seen = new Set([...q.map((n) => n.id), current?.id, ...dismissed].filter(Boolean));
         const novos = (data as any[]).filter((n) => !seen.has(n.id)) as Pedido[];
         return [...q, ...novos];
       });
@@ -101,13 +115,14 @@ export function NovoPedidoAppNotifier() {
 
   async function dismiss() {
     if (!current) return;
-    // apenas fecha, o pedido continua pendente até virar entrega
+    markDismissed(current.id);
     setCurrent(null);
   }
 
   async function novaEntrega() {
     if (!current) return;
     const id = current.id;
+    markDismissed(id);
     setCurrent(null);
     navigate({ to: "/entregas", search: { pedido: id } as any });
   }
@@ -169,6 +184,22 @@ export function NovoPedidoAppNotifier() {
             <div className="flex items-center justify-between border-t pt-2">
               <span className="text-muted-foreground">Total do pedido</span>
               <span className="text-lg font-bold">{fmt(current.total)}</span>
+            </div>
+            <div className="rounded-md bg-muted/50 p-2 text-sm">
+              <p>
+                <span className="text-muted-foreground">Forma de pagamento:</span>{" "}
+                <strong className="uppercase">{current.forma_pagamento ?? "—"}</strong>
+              </p>
+              {current.forma_pagamento === "dinheiro" && (
+                <p>
+                  <span className="text-muted-foreground">Troco para:</span>{" "}
+                  <strong>
+                    {Number(current.troco_para ?? 0) > 0
+                      ? `${fmt(Number(current.troco_para))} (levar ${fmt(Math.max(0, Number(current.troco_para) - Number(current.total)))} de troco)`
+                      : "Não precisa de troco"}
+                  </strong>
+                </p>
+              )}
             </div>
           </div>
         )}
