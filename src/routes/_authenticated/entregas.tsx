@@ -243,7 +243,7 @@ function EntregasPage() {
         await supabase.from("vendas").update(patch).eq("id", vendaId);
       }
       if (pedidoOrigemId) {
-        await supabase.from("pedidos_app").update({ status: "convertido", venda_id: vendaId } as any).eq("id", pedidoOrigemId);
+        await supabase.from("pedidos_app").update({ status: "convertido" }).eq("id", pedidoOrigemId);
       }
       setPedidoOrigemItens(null);
       setPedidoOrigemId(null);
