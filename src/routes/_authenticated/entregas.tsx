@@ -231,18 +231,23 @@ function EntregasPage() {
       if (rows.length > 0) {
         await supabase.from("venda_itens").insert(rows as any);
       }
+      const patch: any = {};
       if (pedidoOrigemPagto?.forma) {
-        const patch: any = { forma_pagamento: pedidoOrigemPagto.forma };
+        patch.forma_pagamento = pedidoOrigemPagto.forma;
         if (pedidoOrigemPagto.forma === "dinheiro") {
           patch.valor_recebido = Number(pedidoOrigemPagto.troco || 0);
         }
+      }
+      if (pedidoOrigemClienteId) patch.cliente_id = pedidoOrigemClienteId;
+      if (Object.keys(patch).length > 0) {
         await supabase.from("vendas").update(patch).eq("id", vendaId);
       }
       if (pedidoOrigemId) {
-        await supabase.from("pedidos_app").update({ status: "convertido" }).eq("id", pedidoOrigemId);
+        await supabase.from("pedidos_app").update({ status: "convertido", venda_id: vendaId } as any).eq("id", pedidoOrigemId);
       }
       setPedidoOrigemItens(null);
       setPedidoOrigemId(null);
+      setPedidoOrigemClienteId(null);
       setPedidoOrigemPagto(null);
     }
 
