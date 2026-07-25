@@ -169,6 +169,7 @@ function EntregasPage() {
         })),
       );
       setPedidoOrigemId(pAny.id);
+      setPedidoOrigemClienteId(pAny.cliente_id ?? null);
       setPedidoOrigemPagto({
         forma: pAny.forma_pagamento ?? null,
         troco: Number(pAny.troco_para ?? 0),
