@@ -56,6 +56,7 @@ function EntregasPage() {
   const [pendingEntrega, setPendingEntrega] = useState<any>(null);
   const [pedidoOrigemItens, setPedidoOrigemItens] = useState<Array<{ produto_id: string; quantidade: number; preco: number }> | null>(null);
   const [pedidoOrigemId, setPedidoOrigemId] = useState<string | null>(null);
+  const [pedidoOrigemClienteId, setPedidoOrigemClienteId] = useState<string | null>(null);
   const [pedidoOrigemPagto, setPedidoOrigemPagto] = useState<{ forma: string | null; troco: number } | null>(null);
 
   const [clienteId, setClienteId] = useState<string>("");
@@ -168,6 +169,7 @@ function EntregasPage() {
         })),
       );
       setPedidoOrigemId(pAny.id);
+      setPedidoOrigemClienteId(pAny.cliente_id ?? null);
       setPedidoOrigemPagto({
         forma: pAny.forma_pagamento ?? null,
         troco: Number(pAny.troco_para ?? 0),
@@ -229,11 +231,15 @@ function EntregasPage() {
       if (rows.length > 0) {
         await supabase.from("venda_itens").insert(rows as any);
       }
+      const patch: any = {};
       if (pedidoOrigemPagto?.forma) {
-        const patch: any = { forma_pagamento: pedidoOrigemPagto.forma };
+        patch.forma_pagamento = pedidoOrigemPagto.forma;
         if (pedidoOrigemPagto.forma === "dinheiro") {
           patch.valor_recebido = Number(pedidoOrigemPagto.troco || 0);
         }
+      }
+      if (pedidoOrigemClienteId) patch.cliente_id = pedidoOrigemClienteId;
+      if (Object.keys(patch).length > 0) {
         await supabase.from("vendas").update(patch).eq("id", vendaId);
       }
       if (pedidoOrigemId) {
@@ -241,6 +247,7 @@ function EntregasPage() {
       }
       setPedidoOrigemItens(null);
       setPedidoOrigemId(null);
+      setPedidoOrigemClienteId(null);
       setPedidoOrigemPagto(null);
     }
 

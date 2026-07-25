@@ -429,7 +429,7 @@ function FazerPedido() {
                   <Label className="text-xs">Forma de pagamento *</Label>
                   <Select value={formaPagto} onValueChange={setFormaPagto}>
                     <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
-                    <SelectContent>
+                    <SelectContent position="popper" sideOffset={4}>
                       <SelectItem value="dinheiro">Dinheiro</SelectItem>
                       <SelectItem value="pix">PIX</SelectItem>
                       <SelectItem value="debito">Cartão Débito</SelectItem>
