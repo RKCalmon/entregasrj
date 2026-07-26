@@ -168,6 +168,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
         vendedor_id: u.user?.id,
         cliente_id: draftClienteId || null,
       };
+      if (draft.taxaEntrega && draft.taxaEntrega > 0) payload.taxa_entrega = draft.taxaEntrega;
       if (draft.mesaNumero) payload.mesa_numero = draft.mesaNumero;
       const { data, error } = await supabase.from("vendas").insert(payload).select("id").single();
       if (error || !data) {
