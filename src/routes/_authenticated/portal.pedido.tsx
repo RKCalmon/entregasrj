@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { Minus, Plus, ShoppingCart, Trash2, Send, ChevronRight, LayoutGrid, ArrowLeft } from "lucide-react";
 
@@ -22,6 +21,13 @@ export const Route = createFileRoute("/_authenticated/portal/pedido")({
 
 const fmt = (n: number) =>
   Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+const formasPagamento = [
+  { value: "dinheiro", label: "Dinheiro" },
+  { value: "pix", label: "PIX" },
+  { value: "debito", label: "Débito" },
+  { value: "credito", label: "Crédito" },
+];
 
 interface Prod {
   id: string;
@@ -161,6 +167,11 @@ function FazerPedido() {
   }
   function removeItem(id: string) {
     setCart((c) => { const { [id]: _, ...rest } = c; return rest; });
+  }
+
+  function escolherFormaPagamento(value: string) {
+    setFormaPagto(value);
+    if (value !== "dinheiro") setTrocoPara("");
   }
 
   const submittingRef = useRef(false);
@@ -427,15 +438,21 @@ function FazerPedido() {
               <div className="border-t pt-2 space-y-2">
                 <div>
                   <Label className="text-xs">Forma de pagamento *</Label>
-                  <Select value={formaPagto} onValueChange={setFormaPagto}>
-                    <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
-                    <SelectContent position="popper" sideOffset={4}>
-                      <SelectItem value="dinheiro">Dinheiro</SelectItem>
-                      <SelectItem value="pix">PIX</SelectItem>
-                      <SelectItem value="debito">Cartão Débito</SelectItem>
-                      <SelectItem value="credito">Cartão Crédito</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <div className="mt-1 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Forma de pagamento">
+                    {formasPagamento.map((forma) => (
+                      <Button
+                        key={forma.value}
+                        type="button"
+                        variant={formaPagto === forma.value ? "default" : "outline"}
+                        className="h-11"
+                        role="radio"
+                        aria-checked={formaPagto === forma.value}
+                        onClick={() => escolherFormaPagamento(forma.value)}
+                      >
+                        {forma.label}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
                 {formaPagto === "dinheiro" && (
                   <div>
