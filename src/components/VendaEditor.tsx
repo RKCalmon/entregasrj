@@ -103,10 +103,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       setTaxaEntrega(Number(venda.taxa_entrega ?? 0));
       setDesconto(Number(venda.desconto ?? 0));
       if (Number((venda as any).taxa_servico ?? 0) > 0) setTaxaServico(true);
-      if ((venda as any).status === "finalizada") {
-        if ((venda as any).forma_pagamento) setFormaPagto((venda as any).forma_pagamento);
-        if ((venda as any).valor_recebido != null) setValorRecebido(Number((venda as any).valor_recebido));
-      }
+      if ((venda as any).forma_pagamento) setFormaPagto((venda as any).forma_pagamento);
+      if ((venda as any).valor_recebido != null) setValorRecebido(Number((venda as any).valor_recebido));
     }
   }, [venda?.id]);
 
@@ -170,6 +168,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
         vendedor_id: u.user?.id,
         cliente_id: draftClienteId || null,
       };
+      if (draft.taxaEntrega && draft.taxaEntrega > 0) payload.taxa_entrega = draft.taxaEntrega;
       if (draft.mesaNumero) payload.mesa_numero = draft.mesaNumero;
       const { data, error } = await supabase.from("vendas").insert(payload).select("id").single();
       if (error || !data) {
