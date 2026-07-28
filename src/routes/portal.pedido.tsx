@@ -34,10 +34,9 @@ import {
   ArrowLeft,
   MapPin,
 } from "lucide-react";
-import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
+import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCEP } from "@/lib/validators";
 import { calcularDistanciaKm } from "@/lib/distancia-entrega";
 import { buscarCEP } from "@/lib/api/brasil";
-import { formatCEP } from "@/lib/validators";
 import { toast } from "sonner";
 
 class ForaDaAreaError extends Error {
