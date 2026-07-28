@@ -32,9 +32,12 @@ import {
   ChevronRight,
   LayoutGrid,
   ArrowLeft,
+  MapPin,
 } from "lucide-react";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
 import { calcularDistanciaKm } from "@/lib/distancia-entrega";
+import { buscarCEP } from "@/lib/api/brasil";
+import { formatCEP } from "@/lib/validators";
 import { toast } from "sonner";
 
 class ForaDaAreaError extends Error {
@@ -42,6 +45,19 @@ class ForaDaAreaError extends Error {
     super("fora_da_area");
     this.name = "ForaDaAreaError";
   }
+}
+
+interface EnderecoEntrega {
+  id?: string; // undefined = endereço principal do cadastro
+  rotulo?: string | null;
+  cep: string | null;
+  logradouro: string | null;
+  numero: string | null;
+  complemento: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  uf: string | null;
+  ponto_referencia: string | null;
 }
 
 
