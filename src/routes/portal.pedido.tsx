@@ -112,8 +112,10 @@ function FazerPedido() {
 
   const [cart, setCart] = useState<Record<string, CartItem>>({});
   const [view, setView] = useState<View>({ kind: "categorias" });
+  const [temperatura, setTemperatura] = useState<"sem_gelo" | "gelada" | null>(null);
   const [formaPagto, setFormaPagto] = useState<string>("");
   const [trocoPara, setTrocoPara] = useState<string>("");
+
 
   // Identificação (anônimo)
   const [identOpen, setIdentOpen] = useState(false);
@@ -227,7 +229,11 @@ function FazerPedido() {
   const total = subtotal + Number(taxaEntrega || 0);
   const totalItens = Object.values(cart).reduce((s, i) => s + i.qtd, 0);
 
-  function precoDe(p: Prod) { return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda); }
+  function precoDe(p: Prod) {
+    if (temperatura === "gelada") return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda);
+    return Number(p.preco_venda) > 0 ? Number(p.preco_venda) : Number(p.preco_loja);
+  }
+
   function add(p: Prod) {
     setCart((c) => {
       const cur = c[p.id]; const preco = precoDe(p);
@@ -327,9 +333,11 @@ function FazerPedido() {
       setCart({});
       setFormaPagto("");
       setTrocoPara("");
+      setTemperatura(null);
       setAddrOpen(false);
       navigate({ to: "/portal/pedidos" });
     },
+
     onError: (err: any) => {
       if (err instanceof ForaDaAreaError) return; // dialog already shown
       toast.error(err?.message ?? "Erro ao enviar o pedido");
@@ -539,10 +547,35 @@ function FazerPedido() {
           <Link to="/portal"><Button variant="outline" className="w-full"><ArrowLeft className="h-4 w-4 mr-2" /> Voltar ao início</Button></Link>
         ) : null}
 
+        {temperatura === null ? (
+          <>
+            <h1 className="text-xl font-bold text-center mt-4">Fazer pedido</h1>
+            <p className="text-sm text-muted-foreground text-center">O que você deseja pedir?</p>
+            <div className="grid grid-cols-1 gap-3 pt-2">
+              <Button
+                className="h-24 text-lg font-bold"
+                onClick={() => { setTemperatura("sem_gelo"); setView({ kind: "categorias" }); }}
+              >
+                BEBIDAS SEM GELO
+              </Button>
+              <Button
+                className="h-24 text-lg font-bold"
+                variant="secondary"
+                onClick={() => { setTemperatura("gelada"); setView({ kind: "categorias" }); }}
+              >
+                BEBIDAS GELADAS
+              </Button>
+            </div>
+          </>
+        ) : (
+        <>
         <NavBar />
 
         <div className="flex items-center justify-between gap-2">
           <h1 className="text-xl font-bold">Fazer pedido</h1>
+          <Button size="sm" variant="ghost" onClick={() => { setTemperatura(null); setView({ kind: "categorias" }); }}>
+            {temperatura === "gelada" ? "Geladas" : "Sem gelo"} · trocar
+          </Button>
         </div>
 
         <div className="text-xs text-muted-foreground">
@@ -550,6 +583,7 @@ function FazerPedido() {
           {taxaEntrega > 0 && <> · Taxa de entrega: <strong>{fmt(taxaEntrega)}</strong></>}
           · Total: <strong>{fmt(total)}</strong>
         </div>
+
 
         {loadingPub && <p className="text-sm text-muted-foreground">Carregando...</p>}
 
@@ -758,7 +792,10 @@ function FazerPedido() {
             </Card>
           </>
         )}
+        </>
+        )}
       </main>
+
 
       {/* Diálogo de identificação para clientes anônimos */}
       <Dialog open={identOpen} onOpenChange={(v) => !identLoading && setIdentOpen(v)}>
