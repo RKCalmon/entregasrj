@@ -395,14 +395,9 @@ function FazerPedido() {
       }
       toast.success("Cadastro realizado!");
       setIdentOpen(false);
-      await enviarPedidoAutenticado();
-      toast.success("Pedido enviado! O depósito foi avisado.");
-      setCart({}); setFormaPagto(""); setTrocoPara("");
-      navigate({ to: "/portal/pedidos" });
+      abrirConfirmacaoEndereco();
     } catch (err: any) {
-      if (err instanceof ForaDaAreaError) { setIdentOpen(false); return; }
       toast.error(err?.message ?? "Não foi possível concluir o cadastro.");
-
     } finally {
       setIdentLoading(false);
     }
