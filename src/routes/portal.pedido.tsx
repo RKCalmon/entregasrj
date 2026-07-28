@@ -399,16 +399,16 @@ function FazerPedido() {
   }
 
   const NavBar = () => (
-    <div className="flex gap-2 items-center">
-      <Button size="sm" variant="outline" onClick={() => setView({ kind: "categorias" })}>
-        <LayoutGrid className="h-3.5 w-3.5 mr-1" /> Categorias
+    <div className="grid grid-cols-2 gap-2">
+      <Button variant="outline" className="w-full" onClick={() => setView({ kind: "categorias" })}>
+        <LayoutGrid className="h-4 w-4 mr-2" /> Categorias
       </Button>
       <Button
-        size="sm"
         variant={totalItens > 0 ? "default" : "outline"}
+        className="w-full"
         onClick={() => setView({ kind: "carrinho" })}
       >
-        <ShoppingCart className="h-4 w-4 mr-1" />
+        <ShoppingCart className="h-4 w-4 mr-2" />
         Carrinho
         {totalItens > 0 && <Badge className="ml-2 h-5 px-1.5 bg-background text-foreground">{totalItens}</Badge>}
       </Button>
