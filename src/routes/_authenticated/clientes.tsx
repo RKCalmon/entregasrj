@@ -57,6 +57,7 @@ function ClientesPage() {
   const [form, setForm] = useState({ ...empty });
   const [search, setSearch] = useState("");
   const [inlineDups, setInlineDups] = useState<DuplicateItem[]>([]);
+  const [enderecosExtras, setEnderecosExtras] = useState<any[]>([]);
 
   // Verificação automática de duplicidade enquanto digita (debounce 500ms)
   useEffect(() => {
