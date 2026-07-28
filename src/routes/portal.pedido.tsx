@@ -1,0 +1,744 @@
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
+import { resolverLoginIdentificador } from "@/lib/auth-login.functions";
+import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { CurrencyInput } from "@/components/CurrencyInput";
+import { DocumentoInput } from "@/components/DocumentoInput";
+import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
+import {
+  Minus,
+  Plus,
+  ShoppingCart,
+  Trash2,
+  Send,
+  ChevronRight,
+  LayoutGrid,
+  ArrowLeft,
+} from "lucide-react";
+import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
+import { toast } from "sonner";
+
+export const Route = createFileRoute("/portal/pedido")({
+  head: () => ({ meta: [{ title: "Fazer pedido — Minha conta" }] }),
+  component: FazerPedido,
+});
+
+const fmt = (n: number) =>
+  Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+const formasPagamento = [
+  { value: "dinheiro", label: "Dinheiro" },
+  { value: "pix", label: "PIX" },
+  { value: "debito", label: "Débito" },
+  { value: "credito", label: "Crédito" },
+];
+
+interface Prod {
+  id: string;
+  descricao: string;
+  unidade: string;
+  preco_loja: number;
+  preco_venda: number;
+  categoria_id: string | null;
+  subcategoria_id: string | null;
+}
+interface Cat { id: string; nome: string; }
+interface Sub { id: string; nome: string; categoria_id: string; }
+interface CartItem {
+  id: string; descricao: string; unidade: string; preco: number; qtd: number;
+}
+
+type View =
+  | { kind: "categorias" }
+  | { kind: "subcategorias"; categoriaId: string }
+  | { kind: "produtos"; categoriaId: string; subcategoriaId: string | null }
+  | { kind: "carrinho" };
+
+type IdentStep = "phone" | "login" | "cadastro";
+
+const emptyCadastro = {
+  nome: "", cpf: "", telefone: "", whatsapp: "", email: "",
+  ponto_referencia: "", ...emptyEndereco,
+};
+
+function FazerPedido() {
+  const { user, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
+  const carregarDados = useServerFn(listarPortalPedidoDados);
+  const resolver = useServerFn(resolverLoginIdentificador);
+  const cadastrar = useServerFn(cadastrarClientePublico);
+
+  const [cart, setCart] = useState<Record<string, CartItem>>({});
+  const [view, setView] = useState<View>({ kind: "categorias" });
+  const [formaPagto, setFormaPagto] = useState<string>("");
+  const [trocoPara, setTrocoPara] = useState<string>("");
+
+  // Identificação (anônimo)
+  const [identOpen, setIdentOpen] = useState(false);
+  const [identStep, setIdentStep] = useState<IdentStep>("phone");
+  const [identTelefone, setIdentTelefone] = useState("");
+  const [identSenha, setIdentSenha] = useState("");
+  const [identEmail, setIdentEmail] = useState(""); // e-mail sintético resolvido
+  const [identLoading, setIdentLoading] = useState(false);
+  const [cad, setCad] = useState({ ...emptyCadastro });
+
+  // 1) Dados públicos para catálogo (funciona logado ou não)
+  const { data: dadosPublicos, isLoading: loadingPub } = useQuery({
+    queryKey: ["portal-pedido-publico"],
+    queryFn: () => carregarDados(),
+  });
+  const produtos: Prod[] = (dadosPublicos?.produtos ?? []) as Prod[];
+  const categorias: Cat[] = (dadosPublicos?.categorias ?? []) as Cat[];
+  const subcategorias: Sub[] = (dadosPublicos?.subcategorias ?? []) as Sub[];
+  const taxaEntrega = Number(dadosPublicos?.taxaEntrega ?? 0);
+
+  // 2) Info do cliente autenticado (se houver)
+  const { data: clienteInfo } = useQuery({
+    queryKey: ["portal-cliente-info", user?.id],
+    enabled: !!user?.id,
+    queryFn: async () => {
+      const { data: prof } = await supabase
+        .from("profiles").select("cpf, nome").eq("id", user!.id).maybeSingle();
+      if (prof?.cpf) {
+        const { data: c } = await supabase
+          .from("clientes")
+          .select("id, nome, telefone, logradouro, numero, complemento, bairro, cidade, uf, cep, ponto_referencia, pode_pedir_app")
+          .eq("cpf", prof.cpf).maybeSingle();
+        if (c) return { ...(c as any), cpf: prof.cpf };
+      }
+      return prof ? { nome: prof.nome, cpf: prof.cpf } : null;
+    },
+  });
+
+  const catsComProdutos = useMemo(() => {
+    const catIds = new Set(produtos.map((p) => p.categoria_id).filter(Boolean) as string[]);
+    return categorias
+      .filter((c) => catIds.has(c.id))
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  }, [produtos, categorias]);
+
+  const subsDaCategoria = (catId: string) => {
+    const subIds = new Set(
+      produtos.filter((p) => p.categoria_id === catId && p.subcategoria_id).map((p) => p.subcategoria_id!),
+    );
+    return subcategorias
+      .filter((s) => s.categoria_id === catId && subIds.has(s.id))
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  };
+  const produtosSemSub = (catId: string) => produtos.filter((p) => p.categoria_id === catId && !p.subcategoria_id);
+
+  const subtotal = useMemo(
+    () => Object.values(cart).reduce((s, i) => s + i.preco * i.qtd, 0),
+    [cart],
+  );
+  const total = subtotal + Number(taxaEntrega || 0);
+  const totalItens = Object.values(cart).reduce((s, i) => s + i.qtd, 0);
+
+  function precoDe(p: Prod) { return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda); }
+  function add(p: Prod) {
+    setCart((c) => {
+      const cur = c[p.id]; const preco = precoDe(p);
+      return { ...c, [p.id]: cur ? { ...cur, qtd: cur.qtd + 1 } : { id: p.id, descricao: p.descricao, unidade: p.unidade, preco, qtd: 1 } };
+    });
+  }
+  function dec(id: string) {
+    setCart((c) => {
+      const cur = c[id]; if (!cur) return c;
+      if (cur.qtd <= 1) { const { [id]: _, ...rest } = c; return rest; }
+      return { ...c, [id]: { ...cur, qtd: cur.qtd - 1 } };
+    });
+  }
+  function setQtd(id: string, q: number) {
+    setCart((c) => {
+      const cur = c[id]; if (!cur) return c;
+      if (q <= 0) { const { [id]: _, ...rest } = c; return rest; }
+      return { ...c, [id]: { ...cur, qtd: q } };
+    });
+  }
+  function removeItem(id: string) {
+    setCart((c) => { const { [id]: _, ...rest } = c; return rest; });
+  }
+
+  function escolherFormaPagamento(value: string) {
+    setFormaPagto(value);
+    if (value !== "dinheiro") setTrocoPara("");
+  }
+
+  // Envia o pedido para pedidos_app + notificacoes (requer usuário autenticado)
+  async function enviarPedidoAutenticado() {
+    if (Object.keys(cart).length === 0) throw new Error("Seu carrinho está vazio.");
+    if (!formaPagto) throw new Error("Selecione a forma de pagamento.");
+    const troco = formaPagto === "dinheiro" ? Number(trocoPara.replace(",", ".")) || 0 : 0;
+    if (formaPagto === "dinheiro" && trocoPara === "") throw new Error("Informe o valor para troco (pode ser R$ 0,00).");
+
+    // Precisa recarregar clienteInfo se acabou de logar
+    const { data: { user: uNow } } = await supabase.auth.getUser();
+    if (!uNow) throw new Error("Sessão não encontrada.");
+    const { data: prof } = await supabase
+      .from("profiles").select("cpf, nome").eq("id", uNow.id).maybeSingle();
+    let ci: any = { nome: prof?.nome ?? "Cliente", cpf: prof?.cpf ?? null };
+    if (prof?.cpf) {
+      const { data: c } = await supabase
+        .from("clientes")
+        .select("id, nome, telefone, logradouro, numero, complemento, bairro, cidade, uf, cep, ponto_referencia")
+        .eq("cpf", prof.cpf).maybeSingle();
+      if (c) ci = { ...(c as any), cpf: prof.cpf };
+    }
+
+    const itensJson = Object.values(cart).map((it) => ({
+      produto_id: it.id, descricao: it.descricao, unidade: it.unidade, quantidade: it.qtd, preco: it.preco,
+    }));
+    const { error } = await supabase.from("pedidos_app").insert({
+      cliente_id: ci.id ?? null, cliente_nome: ci.nome ?? "Cliente", cliente_telefone: ci.telefone ?? null,
+      cliente_cep: ci.cep ?? null, cliente_logradouro: ci.logradouro ?? null, cliente_numero: ci.numero ?? null,
+      cliente_complemento: ci.complemento ?? null, cliente_bairro: ci.bairro ?? null, cliente_cidade: ci.cidade ?? null,
+      cliente_uf: ci.uf ?? null, cliente_ponto_referencia: ci.ponto_referencia ?? null,
+      itens: itensJson, total, taxa_entrega: Number(taxaEntrega || 0), status: "pendente",
+      forma_pagamento: formaPagto, troco_para: troco,
+    } as any);
+    if (error) throw new Error(error.message);
+    const trocoMsg = formaPagto === "dinheiro"
+      ? (troco > 0 ? ` — Troco para ${fmt(troco)}` : " — Sem troco")
+      : "";
+    await supabase.from("notificacoes").insert({
+      tipo: "novo_pedido_app", titulo: "Novo pedido pelo App",
+      mensagem: `${ci.nome ?? "Cliente"} enviou um pedido de ${fmt(total)} (${formaPagto.toUpperCase()}${trocoMsg}).`,
+    });
+  }
+
+  const submittingRef = useRef(false);
+  const enviarMut = useMutation({
+    mutationFn: async () => {
+      if (submittingRef.current) throw new Error("Já enviando...");
+      submittingRef.current = true;
+      try {
+        await enviarPedidoAutenticado();
+      } finally {
+        setTimeout(() => { submittingRef.current = false; }, 1500);
+      }
+    },
+    onSuccess: () => {
+      toast.success("Pedido enviado! O depósito foi avisado.");
+      setCart({});
+      setFormaPagto("");
+      setTrocoPara("");
+      navigate({ to: "/portal/pedidos" });
+    },
+    onError: (err: any) => toast.error(err?.message ?? "Erro ao enviar o pedido"),
+  });
+
+  // Valida entradas de pagamento antes de abrir a identificação
+  function validarAntesDeEnviar(): boolean {
+    if (totalItens === 0) { toast.error("Seu carrinho está vazio."); return false; }
+    if (!formaPagto) { toast.error("Selecione a forma de pagamento."); return false; }
+    if (formaPagto === "dinheiro" && trocoPara === "") {
+      toast.error("Informe o valor para troco (pode ser R$ 0,00)."); return false;
+    }
+    return true;
+  }
+
+  function onClickFazerPedido() {
+    if (!validarAntesDeEnviar()) return;
+    if (user) { enviarMut.mutate(); return; }
+    // anônimo: abrir fluxo de identificação
+    setIdentStep("phone");
+    setIdentTelefone("");
+    setIdentSenha("");
+    setIdentEmail("");
+    setCad({ ...emptyCadastro });
+    setIdentOpen(true);
+  }
+
+  async function onSubmitTelefone() {
+    const digits = onlyDigits(identTelefone);
+    if (digits.length < 10 || digits.length > 11) {
+      toast.error("Informe um celular válido (DDD + número).");
+      return;
+    }
+    setIdentLoading(true);
+    try {
+      const { email } = await resolver({ data: { identificador: digits } });
+      setIdentEmail(email);
+      setIdentStep("login");
+    } catch (err: any) {
+      // Não encontrado → abre cadastro com telefone/whatsapp preenchido
+      setCad({ ...emptyCadastro, telefone: digits, whatsapp: digits });
+      setIdentStep("cadastro");
+    } finally {
+      setIdentLoading(false);
+    }
+  }
+
+  async function onSubmitLogin() {
+    if (!identSenha) { toast.error("Informe sua senha."); return; }
+    setIdentLoading(true);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: identEmail, password: identSenha });
+      if (error) { toast.error("Senha incorreta."); return; }
+      toast.success("Bem-vindo!");
+      setIdentOpen(false);
+      // envia o pedido agora que está autenticado
+      await enviarPedidoAutenticado();
+      toast.success("Pedido enviado! O depósito foi avisado.");
+      setCart({}); setFormaPagto(""); setTrocoPara("");
+      navigate({ to: "/portal/pedidos" });
+    } catch (err: any) {
+      toast.error(err?.message ?? "Não foi possível enviar o pedido.");
+    } finally {
+      setIdentLoading(false);
+    }
+  }
+
+  async function onSubmitCadastro() {
+    if (!cad.nome.trim()) return toast.error("Informe seu nome");
+    if (!isValidCPF(cad.cpf)) return toast.error("CPF inválido");
+    setIdentLoading(true);
+    try {
+      await cadastrar({
+        data: {
+          nome: cad.nome,
+          cpf: onlyDigits(cad.cpf),
+          telefone: onlyDigits(cad.telefone) || undefined,
+          whatsapp: onlyDigits(cad.whatsapp) || undefined,
+          email: cad.email || undefined,
+          cep: onlyDigits(cad.cep) || undefined,
+          logradouro: cad.logradouro || undefined,
+          numero: cad.numero || undefined,
+          complemento: cad.complemento || undefined,
+          bairro: cad.bairro || undefined,
+          cidade: cad.cidade || undefined,
+          uf: cad.uf || undefined,
+          ponto_referencia: cad.ponto_referencia || undefined,
+        },
+      });
+      // login automático com senha padrão
+      const email = `${onlyDigits(cad.cpf)}@gestao.local`;
+      const { error } = await supabase.auth.signInWithPassword({ email, password: "123456" });
+      if (error) {
+        toast.error("Cadastro feito, mas não foi possível entrar automaticamente. Faça login com seu CPF e senha 123456.");
+        return;
+      }
+      toast.success("Cadastro realizado!");
+      setIdentOpen(false);
+      await enviarPedidoAutenticado();
+      toast.success("Pedido enviado! O depósito foi avisado.");
+      setCart({}); setFormaPagto(""); setTrocoPara("");
+      navigate({ to: "/portal/pedidos" });
+    } catch (err: any) {
+      toast.error(err?.message ?? "Não foi possível concluir o cadastro.");
+    } finally {
+      setIdentLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    // se cliente autenticado sem permissão, informar (fluxo original)
+  }, []);
+
+  if (!authLoading && user && clienteInfo && (clienteInfo as any).pode_pedir_app === false) {
+    return (
+      <div className="max-w-2xl mx-auto p-4 space-y-3">
+        <Link to="/portal"><Button variant="outline" className="w-full"><ArrowLeft className="h-4 w-4 mr-2" /> Voltar</Button></Link>
+        <Card><CardContent className="p-6 text-center text-sm text-muted-foreground">
+          A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o depósito para liberar.
+        </CardContent></Card>
+      </div>
+    );
+  }
+
+  const NavBar = () => (
+    <div className="flex gap-2 items-center">
+      <Button size="sm" variant="outline" onClick={() => setView({ kind: "categorias" })}>
+        <LayoutGrid className="h-3.5 w-3.5 mr-1" /> Categorias
+      </Button>
+      <Button
+        size="sm"
+        variant={totalItens > 0 ? "default" : "outline"}
+        onClick={() => setView({ kind: "carrinho" })}
+      >
+        <ShoppingCart className="h-4 w-4 mr-1" />
+        Carrinho
+        {totalItens > 0 && <Badge className="ml-2 h-5 px-1.5 bg-background text-foreground">{totalItens}</Badge>}
+      </Button>
+    </div>
+  );
+
+  const catNome = (id: string) => categorias.find((c) => c.id === id)?.nome ?? "";
+  const subNome = (id: string) => subcategorias.find((s) => s.id === id)?.nome ?? "";
+
+  const enderecoValue: EnderecoData = {
+    cep: cad.cep, logradouro: cad.logradouro, numero: cad.numero,
+    complemento: cad.complemento, bairro: cad.bairro, cidade: cad.cidade, uf: cad.uf,
+  };
+
+  return (
+    <div className="min-h-screen bg-background">
+      <main className="max-w-2xl mx-auto p-4 space-y-3">
+        {user ? (
+          <Link to="/portal"><Button variant="outline" className="w-full"><ArrowLeft className="h-4 w-4 mr-2" /> Voltar ao início</Button></Link>
+        ) : null}
+
+        <NavBar />
+
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-xl font-bold">Fazer pedido</h1>
+        </div>
+
+        <div className="text-xs text-muted-foreground">
+          Subtotal: <strong>{fmt(subtotal)}</strong>
+          {taxaEntrega > 0 && <> · Taxa de entrega: <strong>{fmt(taxaEntrega)}</strong></>}
+          · Total: <strong>{fmt(total)}</strong>
+        </div>
+
+        {loadingPub && <p className="text-sm text-muted-foreground">Carregando...</p>}
+
+        {view.kind === "categorias" && (
+          <>
+            <p className="text-sm text-muted-foreground">Escolha uma categoria:</p>
+            {catsComProdutos.length === 0 && !loadingPub && (
+              <p className="text-sm text-muted-foreground">Nenhum produto disponível.</p>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              {catsComProdutos.map((c) => (
+                <Button
+                  key={c.id}
+                  variant="outline"
+                  className="h-20 text-base font-semibold whitespace-normal"
+                  onClick={() => {
+                    const subs = subsDaCategoria(c.id);
+                    const sem = produtosSemSub(c.id);
+                    if (subs.length === 0) setView({ kind: "produtos", categoriaId: c.id, subcategoriaId: null });
+                    else if (sem.length === 0 && subs.length === 1)
+                      setView({ kind: "produtos", categoriaId: c.id, subcategoriaId: subs[0].id });
+                    else setView({ kind: "subcategorias", categoriaId: c.id });
+                  }}
+                >
+                  {c.nome}
+                </Button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {view.kind === "subcategorias" && (() => {
+          const subs = subsDaCategoria(view.categoriaId);
+          const sem = produtosSemSub(view.categoriaId);
+          return (
+            <>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="ghost" onClick={() => setView({ kind: "categorias" })}>
+                  <ArrowLeft className="h-4 w-4 mr-1" /> Voltar
+                </Button>
+                <p className="text-sm text-muted-foreground">Categoria: <strong>{catNome(view.categoriaId)}</strong></p>
+              </div>
+              <p className="text-sm text-muted-foreground">Escolha uma subcategoria:</p>
+              <div className="grid grid-cols-2 gap-2">
+                {sem.length > 0 && (
+                  <Button
+                    variant="outline"
+                    className="h-16 text-base font-semibold whitespace-normal"
+                    onClick={() => setView({ kind: "produtos", categoriaId: view.categoriaId, subcategoriaId: null })}
+                  >
+                    Sem subcategoria
+                  </Button>
+                )}
+                {subs.map((s) => (
+                  <Button
+                    key={s.id}
+                    variant="outline"
+                    className="h-16 text-base font-semibold whitespace-normal"
+                    onClick={() => setView({ kind: "produtos", categoriaId: view.categoriaId, subcategoriaId: s.id })}
+                  >
+                    {s.nome}
+                  </Button>
+                ))}
+              </div>
+            </>
+          );
+        })()}
+
+        {view.kind === "produtos" && (() => {
+          const list = produtos.filter((p) =>
+            p.categoria_id === view.categoriaId &&
+            (view.subcategoriaId === null ? !p.subcategoria_id : p.subcategoria_id === view.subcategoriaId),
+          ).sort((a, b) => a.descricao.localeCompare(b.descricao, "pt-BR"));
+          const temSub = subsDaCategoria(view.categoriaId).length > 0;
+          return (
+            <>
+              <div className="flex items-center gap-2 flex-wrap">
+                <Button size="sm" variant="ghost" onClick={() => temSub ? setView({ kind: "subcategorias", categoriaId: view.categoriaId }) : setView({ kind: "categorias" })}>
+                  <ArrowLeft className="h-4 w-4 mr-1" /> Voltar
+                </Button>
+                <p className="text-sm text-muted-foreground">
+                  {catNome(view.categoriaId)}
+                  {view.subcategoriaId && <> <ChevronRight className="inline h-3 w-3" /> {subNome(view.subcategoriaId)}</>}
+                </p>
+              </div>
+              {list.length === 0 && <p className="text-sm text-muted-foreground">Nenhum produto disponível.</p>}
+              <div className="space-y-2">
+                {list.map((p) => {
+                  const cur = cart[p.id];
+                  return (
+                    <Card key={p.id}>
+                      <CardContent className="p-3 flex items-center gap-3">
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium text-sm truncate">{p.descricao}</p>
+                          <p className="text-xs text-muted-foreground">{fmt(precoDe(p))} / {p.unidade}</p>
+                        </div>
+                        {cur ? (
+                          <div className="flex items-center gap-1">
+                            <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => dec(p.id)}><Minus className="h-3 w-3" /></Button>
+                            <Input className="w-14 h-8 text-center" inputMode="numeric" value={cur.qtd}
+                              onChange={(e) => setQtd(p.id, Number(e.target.value) || 0)} />
+                            <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => add(p)}><Plus className="h-3 w-3" /></Button>
+                          </div>
+                        ) : (
+                          <Button size="sm" onClick={() => add(p)}><Plus className="h-4 w-4 mr-1" /> Adicionar</Button>
+                        )}
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            </>
+          );
+        })()}
+
+        {view.kind === "carrinho" && (
+          <>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setView({ kind: "categorias" })}>
+                <ArrowLeft className="h-4 w-4 mr-1" /> Continuar comprando
+              </Button>
+            </div>
+            {Object.values(cart).length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-6">Seu carrinho está vazio.</p>
+            ) : (
+              <div className="space-y-2">
+                {Object.values(cart).map((it) => (
+                  <Card key={it.id}>
+                    <CardContent className="p-3 flex items-center gap-2">
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-sm truncate">{it.descricao}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {fmt(it.preco)} × {it.qtd} {it.unidade} = <strong>{fmt(it.preco * it.qtd)}</strong>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => dec(it.id)}><Minus className="h-3 w-3" /></Button>
+                        <Input className="w-14 h-8 text-center" inputMode="numeric" value={it.qtd}
+                          onChange={(e) => setQtd(it.id, Number(e.target.value) || 0)} />
+                        <Button size="icon" variant="outline" className="h-8 w-8"
+                          onClick={() => setCart((c) => ({ ...c, [it.id]: { ...it, qtd: it.qtd + 1 } }))}>
+                          <Plus className="h-3 w-3" />
+                        </Button>
+                        <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => removeItem(it.id)}>
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+            <Card className="sticky bottom-0 border-primary/40">
+              <CardContent className="p-3 space-y-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Subtotal</span>
+                  <span>{fmt(subtotal)}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Taxa de entrega</span>
+                  <span>{fmt(taxaEntrega)}</span>
+                </div>
+                <div className="flex items-center justify-between border-t pt-2">
+                  <span className="text-sm text-muted-foreground">Total do seu pedido</span>
+                  <span className="text-lg font-bold">{fmt(total)}</span>
+                </div>
+                <div className="border-t pt-2 space-y-2">
+                  <div>
+                    <Label className="text-xs">Forma de pagamento *</Label>
+                    <div className="mt-1 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Forma de pagamento">
+                      {formasPagamento.map((forma) => (
+                        <Button
+                          key={forma.value}
+                          type="button"
+                          variant={formaPagto === forma.value ? "default" : "outline"}
+                          className="h-11"
+                          role="radio"
+                          aria-checked={formaPagto === forma.value}
+                          onClick={() => escolherFormaPagamento(forma.value)}
+                        >
+                          {forma.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                  {formaPagto === "dinheiro" && (
+                    <div>
+                      <Label className="text-xs">Troco para * (informe R$ 0,00 se não precisar)</Label>
+                      <CurrencyInput value={trocoPara} onChange={(v) => setTrocoPara(String(v))} />
+                    </div>
+                  )}
+                </div>
+                <Button
+                  className="w-full"
+                  onClick={onClickFazerPedido}
+                  disabled={
+                    totalItens === 0 ||
+                    enviarMut.isPending ||
+                    !formaPagto ||
+                    (formaPagto === "dinheiro" && trocoPara === "")
+                  }
+                >
+                  <Send className="h-4 w-4 mr-2" /> {enviarMut.isPending ? "Enviando..." : "Fazer o pedido"}
+                </Button>
+              </CardContent>
+            </Card>
+          </>
+        )}
+      </main>
+
+      {/* Diálogo de identificação para clientes anônimos */}
+      <Dialog open={identOpen} onOpenChange={(v) => !identLoading && setIdentOpen(v)}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          {identStep === "phone" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Informe seu celular</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Para enviar o pedido, precisamos identificar você. Informe seu celular (DDD + número).
+                </p>
+                <div className="space-y-2">
+                  <Label>Celular *</Label>
+                  <Input
+                    inputMode="tel"
+                    value={formatPhone(identTelefone)}
+                    onChange={(e) => setIdentTelefone(e.target.value)}
+                    placeholder="(00) 00000-0000"
+                    autoFocus
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setIdentOpen(false)} disabled={identLoading}>Cancelar</Button>
+                <Button onClick={onSubmitTelefone} disabled={identLoading}>
+                  {identLoading ? "Verificando..." : "Continuar"}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+
+          {identStep === "login" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Entrar</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Encontramos seu cadastro. Informe sua senha para enviar o pedido.
+                </p>
+                <div className="space-y-2">
+                  <Label>Senha *</Label>
+                  <Input
+                    type="password"
+                    autoComplete="current-password"
+                    value={identSenha}
+                    onChange={(e) => setIdentSenha(e.target.value)}
+                    autoFocus
+                  />
+                  <p className="text-xs text-muted-foreground">Sua senha inicial é 123456 (caso ainda não tenha alterado).</p>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setIdentStep("phone")} disabled={identLoading}>Voltar</Button>
+                <Button onClick={onSubmitLogin} disabled={identLoading}>
+                  {identLoading ? "Enviando..." : "Entrar e enviar pedido"}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+
+          {identStep === "cadastro" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Novo cliente</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Não encontramos seu celular. Complete seu cadastro para enviar o pedido.
+                </p>
+                <div className="grid grid-cols-12 gap-3">
+                  <div className="col-span-12 md:col-span-7 space-y-2">
+                    <Label>Nome completo *</Label>
+                    <Input value={cad.nome} onChange={(e) => setCad({ ...cad, nome: e.target.value })} />
+                  </div>
+                  <div className="col-span-12 md:col-span-5 space-y-2">
+                    <Label>CPF *</Label>
+                    <DocumentoInput
+                      kind="cpf"
+                      value={cad.cpf}
+                      onChange={(e) => setCad({ ...cad, cpf: formatCPF(e.target.value) })}
+                      placeholder="000.000.000-00"
+                    />
+                  </div>
+                  <div className="col-span-6 space-y-2">
+                    <Label>Telefone</Label>
+                    <Input value={formatPhone(cad.telefone)} onChange={(e) => setCad({ ...cad, telefone: e.target.value })} />
+                  </div>
+                  <div className="col-span-6 space-y-2">
+                    <Label>WhatsApp</Label>
+                    <Input value={formatPhone(cad.whatsapp)} onChange={(e) => setCad({ ...cad, whatsapp: e.target.value })} />
+                  </div>
+                  <div className="col-span-12 space-y-2">
+                    <Label>E-mail</Label>
+                    <Input type="email" value={cad.email} onChange={(e) => setCad({ ...cad, email: e.target.value })} />
+                  </div>
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold mb-2">Endereço</h3>
+                  <EnderecoFields value={enderecoValue} onChange={(v) => setCad({ ...cad, ...v })} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Ponto de Referência</Label>
+                  <Textarea rows={2} value={cad.ponto_referencia}
+                    onChange={(e) => setCad({ ...cad, ponto_referencia: e.target.value })}
+                    placeholder="Ex: próximo à padaria, portão azul..." />
+                </div>
+                <div className="rounded-md bg-muted p-3 text-sm">
+                  Sua <strong>senha inicial</strong> será <strong>123456</strong>. Você poderá trocá-la no primeiro acesso.
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setIdentStep("phone")} disabled={identLoading}>Voltar</Button>
+                <Button onClick={onSubmitCadastro} disabled={identLoading}>
+                  {identLoading ? "Enviando..." : "Cadastrar e enviar pedido"}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
