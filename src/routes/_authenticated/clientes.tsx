@@ -99,6 +99,7 @@ function ClientesPage() {
   function startNew() {
     setEditId(null);
     setForm({ ...empty });
+    setEnderecosExtras([]);
     setOpen(true);
   }
 
@@ -126,6 +127,12 @@ function ClientesPage() {
       cidade: data.cidade ?? "",
       uf: data.uf ?? "",
     });
+    const { data: extras } = await supabase
+      .from("cliente_enderecos")
+      .select("*")
+      .eq("cliente_id", c.id)
+      .order("created_at", { ascending: true });
+    setEnderecosExtras(extras ?? []);
     setOpen(true);
   }
 
