@@ -118,6 +118,10 @@ function FazerPedido() {
   const categorias: Cat[] = (dadosPublicos?.categorias ?? []) as Cat[];
   const subcategorias: Sub[] = (dadosPublicos?.subcategorias ?? []) as Sub[];
   const taxaEntrega = Number(dadosPublicos?.taxaEntrega ?? 0);
+  const distanciaMaximaKm = Number(dadosPublicos?.distanciaMaximaKm ?? 0);
+  const enderecoDeposito = dadosPublicos?.enderecoDeposito ?? null;
+  const [foraAreaOpen, setForaAreaOpen] = useState(false);
+
 
   // 2) Info do cliente autenticado (se houver)
   const { data: clienteInfo } = useQuery({
