@@ -220,7 +220,7 @@ function FazerPedido() {
   }
 
   // Envia o pedido para pedidos_app + notificacoes (requer usuário autenticado)
-  async function enviarPedidoAutenticado() {
+  async function enviarPedidoAutenticado(endereco: EnderecoEntrega) {
     if (Object.keys(cart).length === 0) throw new Error("Seu carrinho está vazio.");
     if (!formaPagto) throw new Error("Selecione a forma de pagamento.");
     const troco = formaPagto === "dinheiro" ? Number(trocoPara.replace(",", ".")) || 0 : 0;
@@ -235,16 +235,16 @@ function FazerPedido() {
     if (prof?.cpf) {
       const { data: c } = await supabase
         .from("clientes")
-        .select("id, nome, telefone, logradouro, numero, complemento, bairro, cidade, uf, cep, ponto_referencia")
+        .select("id, nome, telefone")
         .eq("cpf", prof.cpf).maybeSingle();
       if (c) ci = { ...(c as any), cpf: prof.cpf };
     }
 
-    // Verifica distância entre depósito e cliente (se houver limite configurado)
-    if (distanciaMaximaKm > 0 && enderecoDeposito?.logradouro && ci.logradouro) {
+    // Verifica distância entre depósito e o endereço escolhido
+    if (distanciaMaximaKm > 0 && enderecoDeposito?.logradouro && endereco.logradouro) {
       const dist = await calcularDistanciaKm(enderecoDeposito, {
-        cep: ci.cep, logradouro: ci.logradouro, numero: ci.numero,
-        bairro: ci.bairro, cidade: ci.cidade, uf: ci.uf,
+        cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
+        bairro: endereco.bairro, cidade: endereco.cidade, uf: endereco.uf,
       });
       if (dist !== null && dist > distanciaMaximaKm) {
         setForaAreaOpen(true);
@@ -252,15 +252,14 @@ function FazerPedido() {
       }
     }
 
-
     const itensJson = Object.values(cart).map((it) => ({
       produto_id: it.id, descricao: it.descricao, unidade: it.unidade, quantidade: it.qtd, preco: it.preco,
     }));
     const { error } = await supabase.from("pedidos_app").insert({
       cliente_id: ci.id ?? null, cliente_nome: ci.nome ?? "Cliente", cliente_telefone: ci.telefone ?? null,
-      cliente_cep: ci.cep ?? null, cliente_logradouro: ci.logradouro ?? null, cliente_numero: ci.numero ?? null,
-      cliente_complemento: ci.complemento ?? null, cliente_bairro: ci.bairro ?? null, cliente_cidade: ci.cidade ?? null,
-      cliente_uf: ci.uf ?? null, cliente_ponto_referencia: ci.ponto_referencia ?? null,
+      cliente_cep: endereco.cep, cliente_logradouro: endereco.logradouro, cliente_numero: endereco.numero,
+      cliente_complemento: endereco.complemento, cliente_bairro: endereco.bairro, cliente_cidade: endereco.cidade,
+      cliente_uf: endereco.uf, cliente_ponto_referencia: endereco.ponto_referencia,
       itens: itensJson, total, taxa_entrega: Number(taxaEntrega || 0), status: "pendente",
       forma_pagamento: formaPagto, troco_para: troco,
     } as any);
@@ -276,11 +275,11 @@ function FazerPedido() {
 
   const submittingRef = useRef(false);
   const enviarMut = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (endereco: EnderecoEntrega) => {
       if (submittingRef.current) throw new Error("Já enviando...");
       submittingRef.current = true;
       try {
-        await enviarPedidoAutenticado();
+        await enviarPedidoAutenticado(endereco);
       } finally {
         setTimeout(() => { submittingRef.current = false; }, 1500);
       }
@@ -290,6 +289,7 @@ function FazerPedido() {
       setCart({});
       setFormaPagto("");
       setTrocoPara("");
+      setAddrOpen(false);
       navigate({ to: "/portal/pedidos" });
     },
     onError: (err: any) => {
