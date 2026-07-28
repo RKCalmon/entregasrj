@@ -170,11 +170,33 @@ function EntregasPage() {
     setDestinatario(c.nome ?? "");
     setTelefone(c.telefone ?? "");
     setReferencia(c.ponto_referencia ?? "");
+    setEnderecoSelecionado("principal");
     setEndereco({
       cep: c.cep ?? "", logradouro: c.logradouro ?? "", numero: c.numero ?? "",
       complemento: c.complemento ?? "", bairro: c.bairro ?? "", cidade: c.cidade ?? "", uf: c.uf ?? "",
     });
   }, [clienteId, clientes]);
+
+  function aplicarEnderecoSelecionado(key: string) {
+    setEnderecoSelecionado(key);
+    if (key === "principal") {
+      const c: any = (clientes as any[]).find((x) => x.id === clienteId);
+      if (!c) return;
+      setReferencia(c.ponto_referencia ?? "");
+      setEndereco({
+        cep: c.cep ?? "", logradouro: c.logradouro ?? "", numero: c.numero ?? "",
+        complemento: c.complemento ?? "", bairro: c.bairro ?? "", cidade: c.cidade ?? "", uf: c.uf ?? "",
+      });
+      return;
+    }
+    const e: any = (enderecosCliente as any[]).find((x) => x.id === key);
+    if (!e) return;
+    setReferencia(e.ponto_referencia ?? "");
+    setEndereco({
+      cep: e.cep ?? "", logradouro: e.logradouro ?? "", numero: e.numero ?? "",
+      complemento: e.complemento ?? "", bairro: e.bairro ?? "", cidade: e.cidade ?? "", uf: e.uf ?? "",
+    });
+  }
 
   // Pré-preenche a partir de um pedido do App (?pedido=uuid)
   useEffect(() => {
