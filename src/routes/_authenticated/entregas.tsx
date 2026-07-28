@@ -88,18 +88,27 @@ function EntregasPage() {
   });
 
   const { data: taxaCfg } = useQuery({
-    queryKey: ["taxa_entrega_padrao"],
+    queryKey: ["entrega_config"],
     queryFn: async () => {
       const { data } = await supabase
         .from("empresa_config")
-        .select("taxa_entrega_padrao")
+        .select("taxa_entrega_padrao, distancia_maxima_km")
         .eq("id", true)
         .maybeSingle();
-      return Number((data as any)?.taxa_entrega_padrao ?? 0);
+      return {
+        taxa: Number((data as any)?.taxa_entrega_padrao ?? 0),
+        distancia: Number((data as any)?.distancia_maxima_km ?? 0),
+      };
     },
   });
   const [taxaPadrao, setTaxaPadrao] = useState<number>(0);
-  useEffect(() => { if (typeof taxaCfg === "number") setTaxaPadrao(taxaCfg); }, [taxaCfg]);
+  const [distanciaMax, setDistanciaMax] = useState<number>(0);
+  useEffect(() => {
+    if (taxaCfg) {
+      setTaxaPadrao(taxaCfg.taxa);
+      setDistanciaMax(taxaCfg.distancia);
+    }
+  }, [taxaCfg]);
   async function salvarTaxaPadrao(v: number) {
     setTaxaPadrao(v);
     const { error } = await supabase
@@ -107,8 +116,18 @@ function EntregasPage() {
       .update({ taxa_entrega_padrao: v } as any)
       .eq("id", true);
     if (error) toast.error(error.message);
-    else qc.invalidateQueries({ queryKey: ["taxa_entrega_padrao"] });
+    else qc.invalidateQueries({ queryKey: ["entrega_config"] });
   }
+  async function salvarDistanciaMax(v: number) {
+    setDistanciaMax(v);
+    const { error } = await supabase
+      .from("empresa_config")
+      .update({ distancia_maxima_km: v } as any)
+      .eq("id", true);
+    if (error) toast.error(error.message);
+    else qc.invalidateQueries({ queryKey: ["entrega_config"] });
+  }
+
 
   const { data: entregas = [] } = useQuery({
     queryKey: ["entregas"],
@@ -272,14 +291,28 @@ function EntregasPage() {
       <PageHeader title="Entregas" description="Pedidos com endereço de entrega." actions={<Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Nova entrega</Button>} />
 
       <Card className="mb-4">
-        <CardContent className="p-3 flex items-center gap-3">
+        <CardContent className="p-3 flex flex-wrap items-center gap-3">
           <Label className="text-sm whitespace-nowrap">Taxa de entrega (padrão)</Label>
           <div className="w-40">
             <CurrencyInput value={String(taxaPadrao)} onChange={(n) => salvarTaxaPadrao(Number(n) || 0)} />
           </div>
-          <p className="text-xs text-muted-foreground">Aparece no app do cliente e é somada ao pedido. O operador pode alterar por venda.</p>
+          <Label className="text-sm whitespace-nowrap ml-2">Distância máxima (km)</Label>
+          <div className="w-32">
+            <Input
+              type="number"
+              min={0}
+              step="0.1"
+              value={distanciaMax}
+              onChange={(e) => setDistanciaMax(Number(e.target.value) || 0)}
+              onBlur={(e) => salvarDistanciaMax(Number(e.target.value) || 0)}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground flex-1 min-w-[200px]">
+            Taxa aparece no app do cliente. Pedidos com endereço fora da distância máxima são bloqueados (0 = sem limite).
+          </p>
         </CardContent>
       </Card>
+
 
       {!caixa && (
         <Card className="mb-4 border-amber-500/40 bg-amber-50/40">

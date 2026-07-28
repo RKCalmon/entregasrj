@@ -34,7 +34,16 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
+import { calcularDistanciaKm } from "@/lib/distancia-entrega";
 import { toast } from "sonner";
+
+class ForaDaAreaError extends Error {
+  constructor() {
+    super("fora_da_area");
+    this.name = "ForaDaAreaError";
+  }
+}
+
 
 export const Route = createFileRoute("/portal/pedido")({
   head: () => ({ meta: [{ title: "Fazer pedido — Minha conta" }] }),
@@ -109,6 +118,10 @@ function FazerPedido() {
   const categorias: Cat[] = (dadosPublicos?.categorias ?? []) as Cat[];
   const subcategorias: Sub[] = (dadosPublicos?.subcategorias ?? []) as Sub[];
   const taxaEntrega = Number(dadosPublicos?.taxaEntrega ?? 0);
+  const distanciaMaximaKm = Number(dadosPublicos?.distanciaMaximaKm ?? 0);
+  const enderecoDeposito = dadosPublicos?.enderecoDeposito ?? null;
+  const [foraAreaOpen, setForaAreaOpen] = useState(false);
+
 
   // 2) Info do cliente autenticado (se houver)
   const { data: clienteInfo } = useQuery({
@@ -203,6 +216,19 @@ function FazerPedido() {
       if (c) ci = { ...(c as any), cpf: prof.cpf };
     }
 
+    // Verifica distância entre depósito e cliente (se houver limite configurado)
+    if (distanciaMaximaKm > 0 && enderecoDeposito?.logradouro && ci.logradouro) {
+      const dist = await calcularDistanciaKm(enderecoDeposito, {
+        cep: ci.cep, logradouro: ci.logradouro, numero: ci.numero,
+        bairro: ci.bairro, cidade: ci.cidade, uf: ci.uf,
+      });
+      if (dist !== null && dist > distanciaMaximaKm) {
+        setForaAreaOpen(true);
+        throw new ForaDaAreaError();
+      }
+    }
+
+
     const itensJson = Object.values(cart).map((it) => ({
       produto_id: it.id, descricao: it.descricao, unidade: it.unidade, quantidade: it.qtd, preco: it.preco,
     }));
@@ -242,7 +268,11 @@ function FazerPedido() {
       setTrocoPara("");
       navigate({ to: "/portal/pedidos" });
     },
-    onError: (err: any) => toast.error(err?.message ?? "Erro ao enviar o pedido"),
+    onError: (err: any) => {
+      if (err instanceof ForaDaAreaError) return; // dialog already shown
+      toast.error(err?.message ?? "Erro ao enviar o pedido");
+    },
+
   });
 
   // Valida entradas de pagamento antes de abrir a identificação
@@ -301,7 +331,9 @@ function FazerPedido() {
       setCart({}); setFormaPagto(""); setTrocoPara("");
       navigate({ to: "/portal/pedidos" });
     } catch (err: any) {
+      if (err instanceof ForaDaAreaError) { setIdentOpen(false); return; }
       toast.error(err?.message ?? "Não foi possível enviar o pedido.");
+
     } finally {
       setIdentLoading(false);
     }
@@ -343,7 +375,9 @@ function FazerPedido() {
       setCart({}); setFormaPagto(""); setTrocoPara("");
       navigate({ to: "/portal/pedidos" });
     } catch (err: any) {
+      if (err instanceof ForaDaAreaError) { setIdentOpen(false); return; }
       toast.error(err?.message ?? "Não foi possível concluir o cadastro.");
+
     } finally {
       setIdentLoading(false);
     }
@@ -739,6 +773,21 @@ function FazerPedido() {
           )}
         </DialogContent>
       </Dialog>
+
+      <Dialog open={foraAreaOpen} onOpenChange={setForaAreaOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Fora da área de entrega</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm">
+            Agradecemos o seu pedido, mas ainda não estamos fazendo entregas na sua região.
+          </p>
+          <DialogFooter>
+            <Button onClick={() => setForaAreaOpen(false)}>Ok</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
+
   );
 }

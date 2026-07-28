@@ -23,10 +23,11 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" }).handler
         .order("nome"),
       supabaseAdmin
         .from("empresa_config")
-        .select("taxa_entrega_padrao")
+        .select("taxa_entrega_padrao, distancia_maxima_km, cep, logradouro, numero, bairro, cidade, uf")
         .eq("id", true)
         .maybeSingle(),
     ]);
+    const empData = (emp.data as any) ?? {};
     return {
       produtos: (prod.data ?? []) as Array<{
         id: string;
@@ -43,7 +44,17 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" }).handler
         nome: string;
         categoria_id: string;
       }>,
-      taxaEntrega: Number((emp.data as any)?.taxa_entrega_padrao ?? 0),
+      taxaEntrega: Number(empData.taxa_entrega_padrao ?? 0),
+      distanciaMaximaKm: Number(empData.distancia_maxima_km ?? 0),
+      enderecoDeposito: {
+        cep: empData.cep ?? null,
+        logradouro: empData.logradouro ?? null,
+        numero: empData.numero ?? null,
+        bairro: empData.bairro ?? null,
+        cidade: empData.cidade ?? null,
+        uf: empData.uf ?? null,
+      },
     };
   },
 );
+
