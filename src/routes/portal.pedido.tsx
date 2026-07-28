@@ -165,6 +165,44 @@ function FazerPedido() {
     },
   });
 
+  // 3) Endereços adicionais do cliente
+  const clienteId = (clienteInfo as any)?.id as string | undefined;
+  const { data: enderecosExtras = [], refetch: refetchEnderecos } = useQuery({
+    queryKey: ["portal-enderecos", clienteId],
+    enabled: !!clienteId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("cliente_enderecos" as any)
+        .select("*")
+        .eq("cliente_id", clienteId!)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as any[];
+    },
+  });
+
+  const enderecosDisponiveis: EnderecoEntrega[] = useMemo(() => {
+    const list: EnderecoEntrega[] = [];
+    const ci: any = clienteInfo;
+    if (ci?.logradouro) {
+      list.push({
+        rotulo: "Endereço principal",
+        cep: ci.cep ?? null, logradouro: ci.logradouro ?? null, numero: ci.numero ?? null,
+        complemento: ci.complemento ?? null, bairro: ci.bairro ?? null, cidade: ci.cidade ?? null,
+        uf: ci.uf ?? null, ponto_referencia: ci.ponto_referencia ?? null,
+      });
+    }
+    for (const e of enderecosExtras) {
+      list.push({
+        id: e.id, rotulo: e.rotulo ?? null,
+        cep: e.cep, logradouro: e.logradouro, numero: e.numero,
+        complemento: e.complemento, bairro: e.bairro, cidade: e.cidade,
+        uf: e.uf, ponto_referencia: e.ponto_referencia,
+      });
+    }
+    return list;
+  }, [clienteInfo, enderecosExtras]);
+
   const catsComProdutos = useMemo(() => {
     const catIds = new Set(produtos.map((p) => p.categoria_id).filter(Boolean) as string[]);
     return categorias
