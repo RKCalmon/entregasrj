@@ -229,7 +229,11 @@ function FazerPedido() {
   const total = subtotal + Number(taxaEntrega || 0);
   const totalItens = Object.values(cart).reduce((s, i) => s + i.qtd, 0);
 
-  function precoDe(p: Prod) { return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda); }
+  function precoDe(p: Prod) {
+    if (temperatura === "gelada") return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda);
+    return Number(p.preco_venda) > 0 ? Number(p.preco_venda) : Number(p.preco_loja);
+  }
+
   function add(p: Prod) {
     setCart((c) => {
       const cur = c[p.id]; const preco = precoDe(p);
