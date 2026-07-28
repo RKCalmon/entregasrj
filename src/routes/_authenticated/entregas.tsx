@@ -174,7 +174,10 @@ function EntregasPage() {
         .maybeSingle();
       if (cancel || !p) return;
       const pAny = p as any;
-      if (pAny.cliente_id) setClienteId(pAny.cliente_id);
+      if (pAny.cliente_id) {
+        skipClienteAutofillRef.current = true;
+        setClienteId(pAny.cliente_id);
+      }
       setDestinatario(pAny.cliente_nome ?? "");
       setTelefone(pAny.cliente_telefone ?? "");
       setReferencia(pAny.cliente_ponto_referencia ?? "");
