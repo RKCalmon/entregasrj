@@ -112,8 +112,10 @@ function FazerPedido() {
 
   const [cart, setCart] = useState<Record<string, CartItem>>({});
   const [view, setView] = useState<View>({ kind: "categorias" });
+  const [temperatura, setTemperatura] = useState<"sem_gelo" | "gelada" | null>(null);
   const [formaPagto, setFormaPagto] = useState<string>("");
   const [trocoPara, setTrocoPara] = useState<string>("");
+
 
   // Identificação (anônimo)
   const [identOpen, setIdentOpen] = useState(false);
