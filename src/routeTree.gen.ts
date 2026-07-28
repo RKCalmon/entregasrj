@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as PortalPedidoRouteImport } from './routes/portal.pedido'
 import { Route as AuthenticatedTrocarSenhaRouteImport } from './routes/_authenticated/trocar-senha'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as AuthenticatedProdutosRouteImport } from './routes/_authenticated/produtos'
@@ -30,7 +31,6 @@ import { Route as AuthenticatedCargosRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedCaixaRouteImport } from './routes/_authenticated/caixa'
 import { Route as AuthenticatedPortalIndexRouteImport } from './routes/_authenticated/portal.index'
 import { Route as AuthenticatedPortalPedidosRouteImport } from './routes/_authenticated/portal.pedidos'
-import { Route as AuthenticatedPortalPedidoRouteImport } from './routes/_authenticated/portal.pedido'
 import { Route as AuthenticatedPortalDadosRouteImport } from './routes/_authenticated/portal.dados'
 import { Route as AuthenticatedPortalContaRouteImport } from './routes/_authenticated/portal.conta'
 
@@ -47,6 +47,11 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const PortalPedidoRoute = PortalPedidoRouteImport.update({
+  id: '/portal/pedido',
+  path: '/portal/pedido',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedTrocarSenhaRoute =
   AuthenticatedTrocarSenhaRouteImport.update({
@@ -143,12 +148,6 @@ const AuthenticatedPortalPedidosRoute =
     path: '/pedidos',
     getParentRoute: () => AuthenticatedPortalRoute,
   } as any)
-const AuthenticatedPortalPedidoRoute =
-  AuthenticatedPortalPedidoRouteImport.update({
-    id: '/pedido',
-    path: '/pedido',
-    getParentRoute: () => AuthenticatedPortalRoute,
-  } as any)
 const AuthenticatedPortalDadosRoute =
   AuthenticatedPortalDadosRouteImport.update({
     id: '/dados',
@@ -181,9 +180,9 @@ export interface FileRoutesByFullPath {
   '/produtos': typeof AuthenticatedProdutosRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
+  '/portal/pedido': typeof PortalPedidoRoute
   '/portal/conta': typeof AuthenticatedPortalContaRoute
   '/portal/dados': typeof AuthenticatedPortalDadosRoute
-  '/portal/pedido': typeof AuthenticatedPortalPedidoRoute
   '/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
   '/portal/': typeof AuthenticatedPortalIndexRoute
 }
@@ -204,10 +203,10 @@ export interface FileRoutesByTo {
   '/produtos': typeof AuthenticatedProdutosRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
+  '/portal/pedido': typeof PortalPedidoRoute
   '/': typeof AuthenticatedIndexRoute
   '/portal/conta': typeof AuthenticatedPortalContaRoute
   '/portal/dados': typeof AuthenticatedPortalDadosRoute
-  '/portal/pedido': typeof AuthenticatedPortalPedidoRoute
   '/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
   '/portal': typeof AuthenticatedPortalIndexRoute
 }
@@ -231,10 +230,10 @@ export interface FileRoutesById {
   '/_authenticated/produtos': typeof AuthenticatedProdutosRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/_authenticated/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
+  '/portal/pedido': typeof PortalPedidoRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/portal/conta': typeof AuthenticatedPortalContaRoute
   '/_authenticated/portal/dados': typeof AuthenticatedPortalDadosRoute
-  '/_authenticated/portal/pedido': typeof AuthenticatedPortalPedidoRoute
   '/_authenticated/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
   '/_authenticated/portal/': typeof AuthenticatedPortalIndexRoute
 }
@@ -259,9 +258,9 @@ export interface FileRouteTypes {
     | '/produtos'
     | '/relatorios'
     | '/trocar-senha'
+    | '/portal/pedido'
     | '/portal/conta'
     | '/portal/dados'
-    | '/portal/pedido'
     | '/portal/pedidos'
     | '/portal/'
   fileRoutesByTo: FileRoutesByTo
@@ -282,10 +281,10 @@ export interface FileRouteTypes {
     | '/produtos'
     | '/relatorios'
     | '/trocar-senha'
+    | '/portal/pedido'
     | '/'
     | '/portal/conta'
     | '/portal/dados'
-    | '/portal/pedido'
     | '/portal/pedidos'
     | '/portal'
   id:
@@ -308,10 +307,10 @@ export interface FileRouteTypes {
     | '/_authenticated/produtos'
     | '/_authenticated/relatorios'
     | '/_authenticated/trocar-senha'
+    | '/portal/pedido'
     | '/_authenticated/'
     | '/_authenticated/portal/conta'
     | '/_authenticated/portal/dados'
-    | '/_authenticated/portal/pedido'
     | '/_authenticated/portal/pedidos'
     | '/_authenticated/portal/'
   fileRoutesById: FileRoutesById
@@ -319,6 +318,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  PortalPedidoRoute: typeof PortalPedidoRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -343,6 +343,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/portal/pedido': {
+      id: '/portal/pedido'
+      path: '/portal/pedido'
+      fullPath: '/portal/pedido'
+      preLoaderRoute: typeof PortalPedidoRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_authenticated/trocar-senha': {
       id: '/_authenticated/trocar-senha'
@@ -470,13 +477,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPortalPedidosRouteImport
       parentRoute: typeof AuthenticatedPortalRoute
     }
-    '/_authenticated/portal/pedido': {
-      id: '/_authenticated/portal/pedido'
-      path: '/pedido'
-      fullPath: '/portal/pedido'
-      preLoaderRoute: typeof AuthenticatedPortalPedidoRouteImport
-      parentRoute: typeof AuthenticatedPortalRoute
-    }
     '/_authenticated/portal/dados': {
       id: '/_authenticated/portal/dados'
       path: '/dados'
@@ -497,7 +497,6 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedPortalRouteChildren {
   AuthenticatedPortalContaRoute: typeof AuthenticatedPortalContaRoute
   AuthenticatedPortalDadosRoute: typeof AuthenticatedPortalDadosRoute
-  AuthenticatedPortalPedidoRoute: typeof AuthenticatedPortalPedidoRoute
   AuthenticatedPortalPedidosRoute: typeof AuthenticatedPortalPedidosRoute
   AuthenticatedPortalIndexRoute: typeof AuthenticatedPortalIndexRoute
 }
@@ -505,7 +504,6 @@ interface AuthenticatedPortalRouteChildren {
 const AuthenticatedPortalRouteChildren: AuthenticatedPortalRouteChildren = {
   AuthenticatedPortalContaRoute: AuthenticatedPortalContaRoute,
   AuthenticatedPortalDadosRoute: AuthenticatedPortalDadosRoute,
-  AuthenticatedPortalPedidoRoute: AuthenticatedPortalPedidoRoute,
   AuthenticatedPortalPedidosRoute: AuthenticatedPortalPedidosRoute,
   AuthenticatedPortalIndexRoute: AuthenticatedPortalIndexRoute,
 }
@@ -559,6 +557,7 @@ const AuthenticatedRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  PortalPedidoRoute: PortalPedidoRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
