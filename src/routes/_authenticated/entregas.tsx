@@ -291,14 +291,28 @@ function EntregasPage() {
       <PageHeader title="Entregas" description="Pedidos com endereço de entrega." actions={<Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Nova entrega</Button>} />
 
       <Card className="mb-4">
-        <CardContent className="p-3 flex items-center gap-3">
+        <CardContent className="p-3 flex flex-wrap items-center gap-3">
           <Label className="text-sm whitespace-nowrap">Taxa de entrega (padrão)</Label>
           <div className="w-40">
             <CurrencyInput value={String(taxaPadrao)} onChange={(n) => salvarTaxaPadrao(Number(n) || 0)} />
           </div>
-          <p className="text-xs text-muted-foreground">Aparece no app do cliente e é somada ao pedido. O operador pode alterar por venda.</p>
+          <Label className="text-sm whitespace-nowrap ml-2">Distância máxima (km)</Label>
+          <div className="w-32">
+            <Input
+              type="number"
+              min={0}
+              step="0.1"
+              value={distanciaMax}
+              onChange={(e) => setDistanciaMax(Number(e.target.value) || 0)}
+              onBlur={(e) => salvarDistanciaMax(Number(e.target.value) || 0)}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground flex-1 min-w-[200px]">
+            Taxa aparece no app do cliente. Pedidos com endereço fora da distância máxima são bloqueados (0 = sem limite).
+          </p>
         </CardContent>
       </Card>
+
 
       {!caixa && (
         <Card className="mb-4 border-amber-500/40 bg-amber-50/40">
