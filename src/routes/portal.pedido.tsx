@@ -124,6 +124,15 @@ function FazerPedido() {
   const [identLoading, setIdentLoading] = useState(false);
   const [cad, setCad] = useState({ ...emptyCadastro });
 
+  // Confirmação de endereço de entrega
+  const [addrOpen, setAddrOpen] = useState(false);
+  const [addrStep, setAddrStep] = useState<"select" | "novo">("select");
+  const [novoEnd, setNovoEnd] = useState<EnderecoData & { ponto_referencia: string; rotulo: string }>({
+    ...emptyEndereco, ponto_referencia: "", rotulo: "",
+  });
+  const [novoCepLoading, setNovoCepLoading] = useState(false);
+  const [salvandoEndereco, setSalvandoEndereco] = useState(false);
+
   // 1) Dados públicos para catálogo (funciona logado ou não)
   const { data: dadosPublicos, isLoading: loadingPub } = useQuery({
     queryKey: ["portal-pedido-publico"],
