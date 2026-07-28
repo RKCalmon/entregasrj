@@ -333,9 +333,11 @@ function FazerPedido() {
       setCart({});
       setFormaPagto("");
       setTrocoPara("");
+      setTemperatura(null);
       setAddrOpen(false);
       navigate({ to: "/portal/pedidos" });
     },
+
     onError: (err: any) => {
       if (err instanceof ForaDaAreaError) return; // dialog already shown
       toast.error(err?.message ?? "Erro ao enviar o pedido");
