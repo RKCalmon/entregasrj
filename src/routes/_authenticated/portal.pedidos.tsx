@@ -270,7 +270,9 @@ function MeusPedidos() {
                     </p>
                   </div>
                   <div className="flex flex-col items-end gap-1">
-                    <Badge variant={p.status === "finalizada" ? "default" : "secondary"} className="capitalize">{p.status}</Badge>
+                    <Badge className={p.status === "finalizada" ? "bg-sky-500 text-white hover:bg-sky-500" : ""} variant={p.status === "finalizada" ? "default" : "secondary"}>
+                      {p.status === "finalizada" ? "Pedido enviado" : p.status}
+                    </Badge>
                     <span className="font-bold">{fmt(Number(p.total))}</span>
                   </div>
                 </div>
