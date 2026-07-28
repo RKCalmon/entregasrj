@@ -216,6 +216,19 @@ function FazerPedido() {
       if (c) ci = { ...(c as any), cpf: prof.cpf };
     }
 
+    // Verifica distância entre depósito e cliente (se houver limite configurado)
+    if (distanciaMaximaKm > 0 && enderecoDeposito?.logradouro && ci.logradouro) {
+      const dist = await calcularDistanciaKm(enderecoDeposito, {
+        cep: ci.cep, logradouro: ci.logradouro, numero: ci.numero,
+        bairro: ci.bairro, cidade: ci.cidade, uf: ci.uf,
+      });
+      if (dist !== null && dist > distanciaMaximaKm) {
+        setForaAreaOpen(true);
+        throw new ForaDaAreaError();
+      }
+    }
+
+
     const itensJson = Object.values(cart).map((it) => ({
       produto_id: it.id, descricao: it.descricao, unidade: it.unidade, quantidade: it.qtd, preco: it.preco,
     }));
