@@ -883,6 +883,147 @@ function FazerPedido() {
         </DialogContent>
       </Dialog>
 
+
+      {/* Confirmação de endereço de entrega */}
+      <Dialog open={addrOpen} onOpenChange={(v) => !enviarMut.isPending && !salvandoEndereco && setAddrOpen(v)}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          {addrStep === "select" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Confirmar endereço de entrega</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3">
+                {enderecosDisponiveis.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Você ainda não tem endereço cadastrado. Cadastre um novo endereço para receber seu pedido.
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Confirme onde deseja receber o pedido:
+                  </p>
+                )}
+                {enderecosDisponiveis.map((e, idx) => (
+                  <Card key={e.id ?? `principal-${idx}`}>
+                    <CardContent className="p-3 space-y-2">
+                      <div className="flex items-start gap-2">
+                        <MapPin className="h-4 w-4 mt-0.5 text-primary shrink-0" />
+                        <div className="flex-1 text-sm">
+                          {e.rotulo && <p className="font-semibold">{e.rotulo}</p>}
+                          <p>{e.logradouro}, {e.numero}{e.complemento ? ` — ${e.complemento}` : ""}</p>
+                          <p className="text-muted-foreground">{e.bairro} — {e.cidade}/{e.uf}{e.cep ? ` — CEP ${formatCEP(e.cep)}` : ""}</p>
+                          {e.ponto_referencia && <p className="text-xs text-muted-foreground">Ref: {e.ponto_referencia}</p>}
+                        </div>
+                      </div>
+                      <Button
+                        className="w-full"
+                        disabled={enviarMut.isPending}
+                        onClick={() => enviarMut.mutate(e)}
+                      >
+                        Confirmar endereço
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ))}
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  disabled={enviarMut.isPending}
+                  onClick={() => setAddrStep("novo")}
+                >
+                  Entregar em outro endereço
+                </Button>
+              </div>
+              <DialogFooter>
+                <Button variant="ghost" onClick={() => setAddrOpen(false)} disabled={enviarMut.isPending}>
+                  Cancelar
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+
+          {addrStep === "novo" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Novo endereço de entrega</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Informe o CEP e complete os dados. Todos os campos são obrigatórios.
+                </p>
+                <div className="grid grid-cols-12 gap-3">
+                  <div className="col-span-12 md:col-span-4 space-y-2">
+                    <Label>CEP *</Label>
+                    <Input
+                      inputMode="numeric"
+                      value={novoEnd.cep}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, cep: formatCEP(e.target.value) })}
+                      onBlur={onNovoCepBlur}
+                      placeholder="00000-000"
+                      disabled={novoCepLoading}
+                      autoFocus
+                    />
+                  </div>
+                  <div className="col-span-12 md:col-span-8 space-y-2">
+                    <Label>Rótulo (opcional)</Label>
+                    <Input
+                      value={novoEnd.rotulo}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, rotulo: e.target.value })}
+                      placeholder="Ex.: casa da minha mãe"
+                    />
+                  </div>
+                  <div className="col-span-12 space-y-2">
+                    <Label>Logradouro *</Label>
+                    <Input value={novoEnd.logradouro}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, logradouro: e.target.value })} />
+                  </div>
+                  <div className="col-span-6 md:col-span-3 space-y-2">
+                    <Label>Número *</Label>
+                    <Input value={novoEnd.numero}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, numero: e.target.value })} />
+                  </div>
+                  <div className="col-span-6 md:col-span-5 space-y-2">
+                    <Label>Complemento</Label>
+                    <Input value={novoEnd.complemento}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, complemento: e.target.value })} />
+                  </div>
+                  <div className="col-span-12 md:col-span-4 space-y-2">
+                    <Label>Bairro *</Label>
+                    <Input value={novoEnd.bairro}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, bairro: e.target.value })} />
+                  </div>
+                  <div className="col-span-8 md:col-span-4 space-y-2">
+                    <Label>Cidade *</Label>
+                    <Input value={novoEnd.cidade}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, cidade: e.target.value })} />
+                  </div>
+                  <div className="col-span-4 md:col-span-2 space-y-2">
+                    <Label>UF *</Label>
+                    <Input maxLength={2} value={novoEnd.uf}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, uf: e.target.value.toUpperCase() })} />
+                  </div>
+                  <div className="col-span-12 space-y-2">
+                    <Label>Ponto de referência *</Label>
+                    <Textarea rows={2} value={novoEnd.ponto_referencia}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, ponto_referencia: e.target.value })}
+                      placeholder="Ex.: próximo à padaria, portão azul..." />
+                  </div>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setAddrStep("select")}
+                  disabled={enviarMut.isPending || salvandoEndereco}>
+                  Voltar
+                </Button>
+                <Button onClick={salvarNovoEnderecoEEnviar}
+                  disabled={enviarMut.isPending || salvandoEndereco}>
+                  {(enviarMut.isPending || salvandoEndereco) ? "Enviando..." : "Salvar endereço e enviar pedido"}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={foraAreaOpen} onOpenChange={setForaAreaOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
