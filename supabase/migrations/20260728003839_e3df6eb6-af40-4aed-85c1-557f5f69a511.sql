@@ -1,0 +1,1 @@
+ALTER TABLE public.empresa_config ADD COLUMN IF NOT EXISTS distancia_maxima_km numeric NOT NULL DEFAULT 0;

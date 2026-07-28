@@ -400,6 +400,7 @@ export type Database = {
           complemento: string | null
           created_at: string
           data_limite_acesso: string | null
+          distancia_maxima_km: number
           email: string | null
           id: boolean
           logo_url: string | null
@@ -422,6 +423,7 @@ export type Database = {
           complemento?: string | null
           created_at?: string
           data_limite_acesso?: string | null
+          distancia_maxima_km?: number
           email?: string | null
           id?: boolean
           logo_url?: string | null
@@ -444,6 +446,7 @@ export type Database = {
           complemento?: string | null
           created_at?: string
           data_limite_acesso?: string | null
+          distancia_maxima_km?: number
           email?: string | null
           id?: boolean
           logo_url?: string | null
