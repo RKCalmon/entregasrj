@@ -146,6 +146,11 @@ function EntregasPage() {
 
   useEffect(() => {
     if (!clienteId) return;
+    if (skipClienteAutofillRef.current) {
+      // Endereço veio de um pedido do App — respeita o snapshot escolhido pelo cliente.
+      skipClienteAutofillRef.current = false;
+      return;
+    }
     const c: any = (clientes as any[]).find((x) => x.id === clienteId);
     if (!c) return;
     setDestinatario(c.nome ?? "");
