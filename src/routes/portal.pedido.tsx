@@ -355,15 +355,10 @@ function FazerPedido() {
       if (error) { toast.error("Senha incorreta."); return; }
       toast.success("Bem-vindo!");
       setIdentOpen(false);
-      // envia o pedido agora que está autenticado
-      await enviarPedidoAutenticado();
-      toast.success("Pedido enviado! O depósito foi avisado.");
-      setCart({}); setFormaPagto(""); setTrocoPara("");
-      navigate({ to: "/portal/pedidos" });
+      // agora que está autenticado, abre confirmação de endereço
+      abrirConfirmacaoEndereco();
     } catch (err: any) {
-      if (err instanceof ForaDaAreaError) { setIdentOpen(false); return; }
-      toast.error(err?.message ?? "Não foi possível enviar o pedido.");
-
+      toast.error(err?.message ?? "Não foi possível entrar.");
     } finally {
       setIdentLoading(false);
     }
