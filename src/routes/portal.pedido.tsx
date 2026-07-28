@@ -268,7 +268,11 @@ function FazerPedido() {
       setTrocoPara("");
       navigate({ to: "/portal/pedidos" });
     },
-    onError: (err: any) => toast.error(err?.message ?? "Erro ao enviar o pedido"),
+    onError: (err: any) => {
+      if (err instanceof ForaDaAreaError) return; // dialog already shown
+      toast.error(err?.message ?? "Erro ao enviar o pedido");
+    },
+
   });
 
   // Valida entradas de pagamento antes de abrir a identificação
