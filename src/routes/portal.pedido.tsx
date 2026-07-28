@@ -309,9 +309,15 @@ function FazerPedido() {
     return true;
   }
 
+  function abrirConfirmacaoEndereco() {
+    setAddrStep("select");
+    setNovoEnd({ ...emptyEndereco, ponto_referencia: "", rotulo: "" });
+    setAddrOpen(true);
+  }
+
   function onClickFazerPedido() {
     if (!validarAntesDeEnviar()) return;
-    if (user) { enviarMut.mutate(); return; }
+    if (user) { abrirConfirmacaoEndereco(); return; }
     // anônimo: abrir fluxo de identificação
     setIdentStep("phone");
     setIdentTelefone("");
