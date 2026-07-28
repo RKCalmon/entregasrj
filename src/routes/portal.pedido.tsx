@@ -34,7 +34,16 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
+import { calcularDistanciaKm } from "@/lib/distancia-entrega";
 import { toast } from "sonner";
+
+class ForaDaAreaError extends Error {
+  constructor() {
+    super("fora_da_area");
+    this.name = "ForaDaAreaError";
+  }
+}
+
 
 export const Route = createFileRoute("/portal/pedido")({
   head: () => ({ meta: [{ title: "Fazer pedido — Minha conta" }] }),
