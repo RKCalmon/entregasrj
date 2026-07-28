@@ -65,6 +65,9 @@ function EntregasPage() {
   const [telefone, setTelefone] = useState("");
   const [referencia, setReferencia] = useState("");
   const [endereco, setEndereco] = useState<EnderecoData>(emptyEndereco);
+  // Quando o endereço já foi preenchido a partir de um pedido do App (snapshot),
+  // evita que a troca de clienteId sobrescreva com o endereço principal do cadastro.
+  const skipClienteAutofillRef = useRef(false);
 
   const { data: entregadores = [] } = useQuery({
     queryKey: ["entregadores_ativos"],
