@@ -773,6 +773,21 @@ function FazerPedido() {
           )}
         </DialogContent>
       </Dialog>
+
+      <Dialog open={foraAreaOpen} onOpenChange={setForaAreaOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Fora da área de entrega</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm">
+            Agradecemos o seu pedido, mas ainda não estamos fazendo entregas na sua região.
+          </p>
+          <DialogFooter>
+            <Button onClick={() => setForaAreaOpen(false)}>Ok</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
+
   );
 }
