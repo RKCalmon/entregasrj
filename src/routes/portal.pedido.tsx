@@ -353,6 +353,57 @@ function FazerPedido() {
     setAddrOpen(true);
   }
 
+  async function onNovoCepBlur() {
+    const digits = onlyDigits(novoEnd.cep);
+    if (digits.length !== 8) return;
+    setNovoCepLoading(true);
+    const r = await buscarCEP(novoEnd.cep);
+    setNovoCepLoading(false);
+    if (!r) { toast.error("CEP não encontrado"); return; }
+    setNovoEnd((prev) => ({
+      ...prev, logradouro: r.logradouro, bairro: r.bairro, cidade: r.cidade, uf: r.uf,
+    }));
+  }
+
+  async function salvarNovoEnderecoEEnviar() {
+    if (!clienteId) { toast.error("Cadastro do cliente não localizado."); return; }
+    const req = (v: string) => v && v.trim().length > 0;
+    if (!req(novoEnd.cep) || !req(novoEnd.logradouro) || !req(novoEnd.numero) ||
+        !req(novoEnd.bairro) || !req(novoEnd.cidade) || !req(novoEnd.uf) ||
+        !req(novoEnd.ponto_referencia)) {
+      toast.error("Preencha todos os campos do endereço, incluindo o ponto de referência.");
+      return;
+    }
+    setSalvandoEndereco(true);
+    try {
+      const { data, error } = await supabase.from("cliente_enderecos" as any).insert({
+        cliente_id: clienteId,
+        rotulo: novoEnd.rotulo || null,
+        cep: onlyDigits(novoEnd.cep),
+        logradouro: novoEnd.logradouro,
+        numero: novoEnd.numero,
+        complemento: novoEnd.complemento || null,
+        bairro: novoEnd.bairro,
+        cidade: novoEnd.cidade,
+        uf: novoEnd.uf,
+        ponto_referencia: novoEnd.ponto_referencia,
+      }).select().single();
+      if (error) throw new Error(error.message);
+      await refetchEnderecos();
+      const salvo = data as any;
+      enviarMut.mutate({
+        id: salvo.id, rotulo: salvo.rotulo,
+        cep: salvo.cep, logradouro: salvo.logradouro, numero: salvo.numero,
+        complemento: salvo.complemento, bairro: salvo.bairro, cidade: salvo.cidade,
+        uf: salvo.uf, ponto_referencia: salvo.ponto_referencia,
+      });
+    } catch (err: any) {
+      toast.error(err?.message ?? "Não foi possível salvar o endereço.");
+    } finally {
+      setSalvandoEndereco(false);
+    }
+  }
+
   function onClickFazerPedido() {
     if (!validarAntesDeEnviar()) return;
     if (user) { abrirConfirmacaoEndereco(); return; }
