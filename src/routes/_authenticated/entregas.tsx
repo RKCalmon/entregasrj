@@ -90,6 +90,20 @@ function EntregasPage() {
     },
   });
 
+  const { data: enderecosCliente = [] } = useQuery({
+    queryKey: ["cliente_enderecos", clienteId],
+    enabled: !!clienteId,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("cliente_enderecos")
+        .select("*")
+        .eq("cliente_id", clienteId)
+        .order("created_at", { ascending: true });
+      return data ?? [];
+    },
+  });
+  const [enderecoSelecionado, setEnderecoSelecionado] = useState<string>("principal");
+
   const { data: taxaCfg } = useQuery({
     queryKey: ["entrega_config"],
     queryFn: async () => {
@@ -156,11 +170,33 @@ function EntregasPage() {
     setDestinatario(c.nome ?? "");
     setTelefone(c.telefone ?? "");
     setReferencia(c.ponto_referencia ?? "");
+    setEnderecoSelecionado("principal");
     setEndereco({
       cep: c.cep ?? "", logradouro: c.logradouro ?? "", numero: c.numero ?? "",
       complemento: c.complemento ?? "", bairro: c.bairro ?? "", cidade: c.cidade ?? "", uf: c.uf ?? "",
     });
   }, [clienteId, clientes]);
+
+  function aplicarEnderecoSelecionado(key: string) {
+    setEnderecoSelecionado(key);
+    if (key === "principal") {
+      const c: any = (clientes as any[]).find((x) => x.id === clienteId);
+      if (!c) return;
+      setReferencia(c.ponto_referencia ?? "");
+      setEndereco({
+        cep: c.cep ?? "", logradouro: c.logradouro ?? "", numero: c.numero ?? "",
+        complemento: c.complemento ?? "", bairro: c.bairro ?? "", cidade: c.cidade ?? "", uf: c.uf ?? "",
+      });
+      return;
+    }
+    const e: any = (enderecosCliente as any[]).find((x) => x.id === key);
+    if (!e) return;
+    setReferencia(e.ponto_referencia ?? "");
+    setEndereco({
+      cep: e.cep ?? "", logradouro: e.logradouro ?? "", numero: e.numero ?? "",
+      complemento: e.complemento ?? "", bairro: e.bairro ?? "", cidade: e.cidade ?? "", uf: e.uf ?? "",
+    });
+  }
 
   // Pré-preenche a partir de um pedido do App (?pedido=uuid)
   useEffect(() => {
@@ -383,6 +419,22 @@ function EntregasPage() {
               <div><Label>Destinatário *</Label><Input value={destinatario} onChange={(e) => setDestinatario(e.target.value)} /></div>
               <div><Label>Telefone</Label><Input value={telefone} onChange={(e) => setTelefone(e.target.value)} /></div>
             </div>
+            {clienteId && (enderecosCliente as any[]).length > 0 && (
+              <div>
+                <Label>Endereço de entrega</Label>
+                <Select value={enderecoSelecionado} onValueChange={aplicarEnderecoSelecionado}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="principal">Endereço principal</SelectItem>
+                    {(enderecosCliente as any[]).map((e) => (
+                      <SelectItem key={e.id} value={e.id}>
+                        {e.rotulo ? `${e.rotulo} — ` : ""}{[e.logradouro, e.numero, e.bairro].filter(Boolean).join(", ")}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <EnderecoFields value={endereco} onChange={setEndereco} />
             <div>
               <Label>Entregador</Label>
