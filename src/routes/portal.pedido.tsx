@@ -32,9 +32,11 @@ import {
   ChevronRight,
   LayoutGrid,
   ArrowLeft,
+  MapPin,
 } from "lucide-react";
-import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
+import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCEP } from "@/lib/validators";
 import { calcularDistanciaKm } from "@/lib/distancia-entrega";
+import { buscarCEP } from "@/lib/api/brasil";
 import { toast } from "sonner";
 
 class ForaDaAreaError extends Error {
@@ -42,6 +44,19 @@ class ForaDaAreaError extends Error {
     super("fora_da_area");
     this.name = "ForaDaAreaError";
   }
+}
+
+interface EnderecoEntrega {
+  id?: string; // undefined = endereço principal do cadastro
+  rotulo?: string | null;
+  cep: string | null;
+  logradouro: string | null;
+  numero: string | null;
+  complemento: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  uf: string | null;
+  ponto_referencia: string | null;
 }
 
 
@@ -109,6 +124,15 @@ function FazerPedido() {
   const [identLoading, setIdentLoading] = useState(false);
   const [cad, setCad] = useState({ ...emptyCadastro });
 
+  // Confirmação de endereço de entrega
+  const [addrOpen, setAddrOpen] = useState(false);
+  const [addrStep, setAddrStep] = useState<"select" | "novo">("select");
+  const [novoEnd, setNovoEnd] = useState<EnderecoData & { ponto_referencia: string; rotulo: string }>({
+    ...emptyEndereco, ponto_referencia: "", rotulo: "",
+  });
+  const [novoCepLoading, setNovoCepLoading] = useState(false);
+  const [salvandoEndereco, setSalvandoEndereco] = useState(false);
+
   // 1) Dados públicos para catálogo (funciona logado ou não)
   const { data: dadosPublicos, isLoading: loadingPub } = useQuery({
     queryKey: ["portal-pedido-publico"],
@@ -140,6 +164,44 @@ function FazerPedido() {
       return prof ? { nome: prof.nome, cpf: prof.cpf } : null;
     },
   });
+
+  // 3) Endereços adicionais do cliente
+  const clienteId = (clienteInfo as any)?.id as string | undefined;
+  const { data: enderecosExtras = [], refetch: refetchEnderecos } = useQuery({
+    queryKey: ["portal-enderecos", clienteId],
+    enabled: !!clienteId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("cliente_enderecos" as any)
+        .select("*")
+        .eq("cliente_id", clienteId!)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as any[];
+    },
+  });
+
+  const enderecosDisponiveis: EnderecoEntrega[] = useMemo(() => {
+    const list: EnderecoEntrega[] = [];
+    const ci: any = clienteInfo;
+    if (ci?.logradouro) {
+      list.push({
+        rotulo: "Endereço principal",
+        cep: ci.cep ?? null, logradouro: ci.logradouro ?? null, numero: ci.numero ?? null,
+        complemento: ci.complemento ?? null, bairro: ci.bairro ?? null, cidade: ci.cidade ?? null,
+        uf: ci.uf ?? null, ponto_referencia: ci.ponto_referencia ?? null,
+      });
+    }
+    for (const e of enderecosExtras) {
+      list.push({
+        id: e.id, rotulo: e.rotulo ?? null,
+        cep: e.cep, logradouro: e.logradouro, numero: e.numero,
+        complemento: e.complemento, bairro: e.bairro, cidade: e.cidade,
+        uf: e.uf, ponto_referencia: e.ponto_referencia,
+      });
+    }
+    return list;
+  }, [clienteInfo, enderecosExtras]);
 
   const catsComProdutos = useMemo(() => {
     const catIds = new Set(produtos.map((p) => p.categoria_id).filter(Boolean) as string[]);
@@ -196,7 +258,7 @@ function FazerPedido() {
   }
 
   // Envia o pedido para pedidos_app + notificacoes (requer usuário autenticado)
-  async function enviarPedidoAutenticado() {
+  async function enviarPedidoAutenticado(endereco: EnderecoEntrega) {
     if (Object.keys(cart).length === 0) throw new Error("Seu carrinho está vazio.");
     if (!formaPagto) throw new Error("Selecione a forma de pagamento.");
     const troco = formaPagto === "dinheiro" ? Number(trocoPara.replace(",", ".")) || 0 : 0;
@@ -211,16 +273,16 @@ function FazerPedido() {
     if (prof?.cpf) {
       const { data: c } = await supabase
         .from("clientes")
-        .select("id, nome, telefone, logradouro, numero, complemento, bairro, cidade, uf, cep, ponto_referencia")
+        .select("id, nome, telefone")
         .eq("cpf", prof.cpf).maybeSingle();
       if (c) ci = { ...(c as any), cpf: prof.cpf };
     }
 
-    // Verifica distância entre depósito e cliente (se houver limite configurado)
-    if (distanciaMaximaKm > 0 && enderecoDeposito?.logradouro && ci.logradouro) {
+    // Verifica distância entre depósito e o endereço escolhido
+    if (distanciaMaximaKm > 0 && enderecoDeposito?.logradouro && endereco.logradouro) {
       const dist = await calcularDistanciaKm(enderecoDeposito, {
-        cep: ci.cep, logradouro: ci.logradouro, numero: ci.numero,
-        bairro: ci.bairro, cidade: ci.cidade, uf: ci.uf,
+        cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
+        bairro: endereco.bairro, cidade: endereco.cidade, uf: endereco.uf,
       });
       if (dist !== null && dist > distanciaMaximaKm) {
         setForaAreaOpen(true);
@@ -228,15 +290,14 @@ function FazerPedido() {
       }
     }
 
-
     const itensJson = Object.values(cart).map((it) => ({
       produto_id: it.id, descricao: it.descricao, unidade: it.unidade, quantidade: it.qtd, preco: it.preco,
     }));
     const { error } = await supabase.from("pedidos_app").insert({
       cliente_id: ci.id ?? null, cliente_nome: ci.nome ?? "Cliente", cliente_telefone: ci.telefone ?? null,
-      cliente_cep: ci.cep ?? null, cliente_logradouro: ci.logradouro ?? null, cliente_numero: ci.numero ?? null,
-      cliente_complemento: ci.complemento ?? null, cliente_bairro: ci.bairro ?? null, cliente_cidade: ci.cidade ?? null,
-      cliente_uf: ci.uf ?? null, cliente_ponto_referencia: ci.ponto_referencia ?? null,
+      cliente_cep: endereco.cep, cliente_logradouro: endereco.logradouro, cliente_numero: endereco.numero,
+      cliente_complemento: endereco.complemento, cliente_bairro: endereco.bairro, cliente_cidade: endereco.cidade,
+      cliente_uf: endereco.uf, cliente_ponto_referencia: endereco.ponto_referencia,
       itens: itensJson, total, taxa_entrega: Number(taxaEntrega || 0), status: "pendente",
       forma_pagamento: formaPagto, troco_para: troco,
     } as any);
@@ -252,11 +313,11 @@ function FazerPedido() {
 
   const submittingRef = useRef(false);
   const enviarMut = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (endereco: EnderecoEntrega) => {
       if (submittingRef.current) throw new Error("Já enviando...");
       submittingRef.current = true;
       try {
-        await enviarPedidoAutenticado();
+        await enviarPedidoAutenticado(endereco);
       } finally {
         setTimeout(() => { submittingRef.current = false; }, 1500);
       }
@@ -266,6 +327,7 @@ function FazerPedido() {
       setCart({});
       setFormaPagto("");
       setTrocoPara("");
+      setAddrOpen(false);
       navigate({ to: "/portal/pedidos" });
     },
     onError: (err: any) => {
@@ -285,9 +347,66 @@ function FazerPedido() {
     return true;
   }
 
+  function abrirConfirmacaoEndereco() {
+    setAddrStep("select");
+    setNovoEnd({ ...emptyEndereco, ponto_referencia: "", rotulo: "" });
+    setAddrOpen(true);
+  }
+
+  async function onNovoCepBlur() {
+    const digits = onlyDigits(novoEnd.cep);
+    if (digits.length !== 8) return;
+    setNovoCepLoading(true);
+    const r = await buscarCEP(novoEnd.cep);
+    setNovoCepLoading(false);
+    if (!r) { toast.error("CEP não encontrado"); return; }
+    setNovoEnd((prev) => ({
+      ...prev, logradouro: r.logradouro, bairro: r.bairro, cidade: r.cidade, uf: r.uf,
+    }));
+  }
+
+  async function salvarNovoEnderecoEEnviar() {
+    if (!clienteId) { toast.error("Cadastro do cliente não localizado."); return; }
+    const req = (v: string) => v && v.trim().length > 0;
+    if (!req(novoEnd.cep) || !req(novoEnd.logradouro) || !req(novoEnd.numero) ||
+        !req(novoEnd.bairro) || !req(novoEnd.cidade) || !req(novoEnd.uf) ||
+        !req(novoEnd.ponto_referencia)) {
+      toast.error("Preencha todos os campos do endereço, incluindo o ponto de referência.");
+      return;
+    }
+    setSalvandoEndereco(true);
+    try {
+      const { data, error } = await supabase.from("cliente_enderecos" as any).insert({
+        cliente_id: clienteId,
+        rotulo: novoEnd.rotulo || null,
+        cep: onlyDigits(novoEnd.cep),
+        logradouro: novoEnd.logradouro,
+        numero: novoEnd.numero,
+        complemento: novoEnd.complemento || null,
+        bairro: novoEnd.bairro,
+        cidade: novoEnd.cidade,
+        uf: novoEnd.uf,
+        ponto_referencia: novoEnd.ponto_referencia,
+      }).select().single();
+      if (error) throw new Error(error.message);
+      await refetchEnderecos();
+      const salvo = data as any;
+      enviarMut.mutate({
+        id: salvo.id, rotulo: salvo.rotulo,
+        cep: salvo.cep, logradouro: salvo.logradouro, numero: salvo.numero,
+        complemento: salvo.complemento, bairro: salvo.bairro, cidade: salvo.cidade,
+        uf: salvo.uf, ponto_referencia: salvo.ponto_referencia,
+      });
+    } catch (err: any) {
+      toast.error(err?.message ?? "Não foi possível salvar o endereço.");
+    } finally {
+      setSalvandoEndereco(false);
+    }
+  }
+
   function onClickFazerPedido() {
     if (!validarAntesDeEnviar()) return;
-    if (user) { enviarMut.mutate(); return; }
+    if (user) { abrirConfirmacaoEndereco(); return; }
     // anônimo: abrir fluxo de identificação
     setIdentStep("phone");
     setIdentTelefone("");
@@ -325,15 +444,10 @@ function FazerPedido() {
       if (error) { toast.error("Senha incorreta."); return; }
       toast.success("Bem-vindo!");
       setIdentOpen(false);
-      // envia o pedido agora que está autenticado
-      await enviarPedidoAutenticado();
-      toast.success("Pedido enviado! O depósito foi avisado.");
-      setCart({}); setFormaPagto(""); setTrocoPara("");
-      navigate({ to: "/portal/pedidos" });
+      // agora que está autenticado, abre confirmação de endereço
+      abrirConfirmacaoEndereco();
     } catch (err: any) {
-      if (err instanceof ForaDaAreaError) { setIdentOpen(false); return; }
-      toast.error(err?.message ?? "Não foi possível enviar o pedido.");
-
+      toast.error(err?.message ?? "Não foi possível entrar.");
     } finally {
       setIdentLoading(false);
     }
@@ -370,14 +484,9 @@ function FazerPedido() {
       }
       toast.success("Cadastro realizado!");
       setIdentOpen(false);
-      await enviarPedidoAutenticado();
-      toast.success("Pedido enviado! O depósito foi avisado.");
-      setCart({}); setFormaPagto(""); setTrocoPara("");
-      navigate({ to: "/portal/pedidos" });
+      abrirConfirmacaoEndereco();
     } catch (err: any) {
-      if (err instanceof ForaDaAreaError) { setIdentOpen(false); return; }
       toast.error(err?.message ?? "Não foi possível concluir o cadastro.");
-
     } finally {
       setIdentLoading(false);
     }
@@ -767,6 +876,147 @@ function FazerPedido() {
                 <Button variant="outline" onClick={() => setIdentStep("phone")} disabled={identLoading}>Voltar</Button>
                 <Button onClick={onSubmitCadastro} disabled={identLoading}>
                   {identLoading ? "Enviando..." : "Cadastrar e enviar pedido"}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+
+      {/* Confirmação de endereço de entrega */}
+      <Dialog open={addrOpen} onOpenChange={(v) => !enviarMut.isPending && !salvandoEndereco && setAddrOpen(v)}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          {addrStep === "select" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Confirmar endereço de entrega</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3">
+                {enderecosDisponiveis.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Você ainda não tem endereço cadastrado. Cadastre um novo endereço para receber seu pedido.
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Confirme onde deseja receber o pedido:
+                  </p>
+                )}
+                {enderecosDisponiveis.map((e, idx) => (
+                  <Card key={e.id ?? `principal-${idx}`}>
+                    <CardContent className="p-3 space-y-2">
+                      <div className="flex items-start gap-2">
+                        <MapPin className="h-4 w-4 mt-0.5 text-primary shrink-0" />
+                        <div className="flex-1 text-sm">
+                          {e.rotulo && <p className="font-semibold">{e.rotulo}</p>}
+                          <p>{e.logradouro}, {e.numero}{e.complemento ? ` — ${e.complemento}` : ""}</p>
+                          <p className="text-muted-foreground">{e.bairro} — {e.cidade}/{e.uf}{e.cep ? ` — CEP ${formatCEP(e.cep)}` : ""}</p>
+                          {e.ponto_referencia && <p className="text-xs text-muted-foreground">Ref: {e.ponto_referencia}</p>}
+                        </div>
+                      </div>
+                      <Button
+                        className="w-full"
+                        disabled={enviarMut.isPending}
+                        onClick={() => enviarMut.mutate(e)}
+                      >
+                        Confirmar endereço
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ))}
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  disabled={enviarMut.isPending}
+                  onClick={() => setAddrStep("novo")}
+                >
+                  Entregar em outro endereço
+                </Button>
+              </div>
+              <DialogFooter>
+                <Button variant="ghost" onClick={() => setAddrOpen(false)} disabled={enviarMut.isPending}>
+                  Cancelar
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+
+          {addrStep === "novo" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Novo endereço de entrega</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Informe o CEP e complete os dados. Todos os campos são obrigatórios.
+                </p>
+                <div className="grid grid-cols-12 gap-3">
+                  <div className="col-span-12 md:col-span-4 space-y-2">
+                    <Label>CEP *</Label>
+                    <Input
+                      inputMode="numeric"
+                      value={novoEnd.cep}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, cep: formatCEP(e.target.value) })}
+                      onBlur={onNovoCepBlur}
+                      placeholder="00000-000"
+                      disabled={novoCepLoading}
+                      autoFocus
+                    />
+                  </div>
+                  <div className="col-span-12 md:col-span-8 space-y-2">
+                    <Label>Rótulo (opcional)</Label>
+                    <Input
+                      value={novoEnd.rotulo}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, rotulo: e.target.value })}
+                      placeholder="Ex.: casa da minha mãe"
+                    />
+                  </div>
+                  <div className="col-span-12 space-y-2">
+                    <Label>Logradouro *</Label>
+                    <Input value={novoEnd.logradouro}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, logradouro: e.target.value })} />
+                  </div>
+                  <div className="col-span-6 md:col-span-3 space-y-2">
+                    <Label>Número *</Label>
+                    <Input value={novoEnd.numero}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, numero: e.target.value })} />
+                  </div>
+                  <div className="col-span-6 md:col-span-5 space-y-2">
+                    <Label>Complemento</Label>
+                    <Input value={novoEnd.complemento}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, complemento: e.target.value })} />
+                  </div>
+                  <div className="col-span-12 md:col-span-4 space-y-2">
+                    <Label>Bairro *</Label>
+                    <Input value={novoEnd.bairro}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, bairro: e.target.value })} />
+                  </div>
+                  <div className="col-span-8 md:col-span-4 space-y-2">
+                    <Label>Cidade *</Label>
+                    <Input value={novoEnd.cidade}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, cidade: e.target.value })} />
+                  </div>
+                  <div className="col-span-4 md:col-span-2 space-y-2">
+                    <Label>UF *</Label>
+                    <Input maxLength={2} value={novoEnd.uf}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, uf: e.target.value.toUpperCase() })} />
+                  </div>
+                  <div className="col-span-12 space-y-2">
+                    <Label>Ponto de referência *</Label>
+                    <Textarea rows={2} value={novoEnd.ponto_referencia}
+                      onChange={(e) => setNovoEnd({ ...novoEnd, ponto_referencia: e.target.value })}
+                      placeholder="Ex.: próximo à padaria, portão azul..." />
+                  </div>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setAddrStep("select")}
+                  disabled={enviarMut.isPending || salvandoEndereco}>
+                  Voltar
+                </Button>
+                <Button onClick={salvarNovoEnderecoEEnviar}
+                  disabled={enviarMut.isPending || salvandoEndereco}>
+                  {(enviarMut.isPending || salvandoEndereco) ? "Enviando..." : "Salvar endereço e enviar pedido"}
                 </Button>
               </DialogFooter>
             </>

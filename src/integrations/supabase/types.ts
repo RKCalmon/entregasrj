@@ -170,6 +170,69 @@ export type Database = {
         }
         Relationships: []
       }
+      cliente_enderecos: {
+        Row: {
+          bairro: string
+          cep: string | null
+          cidade: string
+          cliente_id: string
+          complemento: string | null
+          created_at: string
+          id: string
+          logradouro: string
+          numero: string
+          ponto_referencia: string | null
+          rotulo: string | null
+          uf: string
+          updated_at: string
+        }
+        Insert: {
+          bairro: string
+          cep?: string | null
+          cidade: string
+          cliente_id: string
+          complemento?: string | null
+          created_at?: string
+          id?: string
+          logradouro: string
+          numero: string
+          ponto_referencia?: string | null
+          rotulo?: string | null
+          uf: string
+          updated_at?: string
+        }
+        Update: {
+          bairro?: string
+          cep?: string | null
+          cidade?: string
+          cliente_id?: string
+          complemento?: string | null
+          created_at?: string
+          id?: string
+          logradouro?: string
+          numero?: string
+          ponto_referencia?: string | null
+          rotulo?: string | null
+          uf?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cliente_enderecos_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cliente_enderecos_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_cliente_saldo"
+            referencedColumns: ["cliente_id"]
+          },
+        ]
+      }
       cliente_lancamentos: {
         Row: {
           cliente_id: string
