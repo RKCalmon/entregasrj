@@ -331,7 +331,9 @@ function FazerPedido() {
       setCart({}); setFormaPagto(""); setTrocoPara("");
       navigate({ to: "/portal/pedidos" });
     } catch (err: any) {
+      if (err instanceof ForaDaAreaError) { setIdentOpen(false); return; }
       toast.error(err?.message ?? "Não foi possível enviar o pedido.");
+
     } finally {
       setIdentLoading(false);
     }
