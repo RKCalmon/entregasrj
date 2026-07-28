@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -65,6 +65,9 @@ function EntregasPage() {
   const [telefone, setTelefone] = useState("");
   const [referencia, setReferencia] = useState("");
   const [endereco, setEndereco] = useState<EnderecoData>(emptyEndereco);
+  // Quando o endereço já foi preenchido a partir de um pedido do App (snapshot),
+  // evita que a troca de clienteId sobrescreva com o endereço principal do cadastro.
+  const skipClienteAutofillRef = useRef(false);
 
   const { data: entregadores = [] } = useQuery({
     queryKey: ["entregadores_ativos"],
@@ -143,6 +146,11 @@ function EntregasPage() {
 
   useEffect(() => {
     if (!clienteId) return;
+    if (skipClienteAutofillRef.current) {
+      // Endereço veio de um pedido do App — respeita o snapshot escolhido pelo cliente.
+      skipClienteAutofillRef.current = false;
+      return;
+    }
     const c: any = (clientes as any[]).find((x) => x.id === clienteId);
     if (!c) return;
     setDestinatario(c.nome ?? "");
@@ -166,7 +174,10 @@ function EntregasPage() {
         .maybeSingle();
       if (cancel || !p) return;
       const pAny = p as any;
-      if (pAny.cliente_id) setClienteId(pAny.cliente_id);
+      if (pAny.cliente_id) {
+        skipClienteAutofillRef.current = true;
+        setClienteId(pAny.cliente_id);
+      }
       setDestinatario(pAny.cliente_nome ?? "");
       setTelefone(pAny.cliente_telefone ?? "");
       setReferencia(pAny.cliente_ponto_referencia ?? "");
