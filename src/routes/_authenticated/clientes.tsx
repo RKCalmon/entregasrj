@@ -327,9 +327,33 @@ function ClientesPage() {
 
 
             <div>
-              <h3 className="text-sm font-semibold mb-2">Endereço</h3>
+              <h3 className="text-sm font-semibold mb-2">Endereço principal</h3>
               <EnderecoFields value={endereco} onChange={(v) => setForm({ ...form, ...v })} />
             </div>
+
+            {editId && enderecosExtras.length > 0 && (
+              <div>
+                <h3 className="text-sm font-semibold mb-2">
+                  Outros endereços cadastrados ({enderecosExtras.length})
+                </h3>
+                <div className="space-y-2">
+                  {enderecosExtras.map((e) => {
+                    const linha = [e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, e.uf]
+                      .filter(Boolean).join(", ");
+                    return (
+                      <div key={e.id} className="rounded-md border p-2 text-sm">
+                        {e.rotulo && <p className="font-medium">{e.rotulo}</p>}
+                        <p>{linha}</p>
+                        {e.cep && <p className="text-xs text-muted-foreground">CEP: {e.cep}</p>}
+                        {e.ponto_referencia && (
+                          <p className="text-xs text-muted-foreground">Ref.: {e.ponto_referencia}</p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label>Ponto de Referência</Label>
