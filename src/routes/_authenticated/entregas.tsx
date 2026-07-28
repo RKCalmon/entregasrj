@@ -88,18 +88,27 @@ function EntregasPage() {
   });
 
   const { data: taxaCfg } = useQuery({
-    queryKey: ["taxa_entrega_padrao"],
+    queryKey: ["entrega_config"],
     queryFn: async () => {
       const { data } = await supabase
         .from("empresa_config")
-        .select("taxa_entrega_padrao")
+        .select("taxa_entrega_padrao, distancia_maxima_km")
         .eq("id", true)
         .maybeSingle();
-      return Number((data as any)?.taxa_entrega_padrao ?? 0);
+      return {
+        taxa: Number((data as any)?.taxa_entrega_padrao ?? 0),
+        distancia: Number((data as any)?.distancia_maxima_km ?? 0),
+      };
     },
   });
   const [taxaPadrao, setTaxaPadrao] = useState<number>(0);
-  useEffect(() => { if (typeof taxaCfg === "number") setTaxaPadrao(taxaCfg); }, [taxaCfg]);
+  const [distanciaMax, setDistanciaMax] = useState<number>(0);
+  useEffect(() => {
+    if (taxaCfg) {
+      setTaxaPadrao(taxaCfg.taxa);
+      setDistanciaMax(taxaCfg.distancia);
+    }
+  }, [taxaCfg]);
   async function salvarTaxaPadrao(v: number) {
     setTaxaPadrao(v);
     const { error } = await supabase
@@ -107,8 +116,18 @@ function EntregasPage() {
       .update({ taxa_entrega_padrao: v } as any)
       .eq("id", true);
     if (error) toast.error(error.message);
-    else qc.invalidateQueries({ queryKey: ["taxa_entrega_padrao"] });
+    else qc.invalidateQueries({ queryKey: ["entrega_config"] });
   }
+  async function salvarDistanciaMax(v: number) {
+    setDistanciaMax(v);
+    const { error } = await supabase
+      .from("empresa_config")
+      .update({ distancia_maxima_km: v } as any)
+      .eq("id", true);
+    if (error) toast.error(error.message);
+    else qc.invalidateQueries({ queryKey: ["entrega_config"] });
+  }
+
 
   const { data: entregas = [] } = useQuery({
     queryKey: ["entregas"],
