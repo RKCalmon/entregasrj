@@ -790,7 +790,10 @@ function FazerPedido() {
             </Card>
           </>
         )}
+        </>
+        )}
       </main>
+
 
       {/* Diálogo de identificação para clientes anônimos */}
       <Dialog open={identOpen} onOpenChange={(v) => !identLoading && setIdentOpen(v)}>
