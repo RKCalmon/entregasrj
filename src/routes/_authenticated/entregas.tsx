@@ -90,6 +90,20 @@ function EntregasPage() {
     },
   });
 
+  const { data: enderecosCliente = [] } = useQuery({
+    queryKey: ["cliente_enderecos", clienteId],
+    enabled: !!clienteId,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("cliente_enderecos")
+        .select("*")
+        .eq("cliente_id", clienteId)
+        .order("created_at", { ascending: true });
+      return data ?? [];
+    },
+  });
+  const [enderecoSelecionado, setEnderecoSelecionado] = useState<string>("principal");
+
   const { data: taxaCfg } = useQuery({
     queryKey: ["entrega_config"],
     queryFn: async () => {
