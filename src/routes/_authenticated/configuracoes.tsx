@@ -131,7 +131,7 @@ function ConfiguracoesPage() {
         logo_url: logoUrl,
         mensagem_fale_conosco: mensagemFaleConosco.trim() || null,
       } as any)
-      .eq("id", true);
+      .eq("deposito_id", depositoId!);
     setSaving(false);
     if (error) return toast.error("Erro ao salvar: " + error.message);
     qc.invalidateQueries({ queryKey: ["empresa_config"] });
@@ -144,7 +144,7 @@ function ConfiguracoesPage() {
     const { error } = await supabase
       .from("empresa_config")
       .update({ data_limite_acesso: value } as any)
-      .eq("id", true);
+      .eq("deposito_id", depositoId!);
     setSavingBloqueio(false);
     if (error) return toast.error("Erro ao salvar: " + error.message);
     qc.invalidateQueries({ queryKey: ["empresa_config"] });

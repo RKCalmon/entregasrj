@@ -110,7 +110,7 @@ function EntregasPage() {
       const { data } = await supabase
         .from("empresa_config")
         .select("taxa_entrega_padrao, distancia_maxima_km")
-        .eq("id", true)
+        .eq("deposito_id", depositoId!)
         .maybeSingle();
       return {
         taxa: Number((data as any)?.taxa_entrega_padrao ?? 0),
@@ -131,7 +131,7 @@ function EntregasPage() {
     const { error } = await supabase
       .from("empresa_config")
       .update({ taxa_entrega_padrao: v } as any)
-      .eq("id", true);
+      .eq("deposito_id", depositoId!);
     if (error) toast.error(error.message);
     else qc.invalidateQueries({ queryKey: ["entrega_config"] });
   }
@@ -140,7 +140,7 @@ function EntregasPage() {
     const { error } = await supabase
       .from("empresa_config")
       .update({ distancia_maxima_km: v } as any)
-      .eq("id", true);
+      .eq("deposito_id", depositoId!);
     if (error) toast.error(error.message);
     else qc.invalidateQueries({ queryKey: ["entrega_config"] });
   }
