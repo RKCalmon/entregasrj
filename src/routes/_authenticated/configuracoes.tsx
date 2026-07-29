@@ -34,6 +34,7 @@ function ConfiguracoesPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { data: empresa } = useEmpresa();
+  const { depositoId } = useDepositoAtual();
 
   const [razaoSocial, setRazaoSocial] = useState("");
   const [nomeFantasia, setNomeFantasia] = useState("");
