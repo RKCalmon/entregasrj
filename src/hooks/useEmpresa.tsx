@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 
 export interface EmpresaConfig {
   razao_social: string | null;
@@ -19,13 +20,15 @@ export interface EmpresaConfig {
 }
 
 export function useEmpresa() {
+  const { depositoId } = useDepositoAtual();
   return useQuery({
-    queryKey: ["empresa_config"],
+    queryKey: ["empresa_config", depositoId],
+    enabled: !!depositoId,
     queryFn: async () => {
       const { data } = await supabase
         .from("empresa_config")
         .select("*")
-        .eq("id", true)
+        .eq("deposito_id", depositoId!)
         .maybeSingle();
       return (data as EmpresaConfig) ?? null;
     },
