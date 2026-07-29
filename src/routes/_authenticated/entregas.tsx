@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { useCaixaAberto } from "@/hooks/useCaixaAberto";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Truck, AlertCircle } from "lucide-react";
 import { VendaEditor } from "@/components/VendaEditor";
@@ -47,6 +48,7 @@ const STATUS_COLOR: Record<string, string> = {
 
 function EntregasPage() {
   const qc = useQueryClient();
+  const { depositoId } = useDepositoAtual();
   const navigate = Route.useNavigate();
   const { pedido: pedidoIdParam } = Route.useSearch();
   const { data: caixa } = useCaixaAberto();
@@ -110,7 +112,7 @@ function EntregasPage() {
       const { data } = await supabase
         .from("empresa_config")
         .select("taxa_entrega_padrao, distancia_maxima_km")
-        .eq("id", true)
+        .eq("deposito_id", depositoId!)
         .maybeSingle();
       return {
         taxa: Number((data as any)?.taxa_entrega_padrao ?? 0),
@@ -131,7 +133,7 @@ function EntregasPage() {
     const { error } = await supabase
       .from("empresa_config")
       .update({ taxa_entrega_padrao: v } as any)
-      .eq("id", true);
+      .eq("deposito_id", depositoId!);
     if (error) toast.error(error.message);
     else qc.invalidateQueries({ queryKey: ["entrega_config"] });
   }
@@ -140,7 +142,7 @@ function EntregasPage() {
     const { error } = await supabase
       .from("empresa_config")
       .update({ distancia_maxima_km: v } as any)
-      .eq("id", true);
+      .eq("deposito_id", depositoId!);
     if (error) toast.error(error.message);
     else qc.invalidateQueries({ queryKey: ["entrega_config"] });
   }

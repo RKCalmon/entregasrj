@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,7 @@ function ConfiguracoesPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { data: empresa } = useEmpresa();
+  const { depositoId } = useDepositoAtual();
 
   const [razaoSocial, setRazaoSocial] = useState("");
   const [nomeFantasia, setNomeFantasia] = useState("");
@@ -129,7 +131,7 @@ function ConfiguracoesPage() {
         logo_url: logoUrl,
         mensagem_fale_conosco: mensagemFaleConosco.trim() || null,
       } as any)
-      .eq("id", true);
+      .eq("deposito_id", depositoId!);
     setSaving(false);
     if (error) return toast.error("Erro ao salvar: " + error.message);
     qc.invalidateQueries({ queryKey: ["empresa_config"] });
@@ -142,7 +144,7 @@ function ConfiguracoesPage() {
     const { error } = await supabase
       .from("empresa_config")
       .update({ data_limite_acesso: value } as any)
-      .eq("id", true);
+      .eq("deposito_id", depositoId!);
     setSavingBloqueio(false);
     if (error) return toast.error("Erro ao salvar: " + error.message);
     qc.invalidateQueries({ queryKey: ["empresa_config"] });

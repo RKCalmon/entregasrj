@@ -18,6 +18,7 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string | null
+          deposito_id: string
           descricao: string | null
           id: string
           sessao_id: string
@@ -28,6 +29,7 @@ export type Database = {
         Insert: {
           created_at?: string
           created_by?: string | null
+          deposito_id?: string
           descricao?: string | null
           id?: string
           sessao_id: string
@@ -38,6 +40,7 @@ export type Database = {
         Update: {
           created_at?: string
           created_by?: string | null
+          deposito_id?: string
           descricao?: string | null
           id?: string
           sessao_id?: string
@@ -54,6 +57,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "caixa_movimentos_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "caixa_movimentos_sessao_id_fkey"
             columns: ["sessao_id"]
             isOneToOne: false
@@ -67,6 +77,7 @@ export type Database = {
           aberto_em: string
           aberto_por: string
           created_at: string
+          deposito_id: string
           fechado_em: string | null
           fechado_por: string | null
           id: string
@@ -82,6 +93,7 @@ export type Database = {
           aberto_em?: string
           aberto_por: string
           created_at?: string
+          deposito_id?: string
           fechado_em?: string | null
           fechado_por?: string | null
           id?: string
@@ -97,6 +109,7 @@ export type Database = {
           aberto_em?: string
           aberto_por?: string
           created_at?: string
+          deposito_id?: string
           fechado_em?: string | null
           fechado_por?: string | null
           id?: string
@@ -117,6 +130,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "caixa_sessoes_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "caixa_sessoes_fechado_por_fkey"
             columns: ["fechado_por"]
             isOneToOne: false
@@ -128,27 +148,39 @@ export type Database = {
       cargos: {
         Row: {
           created_at: string
+          deposito_id: string
           id: string
           is_system: boolean
           nome: string
         }
         Insert: {
           created_at?: string
+          deposito_id?: string
           id?: string
           is_system?: boolean
           nome: string
         }
         Update: {
           created_at?: string
+          deposito_id?: string
           id?: string
           is_system?: boolean
           nome?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "cargos_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       categorias: {
         Row: {
           created_at: string
+          deposito_id: string
           id: string
           nome: string
           prefixo: number
@@ -156,6 +188,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          deposito_id?: string
           id?: string
           nome: string
           prefixo: number
@@ -163,12 +196,21 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deposito_id?: string
           id?: string
           nome?: string
           prefixo?: number
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "categorias_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       cliente_enderecos: {
         Row: {
@@ -178,6 +220,7 @@ export type Database = {
           cliente_id: string
           complemento: string | null
           created_at: string
+          deposito_id: string
           id: string
           logradouro: string
           numero: string
@@ -193,6 +236,7 @@ export type Database = {
           cliente_id: string
           complemento?: string | null
           created_at?: string
+          deposito_id?: string
           id?: string
           logradouro: string
           numero: string
@@ -208,6 +252,7 @@ export type Database = {
           cliente_id?: string
           complemento?: string | null
           created_at?: string
+          deposito_id?: string
           id?: string
           logradouro?: string
           numero?: string
@@ -231,6 +276,13 @@ export type Database = {
             referencedRelation: "v_cliente_saldo"
             referencedColumns: ["cliente_id"]
           },
+          {
+            foreignKeyName: "cliente_enderecos_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
         ]
       }
       cliente_lancamentos: {
@@ -238,6 +290,7 @@ export type Database = {
           cliente_id: string
           created_at: string
           created_by: string | null
+          deposito_id: string
           descricao: string | null
           forma_pagamento: string | null
           id: string
@@ -249,6 +302,7 @@ export type Database = {
           cliente_id: string
           created_at?: string
           created_by?: string | null
+          deposito_id?: string
           descricao?: string | null
           forma_pagamento?: string | null
           id?: string
@@ -260,6 +314,7 @@ export type Database = {
           cliente_id?: string
           created_at?: string
           created_by?: string | null
+          deposito_id?: string
           descricao?: string | null
           forma_pagamento?: string | null
           id?: string
@@ -283,6 +338,13 @@ export type Database = {
             referencedColumns: ["cliente_id"]
           },
           {
+            foreignKeyName: "cliente_lancamentos_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "cliente_lancamentos_venda_id_fkey"
             columns: ["venda_id"]
             isOneToOne: false
@@ -300,6 +362,7 @@ export type Database = {
           complemento: string | null
           cpf: string | null
           created_at: string
+          deposito_id: string
           email: string | null
           id: string
           limite_fiado: number
@@ -322,6 +385,7 @@ export type Database = {
           complemento?: string | null
           cpf?: string | null
           created_at?: string
+          deposito_id?: string
           email?: string | null
           id?: string
           limite_fiado?: number
@@ -344,6 +408,7 @@ export type Database = {
           complemento?: string | null
           cpf?: string | null
           created_at?: string
+          deposito_id?: string
           email?: string | null
           id?: string
           limite_fiado?: number
@@ -358,11 +423,20 @@ export type Database = {
           updated_at?: string
           whatsapp?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "clientes_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       cortesia_itens: {
         Row: {
           cortesia_id: string
+          deposito_id: string
           id: string
           preco_custo: number
           produto_id: string
@@ -370,6 +444,7 @@ export type Database = {
         }
         Insert: {
           cortesia_id: string
+          deposito_id?: string
           id?: string
           preco_custo?: number
           produto_id: string
@@ -377,6 +452,7 @@ export type Database = {
         }
         Update: {
           cortesia_id?: string
+          deposito_id?: string
           id?: string
           preco_custo?: number
           produto_id?: string
@@ -388,6 +464,13 @@ export type Database = {
             columns: ["cortesia_id"]
             isOneToOne: false
             referencedRelation: "cortesias"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cortesia_itens_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
             referencedColumns: ["id"]
           },
           {
@@ -404,6 +487,7 @@ export type Database = {
           cliente_id: string | null
           created_at: string
           created_by: string | null
+          deposito_id: string
           id: string
           justificativa: string
           sessao_caixa_id: string | null
@@ -414,6 +498,7 @@ export type Database = {
           cliente_id?: string | null
           created_at?: string
           created_by?: string | null
+          deposito_id?: string
           id?: string
           justificativa: string
           sessao_caixa_id?: string | null
@@ -424,6 +509,7 @@ export type Database = {
           cliente_id?: string | null
           created_at?: string
           created_by?: string | null
+          deposito_id?: string
           id?: string
           justificativa?: string
           sessao_caixa_id?: string | null
@@ -446,6 +532,13 @@ export type Database = {
             referencedColumns: ["cliente_id"]
           },
           {
+            foreignKeyName: "cortesias_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "cortesias_sessao_caixa_id_fkey"
             columns: ["sessao_caixa_id"]
             isOneToOne: false
@@ -453,6 +546,33 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      depositos: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          id: string
+          nome: string
+          slug: string
+          updated_at: string
+        }
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          id?: string
+          nome: string
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          id?: string
+          nome?: string
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       empresa_config: {
         Row: {
@@ -463,9 +583,9 @@ export type Database = {
           complemento: string | null
           created_at: string
           data_limite_acesso: string | null
+          deposito_id: string
           distancia_maxima_km: number
           email: string | null
-          id: boolean
           logo_url: string | null
           logradouro: string | null
           mensagem_fale_conosco: string | null
@@ -486,9 +606,9 @@ export type Database = {
           complemento?: string | null
           created_at?: string
           data_limite_acesso?: string | null
+          deposito_id: string
           distancia_maxima_km?: number
           email?: string | null
-          id?: boolean
           logo_url?: string | null
           logradouro?: string | null
           mensagem_fale_conosco?: string | null
@@ -509,9 +629,9 @@ export type Database = {
           complemento?: string | null
           created_at?: string
           data_limite_acesso?: string | null
+          deposito_id?: string
           distancia_maxima_km?: number
           email?: string | null
-          id?: boolean
           logo_url?: string | null
           logradouro?: string | null
           mensagem_fale_conosco?: string | null
@@ -524,7 +644,15 @@ export type Database = {
           updated_at?: string
           whatsapp?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "empresa_config_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: true
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       entregas: {
         Row: {
@@ -533,6 +661,7 @@ export type Database = {
           cidade: string | null
           complemento: string | null
           created_at: string
+          deposito_id: string
           destinatario: string | null
           entregador_id: string | null
           entregue_em: string | null
@@ -553,6 +682,7 @@ export type Database = {
           cidade?: string | null
           complemento?: string | null
           created_at?: string
+          deposito_id?: string
           destinatario?: string | null
           entregador_id?: string | null
           entregue_em?: string | null
@@ -573,6 +703,7 @@ export type Database = {
           cidade?: string | null
           complemento?: string | null
           created_at?: string
+          deposito_id?: string
           destinatario?: string | null
           entregador_id?: string | null
           entregue_em?: string | null
@@ -588,6 +719,13 @@ export type Database = {
           venda_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "entregas_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "entregas_entregador_id_fkey"
             columns: ["entregador_id"]
@@ -608,6 +746,7 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string | null
+          deposito_id: string
           descricao: string | null
           id: string
           produto_id: string
@@ -618,6 +757,7 @@ export type Database = {
         Insert: {
           created_at?: string
           created_by?: string | null
+          deposito_id?: string
           descricao?: string | null
           id?: string
           produto_id: string
@@ -628,6 +768,7 @@ export type Database = {
         Update: {
           created_at?: string
           created_by?: string | null
+          deposito_id?: string
           descricao?: string | null
           id?: string
           produto_id?: string
@@ -641,6 +782,13 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_movimentos_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
             referencedColumns: ["id"]
           },
           {
@@ -669,6 +817,7 @@ export type Database = {
           complemento: string | null
           contato_nome: string | null
           created_at: string
+          deposito_id: string
           email: string | null
           id: string
           inscricao_estadual: string | null
@@ -692,6 +841,7 @@ export type Database = {
           complemento?: string | null
           contato_nome?: string | null
           created_at?: string
+          deposito_id?: string
           email?: string | null
           id?: string
           inscricao_estadual?: string | null
@@ -715,6 +865,7 @@ export type Database = {
           complemento?: string | null
           contato_nome?: string | null
           created_at?: string
+          deposito_id?: string
           email?: string | null
           id?: string
           inscricao_estadual?: string | null
@@ -729,7 +880,15 @@ export type Database = {
           updated_at?: string
           whatsapp?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fornecedores_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       funcionarios: {
         Row: {
@@ -741,6 +900,7 @@ export type Database = {
           complemento: string | null
           cpf: string
           created_at: string
+          deposito_id: string
           email: string | null
           id: string
           logradouro: string | null
@@ -761,6 +921,7 @@ export type Database = {
           complemento?: string | null
           cpf: string
           created_at?: string
+          deposito_id?: string
           email?: string | null
           id?: string
           logradouro?: string | null
@@ -781,6 +942,7 @@ export type Database = {
           complemento?: string | null
           cpf?: string
           created_at?: string
+          deposito_id?: string
           email?: string | null
           id?: string
           logradouro?: string | null
@@ -800,11 +962,19 @@ export type Database = {
             referencedRelation: "cargos"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "funcionarios_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
         ]
       }
       notificacoes: {
         Row: {
           created_at: string
+          deposito_id: string
           id: string
           lida: boolean
           mensagem: string
@@ -813,6 +983,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          deposito_id?: string
           id?: string
           lida?: boolean
           mensagem: string
@@ -821,13 +992,22 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deposito_id?: string
           id?: string
           lida?: boolean
           mensagem?: string
           tipo?: string
           titulo?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "notificacoes_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       pedidos_app: {
         Row: {
@@ -843,6 +1023,7 @@ export type Database = {
           cliente_telefone: string | null
           cliente_uf: string | null
           created_at: string
+          deposito_id: string
           forma_pagamento: string | null
           id: string
           itens: Json
@@ -865,6 +1046,7 @@ export type Database = {
           cliente_telefone?: string | null
           cliente_uf?: string | null
           created_at?: string
+          deposito_id?: string
           forma_pagamento?: string | null
           id?: string
           itens?: Json
@@ -887,6 +1069,7 @@ export type Database = {
           cliente_telefone?: string | null
           cliente_uf?: string | null
           created_at?: string
+          deposito_id?: string
           forma_pagamento?: string | null
           id?: string
           itens?: Json
@@ -911,6 +1094,13 @@ export type Database = {
             referencedRelation: "v_cliente_saldo"
             referencedColumns: ["cliente_id"]
           },
+          {
+            foreignKeyName: "pedidos_app_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
         ]
       }
       produtos: {
@@ -920,6 +1110,7 @@ export type Database = {
           categoria_id: string | null
           codigo: string | null
           created_at: string
+          deposito_id: string
           descricao: string
           estoque_atual: number
           estoque_minimo: number
@@ -940,6 +1131,7 @@ export type Database = {
           categoria_id?: string | null
           codigo?: string | null
           created_at?: string
+          deposito_id?: string
           descricao: string
           estoque_atual?: number
           estoque_minimo?: number
@@ -960,6 +1152,7 @@ export type Database = {
           categoria_id?: string | null
           codigo?: string | null
           created_at?: string
+          deposito_id?: string
           descricao?: string
           estoque_atual?: number
           estoque_minimo?: number
@@ -983,6 +1176,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "produtos_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "produtos_fornecedor_id_fkey"
             columns: ["fornecedor_id"]
             isOneToOne: false
@@ -1003,6 +1203,7 @@ export type Database = {
           cargo_id: string | null
           cpf: string | null
           created_at: string
+          deposito_id: string
           email: string
           id: string
           must_change_password: boolean
@@ -1013,6 +1214,7 @@ export type Database = {
           cargo_id?: string | null
           cpf?: string | null
           created_at?: string
+          deposito_id?: string
           email: string
           id: string
           must_change_password?: boolean
@@ -1023,6 +1225,7 @@ export type Database = {
           cargo_id?: string | null
           cpf?: string | null
           created_at?: string
+          deposito_id?: string
           email?: string
           id?: string
           must_change_password?: boolean
@@ -1037,12 +1240,20 @@ export type Database = {
             referencedRelation: "cargos"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "profiles_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
         ]
       }
       subcategorias: {
         Row: {
           categoria_id: string
           created_at: string
+          deposito_id: string
           id: string
           nome: string
           updated_at: string
@@ -1050,6 +1261,7 @@ export type Database = {
         Insert: {
           categoria_id: string
           created_at?: string
+          deposito_id?: string
           id?: string
           nome: string
           updated_at?: string
@@ -1057,6 +1269,7 @@ export type Database = {
         Update: {
           categoria_id?: string
           created_at?: string
+          deposito_id?: string
           id?: string
           nome?: string
           updated_at?: string
@@ -1067,6 +1280,13 @@ export type Database = {
             columns: ["categoria_id"]
             isOneToOne: false
             referencedRelation: "categorias"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subcategorias_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
             referencedColumns: ["id"]
           },
         ]
@@ -1092,9 +1312,36 @@ export type Database = {
         }
         Relationships: []
       }
+      usuario_depositos: {
+        Row: {
+          created_at: string
+          deposito_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          deposito_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          deposito_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usuario_depositos_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       venda_itens: {
         Row: {
           created_at: string
+          deposito_id: string
           id: string
           observacoes: string | null
           preco_unitario: number
@@ -1105,6 +1352,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          deposito_id?: string
           id?: string
           observacoes?: string | null
           preco_unitario: number
@@ -1115,6 +1363,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deposito_id?: string
           id?: string
           observacoes?: string | null
           preco_unitario?: number
@@ -1124,6 +1373,13 @@ export type Database = {
           venda_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "venda_itens_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "venda_itens_produto_id_fkey"
             columns: ["produto_id"]
@@ -1144,6 +1400,7 @@ export type Database = {
         Row: {
           cliente_id: string | null
           created_at: string
+          deposito_id: string
           desconto: number
           finalizada_em: string | null
           forma_pagamento: string | null
@@ -1165,6 +1422,7 @@ export type Database = {
         Insert: {
           cliente_id?: string | null
           created_at?: string
+          deposito_id?: string
           desconto?: number
           finalizada_em?: string | null
           forma_pagamento?: string | null
@@ -1186,6 +1444,7 @@ export type Database = {
         Update: {
           cliente_id?: string | null
           created_at?: string
+          deposito_id?: string
           desconto?: number
           finalizada_em?: string | null
           forma_pagamento?: string | null
@@ -1218,6 +1477,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "v_cliente_saldo"
             referencedColumns: ["cliente_id"]
+          },
+          {
+            foreignKeyName: "vendas_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "vendas_sessao_caixa_id_fkey"
@@ -1246,11 +1512,28 @@ export type Database = {
       }
     }
     Functions: {
-      abrir_caixa: {
-        Args: { _observacoes?: string; _valor_abertura: number }
+      abrir_caixa:
+        | {
+            Args: { _observacoes?: string; _valor_abertura: number }
+            Returns: string
+          }
+        | {
+            Args: {
+              _deposito_id?: string
+              _observacoes?: string
+              _valor_abertura: number
+            }
+            Returns: string
+          }
+      cancelar_venda: { Args: { _venda_id: string }; Returns: string }
+      criar_deposito: {
+        Args: { _nome: string; _slug: string }
         Returns: string
       }
-      cancelar_venda: { Args: { _venda_id: string }; Returns: string }
+      deposito_padrao_do_usuario: {
+        Args: { _user_id: string }
+        Returns: string
+      }
       fechar_caixa: {
         Args: {
           _observacoes?: string
@@ -1278,6 +1561,11 @@ export type Database = {
       }
       is_admin_or_manager: { Args: { _user_id: string }; Returns: boolean }
       is_caixa: { Args: { _user_id: string }; Returns: boolean }
+      is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      pertence_deposito: {
+        Args: { _deposito_id: string; _user_id: string }
+        Returns: boolean
+      }
       registrar_pagamento_fiado: {
         Args: {
           _cliente_id: string

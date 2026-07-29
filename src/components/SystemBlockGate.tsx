@@ -2,20 +2,23 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { ShieldAlert } from "lucide-react";
 
 export function SystemBlockGate() {
   const { isMaster } = useAuth();
+  const { depositoId } = useDepositoAtual();
   const [dismissed, setDismissed] = useState(false);
 
   const { data } = useQuery({
-    queryKey: ["empresa_config", "data_limite_acesso"],
+    queryKey: ["empresa_config", "data_limite_acesso", depositoId],
+    enabled: !!depositoId,
     queryFn: async () => {
       const { data } = await supabase
         .from("empresa_config")
         .select("data_limite_acesso")
-        .eq("id", true)
+        .eq("deposito_id", depositoId!)
         .maybeSingle();
       return (data as any)?.data_limite_acesso as string | null;
     },

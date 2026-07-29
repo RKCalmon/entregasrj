@@ -24,7 +24,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" }).handler
       supabaseAdmin
         .from("empresa_config")
         .select("taxa_entrega_padrao, distancia_maxima_km, cep, logradouro, numero, bairro, cidade, uf")
-        .eq("id", true)
+        .limit(1)
         .maybeSingle(),
     ]);
     const empData = (emp.data as any) ?? {};
