@@ -164,7 +164,14 @@ function ConfiguracoesPage() {
           <TabsTrigger value="empresa">Empresa</TabsTrigger>
           <TabsTrigger value="mensagens">Mensagens</TabsTrigger>
           <TabsTrigger value="bloqueio">Bloqueio do sistema</TabsTrigger>
+          {isSuperAdmin && <TabsTrigger value="depositos">Depósitos</TabsTrigger>}
         </TabsList>
+
+        {isSuperAdmin && (
+          <TabsContent value="depositos" className="space-y-6 pt-4">
+            <DepositosTab />
+          </TabsContent>
+        )}
 
         <TabsContent value="empresa" className="space-y-6 pt-4">
           <Card>
