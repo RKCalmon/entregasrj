@@ -13,6 +13,11 @@ import { useSystemBlocked } from "@/hooks/useSystemBlocked";
 import { toast } from "sonner";
 import { NovoClienteNotifier } from "@/components/NovoClienteNotifier";
 import { NovoPedidoAppNotifier } from "@/components/NovoPedidoAppNotifier";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
+import { Warehouse, Check } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 
 const BLOCKED_PATHS = ["/caixa", "/pdv", "/comandas", "/entregas"];
 
