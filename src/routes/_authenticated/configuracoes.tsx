@@ -34,7 +34,7 @@ export const Route = createFileRoute("/_authenticated/configuracoes")({
 const MASTER_CPF = "12553244738";
 
 function ConfiguracoesPage() {
-  const { profile, loading } = useAuth();
+  const { profile, loading, isMaster: isSuperAdmin } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { data: empresa } = useEmpresa();
