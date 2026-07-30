@@ -1,10 +1,14 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery, useMutation } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { listarDepositos, criarDeposito, alterarStatusDeposito } from "@/lib/depositos.functions";
+import { onlyDigits as digits, formatCPF, isValidCPF } from "@/lib/validators";
+import { Switch } from "@/components/ui/switch";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -30,7 +34,7 @@ export const Route = createFileRoute("/_authenticated/configuracoes")({
 const MASTER_CPF = "12553244738";
 
 function ConfiguracoesPage() {
-  const { profile, loading } = useAuth();
+  const { profile, loading, isMaster: isSuperAdmin } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { data: empresa } = useEmpresa();
@@ -160,7 +164,14 @@ function ConfiguracoesPage() {
           <TabsTrigger value="empresa">Empresa</TabsTrigger>
           <TabsTrigger value="mensagens">Mensagens</TabsTrigger>
           <TabsTrigger value="bloqueio">Bloqueio do sistema</TabsTrigger>
+          {isSuperAdmin && <TabsTrigger value="depositos">Depósitos</TabsTrigger>}
         </TabsList>
+
+        {isSuperAdmin && (
+          <TabsContent value="depositos" className="space-y-6 pt-4">
+            <DepositosTab />
+          </TabsContent>
+        )}
 
         <TabsContent value="empresa" className="space-y-6 pt-4">
           <Card>
@@ -276,5 +287,119 @@ function ConfiguracoesPage() {
 
       <DivulgacaoDialog open={divulgacaoOpen} onOpenChange={setDivulgacaoOpen} />
     </div>
+  );
+}
+
+function DepositosTab() {
+  const listar = useServerFn(listarDepositos);
+  const criar = useServerFn(criarDeposito);
+  const alterarStatus = useServerFn(alterarStatusDeposito);
+  const qc = useQueryClient();
+
+  const [nome, setNome] = useState("");
+  const [slug, setSlug] = useState("");
+  const [dirNome, setDirNome] = useState("");
+  const [dirCpf, setDirCpf] = useState("");
+
+  const { data: depositos = [], isLoading } = useQuery({
+    queryKey: ["admin_depositos"],
+    queryFn: () => listar(),
+  });
+
+  const criarMut = useMutation({
+    mutationFn: async () => {
+      if (nome.trim().length < 2) throw new Error("Informe o nome do depósito.");
+      const s = (slug || nome)
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      const cpf = digits(dirCpf);
+      if (dirNome || cpf) {
+        if (dirNome.trim().length < 2) throw new Error("Informe o nome do Diretor.");
+        if (!isValidCPF(cpf)) throw new Error("CPF do Diretor inválido.");
+      }
+      return criar({
+        data: {
+          nome: nome.trim(),
+          slug: s,
+          diretor: dirNome && cpf ? { nome: dirNome.trim(), cpf } : undefined,
+        },
+      });
+    },
+    onSuccess: () => {
+      toast.success(
+        dirNome ? "Depósito criado. Senha inicial do Diretor: 123456" : "Depósito criado.",
+      );
+      setNome(""); setSlug(""); setDirNome(""); setDirCpf("");
+      qc.invalidateQueries({ queryKey: ["admin_depositos"] });
+      qc.invalidateQueries({ queryKey: ["meus_depositos"] });
+    },
+    onError: (e: any) => toast.error(e?.message ?? "Erro ao criar depósito"),
+  });
+
+  const statusMut = useMutation({
+    mutationFn: (v: { id: string; ativo: boolean }) => alterarStatus({ data: v }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin_depositos"] });
+      qc.invalidateQueries({ queryKey: ["meus_depositos"] });
+    },
+    onError: (e: any) => toast.error(e?.message ?? "Erro ao atualizar"),
+  });
+
+  return (
+    <>
+      <Card>
+        <CardHeader><CardTitle>Novo depósito</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-2"><Label>Nome do depósito</Label><Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Depósito 20" /></div>
+            <div className="space-y-2"><Label>Slug (URL pública)</Label><Input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="deposito-20" /></div>
+          </div>
+          <div className="pt-2 border-t space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Diretor inicial (opcional). A senha inicial será <strong>123456</strong> e a troca será exigida no primeiro acesso.
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="space-y-2"><Label>Nome do Diretor</Label><Input value={dirNome} onChange={(e) => setDirNome(e.target.value)} /></div>
+              <div className="space-y-2"><Label>CPF do Diretor</Label><Input value={dirCpf} onChange={(e) => setDirCpf(formatCPF(e.target.value))} placeholder="000.000.000-00" /></div>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <Button onClick={() => criarMut.mutate()} disabled={criarMut.isPending}>
+              {criarMut.isPending ? "Criando..." : "Criar depósito"}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Depósitos cadastrados</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          {isLoading ? (
+            <p className="text-sm text-muted-foreground">Carregando...</p>
+          ) : depositos.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum depósito cadastrado.</p>
+          ) : (
+            depositos.map((d: any) => (
+              <div key={d.id} className="flex items-center justify-between gap-3 rounded-md border p-3">
+                <div className="min-w-0">
+                  <p className="font-medium truncate">{d.nome}</p>
+                  <p className="text-xs text-muted-foreground truncate">/portal/pedido?d={d.slug}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground">{d.ativo ? "Ativo" : "Inativo"}</span>
+                  <Switch
+                    checked={d.ativo}
+                    onCheckedChange={(v) => statusMut.mutate({ id: d.id, ativo: v })}
+                  />
+                </div>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+    </>
   );
 }

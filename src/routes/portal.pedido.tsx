@@ -61,6 +61,9 @@ interface EnderecoEntrega {
 
 
 export const Route = createFileRoute("/portal/pedido")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    d: typeof search.d === "string" ? search.d : undefined,
+  }),
   head: () => ({ meta: [{ title: "Fazer pedido — Minha conta" }] }),
   component: FazerPedido,
 });
@@ -106,6 +109,7 @@ const emptyCadastro = {
 function FazerPedido() {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const { d: slugDeposito } = Route.useSearch();
   const carregarDados = useServerFn(listarPortalPedidoDados);
   const resolver = useServerFn(resolverLoginIdentificador);
   const cadastrar = useServerFn(cadastrarClientePublico);
@@ -137,9 +141,12 @@ function FazerPedido() {
 
   // 1) Dados públicos para catálogo (funciona logado ou não)
   const { data: dadosPublicos, isLoading: loadingPub } = useQuery({
-    queryKey: ["portal-pedido-publico"],
-    queryFn: () => carregarDados(),
+    queryKey: ["portal-pedido-publico", slugDeposito ?? null],
+    queryFn: () => carregarDados({ data: { slug: slugDeposito } }),
   });
+  const depositoAtual = (dadosPublicos as any)?.deposito ?? null;
+  const depositosDisponiveis: Array<{ id: string; nome: string; slug: string }> =
+    (dadosPublicos as any)?.depositos ?? [];
   const produtos: Prod[] = (dadosPublicos?.produtos ?? []) as Prod[];
   const categorias: Cat[] = (dadosPublicos?.categorias ?? []) as Cat[];
   const subcategorias: Sub[] = (dadosPublicos?.subcategorias ?? []) as Sub[];
@@ -147,6 +154,7 @@ function FazerPedido() {
   const distanciaMaximaKm = Number(dadosPublicos?.distanciaMaximaKm ?? 0);
   const enderecoDeposito = dadosPublicos?.enderecoDeposito ?? null;
   const [foraAreaOpen, setForaAreaOpen] = useState(false);
+
 
 
   // 2) Info do cliente autenticado (se houver)
@@ -306,6 +314,7 @@ function FazerPedido() {
       cliente_uf: endereco.uf, cliente_ponto_referencia: endereco.ponto_referencia,
       itens: itensJson, total, taxa_entrega: Number(taxaEntrega || 0), status: "pendente",
       forma_pagamento: formaPagto, troco_para: troco,
+      ...(depositoAtual?.id ? { deposito_id: depositoAtual.id } : {}),
     } as any);
     if (error) throw new Error(error.message);
     const trocoMsg = formaPagto === "dinheiro"
@@ -314,7 +323,8 @@ function FazerPedido() {
     await supabase.from("notificacoes").insert({
       tipo: "novo_pedido_app", titulo: "Novo pedido pelo App",
       mensagem: `${ci.nome ?? "Cliente"} enviou um pedido de ${fmt(total)} (${formaPagto.toUpperCase()}${trocoMsg}).`,
-    });
+      ...(depositoAtual?.id ? { deposito_id: depositoAtual.id } : {}),
+    } as any);
   }
 
   const submittingRef = useRef(false);
@@ -539,6 +549,35 @@ function FazerPedido() {
     cep: cad.cep, logradouro: cad.logradouro, numero: cad.numero,
     complemento: cad.complemento, bairro: cad.bairro, cidade: cad.cidade, uf: cad.uf,
   };
+
+  if (!loadingPub && !depositoAtual) {
+    return (
+      <div className="min-h-screen bg-background">
+        <main className="max-w-2xl mx-auto p-4 space-y-3">
+          <h1 className="text-xl font-bold text-center mt-4">Escolha o depósito</h1>
+          <p className="text-sm text-muted-foreground text-center">
+            Selecione onde você deseja fazer o seu pedido.
+          </p>
+          <div className="grid grid-cols-1 gap-3 pt-2">
+            {depositosDisponiveis.map((d) => (
+              <Button
+                key={d.id}
+                className="h-16 text-base font-bold"
+                onClick={() => navigate({ to: "/portal/pedido", search: { d: d.slug } })}
+              >
+                {d.nome}
+              </Button>
+            ))}
+            {depositosDisponiveis.length === 0 && (
+              <p className="text-sm text-center text-muted-foreground">
+                Nenhum depósito disponível no momento.
+              </p>
+            )}
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">

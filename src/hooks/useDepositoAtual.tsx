@@ -5,6 +5,13 @@ import { useEffect, useState } from "react";
 
 const LS_KEY = "deposito_atual_id";
 
+export interface DepositoInfo {
+  id: string;
+  nome: string;
+  slug: string;
+  ativo: boolean;
+}
+
 export function useDepositoAtual() {
   const { user } = useAuth();
   const [selecionado, setSelecionado] = useState<string | null>(() =>
@@ -21,16 +28,22 @@ export function useDepositoAtual() {
         .eq("user_id", user!.id);
       return (data ?? [])
         .map((r: any) => r.depositos)
-        .filter((d: any) => d && d.ativo);
+        .filter((d: any) => d && d.ativo) as DepositoInfo[];
     },
   });
 
   useEffect(() => {
     if (!depositos.length) return;
-    if (!selecionado || !depositos.some((d: any) => d.id === selecionado)) {
+    const valido = selecionado && depositos.some((d) => d.id === selecionado);
+    // Só escolhe automaticamente quando o usuário pertence a um único depósito.
+    if (!valido && depositos.length === 1) {
       const first = depositos[0].id;
       setSelecionado(first);
       try { window.localStorage.setItem(LS_KEY, first); } catch {}
+    }
+    if (selecionado && !depositos.some((d) => d.id === selecionado)) {
+      try { window.localStorage.removeItem(LS_KEY); } catch {}
+      setSelecionado(null);
     }
   }, [depositos, selecionado]);
 
@@ -39,7 +52,9 @@ export function useDepositoAtual() {
     try { window.localStorage.setItem(LS_KEY, id); } catch {}
   }
 
-  const atual = depositos.find((d: any) => d.id === selecionado) ?? depositos[0] ?? null;
+  const atual =
+    depositos.find((d) => d.id === selecionado) ??
+    (depositos.length === 1 ? depositos[0] : null);
 
   return {
     depositoId: (atual?.id as string | undefined) ?? null,
@@ -47,5 +62,6 @@ export function useDepositoAtual() {
     depositos,
     trocar,
     isLoading,
+    precisaSelecionar: !isLoading && depositos.length > 1 && !atual,
   };
 }

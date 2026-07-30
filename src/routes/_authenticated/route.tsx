@@ -13,6 +13,11 @@ import { useSystemBlocked } from "@/hooks/useSystemBlocked";
 import { toast } from "sonner";
 import { NovoClienteNotifier } from "@/components/NovoClienteNotifier";
 import { NovoPedidoAppNotifier } from "@/components/NovoPedidoAppNotifier";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
+import { Warehouse, Check } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 
 const BLOCKED_PATHS = ["/caixa", "/pdv", "/comandas", "/entregas"];
 
@@ -33,6 +38,7 @@ function AuthenticatedLayout() {
   const isCliente = (profile?.roles ?? []).includes("cliente");
   useRealtimeSync();
   const blocked = useSystemBlocked();
+  const { precisaSelecionar } = useDepositoAtual();
 
   useEffect(() => {
     if (profile?.must_change_password && location.pathname !== "/trocar-senha") {
@@ -47,11 +53,20 @@ function AuthenticatedLayout() {
       navigate({ to: "/portal", replace: true });
       return;
     }
+    if (
+      !isCliente &&
+      precisaSelecionar &&
+      location.pathname !== "/selecionar-deposito" &&
+      location.pathname !== "/trocar-senha"
+    ) {
+      navigate({ to: "/selecionar-deposito", replace: true });
+      return;
+    }
     if (blocked && BLOCKED_PATHS.some((p) => location.pathname.startsWith(p))) {
       toast.error("Sistema bloqueado. Acesso indisponível.");
       navigate({ to: "/", replace: true });
     }
-  }, [profile?.must_change_password, isCliente, location.pathname, navigate, blocked]);
+  }, [profile?.must_change_password, isCliente, location.pathname, navigate, blocked, precisaSelecionar]);
 
   // Clientes têm layout próprio (mobile-friendly) definido na rota /portal
   if (isCliente) {
@@ -76,7 +91,8 @@ function AuthenticatedLayout() {
             <div className="ml-3 text-sm font-medium text-muted-foreground">
               Sistema de Gestão
             </div>
-            <div className="ml-auto mr-3">
+            <div className="ml-auto mr-3 flex items-center gap-2">
+              <DepositoBadge />
               <CaixaOperadorBadge />
             </div>
           </header>
@@ -88,6 +104,40 @@ function AuthenticatedLayout() {
     </SidebarProvider>
   );
 }
+
+function DepositoBadge() {
+  const { deposito, depositos, trocar } = useDepositoAtual();
+  const qc = useQueryClient();
+  if (!deposito) return null;
+
+  function escolher(id: string) {
+    if (id === deposito?.id) return;
+    trocar(id);
+    qc.invalidateQueries();
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" className="gap-2">
+          <Warehouse className="h-4 w-4 text-primary" />
+          <span className="font-semibold max-w-[160px] truncate">{deposito.nome}</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56 bg-popover z-50">
+        <DropdownMenuLabel>Trocar depósito</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {depositos.map((d) => (
+          <DropdownMenuItem key={d.id} onClick={() => escolher(d.id)} className="gap-2">
+            {d.id === deposito.id ? <Check className="h-4 w-4" /> : <span className="w-4" />}
+            <span className="truncate">{d.nome}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 
 function CaixaOperadorBadge() {
   const { data: caixa } = useCaixaAberto();
