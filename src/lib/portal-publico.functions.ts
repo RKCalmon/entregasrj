@@ -1,34 +1,76 @@
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
 
 /**
  * Dados públicos usados na tela "Fazer pedido" quando o cliente ainda
  * não está autenticado (ex.: recebeu um link direto para /portal/pedido).
+ * Multi-depósito: recebe o slug do depósito. Sem slug, se houver mais de um
+ * depósito ativo, retorna apenas a lista para o cliente escolher.
  */
-export const listarPortalPedidoDados = createServerFn({ method: "GET" }).handler(
-  async () => {
+export const listarPortalPedidoDados = createServerFn({ method: "GET" })
+  .inputValidator(
+    z.object({ slug: z.string().optional() }).optional(),
+  )
+  .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: depositosAtivos } = await supabaseAdmin
+      .from("depositos")
+      .select("id, nome, slug")
+      .eq("ativo", true)
+      .order("nome");
+    const depositos = (depositosAtivos ?? []) as Array<{ id: string; nome: string; slug: string }>;
+
+    const slug = data?.slug;
+    const deposito = slug
+      ? depositos.find((d) => d.slug === slug) ?? null
+      : depositos.length === 1
+        ? depositos[0]
+        : null;
+
+    if (!deposito) {
+      return {
+        deposito: null,
+        depositos,
+        produtos: [],
+        categorias: [],
+        subcategorias: [],
+        taxaEntrega: 0,
+        distanciaMaximaKm: 0,
+        enderecoDeposito: null,
+      };
+    }
+
     const [prod, cat, sub, emp] = await Promise.all([
       supabaseAdmin
         .from("produtos")
         .select(
           "id, descricao, unidade, preco_loja, preco_venda, categoria_id, subcategoria_id",
         )
+        .eq("deposito_id", deposito.id)
         .eq("ativo", true)
         .eq("mostrar_app", true)
         .order("descricao"),
-      supabaseAdmin.from("categorias").select("id, nome").order("nome"),
+      supabaseAdmin
+        .from("categorias")
+        .select("id, nome")
+        .eq("deposito_id", deposito.id)
+        .order("nome"),
       supabaseAdmin
         .from("subcategorias")
         .select("id, nome, categoria_id")
+        .eq("deposito_id", deposito.id)
         .order("nome"),
       supabaseAdmin
         .from("empresa_config")
         .select("taxa_entrega_padrao, distancia_maxima_km, cep, logradouro, numero, bairro, cidade, uf")
-        .limit(1)
+        .eq("deposito_id", deposito.id)
         .maybeSingle(),
     ]);
     const empData = (emp.data as any) ?? {};
     return {
+      deposito,
+      depositos,
       produtos: (prod.data ?? []) as Array<{
         id: string;
         descricao: string;
@@ -55,6 +97,4 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" }).handler
         uf: empData.uf ?? null,
       },
     };
-  },
-);
-
+  });
