@@ -91,7 +91,8 @@ function AuthenticatedLayout() {
             <div className="ml-3 text-sm font-medium text-muted-foreground">
               Sistema de Gestão
             </div>
-            <div className="ml-auto mr-3">
+            <div className="ml-auto mr-3 flex items-center gap-2">
+              <DepositoBadge />
               <CaixaOperadorBadge />
             </div>
           </header>
