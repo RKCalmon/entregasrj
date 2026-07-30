@@ -314,6 +314,7 @@ function FazerPedido() {
       cliente_uf: endereco.uf, cliente_ponto_referencia: endereco.ponto_referencia,
       itens: itensJson, total, taxa_entrega: Number(taxaEntrega || 0), status: "pendente",
       forma_pagamento: formaPagto, troco_para: troco,
+      ...(depositoAtual?.id ? { deposito_id: depositoAtual.id } : {}),
     } as any);
     if (error) throw new Error(error.message);
     const trocoMsg = formaPagto === "dinheiro"
@@ -322,7 +323,8 @@ function FazerPedido() {
     await supabase.from("notificacoes").insert({
       tipo: "novo_pedido_app", titulo: "Novo pedido pelo App",
       mensagem: `${ci.nome ?? "Cliente"} enviou um pedido de ${fmt(total)} (${formaPagto.toUpperCase()}${trocoMsg}).`,
-    });
+      ...(depositoAtual?.id ? { deposito_id: depositoAtual.id } : {}),
+    } as any);
   }
 
   const submittingRef = useRef(false);
