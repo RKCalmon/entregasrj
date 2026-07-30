@@ -109,6 +109,7 @@ const emptyCadastro = {
 function FazerPedido() {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const { d: slugDeposito } = Route.useSearch();
   const carregarDados = useServerFn(listarPortalPedidoDados);
   const resolver = useServerFn(resolverLoginIdentificador);
   const cadastrar = useServerFn(cadastrarClientePublico);
