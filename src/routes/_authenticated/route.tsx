@@ -38,6 +38,7 @@ function AuthenticatedLayout() {
   const isCliente = (profile?.roles ?? []).includes("cliente");
   useRealtimeSync();
   const blocked = useSystemBlocked();
+  const { precisaSelecionar } = useDepositoAtual();
 
   useEffect(() => {
     if (profile?.must_change_password && location.pathname !== "/trocar-senha") {
@@ -52,11 +53,20 @@ function AuthenticatedLayout() {
       navigate({ to: "/portal", replace: true });
       return;
     }
+    if (
+      !isCliente &&
+      precisaSelecionar &&
+      location.pathname !== "/selecionar-deposito" &&
+      location.pathname !== "/trocar-senha"
+    ) {
+      navigate({ to: "/selecionar-deposito", replace: true });
+      return;
+    }
     if (blocked && BLOCKED_PATHS.some((p) => location.pathname.startsWith(p))) {
       toast.error("Sistema bloqueado. Acesso indisponível.");
       navigate({ to: "/", replace: true });
     }
-  }, [profile?.must_change_password, isCliente, location.pathname, navigate, blocked]);
+  }, [profile?.must_change_password, isCliente, location.pathname, navigate, blocked, precisaSelecionar]);
 
   // Clientes têm layout próprio (mobile-friendly) definido na rota /portal
   if (isCliente) {
