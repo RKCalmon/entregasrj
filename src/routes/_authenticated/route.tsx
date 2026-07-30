@@ -105,6 +105,40 @@ function AuthenticatedLayout() {
   );
 }
 
+function DepositoBadge() {
+  const { deposito, depositos, trocar } = useDepositoAtual();
+  const qc = useQueryClient();
+  if (!deposito) return null;
+
+  function escolher(id: string) {
+    if (id === deposito?.id) return;
+    trocar(id);
+    qc.invalidateQueries();
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" className="gap-2">
+          <Warehouse className="h-4 w-4 text-primary" />
+          <span className="font-semibold max-w-[160px] truncate">{deposito.nome}</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56 bg-popover z-50">
+        <DropdownMenuLabel>Trocar depósito</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {depositos.map((d) => (
+          <DropdownMenuItem key={d.id} onClick={() => escolher(d.id)} className="gap-2">
+            {d.id === deposito.id ? <Check className="h-4 w-4" /> : <span className="w-4" />}
+            <span className="truncate">{d.nome}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+
 function CaixaOperadorBadge() {
   const { data: caixa } = useCaixaAberto();
   const { data: nome } = useQuery({
