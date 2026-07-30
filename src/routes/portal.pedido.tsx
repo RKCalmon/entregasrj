@@ -550,6 +550,35 @@ function FazerPedido() {
     complemento: cad.complemento, bairro: cad.bairro, cidade: cad.cidade, uf: cad.uf,
   };
 
+  if (!loadingPub && !depositoAtual) {
+    return (
+      <div className="min-h-screen bg-background">
+        <main className="max-w-2xl mx-auto p-4 space-y-3">
+          <h1 className="text-xl font-bold text-center mt-4">Escolha o depósito</h1>
+          <p className="text-sm text-muted-foreground text-center">
+            Selecione onde você deseja fazer o seu pedido.
+          </p>
+          <div className="grid grid-cols-1 gap-3 pt-2">
+            {depositosDisponiveis.map((d) => (
+              <Button
+                key={d.id}
+                className="h-16 text-base font-bold"
+                onClick={() => navigate({ to: "/portal/pedido", search: { d: d.slug } })}
+              >
+                {d.nome}
+              </Button>
+            ))}
+            {depositosDisponiveis.length === 0 && (
+              <p className="text-sm text-center text-muted-foreground">
+                Nenhum depósito disponível no momento.
+              </p>
+            )}
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-background">
       <main className="max-w-2xl mx-auto p-4 space-y-3">
