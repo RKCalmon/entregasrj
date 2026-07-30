@@ -141,9 +141,12 @@ function FazerPedido() {
 
   // 1) Dados públicos para catálogo (funciona logado ou não)
   const { data: dadosPublicos, isLoading: loadingPub } = useQuery({
-    queryKey: ["portal-pedido-publico"],
-    queryFn: () => carregarDados(),
+    queryKey: ["portal-pedido-publico", slugDeposito ?? null],
+    queryFn: () => carregarDados({ data: { slug: slugDeposito } }),
   });
+  const depositoAtual = (dadosPublicos as any)?.deposito ?? null;
+  const depositosDisponiveis: Array<{ id: string; nome: string; slug: string }> =
+    (dadosPublicos as any)?.depositos ?? [];
   const produtos: Prod[] = (dadosPublicos?.produtos ?? []) as Prod[];
   const categorias: Cat[] = (dadosPublicos?.categorias ?? []) as Cat[];
   const subcategorias: Sub[] = (dadosPublicos?.subcategorias ?? []) as Sub[];
@@ -151,6 +154,7 @@ function FazerPedido() {
   const distanciaMaximaKm = Number(dadosPublicos?.distanciaMaximaKm ?? 0);
   const enderecoDeposito = dadosPublicos?.enderecoDeposito ?? null;
   const [foraAreaOpen, setForaAreaOpen] = useState(false);
+
 
 
   // 2) Info do cliente autenticado (se houver)
