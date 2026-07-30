@@ -61,6 +61,9 @@ interface EnderecoEntrega {
 
 
 export const Route = createFileRoute("/portal/pedido")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    d: typeof search.d === "string" ? search.d : undefined,
+  }),
   head: () => ({ meta: [{ title: "Fazer pedido — Minha conta" }] }),
   component: FazerPedido,
 });
