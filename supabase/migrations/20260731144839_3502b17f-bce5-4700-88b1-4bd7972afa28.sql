@@ -1,0 +1,1 @@
+REVOKE EXECUTE ON FUNCTION public.deposito_atual_usuario() FROM anon;
