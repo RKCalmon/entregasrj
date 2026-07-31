@@ -49,6 +49,12 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     await assertCanRegister(context.supabase, context.userId, data.role);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    // O novo usuário nasce no mesmo depósito de quem o cadastrou
+    const { data: depAtual } = await context.supabase.rpc("deposito_ativo", {
+      _user_id: context.userId,
+    });
+    if (!depAtual) throw new Error("Selecione um depósito antes de cadastrar.");
+
     const email = `${data.cpf}@gestao.local`;
     const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
       email,
@@ -59,6 +65,7 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
         cpf: data.cpf,
         role: data.role,
         must_change_password: true,
+        deposito_id: depAtual,
       },
     });
     if (error) throw new Error(error.message);
