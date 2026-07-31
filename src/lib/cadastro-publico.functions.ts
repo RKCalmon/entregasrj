@@ -74,7 +74,7 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
 
     // Cria conta de auth (senha 123456)
     const email = `${data.cpf}@gestao.local`;
-    const { error: authErr } = await supabaseAdmin.auth.admin.createUser({
+    const { data: created, error: authErr } = await supabaseAdmin.auth.admin.createUser({
       email,
       password: DEFAULT_PASSWORD,
       email_confirm: true,
@@ -89,12 +89,25 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       throw new Error(authErr.message);
     }
 
+    // Vincula o novo usuário ao depósito escolhido
+    const novoUserId = created?.user?.id ?? null;
+    if (novoUserId) {
+      await supabaseAdmin
+        .from("usuario_depositos")
+        .upsert({ user_id: novoUserId, deposito_id: dep.id } as any);
+      await supabaseAdmin
+        .from("profiles")
+        .update({ deposito_id: dep.id, deposito_ativo_id: dep.id } as any)
+        .eq("id", novoUserId);
+    }
+
     // Notifica a equipe
     await supabaseAdmin.from("notificacoes").insert({
+      deposito_id: dep.id,
       tipo: "novo_cliente",
       titulo: "Novo cliente cadastrado",
       mensagem: `${data.nome} acabou de se cadastrar pelo portal.`,
-    });
+    } as any);
 
     return { ok: true };
   });
