@@ -48,6 +48,8 @@ export function useDepositoAtual() {
       setSelecionado(first);
       try { window.localStorage.setItem(LS_KEY, first); } catch {}
       persistir(first);
+    } else if (valido) {
+      persistir(selecionado!);
     }
     if (selecionado && !depositos.some((d) => d.id === selecionado)) {
       try { window.localStorage.removeItem(LS_KEY); } catch {}
