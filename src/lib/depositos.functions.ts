@@ -96,6 +96,7 @@ export const criarDeposito = createServerFn({ method: "POST" })
           cpf: data.diretor.cpf,
           must_change_password: true,
           deposito_id: depositoId,
+          deposito_ativo_id: depositoId,
         } as any);
         await supabaseAdmin
           .from("user_roles")
