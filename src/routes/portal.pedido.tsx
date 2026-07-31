@@ -491,6 +491,7 @@ function FazerPedido() {
           cidade: cad.cidade || undefined,
           uf: cad.uf || undefined,
           ponto_referencia: cad.ponto_referencia || undefined,
+          deposito_slug: depositoAtual?.slug ?? undefined,
         },
       });
       // login automático com senha padrão

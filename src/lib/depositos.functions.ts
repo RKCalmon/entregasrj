@@ -82,6 +82,7 @@ export const criarDeposito = createServerFn({ method: "POST" })
           cpf: data.diretor.cpf,
           role: "admin",
           must_change_password: true,
+          deposito_id: depositoId,
         },
       });
       if (authErr) throw new Error(authErr.message);

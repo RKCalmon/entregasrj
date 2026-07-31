@@ -83,6 +83,7 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
         cpf: data.cpf,
         role: "cliente",
         must_change_password: true,
+        deposito_id: dep.id,
       },
     });
     if (authErr && !authErr.message.toLowerCase().includes("already")) {
