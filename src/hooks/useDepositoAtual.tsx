@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useEffect, useState } from "react";
@@ -14,6 +14,7 @@ export interface DepositoInfo {
 
 export function useDepositoAtual() {
   const { user } = useAuth();
+  const qc = useQueryClient();
   const [selecionado, setSelecionado] = useState<string | null>(() =>
     typeof window !== "undefined" ? window.localStorage.getItem(LS_KEY) : null,
   );
@@ -32,6 +33,12 @@ export function useDepositoAtual() {
     },
   });
 
+  /** Persiste o depósito ativo no perfil — é ele que o RLS usa para isolar os dados. */
+  async function persistir(id: string) {
+    if (!user?.id) return;
+    await supabase.from("profiles").update({ deposito_ativo_id: id } as any).eq("id", user.id);
+  }
+
   useEffect(() => {
     if (!depositos.length) return;
     const valido = selecionado && depositos.some((d) => d.id === selecionado);
@@ -40,16 +47,20 @@ export function useDepositoAtual() {
       const first = depositos[0].id;
       setSelecionado(first);
       try { window.localStorage.setItem(LS_KEY, first); } catch {}
+      persistir(first);
     }
     if (selecionado && !depositos.some((d) => d.id === selecionado)) {
       try { window.localStorage.removeItem(LS_KEY); } catch {}
       setSelecionado(null);
     }
-  }, [depositos, selecionado]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [depositos, selecionado, user?.id]);
 
-  function trocar(id: string) {
+  async function trocar(id: string) {
     setSelecionado(id);
     try { window.localStorage.setItem(LS_KEY, id); } catch {}
+    await persistir(id);
+    qc.invalidateQueries();
   }
 
   const atual =
