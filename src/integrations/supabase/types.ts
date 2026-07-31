@@ -1530,6 +1530,7 @@ export type Database = {
         Args: { _nome: string; _slug: string }
         Returns: string
       }
+      deposito_atual_usuario: { Args: never; Returns: string }
       deposito_padrao_do_usuario: {
         Args: { _user_id: string }
         Returns: string
