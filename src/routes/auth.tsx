@@ -43,6 +43,21 @@ function AuthPage() {
   const [openCadastro, setOpenCadastro] = useState(false);
   const [savingCad, setSavingCad] = useState(false);
   const [cad, setCad] = useState({ ...emptyCadastro });
+  const [depSlug, setDepSlug] = useState("");
+  const [depositos, setDepositos] = useState<Array<{ id: string; nome: string; slug: string }>>([]);
+
+  useEffect(() => {
+    supabase
+      .from("depositos")
+      .select("id, nome, slug")
+      .eq("ativo", true)
+      .order("nome")
+      .then(({ data }) => {
+        const lista = (data ?? []) as Array<{ id: string; nome: string; slug: string }>;
+        setDepositos(lista);
+        if (lista.length === 1) setDepSlug(lista[0].slug);
+      });
+  }, []);
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
 
   useEffect(() => {
@@ -73,6 +88,7 @@ function AuthPage() {
   async function handleCadastro() {
     if (!cad.nome.trim()) return toast.error("Informe seu nome");
     if (!isValidCPF(cad.cpf)) return toast.error("CPF inválido");
+    if (depositos.length > 1 && !depSlug) return toast.error("Selecione o depósito");
     setSavingCad(true);
     try {
       await cadastrar({
@@ -90,6 +106,7 @@ function AuthPage() {
           cidade: cad.cidade || undefined,
           uf: cad.uf || undefined,
           ponto_referencia: cad.ponto_referencia || undefined,
+          deposito_slug: depSlug || undefined,
         },
       });
       toast.success("Cadastro realizado!", {
@@ -182,6 +199,21 @@ function AuthPage() {
           </DialogHeader>
 
           <div className="space-y-4">
+            {depositos.length > 1 && (
+              <div className="space-y-2">
+                <Label>Depósito *</Label>
+                <select
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={depSlug}
+                  onChange={(e) => setDepSlug(e.target.value)}
+                >
+                  <option value="">Selecione o depósito</option>
+                  {depositos.map((d) => (
+                    <option key={d.id} value={d.slug}>{d.nome}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="grid grid-cols-12 gap-3">
               <div className="col-span-12 md:col-span-7 space-y-2">
                 <Label>Nome completo *</Label>
