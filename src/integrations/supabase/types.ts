@@ -1203,6 +1203,7 @@ export type Database = {
           cargo_id: string | null
           cpf: string | null
           created_at: string
+          deposito_ativo_id: string | null
           deposito_id: string
           email: string
           id: string
@@ -1214,6 +1215,7 @@ export type Database = {
           cargo_id?: string | null
           cpf?: string | null
           created_at?: string
+          deposito_ativo_id?: string | null
           deposito_id?: string
           email: string
           id: string
@@ -1225,6 +1227,7 @@ export type Database = {
           cargo_id?: string | null
           cpf?: string | null
           created_at?: string
+          deposito_ativo_id?: string | null
           deposito_id?: string
           email?: string
           id?: string
@@ -1238,6 +1241,13 @@ export type Database = {
             columns: ["cargo_id"]
             isOneToOne: false
             referencedRelation: "cargos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profiles_deposito_ativo_id_fkey"
+            columns: ["deposito_ativo_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
             referencedColumns: ["id"]
           },
           {
@@ -1530,6 +1540,7 @@ export type Database = {
         Args: { _nome: string; _slug: string }
         Returns: string
       }
+      deposito_ativo: { Args: { _user_id: string }; Returns: string }
       deposito_atual_usuario: { Args: never; Returns: string }
       deposito_padrao_do_usuario: {
         Args: { _user_id: string }
