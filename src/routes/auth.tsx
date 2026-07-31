@@ -88,6 +88,7 @@ function AuthPage() {
   async function handleCadastro() {
     if (!cad.nome.trim()) return toast.error("Informe seu nome");
     if (!isValidCPF(cad.cpf)) return toast.error("CPF inválido");
+    if (depositos.length > 1 && !depSlug) return toast.error("Selecione o depósito");
     setSavingCad(true);
     try {
       await cadastrar({
