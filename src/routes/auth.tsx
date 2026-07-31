@@ -43,6 +43,21 @@ function AuthPage() {
   const [openCadastro, setOpenCadastro] = useState(false);
   const [savingCad, setSavingCad] = useState(false);
   const [cad, setCad] = useState({ ...emptyCadastro });
+  const [depSlug, setDepSlug] = useState("");
+  const [depositos, setDepositos] = useState<Array<{ id: string; nome: string; slug: string }>>([]);
+
+  useEffect(() => {
+    supabase
+      .from("depositos")
+      .select("id, nome, slug")
+      .eq("ativo", true)
+      .order("nome")
+      .then(({ data }) => {
+        const lista = (data ?? []) as Array<{ id: string; nome: string; slug: string }>;
+        setDepositos(lista);
+        if (lista.length === 1) setDepSlug(lista[0].slug);
+      });
+  }, []);
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
 
   useEffect(() => {
