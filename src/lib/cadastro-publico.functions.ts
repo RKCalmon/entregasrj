@@ -24,21 +24,37 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       cidade: z.string().optional(),
       uf: z.string().optional(),
       ponto_referencia: z.string().optional(),
+      deposito_slug: z.string().optional(),
     }),
   )
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // Verifica duplicidade por CPF
+    // Resolve o depósito do cadastro (cada depósito tem seus próprios clientes)
+    const { data: ativos } = await supabaseAdmin
+      .from("depositos")
+      .select("id, slug")
+      .eq("ativo", true);
+    const lista = (ativos ?? []) as Array<{ id: string; slug: string }>;
+    const dep = data.deposito_slug
+      ? lista.find((d) => d.slug === data.deposito_slug)
+      : lista.length === 1
+        ? lista[0]
+        : null;
+    if (!dep) throw new Error("Selecione o depósito para concluir o cadastro.");
+
+    // Verifica duplicidade por CPF dentro do depósito
     const { data: existente } = await supabaseAdmin
       .from("clientes")
       .select("id")
       .eq("cpf", data.cpf)
+      .eq("deposito_id", dep.id)
       .maybeSingle();
     if (existente) throw new Error("Já existe um cliente cadastrado com esse CPF.");
 
     // Insere cliente
     const { error: insErr } = await supabaseAdmin.from("clientes").insert({
+      deposito_id: dep.id,
       nome: data.nome,
       cpf: data.cpf,
       telefone: data.telefone || null,
@@ -53,7 +69,7 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       uf: data.uf || null,
       ponto_referencia: data.ponto_referencia || null,
       ativo: true,
-    });
+    } as any);
     if (insErr) throw new Error(insErr.message);
 
     // Cria conta de auth (senha 123456)
