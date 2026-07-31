@@ -105,6 +105,7 @@ function AuthPage() {
           cidade: cad.cidade || undefined,
           uf: cad.uf || undefined,
           ponto_referencia: cad.ponto_referencia || undefined,
+          deposito_slug: depSlug || undefined,
         },
       });
       toast.success("Cadastro realizado!", {
