@@ -37,6 +37,8 @@ import {
 } from "lucide-react";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCEP } from "@/lib/validators";
 import { calcularDistanciaKm } from "@/lib/distancia-entrega";
+import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
+
 import { buscarCEP } from "@/lib/api/brasil";
 import { toast } from "sonner";
 
