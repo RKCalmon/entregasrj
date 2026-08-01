@@ -165,6 +165,21 @@ function FazerPedido() {
     ? todosDepositos.filter((d) => (meusDepositosIds ?? []).includes(d.id))
     : todosDepositos;
 
+  // Se o cliente só tem um depósito, entra direto — sem tela de escolha.
+  useEffect(() => {
+    if (loadingPub || depositoAtual || slugDeposito) return;
+    if (user && !meusDepositosIds) return;
+    if (depositosDisponiveis.length === 1) {
+      navigate({
+        to: "/portal/pedido",
+        search: { d: depositosDisponiveis[0].slug },
+        replace: true,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadingPub, depositoAtual, slugDeposito, user?.id, meusDepositosIds, depositosDisponiveis.length]);
+
+
   const produtos: Prod[] = (dadosPublicos?.produtos ?? []) as Prod[];
   const categorias: Cat[] = (dadosPublicos?.categorias ?? []) as Cat[];
   const subcategorias: Sub[] = (dadosPublicos?.subcategorias ?? []) as Sub[];
