@@ -24,7 +24,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
     // Nome fantasia + logomarca de cada depósito
     const { data: configs } = await supabaseAdmin
       .from("empresa_config")
-      .select("deposito_id, nome_fantasia, logo_url")
+      .select("deposito_id, nome_fantasia, logo_url, slogan")
       .in("deposito_id", base.map((d) => d.id));
 
     const depositos = base.map((d) => {
@@ -33,6 +33,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         ...d,
         nome: (cfg?.nome_fantasia?.trim() || d.nome) as string,
         logo_url: (cfg?.logo_url ?? null) as string | null,
+        slogan: (cfg?.slogan ?? null) as string | null,
       };
     });
 

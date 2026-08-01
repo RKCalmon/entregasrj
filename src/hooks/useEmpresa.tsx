@@ -17,6 +17,7 @@ export interface EmpresaConfig {
   cidade: string | null;
   uf: string | null;
   logo_url: string | null;
+  slogan?: string | null;
 }
 
 export function useEmpresa() {

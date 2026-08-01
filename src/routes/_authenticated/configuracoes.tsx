@@ -70,6 +70,7 @@ function ConfiguracoesPage() {
   const [endereco, setEndereco] = useState<EnderecoData>(emptyEndereco);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [mensagemFaleConosco, setMensagemFaleConosco] = useState("");
+  const [slogan, setSlogan] = useState("");
   const [dataLimite, setDataLimite] = useState<Date | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [savingBloqueio, setSavingBloqueio] = useState(false);
@@ -97,6 +98,7 @@ function ConfiguracoesPage() {
     });
     setLogoUrl(empresa.logo_url ?? null);
     setMensagemFaleConosco((empresa as any).mensagem_fale_conosco ?? "");
+    setSlogan((empresa as any).slogan ?? "");
     const dl = (empresa as any).data_limite_acesso as string | null | undefined;
     setDataLimite(dl ? new Date(dl + "T00:00:00") : undefined);
   }, [empresa]);
@@ -155,6 +157,7 @@ function ConfiguracoesPage() {
         uf: endereco.uf || null,
         logo_url: logoUrl,
         mensagem_fale_conosco: mensagemFaleConosco.trim() || null,
+        slogan: slogan.trim() || null,
       } as any)
       .eq("deposito_id", depositoId!);
     setSaving(false);
@@ -221,6 +224,11 @@ function ConfiguracoesPage() {
                 <div className="space-y-2"><Label>E-mail</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
                 <div className="space-y-2"><Label>Telefone</Label><Input value={telefone} onChange={(e) => setTelefone(formatPhone(e.target.value))} placeholder="(00) 0000-0000" /></div>
                 <div className="space-y-2"><Label>WhatsApp</Label><Input value={whatsapp} onChange={(e) => setWhatsapp(formatPhone(e.target.value))} placeholder="(00) 00000-0000" /></div>
+              </div>
+              <div className="space-y-2">
+                <Label>Slogan (subtítulo da tela de login)</Label>
+                <Input value={slogan} onChange={(e) => setSlogan(e.target.value)} placeholder="Depósito de Bebidas & Lanchonete" />
+                <p className="text-xs text-muted-foreground">Aparece abaixo do nome na tela inicial de acesso.</p>
               </div>
             </CardContent>
           </Card>

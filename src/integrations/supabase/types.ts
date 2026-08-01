@@ -592,6 +592,7 @@ export type Database = {
           nome_fantasia: string | null
           numero: string | null
           razao_social: string | null
+          slogan: string | null
           taxa_entrega_padrao: number
           telefone: string | null
           uf: string | null
@@ -615,6 +616,7 @@ export type Database = {
           nome_fantasia?: string | null
           numero?: string | null
           razao_social?: string | null
+          slogan?: string | null
           taxa_entrega_padrao?: number
           telefone?: string | null
           uf?: string | null
@@ -638,6 +640,7 @@ export type Database = {
           nome_fantasia?: string | null
           numero?: string | null
           razao_social?: string | null
+          slogan?: string | null
           taxa_entrega_padrao?: number
           telefone?: string | null
           uf?: string | null

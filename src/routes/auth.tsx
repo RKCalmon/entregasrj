@@ -13,6 +13,7 @@ import { useEmpresa } from "@/hooks/useEmpresa";
 import { useServerFn } from "@tanstack/react-start";
 import { resolverLoginIdentificador } from "@/lib/auth-login.functions";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
+import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { DocumentoInput } from "@/components/DocumentoInput";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
@@ -46,6 +47,8 @@ function AuthPage() {
   const [cad, setCad] = useState({ ...emptyCadastro });
   const [depSlug, setDepSlug] = useState("");
   const [depositos, setDepositos] = useState<Array<{ id: string; nome: string; slug: string }>>([]);
+  const [marca, setMarca] = useState<{ nome: string; logo_url: string | null; slogan: string | null } | null>(null);
+  const dadosPublicos = useServerFn(listarPortalPedidoDados);
 
   useEffect(() => {
     supabase
@@ -59,7 +62,26 @@ function AuthPage() {
         if (lista.length === 1) setDepSlug(lista[0].slug);
       });
   }, []);
-  const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
+
+  // Nome / logomarca / slogan do depósito informado no link (?d=slug)
+  useEffect(() => {
+    const slug =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("d") ?? undefined
+        : undefined;
+    dadosPublicos({ data: { slug } })
+      .then((res: any) => {
+        const d = res?.deposito;
+        if (d) setMarca({ nome: d.nome, logo_url: d.logo_url ?? null, slogan: d.slogan ?? null });
+      })
+      .catch(() => {});
+  }, [dadosPublicos]);
+
+  const empresaNome =
+    marca?.nome || empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
+  const empresaLogo = marca?.logo_url || empresa?.logo_url || null;
+  const empresaSlogan =
+    marca?.slogan || (empresa as any)?.slogan || "Depósito de Bebidas & Lanchonete";
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -134,15 +156,15 @@ function AuthPage() {
     <div className="min-h-screen flex items-center justify-center p-4" style={{ background: "var(--gradient-subtle)" }}>
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center mb-6">
-          {empresa?.logo_url ? (
-            <img src={empresa.logo_url} alt={empresaNome} className="h-16 w-16 rounded-xl object-contain bg-white border" />
+          {empresaLogo ? (
+            <img src={empresaLogo} alt={empresaNome} className="h-16 w-16 rounded-xl object-contain bg-white border" />
           ) : (
             <div className="h-14 w-14 rounded-xl flex items-center justify-center text-primary-foreground" style={{ background: "var(--gradient-primary)" }}>
               <Beer className="h-7 w-7" />
             </div>
           )}
           <h1 className="mt-3 text-2xl font-bold tracking-tight">{empresaNome}</h1>
-          <p className="text-sm text-muted-foreground">Depósito de Bebidas & Lanchonete</p>
+          <p className="text-sm text-muted-foreground">{empresaSlogan}</p>
         </div>
 
         <Card className="shadow-lg">
