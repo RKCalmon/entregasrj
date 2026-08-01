@@ -21,10 +21,10 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
       .order("nome");
     const base = (depositosAtivos ?? []) as Array<{ id: string; nome: string; slug: string }>;
 
-    // Nome fantasia + logomarca de cada depósito
+    // Nome fantasia + logomarca + endereço de cada depósito
     const { data: configs } = await supabaseAdmin
       .from("empresa_config")
-      .select("deposito_id, nome_fantasia, logo_url, slogan")
+      .select("deposito_id, nome_fantasia, logo_url, slogan, cep, logradouro, numero, bairro, cidade, uf")
       .in("deposito_id", base.map((d) => d.id));
 
     const depositos = base.map((d) => {
@@ -34,8 +34,17 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         nome: (cfg?.nome_fantasia?.trim() || d.nome) as string,
         logo_url: (cfg?.logo_url ?? null) as string | null,
         slogan: (cfg?.slogan ?? null) as string | null,
+        endereco: {
+          cep: (cfg?.cep ?? null) as string | null,
+          logradouro: (cfg?.logradouro ?? null) as string | null,
+          numero: (cfg?.numero ?? null) as string | null,
+          bairro: (cfg?.bairro ?? null) as string | null,
+          cidade: (cfg?.cidade ?? null) as string | null,
+          uf: (cfg?.uf ?? null) as string | null,
+        },
       };
     });
+
 
 
     const slug = data?.slug;
