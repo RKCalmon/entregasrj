@@ -37,6 +37,8 @@ import {
 } from "lucide-react";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCEP } from "@/lib/validators";
 import { calcularDistanciaKm } from "@/lib/distancia-entrega";
+import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
+
 import { buscarCEP } from "@/lib/api/brasil";
 import { toast } from "sonner";
 
@@ -246,6 +248,22 @@ function FazerPedido() {
     }
     return list;
   }, [clienteInfo, enderecosExtras]);
+
+  // Distância entre o cliente e cada depósito disponível
+  const { distancias, carregando: carregandoDist, usouGeolocalizacao } = useDistanciasDepositos(
+    depositosDisponiveis as any,
+    enderecosDisponiveis[0]
+      ? {
+          cep: enderecosDisponiveis[0].cep,
+          logradouro: enderecosDisponiveis[0].logradouro,
+          numero: enderecosDisponiveis[0].numero,
+          bairro: enderecosDisponiveis[0].bairro,
+          cidade: enderecosDisponiveis[0].cidade,
+          uf: enderecosDisponiveis[0].uf,
+        }
+      : null,
+  );
+
 
   const catsComProdutos = useMemo(() => {
     const catIds = new Set(produtos.map((p) => p.categoria_id).filter(Boolean) as string[]);
@@ -593,6 +611,14 @@ function FazerPedido() {
           <p className="text-sm text-muted-foreground text-center">
             Selecione onde você deseja fazer o seu pedido.
           </p>
+          {carregandoDist && (
+            <p className="text-xs text-muted-foreground text-center">Calculando distâncias...</p>
+          )}
+          {usouGeolocalizacao && (
+            <p className="text-xs text-muted-foreground text-center">
+              Distâncias calculadas a partir da sua localização atual.
+            </p>
+          )}
           <div className="grid grid-cols-1 gap-3 pt-2">
             {depositosDisponiveis.map((d) => (
               <button
@@ -611,7 +637,16 @@ function FazerPedido() {
                 ) : (
                   <div className="h-14 w-14 rounded border bg-muted shrink-0" />
                 )}
-                <span className="font-bold text-base truncate">{d.nome}</span>
+                <span className="min-w-0">
+                  <span className="block font-bold text-base truncate">{d.nome}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {typeof distancias[d.id] === "number"
+                      ? `A ${formatarKm(distancias[d.id] as number)} de você`
+                      : distancias[d.id] === null
+                        ? "Distância indisponível"
+                        : "Calculando distância..."}
+                  </span>
+                </span>
               </button>
             ))}
             {depositosDisponiveis.length === 0 && (
@@ -622,6 +657,7 @@ function FazerPedido() {
               </p>
             )}
           </div>
+
 
         </main>
       </div>
