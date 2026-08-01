@@ -34,6 +34,7 @@ import {
   LayoutGrid,
   ArrowLeft,
   MapPin,
+  LocateFixed,
 } from "lucide-react";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCEP } from "@/lib/validators";
 import { calcularDistanciaKm, obterLocalizacaoAtual, reverseGeocode } from "@/lib/distancia-entrega";
