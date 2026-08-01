@@ -46,9 +46,20 @@ function AuthPage() {
   const [savingCad, setSavingCad] = useState(false);
   const [cad, setCad] = useState({ ...emptyCadastro });
   const [depSlug, setDepSlug] = useState("");
+  const [linkSlug, setLinkSlug] = useState<string>("");
   const [depositos, setDepositos] = useState<Array<{ id: string; nome: string; slug: string }>>([]);
   const [marca, setMarca] = useState<{ nome: string; logo_url: string | null; slogan: string | null } | null>(null);
   const dadosPublicos = useServerFn(listarPortalPedidoDados);
+
+  // Slug do depósito informado no link (?d=slug) — o cadastro vai para ele
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const s = new URLSearchParams(window.location.search).get("d") ?? "";
+    if (s) {
+      setLinkSlug(s);
+      setDepSlug(s);
+    }
+  }, []);
 
   useEffect(() => {
     supabase
@@ -62,6 +73,7 @@ function AuthPage() {
         if (lista.length === 1) setDepSlug(lista[0].slug);
       });
   }, []);
+
 
   // Nome / logomarca / slogan do depósito informado no link (?d=slug)
   useEffect(() => {
