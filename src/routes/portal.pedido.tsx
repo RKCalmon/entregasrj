@@ -165,6 +165,21 @@ function FazerPedido() {
     ? todosDepositos.filter((d) => (meusDepositosIds ?? []).includes(d.id))
     : todosDepositos;
 
+  // Se o cliente só tem um depósito, entra direto — sem tela de escolha.
+  useEffect(() => {
+    if (loadingPub || depositoAtual || slugDeposito) return;
+    if (user && !meusDepositosIds) return;
+    if (depositosDisponiveis.length === 1) {
+      navigate({
+        to: "/portal/pedido",
+        search: { d: depositosDisponiveis[0].slug },
+        replace: true,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadingPub, depositoAtual, slugDeposito, user?.id, meusDepositosIds, depositosDisponiveis.length]);
+
+
   const produtos: Prod[] = (dadosPublicos?.produtos ?? []) as Prod[];
   const categorias: Cat[] = (dadosPublicos?.categorias ?? []) as Cat[];
   const subcategorias: Sub[] = (dadosPublicos?.subcategorias ?? []) as Sub[];
@@ -569,7 +584,7 @@ function FazerPedido() {
     complemento: cad.complemento, bairro: cad.bairro, cidade: cad.cidade, uf: cad.uf,
   };
 
-  if (!loadingPub && !depositoAtual) {
+  if (!loadingPub && !depositoAtual && depositosDisponiveis.length !== 1) {
     return (
       <div className="min-h-screen bg-background">
         <main className="max-w-2xl mx-auto p-4 space-y-3">
@@ -611,6 +626,16 @@ function FazerPedido() {
       </div>
     );
   }
+
+  if (!depositoAtual) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <p className="text-sm text-muted-foreground">Carregando...</p>
+      </div>
+    );
+  }
+
+
 
   return (
     <div className="min-h-screen bg-background">
