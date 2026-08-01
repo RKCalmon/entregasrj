@@ -157,6 +157,7 @@ function ConfiguracoesPage() {
         uf: endereco.uf || null,
         logo_url: logoUrl,
         mensagem_fale_conosco: mensagemFaleConosco.trim() || null,
+        slogan: slogan.trim() || null,
       } as any)
       .eq("deposito_id", depositoId!);
     setSaving(false);
