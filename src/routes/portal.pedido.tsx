@@ -249,6 +249,22 @@ function FazerPedido() {
     return list;
   }, [clienteInfo, enderecosExtras]);
 
+  // Distância entre o cliente e cada depósito disponível
+  const { distancias, carregando: carregandoDist, usouGeolocalizacao } = useDistanciasDepositos(
+    depositosDisponiveis as any,
+    enderecosDisponiveis[0]
+      ? {
+          cep: enderecosDisponiveis[0].cep,
+          logradouro: enderecosDisponiveis[0].logradouro,
+          numero: enderecosDisponiveis[0].numero,
+          bairro: enderecosDisponiveis[0].bairro,
+          cidade: enderecosDisponiveis[0].cidade,
+          uf: enderecosDisponiveis[0].uf,
+        }
+      : null,
+  );
+
+
   const catsComProdutos = useMemo(() => {
     const catIds = new Set(produtos.map((p) => p.categoria_id).filter(Boolean) as string[]);
     return categorias
