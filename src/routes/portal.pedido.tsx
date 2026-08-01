@@ -627,6 +627,16 @@ function FazerPedido() {
     );
   }
 
+  if (!depositoAtual) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <p className="text-sm text-muted-foreground">Carregando...</p>
+      </div>
+    );
+  }
+
+
+
   return (
     <div className="min-h-screen bg-background">
       <main className="max-w-2xl mx-auto p-4 space-y-3">
