@@ -123,7 +123,7 @@ function AuthPage() {
   async function handleCadastro() {
     if (!cad.nome.trim()) return appMessage.error("Informe o seu nome completo.");
     if (!isValidCPF(cad.cpf)) return appMessage.error("CPF inválido. Confira os números digitados.");
-    if (depositos.length > 1 && !depSlug) return appMessage.error("Selecione o depósito onde deseja se cadastrar.");
+    if (!linkSlug && depositos.length > 1 && !depSlug) return appMessage.error("Selecione o depósito onde deseja se cadastrar.");
     setSavingCad(true);
     try {
       const res: any = await cadastrar({
