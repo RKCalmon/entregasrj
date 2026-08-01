@@ -46,6 +46,8 @@ function AuthPage() {
   const [cad, setCad] = useState({ ...emptyCadastro });
   const [depSlug, setDepSlug] = useState("");
   const [depositos, setDepositos] = useState<Array<{ id: string; nome: string; slug: string }>>([]);
+  const [marca, setMarca] = useState<{ nome: string; logo_url: string | null; slogan: string | null } | null>(null);
+  const dadosPublicos = useServerFn(listarPortalPedidoDados);
 
   useEffect(() => {
     supabase
@@ -59,7 +61,26 @@ function AuthPage() {
         if (lista.length === 1) setDepSlug(lista[0].slug);
       });
   }, []);
-  const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
+
+  // Nome / logomarca / slogan do depósito informado no link (?d=slug)
+  useEffect(() => {
+    const slug =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("d") ?? undefined
+        : undefined;
+    dadosPublicos({ data: { slug } })
+      .then((res: any) => {
+        const d = res?.deposito;
+        if (d) setMarca({ nome: d.nome, logo_url: d.logo_url ?? null, slogan: d.slogan ?? null });
+      })
+      .catch(() => {});
+  }, [dadosPublicos]);
+
+  const empresaNome =
+    marca?.nome || empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
+  const empresaLogo = marca?.logo_url || empresa?.logo_url || null;
+  const empresaSlogan =
+    marca?.slogan || (empresa as any)?.slogan || "Depósito de Bebidas & Lanchonete";
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
