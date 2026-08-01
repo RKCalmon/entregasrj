@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { limparDepositoSelecionado } from "@/hooks/depositoStore";
 
 export interface ProfileInfo {
   id: string;
