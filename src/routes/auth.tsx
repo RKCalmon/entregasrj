@@ -235,7 +235,17 @@ function AuthPage() {
           </DialogHeader>
 
           <div className="space-y-4">
-            {depositos.length > 1 && (
+            {linkSlug ? (
+              <div className="space-y-2">
+                <Label>Depósito</Label>
+                <div className="rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                  {depositos.find((d) => d.slug === linkSlug)?.nome ?? marca?.nome ?? linkSlug}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Você está se cadastrando pelo link deste depósito.
+                </p>
+              </div>
+            ) : depositos.length > 1 ? (
               <div className="space-y-2">
                 <Label>Depósito *</Label>
                 <select
@@ -249,7 +259,8 @@ function AuthPage() {
                   ))}
                 </select>
               </div>
-            )}
+            ) : null}
+
             <div className="grid grid-cols-12 gap-3">
               <div className="col-span-12 md:col-span-7 space-y-2">
                 <Label>Nome completo *</Label>
