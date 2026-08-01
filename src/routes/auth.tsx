@@ -46,9 +46,20 @@ function AuthPage() {
   const [savingCad, setSavingCad] = useState(false);
   const [cad, setCad] = useState({ ...emptyCadastro });
   const [depSlug, setDepSlug] = useState("");
+  const [linkSlug, setLinkSlug] = useState<string>("");
   const [depositos, setDepositos] = useState<Array<{ id: string; nome: string; slug: string }>>([]);
   const [marca, setMarca] = useState<{ nome: string; logo_url: string | null; slogan: string | null } | null>(null);
   const dadosPublicos = useServerFn(listarPortalPedidoDados);
+
+  // Slug do depósito informado no link (?d=slug) — o cadastro vai para ele
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const s = new URLSearchParams(window.location.search).get("d") ?? "";
+    if (s) {
+      setLinkSlug(s);
+      setDepSlug(s);
+    }
+  }, []);
 
   useEffect(() => {
     supabase
@@ -62,6 +73,7 @@ function AuthPage() {
         if (lista.length === 1) setDepSlug(lista[0].slug);
       });
   }, []);
+
 
   // Nome / logomarca / slogan do depósito informado no link (?d=slug)
   useEffect(() => {
@@ -111,7 +123,7 @@ function AuthPage() {
   async function handleCadastro() {
     if (!cad.nome.trim()) return appMessage.error("Informe o seu nome completo.");
     if (!isValidCPF(cad.cpf)) return appMessage.error("CPF inválido. Confira os números digitados.");
-    if (depositos.length > 1 && !depSlug) return appMessage.error("Selecione o depósito onde deseja se cadastrar.");
+    if (!linkSlug && depositos.length > 1 && !depSlug) return appMessage.error("Selecione o depósito onde deseja se cadastrar.");
     setSavingCad(true);
     try {
       const res: any = await cadastrar({
@@ -223,7 +235,17 @@ function AuthPage() {
           </DialogHeader>
 
           <div className="space-y-4">
-            {depositos.length > 1 && (
+            {linkSlug ? (
+              <div className="space-y-2">
+                <Label>Depósito</Label>
+                <div className="rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                  {depositos.find((d) => d.slug === linkSlug)?.nome ?? marca?.nome ?? linkSlug}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Você está se cadastrando pelo link deste depósito.
+                </p>
+              </div>
+            ) : depositos.length > 1 ? (
               <div className="space-y-2">
                 <Label>Depósito *</Label>
                 <select
@@ -237,7 +259,8 @@ function AuthPage() {
                   ))}
                 </select>
               </div>
-            )}
+            ) : null}
+
             <div className="grid grid-cols-12 gap-3">
               <div className="col-span-12 md:col-span-7 space-y-2">
                 <Label>Nome completo *</Label>
