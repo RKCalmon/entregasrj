@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { toast } from "sonner";
+import { appMessage } from "@/components/AppMessage";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useServerFn } from "@tanstack/react-start";
 import { resolverLoginIdentificador } from "@/lib/auth-login.functions";
@@ -73,25 +73,24 @@ function AuthPage() {
       const { email } = await resolver({ data: { identificador } });
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
-        toast.error("Identificador ou senha incorretos");
+        appMessage.error("CPF/celular ou senha incorretos. Verifique e tente novamente.");
         return;
       }
-      toast.success("Bem-vindo!");
       navigate({ to: "/" });
     } catch (err: any) {
-      toast.error(err?.message || "Não foi possível entrar");
+      appMessage.error(err?.message || "Não foi possível entrar no sistema.");
     } finally {
       setLoading(false);
     }
   }
 
   async function handleCadastro() {
-    if (!cad.nome.trim()) return toast.error("Informe seu nome");
-    if (!isValidCPF(cad.cpf)) return toast.error("CPF inválido");
-    if (depositos.length > 1 && !depSlug) return toast.error("Selecione o depósito");
+    if (!cad.nome.trim()) return appMessage.error("Informe o seu nome completo.");
+    if (!isValidCPF(cad.cpf)) return appMessage.error("CPF inválido. Confira os números digitados.");
+    if (depositos.length > 1 && !depSlug) return appMessage.error("Selecione o depósito onde deseja se cadastrar.");
     setSavingCad(true);
     try {
-      await cadastrar({
+      const res: any = await cadastrar({
         data: {
           nome: cad.nome,
           cpf: onlyDigits(cad.cpf),
@@ -109,15 +108,16 @@ function AuthPage() {
           deposito_slug: depSlug || undefined,
         },
       });
-      toast.success("Cadastro realizado!", {
-        description: "Sua senha inicial é 123456. Você deverá trocá-la no primeiro acesso.",
-        duration: 10000,
-      });
+      appMessage.success(
+        res?.novaConta === false
+          ? "Cadastro realizado! Você já tinha conta no sistema, então continue usando a sua senha atual para entrar."
+          : "Cadastro realizado! Sua senha inicial é 123456 e você deverá trocá-la no primeiro acesso.",
+      );
       setOpenCadastro(false);
       setCad({ ...emptyCadastro });
       setIdentificador(formatCPF(cad.cpf));
     } catch (e: any) {
-      toast.error(e?.message || "Não foi possível concluir o cadastro");
+      appMessage.error(e?.message || "Não foi possível concluir o cadastro. Tente novamente.");
     } finally {
       setSavingCad(false);
     }
