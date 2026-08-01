@@ -34,9 +34,10 @@ import {
   LayoutGrid,
   ArrowLeft,
   MapPin,
+  LocateFixed,
 } from "lucide-react";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCEP } from "@/lib/validators";
-import { calcularDistanciaKm } from "@/lib/distancia-entrega";
+import { calcularDistanciaKm, obterLocalizacaoAtual, reverseGeocode } from "@/lib/distancia-entrega";
 import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
 
 import { buscarCEP } from "@/lib/api/brasil";
@@ -422,6 +423,38 @@ function FazerPedido() {
     setNovoEnd({ ...emptyEndereco, ponto_referencia: "", rotulo: "" });
     setAddrOpen(true);
   }
+
+  const [buscandoLocal, setBuscandoLocal] = useState(false);
+
+  async function usarLocalAtual() {
+    setBuscandoLocal(true);
+    try {
+      const coord = await obterLocalizacaoAtual();
+      if (!coord) {
+        toast.error("Não foi possível obter sua localização. Permita o acesso à localização no navegador.");
+        return;
+      }
+      const end = await reverseGeocode(coord);
+      if (!end) {
+        toast.error("Não foi possível identificar o endereço da sua localização.");
+        return;
+      }
+      setNovoEnd((prev) => ({
+        ...prev,
+        cep: end.cep ? formatCEP(end.cep) : prev.cep,
+        logradouro: end.logradouro || prev.logradouro,
+        bairro: end.bairro || prev.bairro,
+        cidade: end.cidade || prev.cidade,
+        uf: end.uf || prev.uf,
+      }));
+      setAddrStep("novo");
+      toast.success("Endereço encontrado. Confira e complete os dados.");
+    } finally {
+      setBuscandoLocal(false);
+    }
+  }
+
+
 
   async function onNovoCepBlur() {
     const digits = onlyDigits(novoEnd.cep);
@@ -1098,6 +1131,15 @@ function FazerPedido() {
                   onClick={() => setAddrStep("novo")}
                 >
                   Entregar em outro endereço
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  disabled={enviarMut.isPending || buscandoLocal}
+                  onClick={usarLocalAtual}
+                >
+                  <LocateFixed className="h-4 w-4 mr-2" />
+                  {buscandoLocal ? "Buscando sua localização..." : "MEU LOCAL ATUAL"}
                 </Button>
               </div>
               <DialogFooter>
