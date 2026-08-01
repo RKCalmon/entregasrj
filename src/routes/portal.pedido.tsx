@@ -1132,6 +1132,15 @@ function FazerPedido() {
                 >
                   Entregar em outro endereço
                 </Button>
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  disabled={enviarMut.isPending || buscandoLocal}
+                  onClick={usarLocalAtual}
+                >
+                  <LocateFixed className="h-4 w-4 mr-2" />
+                  {buscandoLocal ? "Buscando sua localização..." : "MEU LOCAL ATUAL"}
+                </Button>
               </div>
               <DialogFooter>
                 <Button variant="ghost" onClick={() => setAddrOpen(false)} disabled={enviarMut.isPending}>
