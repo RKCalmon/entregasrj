@@ -145,8 +145,26 @@ function FazerPedido() {
     queryFn: () => carregarDados({ data: { slug: slugDeposito } }),
   });
   const depositoAtual = (dadosPublicos as any)?.deposito ?? null;
-  const depositosDisponiveis: Array<{ id: string; nome: string; slug: string }> =
+  const todosDepositos: Array<{ id: string; nome: string; slug: string; logo_url?: string | null }> =
     (dadosPublicos as any)?.depositos ?? [];
+
+  // Depósitos em que o cliente logado está cadastrado
+  const { data: meusDepositosIds } = useQuery({
+    queryKey: ["portal-meus-depositos", user?.id],
+    enabled: !!user?.id,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("usuario_depositos")
+        .select("deposito_id")
+        .eq("user_id", user!.id);
+      return (data ?? []).map((r: any) => r.deposito_id as string);
+    },
+  });
+
+  const depositosDisponiveis = user
+    ? todosDepositos.filter((d) => (meusDepositosIds ?? []).includes(d.id))
+    : todosDepositos;
+
   const produtos: Prod[] = (dadosPublicos?.produtos ?? []) as Prod[];
   const categorias: Cat[] = (dadosPublicos?.categorias ?? []) as Cat[];
   const subcategorias: Sub[] = (dadosPublicos?.subcategorias ?? []) as Sub[];
