@@ -515,7 +515,7 @@ function FazerPedido() {
           cpf: onlyDigits(cad.cpf),
           telefone: onlyDigits(cad.telefone) || undefined,
           whatsapp: onlyDigits(cad.whatsapp) || undefined,
-          email: cad.email || undefined,
+          
           cep: onlyDigits(cad.cep) || undefined,
           logradouro: cad.logradouro || undefined,
           numero: cad.numero || undefined,
