@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { limparDepositoSelecionado } from "@/hooks/depositoStore";
 import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { resolverLoginIdentificador } from "@/lib/auth-login.functions";
@@ -491,12 +492,12 @@ function FazerPedido() {
     if (!identSenha) { toast.error("Informe sua senha."); return; }
     setIdentLoading(true);
     try {
+      limparDepositoSelecionado();
       const { error } = await supabase.auth.signInWithPassword({ email: identEmail, password: identSenha });
       if (error) { toast.error("Senha incorreta."); return; }
       toast.success("Bem-vindo!");
       setIdentOpen(false);
-      // agora que está autenticado, abre confirmação de endereço
-      abrirConfirmacaoEndereco();
+      navigate({ to: "/selecionar-deposito", replace: true });
     } catch (err: any) {
       toast.error(err?.message ?? "Não foi possível entrar.");
     } finally {
