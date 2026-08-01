@@ -56,21 +56,59 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     if (!depAtual) throw new Error("Selecione um depósito antes de cadastrar.");
 
     const email = `${data.cpf}@gestao.local`;
-    const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
-      email,
-      password: DEFAULT_PASSWORD,
-      email_confirm: true,
-      user_metadata: {
-        nome: data.nome,
-        cpf: data.cpf,
-        role: data.role,
-        must_change_password: true,
-        deposito_id: depAtual,
-      },
-    });
-    if (error) throw new Error(error.message);
-    return { userId: created.user?.id ?? null };
+
+    // Se a pessoa já tem conta (cadastrada em outro depósito), reaproveita o acesso
+    const { data: existente } = await supabaseAdmin
+      .from("profiles")
+      .select("id")
+      .eq("cpf", data.cpf)
+      .maybeSingle();
+
+    let userId: string | null = (existente?.id as string | undefined) ?? null;
+
+    if (!userId) {
+      const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
+        email,
+        password: DEFAULT_PASSWORD,
+        email_confirm: true,
+        user_metadata: {
+          nome: data.nome,
+          cpf: data.cpf,
+          role: data.role,
+          must_change_password: true,
+          deposito_id: depAtual,
+        },
+      });
+      if (error && !error.message.toLowerCase().includes("already")) {
+        throw new Error(error.message);
+      }
+      userId = created?.user?.id ?? null;
+
+      if (!userId) {
+        // Conta existe no auth mas sem profile: localiza pelo e-mail
+        const { data: list } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+        userId = list?.users.find((u) => u.email?.toLowerCase() === email)?.id ?? null;
+      }
+    }
+
+    if (!userId) throw new Error("Não foi possível criar o acesso deste usuário.");
+
+    // Vincula ao depósito atual (a pessoa pode pertencer a vários)
+    await supabaseAdmin
+      .from("usuario_depositos")
+      .upsert({ user_id: userId, deposito_id: depAtual } as any);
+
+    // Garante o papel no sistema
+    await supabaseAdmin
+      .from("user_roles")
+      .upsert({ user_id: userId, role: data.role } as any, {
+        onConflict: "user_id,role",
+        ignoreDuplicates: true,
+      });
+
+    return { userId };
   });
+
 
 /**
  * Reseta a senha do usuário para a padrão 123456 e força troca no próximo login.
