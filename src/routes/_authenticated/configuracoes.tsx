@@ -225,6 +225,11 @@ function ConfiguracoesPage() {
                 <div className="space-y-2"><Label>Telefone</Label><Input value={telefone} onChange={(e) => setTelefone(formatPhone(e.target.value))} placeholder="(00) 0000-0000" /></div>
                 <div className="space-y-2"><Label>WhatsApp</Label><Input value={whatsapp} onChange={(e) => setWhatsapp(formatPhone(e.target.value))} placeholder="(00) 00000-0000" /></div>
               </div>
+              <div className="space-y-2">
+                <Label>Slogan (subtítulo da tela de login)</Label>
+                <Input value={slogan} onChange={(e) => setSlogan(e.target.value)} placeholder="Depósito de Bebidas & Lanchonete" />
+                <p className="text-xs text-muted-foreground">Aparece abaixo do nome na tela inicial de acesso.</p>
+              </div>
             </CardContent>
           </Card>
 
