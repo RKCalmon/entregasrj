@@ -33,14 +33,13 @@ interface Cliente {
   cpf: string | null;
   telefone: string | null;
   whatsapp: string | null;
-  email: string | null;
   cidade: string | null;
   limite_fiado: number;
   ativo: boolean;
 }
 
 const empty = {
-  nome: "", cpf: "", telefone: "", whatsapp: "", email: "",
+  nome: "", cpf: "", telefone: "", whatsapp: "",
   limite_fiado: "0", observacoes: "", ponto_referencia: "", ativo: true, pode_pedir_app: true, ...emptyEndereco,
 };
 
