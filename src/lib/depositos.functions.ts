@@ -18,11 +18,16 @@ export const listarDepositos = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin
       .from("depositos")
-      .select("id, nome, slug, ativo, created_at")
+      .select("id, nome, slug, ativo, created_at, empresa_config(nome_fantasia)")
       .order("created_at");
     if (error) throw new Error(error.message);
     return (data ?? []) as Array<{
-      id: string; nome: string; slug: string; ativo: boolean; created_at: string;
+      id: string; 
+      nome: string; 
+      slug: string; 
+      ativo: boolean; 
+      created_at: string;
+      empresa_config?: { nome_fantasia: string | null } | null;
     }>;
   });
 
@@ -110,6 +115,52 @@ export const criarDeposito = createServerFn({ method: "POST" })
     }
 
     return { id: depositoId, diretorUserId };
+  });
+
+/** Edita um depósito (somente Master). */
+export const editarDeposito = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      id: z.string().uuid(),
+      nome: z.string().min(2),
+      slug: z.string().regex(/^[a-z0-9-]+$/, "Slug: letras minúsculas, números e hífen"),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: dup } = await supabaseAdmin
+      .from("depositos")
+      .select("id")
+      .eq("slug", data.slug)
+      .neq("id", data.id)
+      .maybeSingle();
+    if (dup) throw new Error("Já existe um depósito com esse slug.");
+
+    const { error } = await supabaseAdmin
+      .from("depositos")
+      .update({ nome: data.nome, slug: data.slug })
+      .eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+/** Exclui um depósito (somente Master). */
+export const excluirDeposito = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ id: z.string().uuid() }))
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    
+    const { error } = await supabaseAdmin
+      .from("depositos")
+      .delete()
+      .eq("id", data.id);
+    if (error) throw new Error("Não foi possível excluir o depósito. Verifique se existem dados vinculados a ele.");
+    return { ok: true };
   });
 
 /** Ativa/desativa um depósito. */
