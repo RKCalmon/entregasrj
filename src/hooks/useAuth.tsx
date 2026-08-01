@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { limparDepositoSelecionado } from "@/hooks/depositoStore";
 
 export interface ProfileInfo {
   id: string;
@@ -20,7 +21,9 @@ export function useAuth() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, sess) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, sess) => {
+      // A cada novo login (ou logout) o usuário volta a escolher o depósito
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") limparDepositoSelecionado();
       setSession(sess);
       setUser(sess?.user ?? null);
     });

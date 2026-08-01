@@ -54,11 +54,19 @@ function SelecionarDeposito() {
           {depositos.map((d) => (
             <Card key={d.id} className="hover:border-primary transition-colors">
               <CardContent className="p-5 space-y-3">
-                <div className="flex items-center gap-2">
-                  <Warehouse className="h-5 w-5 text-primary" />
-                  <span className="font-semibold">{d.nome}</span>
+                <div className="flex items-center gap-3">
+                  {d.logo_url ? (
+                    <img
+                      src={d.logo_url}
+                      alt={`Logomarca do depósito ${d.nome}`}
+                      className="h-10 w-10 rounded object-contain bg-white"
+                    />
+                  ) : (
+                    <Warehouse className="h-6 w-6 text-primary" />
+                  )}
+                  <span className="font-semibold truncate">{d.nome}</span>
                 </div>
-                <p className="text-xs text-muted-foreground">/{d.slug}</p>
+
                 <Button className="w-full" onClick={() => escolher(d.id)}>
                   {depositoId === d.id ? "Continuar" : "Acessar"}
                 </Button>
