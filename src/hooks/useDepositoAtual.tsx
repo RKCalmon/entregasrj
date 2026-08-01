@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 const LS_KEY = "deposito_atual_id";
 
@@ -10,26 +10,69 @@ export interface DepositoInfo {
   nome: string;
   slug: string;
   ativo: boolean;
+  logo_url?: string | null;
+}
+
+/* ------------------------------------------------------------------
+ * Store global do depósito selecionado.
+ * Todos os componentes que usam o hook compartilham o mesmo valor,
+ * então a troca reflete imediatamente em toda a tela (header, menus...).
+ * ------------------------------------------------------------------ */
+let selecionadoAtual: string | null =
+  typeof window !== "undefined" ? window.localStorage.getItem(LS_KEY) : null;
+const listeners = new Set<() => void>();
+
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+function getSnapshot() {
+  return selecionadoAtual;
+}
+function setSelecionadoGlobal(id: string | null) {
+  if (selecionadoAtual === id) return;
+  selecionadoAtual = id;
+  try {
+    if (id) window.localStorage.setItem(LS_KEY, id);
+    else window.localStorage.removeItem(LS_KEY);
+  } catch {}
+  listeners.forEach((l) => l());
 }
 
 export function useDepositoAtual() {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const [selecionado, setSelecionado] = useState<string | null>(() =>
-    typeof window !== "undefined" ? window.localStorage.getItem(LS_KEY) : null,
-  );
+  const selecionado = useSyncExternalStore(subscribe, getSnapshot, () => null);
 
   const { data: depositos = [], isLoading } = useQuery({
     queryKey: ["meus_depositos", user?.id],
     enabled: !!user?.id,
+    staleTime: 30_000,
     queryFn: async () => {
       const { data } = await supabase
         .from("usuario_depositos")
         .select("deposito_id, depositos(id, nome, slug, ativo)")
         .eq("user_id", user!.id);
-      return (data ?? [])
+      const lista = (data ?? [])
         .map((r: any) => r.depositos)
         .filter((d: any) => d && d.ativo) as DepositoInfo[];
+
+      if (!lista.length) return lista;
+
+      // Nome fantasia + logomarca vêm da configuração da empresa de cada depósito
+      const { data: configs } = await supabase
+        .from("empresa_config")
+        .select("deposito_id, nome_fantasia, logo_url")
+        .in("deposito_id", lista.map((d) => d.id));
+
+      return lista.map((d) => {
+        const cfg = (configs ?? []).find((c: any) => c.deposito_id === d.id) as any;
+        return {
+          ...d,
+          nome: (cfg?.nome_fantasia?.trim() || d.nome) as string,
+          logo_url: cfg?.logo_url ?? null,
+        };
+      });
     },
   });
 
@@ -54,25 +97,21 @@ export function useDepositoAtual() {
     // Só escolhe automaticamente quando o usuário pertence a um único depósito.
     if (!valido && depositos.length === 1) {
       const first = depositos[0].id;
-      setSelecionado(first);
-      try { window.localStorage.setItem(LS_KEY, first); } catch {}
+      setSelecionadoGlobal(first);
       persistir(first);
     } else if (valido) {
       persistir(selecionado!);
-    }
-    if (selecionado && !depositos.some((d) => d.id === selecionado)) {
-      try { window.localStorage.removeItem(LS_KEY); } catch {}
-      setSelecionado(null);
+    } else if (selecionado) {
+      setSelecionadoGlobal(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [depositos, selecionado, user?.id]);
 
   async function trocar(id: string) {
-    setSelecionado(id);
-    try { window.localStorage.setItem(LS_KEY, id); } catch {}
+    setSelecionadoGlobal(id);
     persistidoRef.current = null;
     await persistir(id);
-    qc.invalidateQueries();
+    await qc.invalidateQueries();
   }
 
   const atual =
