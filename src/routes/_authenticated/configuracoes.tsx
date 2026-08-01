@@ -464,10 +464,10 @@ function DepositosTab() {
                         onCheckedChange={(v) => statusMut.mutate({ id: d.id, ativo: v })}
                       />
                     </div>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startEdit(d)}>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Editar ${configuredName}`} title="Editar depósito" onClick={() => startEdit(d)}>
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => setDeletingId(d.id)}>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" aria-label={`Excluir ${configuredName}`} title="Excluir depósito" onClick={() => setDeletingId(d.id)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
