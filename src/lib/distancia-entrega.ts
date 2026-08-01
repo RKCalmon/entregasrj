@@ -56,6 +56,28 @@ export function obterLocalizacaoAtual(): Promise<Coord | null> {
   });
 }
 
+/** Converte coordenadas em um endereço aproximado (Nominatim reverse). */
+export async function reverseGeocode(c: Coord): Promise<{
+  cep: string; logradouro: string; bairro: string; cidade: string; uf: string;
+} | null> {
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${c.lat}&lon=${c.lon}&addressdetails=1`;
+    const res = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!res.ok) return null;
+    const j = (await res.json()) as any;
+    const a = j?.address ?? {};
+    return {
+      cep: String(a.postcode ?? "").replace(/\D/g, ""),
+      logradouro: a.road ?? a.pedestrian ?? a.footway ?? "",
+      bairro: a.suburb ?? a.neighbourhood ?? a.city_district ?? "",
+      cidade: a.city ?? a.town ?? a.village ?? a.municipality ?? "",
+      uf: (a["ISO3166-2-lvl4"] ?? "").split("-")[1] ?? "",
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function haversineKm(a: Coord, b: Coord): number {
   const R = 6371;
   const toRad = (v: number) => (v * Math.PI) / 180;
