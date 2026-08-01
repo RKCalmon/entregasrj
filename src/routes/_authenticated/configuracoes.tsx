@@ -70,6 +70,7 @@ function ConfiguracoesPage() {
   const [endereco, setEndereco] = useState<EnderecoData>(emptyEndereco);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [mensagemFaleConosco, setMensagemFaleConosco] = useState("");
+  const [slogan, setSlogan] = useState("");
   const [dataLimite, setDataLimite] = useState<Date | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [savingBloqueio, setSavingBloqueio] = useState(false);
