@@ -424,6 +424,38 @@ function FazerPedido() {
     setAddrOpen(true);
   }
 
+  const [buscandoLocal, setBuscandoLocal] = useState(false);
+
+  async function usarLocalAtual() {
+    setBuscandoLocal(true);
+    try {
+      const coord = await obterLocalizacaoAtual();
+      if (!coord) {
+        toast.error("Não foi possível obter sua localização. Permita o acesso à localização no navegador.");
+        return;
+      }
+      const end = await reverseGeocode(coord);
+      if (!end) {
+        toast.error("Não foi possível identificar o endereço da sua localização.");
+        return;
+      }
+      setNovoEnd((prev) => ({
+        ...prev,
+        cep: end.cep ? formatCEP(end.cep) : prev.cep,
+        logradouro: end.logradouro || prev.logradouro,
+        bairro: end.bairro || prev.bairro,
+        cidade: end.cidade || prev.cidade,
+        uf: end.uf || prev.uf,
+      }));
+      setAddrStep("novo");
+      toast.success("Endereço encontrado. Confira e complete os dados.");
+    } finally {
+      setBuscandoLocal(false);
+    }
+  }
+
+
+
   async function onNovoCepBlur() {
     const digits = onlyDigits(novoEnd.cep);
     if (digits.length !== 8) return;
