@@ -13,6 +13,7 @@ import { useEmpresa } from "@/hooks/useEmpresa";
 import { useServerFn } from "@tanstack/react-start";
 import { resolverLoginIdentificador } from "@/lib/auth-login.functions";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
+import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { DocumentoInput } from "@/components/DocumentoInput";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
