@@ -39,6 +39,11 @@ function setSelecionadoGlobal(id: string | null) {
   listeners.forEach((l) => l());
 }
 
+/** Limpa o depósito escolhido (usado ao entrar/sair do sistema). */
+export function limparDepositoSelecionado() {
+  setSelecionadoGlobal(null);
+}
+
 export function useDepositoAtual() {
   const { user } = useAuth();
   const qc = useQueryClient();
