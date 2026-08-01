@@ -156,15 +156,15 @@ function AuthPage() {
     <div className="min-h-screen flex items-center justify-center p-4" style={{ background: "var(--gradient-subtle)" }}>
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center mb-6">
-          {empresa?.logo_url ? (
-            <img src={empresa.logo_url} alt={empresaNome} className="h-16 w-16 rounded-xl object-contain bg-white border" />
+          {empresaLogo ? (
+            <img src={empresaLogo} alt={empresaNome} className="h-16 w-16 rounded-xl object-contain bg-white border" />
           ) : (
             <div className="h-14 w-14 rounded-xl flex items-center justify-center text-primary-foreground" style={{ background: "var(--gradient-primary)" }}>
               <Beer className="h-7 w-7" />
             </div>
           )}
           <h1 className="mt-3 text-2xl font-bold tracking-tight">{empresaNome}</h1>
-          <p className="text-sm text-muted-foreground">Depósito de Bebidas & Lanchonete</p>
+          <p className="text-sm text-muted-foreground">{empresaSlogan}</p>
         </div>
 
         <Card className="shadow-lg">
