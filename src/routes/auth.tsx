@@ -16,6 +16,7 @@ import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
 import { DocumentoInput } from "@/components/DocumentoInput";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
+import { limparDepositoSelecionado } from "@/hooks/depositoStore";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -70,6 +71,7 @@ function AuthPage() {
     e.preventDefault();
     setLoading(true);
     try {
+      limparDepositoSelecionado();
       const { email } = await resolver({ data: { identificador } });
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {

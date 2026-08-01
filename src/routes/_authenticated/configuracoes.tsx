@@ -392,10 +392,9 @@ function DepositosTab() {
   const excluirMut = useMutation({
     mutationFn: (id: string) => excluir({ data: { id } }),
     onSuccess: () => {
-      toast.success("Depósito excluído.");
+      toast.success("Depósito e todos os dados vinculados foram excluídos.");
       setDeletingId(null);
-      qc.invalidateQueries({ queryKey: ["admin_depositos"] });
-      qc.invalidateQueries({ queryKey: ["meus_depositos"] });
+      qc.invalidateQueries();
     },
     onError: (e: any) => toast.error(e?.message ?? "Erro ao excluir"),
   });
@@ -450,14 +449,11 @@ function DepositosTab() {
             <p className="text-sm text-muted-foreground">Nenhum depósito cadastrado.</p>
           ) : (
             depositos.map((d: any) => {
-              const configuredName = d.empresa_config?.nome_fantasia || d.nome;
+              const configuredName = d.nome;
               return (
                 <div key={d.id} className="flex items-center justify-between gap-3 rounded-md border p-3">
                   <div className="min-w-0">
                     <p className="font-medium truncate">{configuredName}</p>
-                    {d.empresa_config?.nome_fantasia && d.empresa_config.nome_fantasia !== d.nome && (
-                      <p className="text-[10px] text-muted-foreground truncate italic">Sistema: {d.nome}</p>
-                    )}
                     <p className="text-xs text-muted-foreground truncate">/portal/pedido?d={d.slug}</p>
                   </div>
                   <div className="flex items-center gap-3">
@@ -509,7 +505,7 @@ function DepositosTab() {
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir depósito?</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta ação não pode ser desfeita. O depósito será removido permanentemente se não houver dados vinculados.
+              Esta ação não pode ser desfeita. Todos os clientes, produtos, equipe, vendas e demais dados deste depósito serão excluídos permanentemente.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

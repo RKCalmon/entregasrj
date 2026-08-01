@@ -1,27 +1,20 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-
-const DEFAULT_PASSWORD = "123456";
-
-async function assertSuperAdmin(supabase: any, userId: string) {
-  const { data, error } = await supabase.rpc("is_super_admin", { _user_id: userId });
-  if (error) throw new Error(error.message);
-  if (!data) throw new Error("Acesso negado: apenas o Master pode gerenciar depósitos.");
-}
+import { exigirMaster, SENHA_INICIAL_DIRETOR } from "@/lib/depositos.server";
 
 /** Lista todos os depósitos (somente Master). */
 export const listarDepositos = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    await assertSuperAdmin(context.supabase, context.userId);
+    await exigirMaster(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin
       .from("depositos")
       .select("id, nome, slug, ativo, created_at, empresa_config(nome_fantasia)")
       .order("created_at");
     if (error) throw new Error(error.message);
-    return (data ?? []) as Array<{
+    const lista = (data ?? []) as Array<{
       id: string; 
       nome: string; 
       slug: string; 
@@ -29,6 +22,10 @@ export const listarDepositos = createServerFn({ method: "GET" })
       created_at: string;
       empresa_config?: { nome_fantasia: string | null } | null;
     }>;
+    return lista.map((deposito) => ({
+      ...deposito,
+      nome: deposito.empresa_config?.nome_fantasia?.trim() || deposito.nome,
+    }));
   });
 
 /** Cria um depósito e, opcionalmente, o Diretor inicial (senha 123456). */
@@ -47,7 +44,7 @@ export const criarDeposito = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context.supabase, context.userId);
+    await exigirMaster(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: dup } = await supabaseAdmin
@@ -63,7 +60,8 @@ export const criarDeposito = createServerFn({ method: "POST" })
       .select("id")
       .single();
     if (error) throw new Error(error.message);
-    const depositoId = novo!.id as string;
+    if (!novo?.id) throw new Error("Não foi possível identificar o depósito criado.");
+    const depositoId = novo.id as string;
 
     // Config inicial da empresa para o novo depósito
     await supabaseAdmin
@@ -80,7 +78,7 @@ export const criarDeposito = createServerFn({ method: "POST" })
       const email = `${data.diretor.cpf}@gestao.local`;
       const { data: created, error: authErr } = await supabaseAdmin.auth.admin.createUser({
         email,
-        password: DEFAULT_PASSWORD,
+        password: SENHA_INICIAL_DIRETOR,
         email_confirm: true,
         user_metadata: {
           nome: data.diretor.nome,
@@ -128,7 +126,7 @@ export const editarDeposito = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context.supabase, context.userId);
+    await exigirMaster(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: dup } = await supabaseAdmin
@@ -144,6 +142,10 @@ export const editarDeposito = createServerFn({ method: "POST" })
       .update({ nome: data.nome, slug: data.slug })
       .eq("id", data.id);
     if (error) throw new Error(error.message);
+    const { error: configError } = await supabaseAdmin
+      .from("empresa_config")
+      .upsert({ deposito_id: data.id, nome_fantasia: data.nome } as any, { onConflict: "deposito_id" });
+    if (configError) throw new Error(configError.message);
     return { ok: true };
   });
 
@@ -152,14 +154,15 @@ export const excluirDeposito = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ id: z.string().uuid() }))
   .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context.supabase, context.userId);
+    await exigirMaster(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    
+    const { count } = await supabaseAdmin.from("depositos").select("id", { count: "exact", head: true });
+    if ((count ?? 0) <= 1) throw new Error("Não é possível excluir o único depósito do sistema.");
     const { error } = await supabaseAdmin
       .from("depositos")
       .delete()
       .eq("id", data.id);
-    if (error) throw new Error("Não foi possível excluir o depósito. Verifique se existem dados vinculados a ele.");
+    if (error) throw new Error("Não foi possível excluir o depósito.");
     return { ok: true };
   });
 
@@ -168,7 +171,7 @@ export const alterarStatusDeposito = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ id: z.string().uuid(), ativo: z.boolean() }))
   .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context.supabase, context.userId);
+    await exigirMaster(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin
       .from("depositos")
