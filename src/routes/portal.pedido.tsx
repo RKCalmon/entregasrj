@@ -102,7 +102,7 @@ type View =
 type IdentStep = "phone" | "login" | "cadastro";
 
 const emptyCadastro = {
-  nome: "", cpf: "", telefone: "", whatsapp: "", email: "",
+  nome: "", cpf: "", telefone: "", whatsapp: "",
   ponto_referencia: "", ...emptyEndereco,
 };
 
@@ -986,10 +986,6 @@ function FazerPedido() {
                   <div className="col-span-6 space-y-2">
                     <Label>WhatsApp</Label>
                     <Input value={formatPhone(cad.whatsapp)} onChange={(e) => setCad({ ...cad, whatsapp: e.target.value })} />
-                  </div>
-                  <div className="col-span-12 space-y-2">
-                    <Label>E-mail</Label>
-                    <Input type="email" value={cad.email} onChange={(e) => setCad({ ...cad, email: e.target.value })} />
                   </div>
                 </div>
                 <div>

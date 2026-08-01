@@ -92,7 +92,7 @@ function ClientesPage() {
   });
 
   const filtered = clientes.filter((c) =>
-    [c.nome, c.cpf ?? "", c.telefone ?? "", c.email ?? ""].some((v) => v.toLowerCase().includes(search.toLowerCase())),
+    [c.nome, c.cpf ?? "", c.telefone ?? ""].some((v) => v.toLowerCase().includes(search.toLowerCase())),
   );
 
   function startNew() {
@@ -111,7 +111,7 @@ function ClientesPage() {
       cpf: data.cpf ? formatCPF(data.cpf) : "",
       telefone: data.telefone ?? "",
       whatsapp: data.whatsapp ?? "",
-      email: data.email ?? "",
+      
       limite_fiado: String(data.limite_fiado ?? 0),
       observacoes: data.observacoes ?? "",
       ponto_referencia: (data as any).ponto_referencia ?? "",
@@ -153,7 +153,7 @@ function ClientesPage() {
       cpf: form.cpf ? onlyDigits(form.cpf) : null,
       telefone: onlyDigits(form.telefone) || null,
       whatsapp: onlyDigits(form.whatsapp) || null,
-      email: form.email || null,
+      
       limite_fiado: Number(form.limite_fiado) || 0,
       observacoes: form.observacoes || null,
       ponto_referencia: form.ponto_referencia || null,
@@ -302,10 +302,7 @@ function ClientesPage() {
                 <Label>WhatsApp</Label>
                 <Input value={formatPhone(form.whatsapp)} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} />
               </div>
-              <div className="col-span-12 md:col-span-4 space-y-2">
-                <Label>E-mail</Label>
-                <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-              </div>
+
             </div>
 
             {inlineDups.length > 0 && (
