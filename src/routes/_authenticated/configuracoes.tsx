@@ -6,7 +6,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
-import { listarDepositos, criarDeposito, alterarStatusDeposito } from "@/lib/depositos.functions";
+import { 
+  listarDepositos, 
+  criarDeposito, 
+  alterarStatusDeposito,
+  editarDeposito,
+  excluirDeposito
+} from "@/lib/depositos.functions";
 import { onlyDigits as digits, formatCPF, isValidCPF } from "@/lib/validators";
 import { Switch } from "@/components/ui/switch";
 import { PageHeader } from "@/components/PageHeader";
@@ -18,7 +24,7 @@ import { EnderecoFields, type EnderecoData, emptyEndereco } from "@/components/E
 import { formatCNPJ, formatPhone, isValidCNPJ, onlyDigits } from "@/lib/validators";
 import { toast } from "sonner";
 import { Textarea } from "@/components/ui/textarea";
-import { Upload, ShieldAlert, Megaphone, CalendarIcon, Lock } from "lucide-react";
+import { Upload, ShieldAlert, Megaphone, CalendarIcon, Lock, Pencil, Trash2 } from "lucide-react";
 import { DivulgacaoDialog } from "@/components/DivulgacaoDialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Calendar } from "@/components/ui/calendar";
@@ -26,12 +32,27 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   component: ConfiguracoesPage,
 });
-
-const MASTER_CPF = "12553244738";
 
 function ConfiguracoesPage() {
   const { profile, loading, isMaster: isSuperAdmin } = useAuth();
@@ -294,12 +315,20 @@ function DepositosTab() {
   const listar = useServerFn(listarDepositos);
   const criar = useServerFn(criarDeposito);
   const alterarStatus = useServerFn(alterarStatusDeposito);
+  const editar = useServerFn(editarDeposito);
+  const excluir = useServerFn(excluirDeposito);
   const qc = useQueryClient();
 
   const [nome, setNome] = useState("");
   const [slug, setSlug] = useState("");
   const [dirNome, setDirNome] = useState("");
   const [dirCpf, setDirCpf] = useState("");
+
+  const [editingDep, setEditingDep] = useState<any>(null);
+  const [editNome, setEditNome] = useState("");
+  const [editSlug, setEditSlug] = useState("");
+
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const { data: depositos = [], isLoading } = useQuery({
     queryKey: ["admin_depositos"],
@@ -339,6 +368,38 @@ function DepositosTab() {
     onError: (e: any) => toast.error(e?.message ?? "Erro ao criar depósito"),
   });
 
+  const editarMut = useMutation({
+    mutationFn: async () => {
+      if (editNome.trim().length < 2) throw new Error("Informe o nome do depósito.");
+      if (editSlug.trim().length < 2) throw new Error("Informe o slug.");
+      return editar({
+        data: {
+          id: editingDep.id,
+          nome: editNome.trim(),
+          slug: editSlug.trim(),
+        },
+      });
+    },
+    onSuccess: () => {
+      toast.success("Depósito atualizado.");
+      setEditingDep(null);
+      qc.invalidateQueries({ queryKey: ["admin_depositos"] });
+      qc.invalidateQueries({ queryKey: ["meus_depositos"] });
+    },
+    onError: (e: any) => toast.error(e?.message ?? "Erro ao editar depósito"),
+  });
+
+  const excluirMut = useMutation({
+    mutationFn: (id: string) => excluir({ data: { id } }),
+    onSuccess: () => {
+      toast.success("Depósito excluído.");
+      setDeletingId(null);
+      qc.invalidateQueries({ queryKey: ["admin_depositos"] });
+      qc.invalidateQueries({ queryKey: ["meus_depositos"] });
+    },
+    onError: (e: any) => toast.error(e?.message ?? "Erro ao excluir"),
+  });
+
   const statusMut = useMutation({
     mutationFn: (v: { id: string; ativo: boolean }) => alterarStatus({ data: v }),
     onSuccess: () => {
@@ -347,6 +408,12 @@ function DepositosTab() {
     },
     onError: (e: any) => toast.error(e?.message ?? "Erro ao atualizar"),
   });
+
+  function startEdit(d: any) {
+    setEditingDep(d);
+    setEditNome(d.nome);
+    setEditSlug(d.slug);
+  }
 
   return (
     <>
@@ -382,24 +449,80 @@ function DepositosTab() {
           ) : depositos.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nenhum depósito cadastrado.</p>
           ) : (
-            depositos.map((d: any) => (
-              <div key={d.id} className="flex items-center justify-between gap-3 rounded-md border p-3">
-                <div className="min-w-0">
-                  <p className="font-medium truncate">{d.nome}</p>
-                  <p className="text-xs text-muted-foreground truncate">/portal/pedido?d={d.slug}</p>
+            depositos.map((d: any) => {
+              const configuredName = d.empresa_config?.nome_fantasia || d.nome;
+              return (
+                <div key={d.id} className="flex items-center justify-between gap-3 rounded-md border p-3">
+                  <div className="min-w-0">
+                    <p className="font-medium truncate">{configuredName}</p>
+                    {d.empresa_config?.nome_fantasia && d.empresa_config.nome_fantasia !== d.nome && (
+                      <p className="text-[10px] text-muted-foreground truncate italic">Sistema: {d.nome}</p>
+                    )}
+                    <p className="text-xs text-muted-foreground truncate">/portal/pedido?d={d.slug}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2 mr-2">
+                      <span className="text-xs text-muted-foreground">{d.ativo ? "Ativo" : "Inativo"}</span>
+                      <Switch
+                        checked={d.ativo}
+                        onCheckedChange={(v) => statusMut.mutate({ id: d.id, ativo: v })}
+                      />
+                    </div>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startEdit(d)}>
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => setDeletingId(d.id)}>
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground">{d.ativo ? "Ativo" : "Inativo"}</span>
-                  <Switch
-                    checked={d.ativo}
-                    onCheckedChange={(v) => statusMut.mutate({ id: d.id, ativo: v })}
-                  />
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={!!editingDep} onOpenChange={(o) => !o && setEditingDep(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Editar Depósito</DialogTitle></DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Nome do depósito (Sistema)</Label>
+              <Input value={editNome} onChange={(e) => setEditNome(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Slug (URL pública)</Label>
+              <Input value={editSlug} onChange={(e) => setEditSlug(e.target.value)} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingDep(null)}>Cancelar</Button>
+            <Button onClick={() => editarMut.mutate()} disabled={editarMut.isPending}>
+              {editarMut.isPending ? "Salvando..." : "Salvar"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!deletingId} onOpenChange={(o) => !o && setDeletingId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir depósito?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta ação não pode ser desfeita. O depósito será removido permanentemente se não houver dados vinculados.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={() => deletingId && excluirMut.mutate(deletingId)}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {excluirMut.isPending ? "Excluindo..." : "Excluir"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
