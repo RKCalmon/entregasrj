@@ -145,8 +145,26 @@ function FazerPedido() {
     queryFn: () => carregarDados({ data: { slug: slugDeposito } }),
   });
   const depositoAtual = (dadosPublicos as any)?.deposito ?? null;
-  const depositosDisponiveis: Array<{ id: string; nome: string; slug: string }> =
+  const todosDepositos: Array<{ id: string; nome: string; slug: string; logo_url?: string | null }> =
     (dadosPublicos as any)?.depositos ?? [];
+
+  // Depósitos em que o cliente logado está cadastrado
+  const { data: meusDepositosIds } = useQuery({
+    queryKey: ["portal-meus-depositos", user?.id],
+    enabled: !!user?.id,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("usuario_depositos")
+        .select("deposito_id")
+        .eq("user_id", user!.id);
+      return (data ?? []).map((r: any) => r.deposito_id as string);
+    },
+  });
+
+  const depositosDisponiveis = user
+    ? todosDepositos.filter((d) => (meusDepositosIds ?? []).includes(d.id))
+    : todosDepositos;
+
   const produtos: Prod[] = (dadosPublicos?.produtos ?? []) as Prod[];
   const categorias: Cat[] = (dadosPublicos?.categorias ?? []) as Cat[];
   const subcategorias: Sub[] = (dadosPublicos?.subcategorias ?? []) as Sub[];
@@ -561,20 +579,34 @@ function FazerPedido() {
           </p>
           <div className="grid grid-cols-1 gap-3 pt-2">
             {depositosDisponiveis.map((d) => (
-              <Button
+              <button
                 key={d.id}
-                className="h-16 text-base font-bold"
+                type="button"
                 onClick={() => navigate({ to: "/portal/pedido", search: { d: d.slug } })}
+                className="flex items-center gap-3 rounded-lg border bg-card p-3 text-left hover:border-primary transition-colors"
               >
-                {d.nome}
-              </Button>
+                {d.logo_url ? (
+                  <img
+                    src={d.logo_url}
+                    alt={`Logomarca do depósito ${d.nome}`}
+                    className="h-14 w-14 rounded object-contain bg-white border shrink-0"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="h-14 w-14 rounded border bg-muted shrink-0" />
+                )}
+                <span className="font-bold text-base truncate">{d.nome}</span>
+              </button>
             ))}
             {depositosDisponiveis.length === 0 && (
               <p className="text-sm text-center text-muted-foreground">
-                Nenhum depósito disponível no momento.
+                {user
+                  ? "Você ainda não está cadastrado em nenhum depósito."
+                  : "Nenhum depósito disponível no momento."}
               </p>
             )}
           </div>
+
         </main>
       </div>
     );

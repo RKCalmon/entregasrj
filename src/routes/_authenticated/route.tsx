@@ -120,7 +120,11 @@ function DepositoBadge() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="gap-2">
-          <Warehouse className="h-4 w-4 text-primary" />
+          {deposito.logo_url ? (
+            <img src={deposito.logo_url} alt="" className="h-5 w-5 rounded object-contain bg-white" />
+          ) : (
+            <Warehouse className="h-4 w-4 text-primary" />
+          )}
           <span className="font-semibold max-w-[160px] truncate">{deposito.nome}</span>
         </Button>
       </DropdownMenuTrigger>
@@ -130,12 +134,16 @@ function DepositoBadge() {
         {depositos.map((d) => (
           <DropdownMenuItem key={d.id} onClick={() => escolher(d.id)} className="gap-2">
             {d.id === deposito.id ? <Check className="h-4 w-4" /> : <span className="w-4" />}
+            {d.logo_url ? (
+              <img src={d.logo_url} alt="" className="h-5 w-5 rounded object-contain bg-white" />
+            ) : null}
             <span className="truncate">{d.nome}</span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );
+
 }
 
 
