@@ -2,8 +2,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  subscribeDeposito,
+  getDepositoSelecionado,
+  setDepositoSelecionado as setSelecionadoGlobal,
+} from "@/hooks/depositoStore";
 
-const LS_KEY = "deposito_atual_id";
+export { limparDepositoSelecionado } from "@/hooks/depositoStore";
 
 export interface DepositoInfo {
   id: string;
@@ -13,41 +18,10 @@ export interface DepositoInfo {
   logo_url?: string | null;
 }
 
-/* ------------------------------------------------------------------
- * Store global do depósito selecionado.
- * Todos os componentes que usam o hook compartilham o mesmo valor,
- * então a troca reflete imediatamente em toda a tela (header, menus...).
- * ------------------------------------------------------------------ */
-let selecionadoAtual: string | null =
-  typeof window !== "undefined" ? window.localStorage.getItem(LS_KEY) : null;
-const listeners = new Set<() => void>();
-
-function subscribe(cb: () => void) {
-  listeners.add(cb);
-  return () => listeners.delete(cb);
-}
-function getSnapshot() {
-  return selecionadoAtual;
-}
-function setSelecionadoGlobal(id: string | null) {
-  if (selecionadoAtual === id) return;
-  selecionadoAtual = id;
-  try {
-    if (id) window.localStorage.setItem(LS_KEY, id);
-    else window.localStorage.removeItem(LS_KEY);
-  } catch {}
-  listeners.forEach((l) => l());
-}
-
-/** Limpa o depósito escolhido (usado ao entrar/sair do sistema). */
-export function limparDepositoSelecionado() {
-  setSelecionadoGlobal(null);
-}
-
 export function useDepositoAtual() {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const selecionado = useSyncExternalStore(subscribe, getSnapshot, () => null);
+  const selecionado = useSyncExternalStore(subscribeDeposito, getDepositoSelecionado, () => null);
 
   const { data: depositos = [], isLoading } = useQuery({
     queryKey: ["meus_depositos", user?.id],
