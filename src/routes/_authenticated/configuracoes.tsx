@@ -98,6 +98,7 @@ function ConfiguracoesPage() {
     });
     setLogoUrl(empresa.logo_url ?? null);
     setMensagemFaleConosco((empresa as any).mensagem_fale_conosco ?? "");
+    setSlogan((empresa as any).slogan ?? "");
     const dl = (empresa as any).data_limite_acesso as string | null | undefined;
     setDataLimite(dl ? new Date(dl + "T00:00:00") : undefined);
   }, [empresa]);
