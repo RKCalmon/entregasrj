@@ -584,7 +584,7 @@ function FazerPedido() {
     complemento: cad.complemento, bairro: cad.bairro, cidade: cad.cidade, uf: cad.uf,
   };
 
-  if (!loadingPub && !depositoAtual) {
+  if (!loadingPub && !depositoAtual && depositosDisponiveis.length !== 1) {
     return (
       <div className="min-h-screen bg-background">
         <main className="max-w-2xl mx-auto p-4 space-y-3">
