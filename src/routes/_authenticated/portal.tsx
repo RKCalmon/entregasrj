@@ -1,12 +1,13 @@
 import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
-import { Menu, User, ShoppingBag, Wallet, LogOut, Home, ShoppingCart } from "lucide-react";
+import { Menu, User, ShoppingBag, Wallet, LogOut, Home, ShoppingCart, Warehouse, Check } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 
 
 export const Route = createFileRoute("/_authenticated/portal")({
@@ -20,6 +21,7 @@ function PortalLayout() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const [open, setOpen] = useState(false);
+  const { deposito, depositos, trocar } = useDepositoAtual();
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
 
   const { data: clienteInfo } = useQuery({
@@ -71,7 +73,7 @@ function PortalLayout() {
           {empresa?.logo_url ? (
             <img src={empresa.logo_url} alt="" className="h-8 w-8 rounded object-contain bg-white border" />
           ) : null}
-          <span className="font-semibold truncate">{empresaNome}</span>
+          <span className="font-semibold truncate">{deposito?.nome || empresaNome}</span>
         </Link>
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
@@ -97,6 +99,33 @@ function PortalLayout() {
                   {it.label}
                 </Link>
               ))}
+              {depositos.length > 1 && (
+                <div className="mt-4 border-t pt-3">
+                  <p className="px-3 pb-2 text-xs font-medium text-muted-foreground">
+                    Trocar de depósito
+                  </p>
+                  {depositos.map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={async () => {
+                        setOpen(false);
+                        await trocar(d.id);
+                      }}
+                      className={`w-full flex items-center gap-3 rounded-md px-3 py-2 text-sm text-left ${
+                        d.id === deposito?.id ? "bg-accent font-medium" : "hover:bg-accent/50"
+                      }`}
+                    >
+                      {d.id === deposito?.id ? (
+                        <Check className="h-4 w-4" />
+                      ) : (
+                        <Warehouse className="h-4 w-4" />
+                      )}
+                      <span className="truncate">{d.nome}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <Button variant="outline" className="mt-4" onClick={sair}>
                 <LogOut className="h-4 w-4 mr-2" /> Sair
               </Button>
