@@ -23,7 +23,9 @@ function formatarEndereco(e: Endereco): string {
   return partes.join(", ");
 }
 
-async function geocode(endereco: string): Promise<{ lat: number; lon: number } | null> {
+export interface Coord { lat: number; lon: number }
+
+export async function geocode(endereco: string): Promise<Coord | null> {
   try {
     const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(endereco)}`;
     const res = await fetch(url, { headers: { Accept: "application/json" } });
@@ -36,7 +38,25 @@ async function geocode(endereco: string): Promise<{ lat: number; lon: number } |
   }
 }
 
-function haversineKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+/** Geocodifica um endereço estruturado (retorna null se faltar rua). */
+export async function geocodeEndereco(e: Endereco): Promise<Coord | null> {
+  if (!e?.logradouro && !e?.cep) return null;
+  return geocode(formatarEndereco(e));
+}
+
+/** Pede a localização atual do navegador (usada no cadastro pelo site). */
+export function obterLocalizacaoAtual(): Promise<Coord | null> {
+  return new Promise((resolve) => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
+    );
+  });
+}
+
+export function haversineKm(a: Coord, b: Coord): number {
   const R = 6371;
   const toRad = (v: number) => (v * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);
@@ -46,6 +66,7 @@ function haversineKm(a: { lat: number; lon: number }, b: { lat: number; lon: num
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
+
 
 /**
  * Retorna a distância em km entre os dois endereços, ou null se não foi
