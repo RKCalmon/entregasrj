@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const LS_KEY = "deposito_atual_id";
 
@@ -33,10 +33,19 @@ export function useDepositoAtual() {
     },
   });
 
-  /** Persiste o depósito ativo no perfil — é ele que o RLS usa para isolar os dados. */
+  const persistidoRef = useRef<string | null>(null);
+
+  /**
+   * Persiste o depósito ativo no perfil — é ele que o RLS usa para isolar os dados.
+   * Depois de gravar, revalida as consultas para que os dados apareçam
+   * imediatamente, sem precisar atualizar a página.
+   */
   async function persistir(id: string) {
     if (!user?.id) return;
+    if (persistidoRef.current === id) return;
+    persistidoRef.current = id;
     await supabase.from("profiles").update({ deposito_ativo_id: id } as any).eq("id", user.id);
+    await qc.invalidateQueries();
   }
 
   useEffect(() => {
@@ -61,6 +70,7 @@ export function useDepositoAtual() {
   async function trocar(id: string) {
     setSelecionado(id);
     try { window.localStorage.setItem(LS_KEY, id); } catch {}
+    persistidoRef.current = null;
     await persistir(id);
     qc.invalidateQueries();
   }

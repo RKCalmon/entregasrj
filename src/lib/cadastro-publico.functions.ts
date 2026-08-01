@@ -50,7 +50,9 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       .eq("cpf", data.cpf)
       .eq("deposito_id", dep.id)
       .maybeSingle();
-    if (existente) throw new Error("Já existe um cliente cadastrado com esse CPF.");
+    if (existente) {
+      throw new Error("Você já está cadastrado neste depósito. Faça login com o seu CPF e a sua senha.");
+    }
 
     // Insere cliente
     const { error: insErr } = await supabaseAdmin.from("clientes").insert({
@@ -70,36 +72,51 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       ponto_referencia: data.ponto_referencia || null,
       ativo: true,
     } as any);
-    if (insErr) throw new Error(insErr.message);
+    if (insErr) throw new Error("Não foi possível concluir o cadastro. Tente novamente.");
 
-    // Cria conta de auth (senha 123456)
+    // Conta de auth: se o cliente já existe (cadastrado em outro depósito),
+    // mantemos a senha atual dele e apenas o vinculamos ao novo depósito.
     const email = `${data.cpf}@gestao.local`;
-    const { data: created, error: authErr } = await supabaseAdmin.auth.admin.createUser({
-      email,
-      password: DEFAULT_PASSWORD,
-      email_confirm: true,
-      user_metadata: {
-        nome: data.nome,
-        cpf: data.cpf,
-        role: "cliente",
-        must_change_password: true,
-        deposito_id: dep.id,
-      },
-    });
-    if (authErr && !authErr.message.toLowerCase().includes("already")) {
-      throw new Error(authErr.message);
+    const { data: jaExiste } = await supabaseAdmin
+      .from("profiles")
+      .select("id")
+      .eq("cpf", data.cpf)
+      .maybeSingle();
+
+    let userId: string | null = (jaExiste?.id as string | undefined) ?? null;
+    let novaConta = false;
+
+    if (!userId) {
+      const { data: created, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+        email,
+        password: DEFAULT_PASSWORD,
+        email_confirm: true,
+        user_metadata: {
+          nome: data.nome,
+          cpf: data.cpf,
+          role: "cliente",
+          must_change_password: true,
+          deposito_id: dep.id,
+        },
+      });
+      if (authErr && !authErr.message.toLowerCase().includes("already")) {
+        throw new Error("Não foi possível criar o seu acesso. Tente novamente.");
+      }
+      userId = created?.user?.id ?? null;
+      novaConta = !!userId;
     }
 
-    // Vincula o novo usuário ao depósito escolhido
-    const novoUserId = created?.user?.id ?? null;
-    if (novoUserId) {
+    // Vincula o usuário ao depósito escolhido (pode pertencer a vários)
+    if (userId) {
       await supabaseAdmin
         .from("usuario_depositos")
-        .upsert({ user_id: novoUserId, deposito_id: dep.id } as any);
-      await supabaseAdmin
-        .from("profiles")
-        .update({ deposito_id: dep.id, deposito_ativo_id: dep.id } as any)
-        .eq("id", novoUserId);
+        .upsert({ user_id: userId, deposito_id: dep.id } as any);
+      if (novaConta) {
+        await supabaseAdmin
+          .from("profiles")
+          .update({ deposito_id: dep.id, deposito_ativo_id: dep.id } as any)
+          .eq("id", userId);
+      }
     }
 
     // Notifica a equipe
@@ -110,5 +127,5 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       mensagem: `${data.nome} acabou de se cadastrar pelo portal.`,
     } as any);
 
-    return { ok: true };
+    return { ok: true, novaConta, deposito: dep.slug };
   });

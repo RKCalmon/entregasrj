@@ -46,20 +46,20 @@ function AuthenticatedLayout() {
       return;
     }
     if (
-      isCliente &&
-      !location.pathname.startsWith("/portal") &&
-      location.pathname !== "/trocar-senha"
-    ) {
-      navigate({ to: "/portal", replace: true });
-      return;
-    }
-    if (
-      !isCliente &&
       precisaSelecionar &&
       location.pathname !== "/selecionar-deposito" &&
       location.pathname !== "/trocar-senha"
     ) {
       navigate({ to: "/selecionar-deposito", replace: true });
+      return;
+    }
+    if (
+      isCliente &&
+      !location.pathname.startsWith("/portal") &&
+      location.pathname !== "/trocar-senha" &&
+      location.pathname !== "/selecionar-deposito"
+    ) {
+      navigate({ to: "/portal", replace: true });
       return;
     }
     if (blocked && BLOCKED_PATHS.some((p) => location.pathname.startsWith(p))) {
