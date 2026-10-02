@@ -106,33 +106,36 @@ function Dashboard() {
     n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
   const cards = [
-    { label: "Clientes", value: stats?.clientes ?? 0, icon: Users, to: "/clientes", color: "text-blue-600", isMoney: false },
-    { label: "Produtos", value: stats?.produtos ?? 0, icon: Package, to: "/produtos", color: "text-emerald-600", isMoney: false },
-    { label: "Fornecedores", value: stats?.fornecedores ?? 0, icon: Truck, to: "/fornecedores", color: "text-amber-600", isMoney: false },
-    { label: "Equipe", value: stats?.funcionarios ?? 0, icon: Briefcase, to: "/equipe", color: "text-violet-600", isMoney: false },
-    { label: "Fiado / a receber", value: stats?.totalReceber ?? 0, icon: Wallet, to: "/fiado", color: "text-rose-600", isMoney: true },
-    { label: "Total de Vendas no Mês", value: stats?.totalVendasMes ?? 0, icon: TrendingUp, to: "/relatorios", color: "text-cyan-600", isMoney: true },
+    { label: "Clientes", value: stats?.clientes ?? 0, icon: Users, to: "/clientes", isMoney: false },
+    { label: "Produtos", value: stats?.produtos ?? 0, icon: Package, to: "/produtos", isMoney: false },
+    { label: "Fornecedores", value: stats?.fornecedores ?? 0, icon: Truck, to: "/fornecedores", isMoney: false },
+    { label: "Equipe", value: stats?.funcionarios ?? 0, icon: Briefcase, to: "/equipe", isMoney: false },
+    { label: "Fiado / a receber", value: stats?.totalReceber ?? 0, icon: Wallet, to: "/fiado", isMoney: true },
+    { label: "Vendas no mês", value: stats?.totalVendasMes ?? 0, icon: TrendingUp, to: "/relatorios", isMoney: true },
   ];
 
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight">
+        <p className="text-xs font-bold uppercase text-primary">Visão geral</p>
+        <h1 className="text-3xl text-foreground">
           Olá, {profile?.nome?.split(" ")[0] ?? "bem-vindo"}!
         </h1>
         <p className="text-muted-foreground text-sm">Aqui está um resumo do seu negócio hoje.</p>
       </header>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-3">
         {cards.map((c) => (
           <Link key={c.label} to={c.to}>
-            <Card className="hover:shadow-md transition-shadow cursor-pointer">
-              <CardContent className="p-3 flex items-center justify-between">
+            <Card className="group hover:border-primary/40 hover:shadow-elegant transition-[border-color,box-shadow] cursor-pointer h-full">
+              <CardContent className="p-4 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-wide">{c.label}</p>
-                  <p className="text-lg font-bold mt-1">{c.isMoney ? brl(Number(c.value)) : c.value}</p>
+                  <p className="text-[10px] font-bold text-muted-foreground uppercase">{c.label}</p>
+                  <p className="text-xl font-bold mt-1 whitespace-nowrap">{c.isMoney ? brl(Number(c.value)) : c.value}</p>
                 </div>
-                <c.icon className={`h-6 w-6 ${c.color}`} />
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-primary/20 bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+                  <c.icon className="h-5 w-5" />
+                </span>
               </CardContent>
             </Card>
           </Link>
