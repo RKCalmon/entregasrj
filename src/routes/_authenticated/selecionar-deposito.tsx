@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Warehouse } from "lucide-react";
+import { ArrowRight, Warehouse } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/selecionar-deposito")({
   head: () => ({
@@ -33,16 +33,20 @@ function SelecionarDeposito() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto py-10 space-y-6">
-      <div className="text-center space-y-1">
-        <h1 className="text-2xl font-bold">Selecione o depósito</h1>
+    <div className="mx-auto max-w-5xl py-8 md:py-14 space-y-8">
+      <div className="space-y-2">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase text-primary">
+          <span className="h-2 w-2 rounded-full bg-success animate-pulse" />
+          Sistema online
+        </div>
+        <h1 className="text-3xl text-foreground">Selecione o depósito</h1>
         <p className="text-sm text-muted-foreground">
           Você tem acesso a mais de um depósito. Escolha em qual deseja trabalhar.
         </p>
       </div>
 
       {isLoading ? (
-        <p className="text-center text-sm text-muted-foreground">Carregando...</p>
+        <p className="text-sm text-muted-foreground">Carregando depósitos...</p>
       ) : depositos.length === 0 ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
@@ -50,25 +54,31 @@ function SelecionarDeposito() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {depositos.map((d) => (
-            <Card key={d.id} className="hover:border-primary transition-colors">
-              <CardContent className="p-5 space-y-3">
-                <div className="flex items-center gap-3">
+            <Card key={d.id} className="group border-border bg-card/80 hover:border-primary/50 transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-elegant">
+              <CardContent className="p-5 space-y-5">
+                <div className="flex items-center gap-4">
                   {d.logo_url ? (
                     <img
                       src={d.logo_url}
                       alt={`Logomarca do depósito ${d.nome}`}
-                      className="h-10 w-10 rounded object-contain bg-white"
+                      className="h-12 w-12 rounded-md object-contain bg-foreground border border-border"
                     />
                   ) : (
-                    <Warehouse className="h-6 w-6 text-primary" />
+                    <span className="flex h-12 w-12 items-center justify-center rounded-md border border-primary/30 bg-primary/10">
+                      <Warehouse className="h-6 w-6 text-primary" />
+                    </span>
                   )}
-                  <span className="font-semibold truncate">{d.nome}</span>
+                  <div className="min-w-0">
+                    <span className="font-display text-base text-foreground truncate block">{d.nome}</span>
+                    <span className="text-xs text-muted-foreground">Unidade operacional</span>
+                  </div>
                 </div>
 
-                <Button className="w-full" onClick={() => escolher(d.id)}>
+                <Button className="w-full justify-between" onClick={() => escolher(d.id)}>
                   {depositoId === d.id ? "Continuar" : "Acessar"}
+                  <ArrowRight className="transition-transform group-hover:translate-x-1" />
                 </Button>
               </CardContent>
             </Card>

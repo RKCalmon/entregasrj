@@ -79,24 +79,25 @@ function AuthenticatedLayout() {
   }
 
   return (
-    <SidebarProvider>
+    <SidebarProvider defaultOpen={true}>
       <SystemBlockGate />
       {!isCliente && <NovoClienteNotifier />}
       {!isCliente && <NovoPedidoAppNotifier />}
       <div className="min-h-screen flex w-full bg-background">
         <AppSidebar />
         <div className="flex-1 flex flex-col min-w-0">
-          <header className="h-14 flex items-center border-b bg-card/50 backdrop-blur sticky top-0 z-10">
-            <SidebarTrigger className="ml-2" />
-            <div className="ml-3 text-sm font-medium text-muted-foreground">
-              Sistema de Gestão
+          <header className="h-16 flex items-center border-b border-border bg-background/85 backdrop-blur-xl sticky top-0 z-10 px-2 md:px-4">
+            <SidebarTrigger className="h-9 w-9" />
+            <div className="ml-3 min-w-0">
+              <p className="text-[10px] font-bold uppercase text-primary">Central de operação</p>
+              <p className="font-display text-sm text-foreground truncate">Sistema de Gestão</p>
             </div>
             <div className="ml-auto mr-3 flex items-center gap-2">
               <DepositoBadge />
               <CaixaOperadorBadge />
             </div>
           </header>
-          <main className="flex-1 p-4 md:p-6 overflow-x-hidden">
+          <main className="flex-1 p-4 md:p-6 lg:p-8 overflow-x-hidden">
             <Outlet />
           </main>
         </div>
@@ -121,7 +122,7 @@ function DepositoBadge() {
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="gap-2">
           {deposito.logo_url ? (
-            <img src={deposito.logo_url} alt="" className="h-5 w-5 rounded object-contain bg-white" />
+            <img src={deposito.logo_url} alt="" className="h-5 w-5 rounded object-contain bg-foreground" />
           ) : (
             <Warehouse className="h-4 w-4 text-primary" />
           )}
@@ -135,7 +136,7 @@ function DepositoBadge() {
           <DropdownMenuItem key={d.id} onClick={() => escolher(d.id)} className="gap-2">
             {d.id === deposito.id ? <Check className="h-4 w-4" /> : <span className="w-4" />}
             {d.logo_url ? (
-              <img src={d.logo_url} alt="" className="h-5 w-5 rounded object-contain bg-white" />
+              <img src={d.logo_url} alt="" className="h-5 w-5 rounded object-contain bg-foreground" />
             ) : null}
             <span className="truncate">{d.nome}</span>
           </DropdownMenuItem>
@@ -163,8 +164,9 @@ function CaixaOperadorBadge() {
   });
   if (!caixa) return null;
   return (
-    <div className="flex items-center gap-2 text-sm rounded-md border bg-background px-3 py-1.5">
-      <UserCircle2 className="h-4 w-4 text-emerald-600" />
+    <div className="flex items-center gap-2 text-sm rounded-md border border-border bg-card px-3 py-1.5">
+      <span className="h-2 w-2 rounded-full bg-success" />
+      <UserCircle2 className="h-4 w-4 text-success" />
       <span className="text-muted-foreground hidden sm:inline">Caixa aberto por</span>
       <span className="font-semibold">{nome ?? "—"}</span>
     </div>
