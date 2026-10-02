@@ -165,21 +165,22 @@ function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: "var(--gradient-subtle)" }}>
+    <div className="min-h-screen flex items-center justify-center bg-background p-4 relative overflow-hidden">
+      <div className="absolute inset-x-0 top-0 h-px bg-primary/60" />
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center mb-6">
           {empresaLogo ? (
-            <img src={empresaLogo} alt={empresaNome} className="h-16 w-16 rounded-xl object-contain bg-white border" />
+            <img src={empresaLogo} alt={empresaNome} className="h-16 w-16 rounded-lg object-contain bg-foreground border border-border shadow-elegant" />
           ) : (
-            <div className="h-14 w-14 rounded-xl flex items-center justify-center text-primary-foreground" style={{ background: "var(--gradient-primary)" }}>
+            <div className="h-14 w-14 rounded-lg flex items-center justify-center bg-primary text-primary-foreground shadow-elegant">
               <Beer className="h-7 w-7" />
             </div>
           )}
-          <h1 className="mt-3 text-2xl font-bold tracking-tight">{empresaNome}</h1>
+          <h1 className="mt-4 text-2xl text-foreground">{empresaNome}</h1>
           <p className="text-sm text-muted-foreground">{empresaSlogan}</p>
         </div>
 
-        <Card className="shadow-lg">
+        <Card className="border-border shadow-elegant">
           <CardHeader>
             <CardTitle>Acessar o sistema</CardTitle>
             <CardDescription>
