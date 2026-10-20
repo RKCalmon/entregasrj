@@ -586,9 +586,12 @@ export type Database = {
           deposito_id: string
           distancia_maxima_km: number
           email: string | null
+          inscricao_estadual: string | null
           logo_url: string | null
           logradouro: string | null
           mensagem_fale_conosco: string | null
+          nfce_ambiente: string
+          nfce_habilitado: boolean
           nome_fantasia: string | null
           numero: string | null
           razao_social: string | null
@@ -610,9 +613,12 @@ export type Database = {
           deposito_id: string
           distancia_maxima_km?: number
           email?: string | null
+          inscricao_estadual?: string | null
           logo_url?: string | null
           logradouro?: string | null
           mensagem_fale_conosco?: string | null
+          nfce_ambiente?: string
+          nfce_habilitado?: boolean
           nome_fantasia?: string | null
           numero?: string | null
           razao_social?: string | null
@@ -634,9 +640,12 @@ export type Database = {
           deposito_id?: string
           distancia_maxima_km?: number
           email?: string | null
+          inscricao_estadual?: string | null
           logo_url?: string | null
           logradouro?: string | null
           mensagem_fale_conosco?: string | null
+          nfce_ambiente?: string
+          nfce_habilitado?: boolean
           nome_fantasia?: string | null
           numero?: string | null
           razao_social?: string | null
@@ -974,6 +983,72 @@ export type Database = {
           },
         ]
       }
+      nfce_notas: {
+        Row: {
+          ambiente: string
+          chave: string | null
+          created_at: string
+          deposito_id: string
+          id: string
+          mensagem: string | null
+          numero: string | null
+          qrcode_url: string | null
+          ref: string
+          serie: string | null
+          status: string
+          updated_at: string
+          url_danfe: string | null
+          venda_id: string
+        }
+        Insert: {
+          ambiente?: string
+          chave?: string | null
+          created_at?: string
+          deposito_id: string
+          id?: string
+          mensagem?: string | null
+          numero?: string | null
+          qrcode_url?: string | null
+          ref: string
+          serie?: string | null
+          status?: string
+          updated_at?: string
+          url_danfe?: string | null
+          venda_id: string
+        }
+        Update: {
+          ambiente?: string
+          chave?: string | null
+          created_at?: string
+          deposito_id?: string
+          id?: string
+          mensagem?: string | null
+          numero?: string | null
+          qrcode_url?: string | null
+          ref?: string
+          serie?: string | null
+          status?: string
+          updated_at?: string
+          url_danfe?: string | null
+          venda_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nfce_notas_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nfce_notas_venda_id_fkey"
+            columns: ["venda_id"]
+            isOneToOne: false
+            referencedRelation: "vendas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notificacoes: {
         Row: {
           created_at: string
@@ -1111,6 +1186,7 @@ export type Database = {
           ativo: boolean
           categoria: string | null
           categoria_id: string | null
+          cfop: string | null
           codigo: string | null
           created_at: string
           deposito_id: string
@@ -1121,6 +1197,7 @@ export type Database = {
           id: string
           mostrar_app: boolean
           mostrar_cardapio: boolean
+          ncm: string | null
           preco_custo: number
           preco_loja: number
           preco_venda: number
@@ -1132,6 +1209,7 @@ export type Database = {
           ativo?: boolean
           categoria?: string | null
           categoria_id?: string | null
+          cfop?: string | null
           codigo?: string | null
           created_at?: string
           deposito_id?: string
@@ -1142,6 +1220,7 @@ export type Database = {
           id?: string
           mostrar_app?: boolean
           mostrar_cardapio?: boolean
+          ncm?: string | null
           preco_custo?: number
           preco_loja?: number
           preco_venda?: number
@@ -1153,6 +1232,7 @@ export type Database = {
           ativo?: boolean
           categoria?: string | null
           categoria_id?: string | null
+          cfop?: string | null
           codigo?: string | null
           created_at?: string
           deposito_id?: string
@@ -1163,6 +1243,7 @@ export type Database = {
           id?: string
           mostrar_app?: boolean
           mostrar_cardapio?: boolean
+          ncm?: string | null
           preco_custo?: number
           preco_loja?: number
           preco_venda?: number
