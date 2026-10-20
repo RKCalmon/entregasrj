@@ -27,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Upload, ShieldAlert, Megaphone, CalendarIcon, Lock, Pencil, Trash2 } from "lucide-react";
 import { DivulgacaoDialog } from "@/components/DivulgacaoDialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { NfceTab } from "@/components/NfceTab";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { format } from "date-fns";
@@ -188,9 +189,15 @@ function ConfiguracoesPage() {
           <TabsTrigger value="empresa">Empresa</TabsTrigger>
           <TabsTrigger value="mensagens">Mensagens</TabsTrigger>
           <TabsTrigger value="bloqueio">Bloqueio do sistema</TabsTrigger>
+          {isSuperAdmin && <TabsTrigger value="nfce">NFC-e</TabsTrigger>}
           {isSuperAdmin && <TabsTrigger value="depositos">Depósitos</TabsTrigger>}
         </TabsList>
 
+        {isSuperAdmin && (
+          <TabsContent value="nfce" className="space-y-6 pt-4">
+            <NfceTab depositoId={depositoId} empresa={empresa} />
+          </TabsContent>
+        )}
         {isSuperAdmin && (
           <TabsContent value="depositos" className="space-y-6 pt-4">
             <DepositosTab />
