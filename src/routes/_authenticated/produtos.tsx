@@ -47,7 +47,7 @@ const empty = {
   preco_custo: "0", preco_venda: "0", preco_loja: "0",
   mostrar_cardapio: false, mostrar_app: false,
   estoque_atual: "0", estoque_minimo: "0",
-  fornecedor_id: "", ativo: true,
+  fornecedor_id: "", ativo: true, ncm: "", cfop: "5102",
 };
 
 function ProdutosPage() {
@@ -118,6 +118,8 @@ function ProdutosPage() {
       estoque_minimo: String(p.estoque_minimo),
       fornecedor_id: p.fornecedor_id ?? "",
       ativo: p.ativo,
+      ncm: (p as any).ncm ?? "",
+      cfop: (p as any).cfop ?? "5102",
     });
     setOpen(true);
   }
@@ -152,6 +154,8 @@ function ProdutosPage() {
       estoque_minimo: Number(form.estoque_minimo) || 0,
       fornecedor_id: form.fornecedor_id || null,
       ativo: form.ativo,
+      ncm: form.ncm || null,
+      cfop: form.cfop || "5102",
     };
     if (editId) {
       const novoCodigo = (form.codigo || "").trim();
@@ -330,6 +334,14 @@ function ProdutosPage() {
             <div className="col-span-6 md:col-span-3 space-y-2">
               <Label>Preço Loja</Label>
               <CurrencyInput value={form.preco_loja} onChange={(n) => setForm({ ...form, preco_loja: String(n) })} />
+            </div>
+            <div className="col-span-6 md:col-span-3 space-y-2">
+              <Label>NCM (NFC-e)</Label>
+              <Input inputMode="numeric" maxLength={8} value={form.ncm} onChange={(e) => setForm({ ...form, ncm: e.target.value.replace(/\D/g, "") })} placeholder="22030000" />
+            </div>
+            <div className="col-span-6 md:col-span-3 space-y-2">
+              <Label>CFOP (NFC-e)</Label>
+              <Input inputMode="numeric" maxLength={4} value={form.cfop} onChange={(e) => setForm({ ...form, cfop: e.target.value.replace(/\D/g, "") })} />
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">
               <Label>Estoque atual</Label>
