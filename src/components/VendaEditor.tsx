@@ -15,6 +15,9 @@ import { ReciboDialog } from "@/components/ReciboDialog";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ClienteCombobox } from "@/components/ClienteCombobox";
+import { useServerFn } from "@tanstack/react-start";
+import { emitirNfce } from "@/lib/nfce.functions";
+import { useEmpresa } from "@/hooks/useEmpresa";
 
 interface Props {
   vendaId: string | null;
@@ -50,6 +53,10 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const [wasFinalized, setWasFinalized] = useState(false);
   const [draftClienteId, setDraftClienteId] = useState<string | null>(draft?.clienteId ?? null);
   const [taxaServico, setTaxaServico] = useState(false);
+  const [emitindo, setEmitindo] = useState(false);
+  const emitirNfceFn = useServerFn(emitirNfce);
+  const { data: empresaCfg } = useEmpresa();
+  const nfceOn = !!(empresaCfg as any)?.nfce_habilitado;
 
   const { data: venda } = useQuery({
     queryKey: ["venda", currentVendaId],
@@ -263,6 +270,24 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     onClose();
   }
 
+  async function emitirNota() {
+    if (!currentVendaId) return;
+    setEmitindo(true);
+    try {
+      const r = await emitirNfceFn({ data: { vendaId: currentVendaId } });
+      if (r.ok) {
+        toast.success(r.mensagem);
+        const url = (r as any).nota?.url_danfe;
+        if (url) window.open(url, "_blank");
+      } else toast.error(r.mensagem);
+      qc.invalidateQueries({ queryKey: ["nfce_notas"] });
+    } catch (e: any) {
+      toast.error(e?.message ?? "Erro ao emitir NFC-e");
+    } finally {
+      setEmitindo(false);
+    }
+  }
+
   async function handleClose() {
     const finalized = wasFinalized;
     // Não registra vendas vazias (R$ 0,00): se nada foi adicionado, remove o rascunho.
@@ -468,6 +493,11 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
               <>
                 {vendaTipo === "entrega" && (
                   <Button variant="secondary" onClick={salvarPagamentoEntrega}>Salvar pagamento</Button>
+                )}
+                {nfceOn && (
+                  <Button variant="secondary" onClick={emitirNota} disabled={emitindo}>
+                    {emitindo ? "Emitindo..." : "Emitir NFC-e"}
+                  </Button>
                 )}
                 <Button onClick={() => setReciboId(currentVendaId)} className="flex-1"><Receipt className="h-4 w-4 mr-2" />Imprimir comprovante</Button>
               </>
