@@ -8,6 +8,13 @@
       "when": 1792509205158,
       "tag": "0000_nfce_module",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1792521987502,
+      "tag": "0001_initialize_depot_job_titles",
+      "breakpoints": true
     }
   ]
 }
