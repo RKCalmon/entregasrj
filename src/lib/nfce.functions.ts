@@ -1,0 +1,145 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+const FORMAS: Record<string, string> = {
+  dinheiro: "01",
+  credito: "03",
+  debito: "04",
+  fiado: "05",
+  pix: "17",
+};
+
+function host(ambiente: string) {
+  return ambiente === "producao" ? "https://api.focusnfe.com.br" : "https://homologacao.focusnfe.com.br";
+}
+
+function authHeader() {
+  const token = process.env["FOCUS_NFE_TOKEN"];
+  if (!token) throw new Error("Chave do emissor de NFC-e não configurada. Fale com o suporte.");
+  return "Basic " + btoa(token + ":");
+}
+
+const digits = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "");
+
+export const emitirNfce = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { vendaId: string }) => input)
+  .handler(async ({ data, context }) => {
+    const sb = context.supabase as any;
+    const { data: venda, error } = await sb
+      .from("vendas")
+      .select("*, itens:venda_itens(*, produto:produtos(codigo, descricao, unidade, ncm, cfop))")
+      .eq("id", data.vendaId)
+      .maybeSingle();
+    if (error || !venda) return { ok: false, mensagem: "Venda não encontrada." };
+    if (venda.status !== "finalizada") return { ok: false, mensagem: "A venda precisa estar finalizada." };
+
+    const { data: cfg } = await sb.from("empresa_config").select("*").eq("deposito_id", venda.deposito_id).maybeSingle();
+    if (!cfg?.nfce_habilitado) return { ok: false, mensagem: "A emissão de NFC-e não está habilitada neste depósito." };
+    if (!digits(cfg.cnpj)) return { ok: false, mensagem: "Cadastre o CNPJ do depósito em Configurações." };
+
+    const semNcm = (venda.itens ?? []).filter((i: any) => digits(i.produto?.ncm).length !== 8);
+    if (semNcm.length) {
+      return { ok: false, mensagem: "Produtos sem NCM válido (8 dígitos): " + semNcm.map((i: any) => i.produto?.descricao).join(", ") };
+    }
+
+    const { data: existente } = await sb.from("nfce_notas").select("*").eq("venda_id", venda.id).eq("status", "autorizado").maybeSingle();
+    if (existente) return { ok: true, mensagem: "Esta venda já possui NFC-e autorizada.", nota: existente };
+
+    const subtotal = (venda.itens ?? []).reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
+    const desconto = Number(venda.desconto ?? 0);
+    const total = Number((subtotal - desconto + Number(venda.taxa_entrega ?? 0)).toFixed(2));
+
+    const items = (venda.itens ?? []).map((i: any, idx: number) => {
+      const bruto = Number((Number(i.quantidade) * Number(i.preco_unitario)).toFixed(2));
+      const desc = subtotal > 0 ? Number(((bruto / subtotal) * desconto).toFixed(2)) : 0;
+      return {
+        numero_item: idx + 1,
+        codigo_produto: i.produto?.codigo || String(idx + 1),
+        descricao: i.produto?.descricao ?? "Produto",
+        codigo_ncm: digits(i.produto?.ncm),
+        cfop: digits(i.produto?.cfop) || "5102",
+        unidade_comercial: i.produto?.unidade || "UN",
+        unidade_tributavel: i.produto?.unidade || "UN",
+        quantidade_comercial: Number(i.quantidade),
+        quantidade_tributavel: Number(i.quantidade),
+        valor_unitario_comercial: Number(i.preco_unitario),
+        valor_unitario_tributavel: Number(i.preco_unitario),
+        valor_bruto: bruto,
+        valor_desconto: desc > 0 ? desc : undefined,
+        icms_origem: 0,
+        icms_situacao_tributaria: "102",
+        pis_situacao_tributaria: "07",
+        cofins_situacao_tributaria: "07",
+      };
+    });
+
+    const payload = {
+      cnpj_emitente: digits(cfg.cnpj),
+      data_emissao: new Date().toISOString(),
+      natureza_operacao: "VENDA AO CONSUMIDOR",
+      presenca_comprador: venda.tipo === "entrega" ? 4 : 1,
+      modalidade_frete: 9,
+      local_destino: 1,
+      valor_frete: Number(venda.taxa_entrega ?? 0) || undefined,
+      items,
+      formas_pagamento: [{ forma_pagamento: FORMAS[venda.forma_pagamento] ?? "99", valor_pagamento: total }],
+    };
+
+    const ref = `${venda.id.slice(0, 8)}-${Date.now()}`;
+    const ambiente = cfg.nfce_ambiente ?? "homologacao";
+    let resp: any = {};
+    try {
+      const r = await fetch(`${host(ambiente)}/v2/nfce?ref=${ref}`, {
+        method: "POST",
+        headers: { Authorization: authHeader(), "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      resp = await r.json().catch(() => ({}));
+    } catch (e: any) {
+      return { ok: false, mensagem: e?.message ?? "Falha ao comunicar com o emissor." };
+    }
+
+    const autorizado = resp.status === "autorizado";
+    const base = host(ambiente);
+    const nota = {
+      deposito_id: venda.deposito_id,
+      venda_id: venda.id,
+      ref,
+      ambiente,
+      status: resp.status ?? "erro",
+      numero: resp.numero ?? null,
+      serie: resp.serie ?? null,
+      chave: resp.chave_nfe ?? null,
+      url_danfe: resp.caminho_danfe ? base + resp.caminho_danfe : null,
+      qrcode_url: resp.qrcode_url ?? null,
+      mensagem: resp.mensagem_sefaz ?? resp.mensagem ?? (resp.erros ? JSON.stringify(resp.erros) : null),
+    };
+    await sb.from("nfce_notas").insert(nota);
+    return {
+      ok: autorizado,
+      mensagem: autorizado ? "NFC-e autorizada com sucesso." : `NFC-e não autorizada: ${nota.mensagem ?? "erro desconhecido"}`,
+      nota,
+    };
+  });
+
+export const cancelarNfce = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { notaId: string; justificativa: string }) => input)
+  .handler(async ({ data, context }) => {
+    const sb = context.supabase as any;
+    if ((data.justificativa ?? "").trim().length < 15) return { ok: false, mensagem: "A justificativa precisa ter pelo menos 15 caracteres." };
+    const { data: nota } = await sb.from("nfce_notas").select("*").eq("id", data.notaId).maybeSingle();
+    if (!nota) return { ok: false, mensagem: "Nota não encontrada." };
+    const r = await fetch(`${host(nota.ambiente)}/v2/nfce/${nota.ref}`, {
+      method: "DELETE",
+      headers: { Authorization: authHeader(), "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa: data.justificativa.trim() }),
+    });
+    const resp: any = await r.json().catch(() => ({}));
+    if (resp.status === "cancelado") {
+      await sb.from("nfce_notas").update({ status: "cancelado", updated_at: new Date().toISOString() }).eq("id", nota.id);
+      return { ok: true, mensagem: "NFC-e cancelada." };
+    }
+    return { ok: false, mensagem: "Não foi possível cancelar: " + (resp.mensagem_sefaz ?? resp.mensagem ?? "erro") };
+  });
