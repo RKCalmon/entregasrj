@@ -15,6 +15,13 @@
       "when": 1792521987502,
       "tag": "0001_initialize_depot_job_titles",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792522014615,
+      "tag": "0002_scope_job_title_uniqueness_to_depot",
+      "breakpoints": true
     }
   ]
 }
