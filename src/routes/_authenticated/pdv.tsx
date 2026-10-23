@@ -6,16 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -42,7 +32,6 @@ function PdvPage() {
   const { data: caixa } = useCaixaAberto();
   const [vendaId, setVendaId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
-  const [askNew, setAskNew] = useState(false);
   const [dataDe, setDataDe] = useState("");
   const [dataAte, setDataAte] = useState("");
   const { nova } = Route.useSearch();
@@ -170,23 +159,9 @@ function PdvPage() {
         open={editorOpen}
         draft={caixa && !vendaId ? { tipo: "balcao", sessaoCaixaId: caixa.id } : undefined}
         onClose={() => { setVendaId(null); setEditorOpen(false); qc.invalidateQueries({ queryKey: ["vendas"] }); }}
-        onFinalized={() => setAskNew(true)}
+        onFinalized={() => novaVenda()}
       />
 
-      <AlertDialog open={askNew} onOpenChange={setAskNew}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Efetuar outra venda?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Deseja iniciar uma nova venda agora?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => { setAskNew(false); navigate({ to: "/" }); }}>NÃO</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { setAskNew(false); novaVenda(); }}>SIM</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }
