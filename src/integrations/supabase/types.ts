@@ -1625,6 +1625,10 @@ export type Database = {
         Args: { _user_id: string }
         Returns: string
       }
+      exigir_deposito_ativo: {
+        Args: { _deposito_id: string }
+        Returns: undefined
+      }
       fechar_caixa: {
         Args: {
           _observacoes?: string
