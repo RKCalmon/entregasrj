@@ -195,23 +195,45 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
     await assertAdminOrManager(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    // Só age no depósito ativo de quem está excluindo — os outros depósitos não são afetados.
+    const { data: depAtual } = await context.supabase.rpc("deposito_atual_usuario");
+    const depId = depAtual as unknown as string | null;
+    if (!depId) throw new Error("Depósito não identificado.");
+
     if (data.funcionarioId) {
-      await supabaseAdmin.from("funcionarios").delete().eq("id", data.funcionarioId);
+      await supabaseAdmin.from("funcionarios").delete().eq("id", data.funcionarioId).eq("deposito_id", depId);
     }
     if (data.clienteId) {
-      await supabaseAdmin.from("cliente_lancamentos").delete().eq("cliente_id", data.clienteId);
-      await supabaseAdmin.from("clientes").delete().eq("id", data.clienteId);
+      await supabaseAdmin.from("cliente_lancamentos").delete().eq("cliente_id", data.clienteId).eq("deposito_id", depId);
+      await supabaseAdmin.from("clientes").delete().eq("id", data.clienteId).eq("deposito_id", depId);
     }
 
     if (data.cpf) {
       const email = `${data.cpf}@gestao.local`;
-      const { data: list } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 200 });
+      const { data: list } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       const user = list?.users.find((u) => u.email?.toLowerCase() === email);
       if (user) {
-        await supabaseAdmin.from("user_roles").delete().eq("user_id", user.id);
-        await supabaseAdmin.from("profiles").delete().eq("id", user.id);
-        const { error: delErr } = await supabaseAdmin.auth.admin.deleteUser(user.id);
-        if (delErr) throw new Error(delErr.message);
+        await supabaseAdmin.from("usuario_depositos").delete().eq("user_id", user.id).eq("deposito_id", depId);
+        const { count } = await supabaseAdmin
+          .from("usuario_depositos")
+          .select("deposito_id", { count: "exact", head: true })
+          .eq("user_id", user.id);
+        if (!count) {
+          // Sem vínculo com nenhum outro depósito: remove a conta por completo.
+          await supabaseAdmin.from("user_roles").delete().eq("user_id", user.id);
+          await supabaseAdmin.from("profiles").delete().eq("id", user.id);
+          const { error: delErr } = await supabaseAdmin.auth.admin.deleteUser(user.id);
+          if (delErr) throw new Error(delErr.message);
+        } else {
+          const { data: restante } = await supabaseAdmin
+            .from("usuario_depositos").select("deposito_id").eq("user_id", user.id).limit(1).maybeSingle();
+          await supabaseAdmin.from("profiles")
+            .update({ deposito_id: restante!.deposito_id, deposito_ativo_id: null } as any)
+            .eq("id", user.id).eq("deposito_id", depId);
+          await supabaseAdmin.from("profiles")
+            .update({ deposito_ativo_id: null } as any)
+            .eq("id", user.id).eq("deposito_ativo_id", depId);
+        }
       }
     }
     return { ok: true };
