@@ -11,10 +11,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useEmpresa, enderecoLinha } from "@/hooks/useEmpresa";
-import { Printer } from "lucide-react";
+import { Printer, FileText } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { emitirNfce } from "@/lib/nfce.functions";
+import { appMessage } from "@/components/AppMessage";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { printThermal, row, center, sep, money } from "@/lib/thermalPrint";
@@ -32,7 +35,11 @@ const fmt = (n: number) => money(n);
 export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = false }: Props) {
   const { data: empresa } = useEmpresa();
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  const emitirNfceFn = useServerFn(emitirNfce);
   const [askSegundaVia, setAskSegundaVia] = useState(false);
+  const [emitindo, setEmitindo] = useState(false);
+  const nfceOn = !!(empresa as any)?.nfce_habilitado;
 
   const { data: venda } = useQuery({
     queryKey: ["recibo", vendaId],
@@ -127,6 +134,26 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
     if (isEntrega) setAskSegundaVia(true);
   }
 
+  async function emitirNota() {
+    if (!vendaId) return;
+    setEmitindo(true);
+    try {
+      const r = await emitirNfceFn({ data: { vendaId } });
+      if (r.ok) {
+        appMessage.success(r.mensagem, "NFC-e");
+        const url = (r as any).nota?.url_danfe;
+        if (url) window.open(url, "_blank");
+      } else {
+        appMessage.error(r.mensagem, "A NFC-e não foi emitida");
+      }
+      qc.invalidateQueries({ queryKey: ["nfce_notas"] });
+    } catch (e: any) {
+      appMessage.error(e?.message ?? "Erro ao emitir a NFC-e.", "A NFC-e não foi emitida");
+    } finally {
+      setEmitindo(false);
+    }
+  }
+
   function finalizarFluxoEntrega(comSegundaVia: boolean) {
     setAskSegundaVia(false);
     if (comSegundaVia) {
@@ -207,6 +234,11 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
           <div className="p-2 border-t flex gap-2 shrink-0">
             <Button variant="outline" onClick={onClose} className="flex-1" size="sm">Fechar</Button>
             <Button onClick={imprimir} className="flex-1" size="sm"><Printer className="h-4 w-4 mr-2" />Imprimir</Button>
+            {nfceOn && v?.status === "finalizada" && (
+              <Button variant="secondary" onClick={emitirNota} disabled={emitindo} size="sm" className="flex-1 whitespace-nowrap">
+                <FileText className="h-4 w-4 mr-2" />{emitindo ? "Emitindo..." : "Emitir NFC-e"}
+              </Button>
+            )}
           </div>
         </DialogContent>
       </Dialog>
