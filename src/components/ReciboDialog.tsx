@@ -28,11 +28,13 @@ interface Props {
   vendaId: string | null;
   onClose: () => void;
   taxaServico?: boolean;
+  /** true quando o cupom acabou de ser gerado por uma venda finalizada: imprimir ou emitir NFC-e já leva para uma nova venda. */
+  recemFinalizada?: boolean;
 }
 
 const fmt = (n: number) => money(n);
 
-export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = false }: Props) {
+export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = false, recemFinalizada = false }: Props) {
   const { data: empresa } = useEmpresa();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -132,6 +134,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
     if (!v) return;
     printThermal(buildLines(), `Cupom ${v.numero}`);
     if (isEntrega) setAskSegundaVia(true);
+    else if (recemFinalizada) onClose();
   }
 
   async function emitirNota() {
@@ -151,6 +154,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
       appMessage.error(e?.message ?? "Erro ao emitir a NFC-e.", "A NFC-e não foi emitida");
     } finally {
       setEmitindo(false);
+      if (recemFinalizada) onClose();
     }
   }
 
