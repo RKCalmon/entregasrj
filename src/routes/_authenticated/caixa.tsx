@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { supabase } from "@/integrations/supabase/client";
 import { useCaixaAberto } from "@/hooks/useCaixaAberto";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DoorOpen, DoorClosed, ArrowDownCircle, ArrowUpCircle, Wallet, Printer } from "lucide-react";
@@ -34,6 +35,7 @@ const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curren
 
 function CaixaPage() {
   const qc = useQueryClient();
+  const { depositoId } = useDepositoAtual();
   const navigate = useNavigate();
   const { data: caixa, isLoading } = useCaixaAberto();
   const { data: empresa } = useEmpresa();
@@ -166,6 +168,7 @@ function CaixaPage() {
     const { error } = await supabase.rpc("abrir_caixa", {
       _valor_abertura: Number(abrirValor) || 0,
       _observacoes: abrirObs || undefined,
+      _deposito_id: depositoId ?? undefined,
     });
     setLoading(false);
     if (error) return toast.error(error.message);
