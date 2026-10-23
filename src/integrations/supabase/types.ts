@@ -1606,19 +1606,14 @@ export type Database = {
       }
     }
     Functions: {
-      abrir_caixa:
-        | {
-            Args: { _observacoes?: string; _valor_abertura: number }
-            Returns: string
-          }
-        | {
-            Args: {
-              _deposito_id?: string
-              _observacoes?: string
-              _valor_abertura: number
-            }
-            Returns: string
-          }
+      abrir_caixa: {
+        Args: {
+          _deposito_id?: string
+          _observacoes?: string
+          _valor_abertura: number
+        }
+        Returns: string
+      }
       cancelar_venda: { Args: { _venda_id: string }; Returns: string }
       criar_deposito: {
         Args: { _nome: string; _slug: string }
