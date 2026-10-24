@@ -37,6 +37,7 @@ import {
   MapPin,
   LocateFixed,
 } from "lucide-react";
+import { PasswordInput } from "@/components/PasswordInput";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCEP } from "@/lib/validators";
 import { calcularDistanciaKm, obterLocalizacaoAtual, reverseGeocode } from "@/lib/distancia-entrega";
 import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
