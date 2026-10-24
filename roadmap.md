@@ -9,3 +9,10 @@
 - [x] Incluir editar/excluir e seleção do responsável com senha.
 - [x] Aplicar correções atômicas em vendas, caixa, estoque e fiado, mantendo auditoria e isolamento.
 - [x] Testar permissões, recálculos e fluxo na tela.
+
+# Auditoria geral do sistema
+
+- [x] Registrar automaticamente inclusões, alterações e exclusões de todas as tabelas operacionais.
+- [x] Registrar ações privilegiadas (usuários, senhas, correções de caixa) via função dedicada.
+- [x] Criar aba Auditoria com busca por texto, tipo de registro, ação, usuário, período e faixa de valor.
+- [x] Exportar auditoria em impressão térmica, Excel e PDF; validar no navegador.
