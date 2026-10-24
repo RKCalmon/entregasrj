@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, Beer, UserPlus } from "lucide-react";
+import { ArrowRight, UserPlus } from "lucide-react";
+import logoEntregas from "@/assets/logo-entregas.png.asset.json";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -91,10 +92,10 @@ function AuthPage() {
   }, [dadosPublicos]);
 
   const empresaNome =
-    marca?.nome || empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
+    marca?.nome || empresa?.nome_fantasia || empresa?.razao_social || "";
   const empresaLogo = marca?.logo_url || empresa?.logo_url || null;
   const empresaSlogan =
-    marca?.slogan || (empresa as any)?.slogan || "Depósito de Bebidas & Lanchonete";
+    marca?.slogan || (empresa as any)?.slogan || "";
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -190,15 +191,13 @@ function AuthPage() {
       <div className="absolute inset-x-0 top-0 h-px bg-primary/60" />
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center mb-6">
-          {empresaLogo ? (
-            <img src={empresaLogo} alt={empresaNome} className="h-16 w-16 rounded-lg object-contain bg-foreground border border-border shadow-elegant" />
-          ) : (
-            <div className="h-14 w-14 rounded-lg flex items-center justify-center bg-primary text-primary-foreground shadow-elegant">
-              <Beer className="h-7 w-7" />
-            </div>
-          )}
-          <h1 className="mt-4 text-2xl text-foreground">{empresaNome}</h1>
-          <p className="text-sm text-muted-foreground">{empresaSlogan}</p>
+          <img
+            src={empresaLogo || logoEntregas.url}
+            alt={empresaNome || "Logomarca"}
+            className="h-24 w-24 rounded-xl object-contain shadow-elegant"
+          />
+          {empresaNome ? <h1 className="mt-4 text-2xl text-foreground">{empresaNome}</h1> : null}
+          {empresaSlogan ? <p className="text-sm text-muted-foreground">{empresaSlogan}</p> : null}
         </div>
 
         <Card className="border-border shadow-elegant">
