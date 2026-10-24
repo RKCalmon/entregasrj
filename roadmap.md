@@ -19,5 +19,5 @@
 
 # Login de quem é cliente em mais de um depósito
 
-- [ ] Permitir entrar quando o mesmo celular tem mais de um cadastro, escolhendo qual é o seu.
-- [ ] Mostrar, ao entrar, todos os depósitos do cliente com a distância de cada um.
+- [x] Permitir entrar quando o mesmo celular tem mais de um cadastro, escolhendo qual é o seu.
+- [x] Mostrar, ao entrar, todos os depósitos do cliente com a distância de cada um.
