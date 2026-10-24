@@ -1,5 +1,11 @@
 # Padronização térmica
 
+# Produtos por tag
+
+- [ ] Vincular produto a uma Tag antes de Categoria no cadastro.
+- [ ] Filtrar categorias, subcategorias e produtos do pedido pela tag escolhida.
+- [ ] Validar salvamento, isolamento e navegação do pedido.
+
 - [x] Unificar cabeçalho, rodapé e layout de todas as impressões térmicas.
 - [x] Aplicar o modelo aos relatórios, extratos e documentos de caixa.
 - [x] Conferir testes e impressão no navegador.
