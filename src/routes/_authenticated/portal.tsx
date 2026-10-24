@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
 
 
 export const Route = createFileRoute("/_authenticated/portal")({

@@ -5,6 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
 
 export const Route = createFileRoute("/_authenticated/portal/")({
   head: () => ({ meta: [{ title: "Bem-vindo — Minha conta" }] }),
