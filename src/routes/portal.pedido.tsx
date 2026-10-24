@@ -427,7 +427,7 @@ function FazerPedido() {
       setCart({});
       setFormaPagto("");
       setTrocoPara("");
-      setTemperatura(null);
+      setTagAtual(null);
       setAddrOpen(false);
       navigate({ to: "/portal/pedidos" });
     },
