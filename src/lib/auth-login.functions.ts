@@ -1,18 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { mapearCandidatos, type CandidatoLogin, type RespostaLogin } from "./auth-login.shared";
 
-export type CandidatoLogin = {
-  cpf: string;
-  nome: string;
-  deposito_id: string;
-  deposito_nome: string;
-};
-
-export type RespostaLogin = {
-  email?: string;
-  /** Mais de um cadastro usa este celular: a tela de login pergunta qual é o do usuário. */
-  candidatos?: CandidatoLogin[];
-};
+export type { CandidatoLogin, RespostaLogin } from "./auth-login.shared";
 
 /**
  * Resolve um identificador de login (CPF ou celular) para o e-mail sintético
@@ -40,19 +30,7 @@ export const resolverLoginIdentificador = createServerFn({ method: "POST" })
         .or(`telefone.eq.${digits},whatsapp.eq.${digits}`);
       if (error) throw new Error(error.message);
 
-      const porCpf = new Map<string, CandidatoLogin>();
-      for (const row of rows ?? []) {
-        const cpf = String((row as any).cpf ?? "").replace(/\D/g, "");
-        if (!cpf || porCpf.has(cpf)) continue;
-        porCpf.set(cpf, {
-          cpf,
-          nome: String((row as any).nome ?? ""),
-          deposito_id: String((row as any).deposito_id ?? ""),
-          deposito_nome: String(((row as any).depositos as any)?.nome ?? ""),
-        });
-      }
-
-      const candidatos = [...porCpf.values()];
+      const candidatos = mapearCandidatos(rows ?? []);
       if (candidatos.length === 0) throw new Error("Celular não encontrado.");
       if (candidatos.length === 1) return { email: `${candidatos[0].cpf}@gestao.local` };
       return { candidatos };
