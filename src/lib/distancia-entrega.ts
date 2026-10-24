@@ -38,10 +38,27 @@ export async function geocode(endereco: string): Promise<Coord | null> {
   }
 }
 
-/** Geocodifica um endereço estruturado (retorna null se faltar rua). */
+/** Geocodifica um endereço estruturado, aceitando correspondências aproximadas.
+ *  Ruas que não estão no OpenStreetMap (bairros pequenos, endereços incompletos)
+ *  caem para o bairro e depois para a cidade, para que a distância ainda apareça. */
 export async function geocodeEndereco(e: Endereco): Promise<Coord | null> {
   if (!e?.logradouro && !e?.cep) return null;
-  return geocode(formatarEndereco(e));
+  const tentativas = [
+    formatarEndereco(e),
+    [e.bairro, e.cidade, e.uf, "Brasil"].filter(Boolean).join(", "),
+    [e.cidade, e.uf, "Brasil"].filter(Boolean).join(", "),
+  ].filter((t) => t && t.replace(/,?\s*Brasil$/, "").trim());
+
+  for (let i = 0; i < tentativas.length; i++) {
+    if (i > 0) await esperar(1100); // Nominatim aceita no máximo 1 requisição por segundo
+    const c = await geocode(tentativas[i]);
+    if (c) return c;
+  }
+  return null;
+}
+
+function esperar(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** Pede a localização atual do navegador (usada no cadastro pelo site). */
