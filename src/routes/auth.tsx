@@ -305,16 +305,42 @@ function AuthPage() {
             ) : depositos.length > 1 ? (
               <div className="space-y-2">
                 <Label>Depósito *</Label>
-                <select
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  value={depSlug}
-                  onChange={(e) => setDepSlug(e.target.value)}
-                >
-                  <option value="">Selecione o depósito</option>
-                  {depositos.map((d) => (
-                    <option key={d.id} value={d.slug}>{d.nome}</option>
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  {depositosOrdenados.map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => setDepSlug(d.slug)}
+                      className={`w-full flex items-center gap-3 rounded-md border px-3 py-2 text-left transition-colors ${
+                        depSlug === d.slug
+                          ? "border-primary bg-primary/10"
+                          : "border-border hover:border-primary/50"
+                      }`}
+                    >
+                      {d.logo_url ? (
+                        <img
+                          src={d.logo_url}
+                          alt={`Logomarca do depósito ${d.nome}`}
+                          className="h-9 w-9 rounded object-contain border border-border"
+                        />
+                      ) : null}
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm font-semibold truncate">{d.nome}</span>
+                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                          <MapPin className="h-3 w-3" />
+                          {distancias[d.id] != null
+                            ? `${formatarKm(distancias[d.id]!)} de você`
+                            : carregandoDist
+                              ? "Calculando distância..."
+                              : "Distância indisponível"}
+                        </span>
+                      </span>
+                    </button>
                   ))}
-                </select>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Depósitos ordenados do mais próximo para o mais distante.
+                </p>
               </div>
             ) : null}
 
