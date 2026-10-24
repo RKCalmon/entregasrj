@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { ArrowRight, UserPlus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, MapPin, UserPlus } from "lucide-react";
 import logoEntregas from "@/assets/logo-entregas-preta-fundo-transparente.png.asset.json";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import { DocumentoInput } from "@/components/DocumentoInput";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
 import { limparDepositoSelecionado } from "@/hooks/depositoStore";
+import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -52,6 +53,10 @@ function AuthPage() {
   const [depSlug, setDepSlug] = useState("");
   const [linkSlug, setLinkSlug] = useState<string>("");
   const [depositos, setDepositos] = useState<Array<{ id: string; nome: string; slug: string }>>([]);
+  const [depositosPub, setDepositosPub] = useState<Array<{
+    id: string; nome: string; slug: string; logo_url: string | null;
+    endereco: { cep: string | null; logradouro: string | null; numero: string | null; bairro: string | null; cidade: string | null; uf: string | null } | null;
+  }>>([]);
   const [marca, setMarca] = useState<{ nome: string; logo_url: string | null; slogan: string | null } | null>(null);
   const dadosPublicos = useServerFn(listarPortalPedidoDados);
 
@@ -89,6 +94,7 @@ function AuthPage() {
       .then((res: any) => {
         const d = res?.deposito;
         if (d) setMarca({ nome: d.nome, logo_url: d.logo_url ?? null, slogan: d.slogan ?? null });
+        if (Array.isArray(res?.depositos)) setDepositosPub(res.depositos);
       })
       .catch(() => {});
   }, [dadosPublicos]);
@@ -196,6 +202,29 @@ function AuthPage() {
     complemento: cad.complemento, bairro: cad.bairro, cidade: cad.cidade, uf: cad.uf,
   };
 
+  // Distância do cliente até cada depósito: usa o endereço digitado no
+  // cadastro; enquanto ele não preenche, usa a localização atual do navegador.
+  const enderecoCadastro =
+    cad.logradouro || cad.cep
+      ? {
+          cep: cad.cep || null, logradouro: cad.logradouro || null, numero: cad.numero || null,
+          bairro: cad.bairro || null, cidade: cad.cidade || null, uf: cad.uf || null,
+        }
+      : null;
+  const { distancias, carregando: carregandoDist } = useDistanciasDepositos(
+    openCadastro && !linkSlug ? depositosPub : [],
+    enderecoCadastro,
+  );
+  const depositosOrdenados = useMemo(
+    () =>
+      [...depositosPub].sort(
+        (a, b) =>
+          (distancias[a.id] ?? Number.POSITIVE_INFINITY) -
+          (distancias[b.id] ?? Number.POSITIVE_INFINITY),
+      ),
+    [depositosPub, distancias],
+  );
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4 relative overflow-hidden">
       <div className="absolute inset-x-0 top-0 h-px bg-primary/60" />
@@ -276,16 +305,42 @@ function AuthPage() {
             ) : depositos.length > 1 ? (
               <div className="space-y-2">
                 <Label>Depósito *</Label>
-                <select
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  value={depSlug}
-                  onChange={(e) => setDepSlug(e.target.value)}
-                >
-                  <option value="">Selecione o depósito</option>
-                  {depositos.map((d) => (
-                    <option key={d.id} value={d.slug}>{d.nome}</option>
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  {depositosOrdenados.map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => setDepSlug(d.slug)}
+                      className={`w-full flex items-center gap-3 rounded-md border px-3 py-2 text-left transition-colors ${
+                        depSlug === d.slug
+                          ? "border-primary bg-primary/10"
+                          : "border-border hover:border-primary/50"
+                      }`}
+                    >
+                      {d.logo_url ? (
+                        <img
+                          src={d.logo_url}
+                          alt={`Logomarca do depósito ${d.nome}`}
+                          className="h-9 w-9 rounded object-contain border border-border"
+                        />
+                      ) : null}
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm font-semibold truncate">{d.nome}</span>
+                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                          <MapPin className="h-3 w-3" />
+                          {distancias[d.id] != null
+                            ? `${formatarKm(distancias[d.id]!)} de você`
+                            : carregandoDist
+                              ? "Calculando distância..."
+                              : "Distância indisponível"}
+                        </span>
+                      </span>
+                    </button>
                   ))}
-                </select>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Depósitos ordenados do mais próximo para o mais distante.
+                </p>
               </div>
             ) : null}
 
