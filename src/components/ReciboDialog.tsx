@@ -198,7 +198,8 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
               <div className="footer-gap" />
               <div className="footer-dotted" />
               <div className="footer-gap" />
-              <p>Sistema desenvolvido por Power Sys - 21 98887-5050</p>
+              <p className="receipt-footer-brand">Sistema desenvolvido por POWER SYS</p>
+              <p className="receipt-footer-phone">WhatsApp 21 98887-5050</p>
             </div>
           </div>
           </div>
