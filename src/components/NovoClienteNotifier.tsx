@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { UserPlus } from "lucide-react";
 
@@ -12,8 +13,12 @@ interface Notif {
 export function NovoClienteNotifier() {
   const [current, setCurrent] = useState<Notif | null>(null);
   const [queue, setQueue] = useState<Notif[]>([]);
+  // O aviso só aparece para o depósito que o cliente escolheu no cadastro.
+  const { depositoId } = useDepositoAtual();
 
   useEffect(() => {
+    if (!depositoId) return;
+    const depId = depositoId;
     let stop = false;
     async function poll() {
       const { data } = await supabase
@@ -21,6 +26,7 @@ export function NovoClienteNotifier() {
         .select("id, titulo, mensagem")
         .eq("lida", false)
         .eq("tipo", "novo_cliente")
+        .eq("deposito_id", depId)
         .order("created_at", { ascending: true });
       if (stop || !data || data.length === 0) return;
       setQueue((q) => {
@@ -32,7 +38,7 @@ export function NovoClienteNotifier() {
     poll();
     const id = setInterval(poll, 15000);
     return () => { stop = true; clearInterval(id); };
-  }, [current?.id]);
+  }, [current?.id, depositoId]);
 
   useEffect(() => {
     if (!current && queue.length > 0) {

@@ -33,3 +33,8 @@
 - [x] Tela de seleção de depósito mostra distância e ordena do mais próximo ao mais distante (inclusive cliente sem CPF).
 - [x] Marcar o campo de e-mail como "(opcional)" no cadastro de clientes.
 - [x] Cliente não deve ver a tela da equipe piscando após o cadastro/login — ir direto para a tela de cliente.
+
+# Avisos por depósito
+
+- [x] Aviso de novo cliente só aparece para o depósito escolhido no cadastro.
+- [x] Aviso de novo pedido do app também filtrado pelo depósito ativo.

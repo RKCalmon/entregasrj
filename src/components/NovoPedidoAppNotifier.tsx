@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "@tanstack/react-router";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -79,14 +80,19 @@ export function NovoPedidoAppNotifier() {
   const navigate = useNavigate();
   const [current, setCurrent] = useState<Pedido | null>(null);
   const [queue, setQueue] = useState<Pedido[]>([]);
+  // O aviso só aparece para o depósito que recebeu o pedido.
+  const { depositoId } = useDepositoAtual();
 
   useEffect(() => {
+    if (!depositoId) return;
+    const depId = depositoId;
     let stop = false;
     async function poll() {
       const { data } = await supabase
         .from("pedidos_app")
         .select("*")
         .eq("status", "pendente")
+        .eq("deposito_id", depId)
         .order("created_at", { ascending: true });
       if (stop || !data) return;
       const dismissed = new Set(readDismissed());
@@ -102,7 +108,7 @@ export function NovoPedidoAppNotifier() {
       stop = true;
       clearInterval(id);
     };
-  }, [current?.id]);
+  }, [current?.id, depositoId]);
 
   useEffect(() => {
     if (!current && queue.length > 0) {
