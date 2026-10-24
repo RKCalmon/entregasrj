@@ -25,4 +25,4 @@
 
 - [x] Cliente sem CPF usa o celular como acesso (conta própria); equipe continua exigindo CPF.
 - [x] Cadastro interno, cadastro público e portal aceitam cliente sem CPF.
-- [ ] Reset de senha do cliente vale para todos os depósitos (mesma senha no sistema todo).
+- [x] Reset de senha do cliente vale para todos os depósitos (mesma senha no sistema todo).
