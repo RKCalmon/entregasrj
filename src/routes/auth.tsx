@@ -343,6 +343,37 @@ function AuthPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={!!semCadastro} onOpenChange={(o) => !o && setSemCadastro("")}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Telefone não cadastrado</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Esse telefone não está cadastrado. Deseja fazer o cadastro?
+          </p>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setSemCadastro("");
+                setIdentificador("");
+              }}
+            >
+              NÃO
+            </Button>
+            <Button
+              onClick={() => {
+                setCad({ ...emptyCadastro, telefone: semCadastro, whatsapp: semCadastro });
+                setSemCadastro("");
+                setOpenCadastro(true);
+              }}
+            >
+              SIM
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={candidatos.length > 0} onOpenChange={(o) => !o && setCandidatos([])}>
         <DialogContent className="max-w-md">
           <DialogHeader>
