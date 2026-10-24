@@ -22,6 +22,7 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { printThermal, row, center, sep, money } from "@/lib/thermalPrint";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 
 
 interface Props {
@@ -141,8 +142,8 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
     }
     if (recemFinalizada) {
       // Fecha primeiro e imprime depois, para a impressão não travar o retorno à nova venda.
-      onClose();
-      setTimeout(() => printThermal(lines, titulo), 50);
+      flushSync(() => onClose());
+      printThermal(lines, titulo);
       return;
     }
     printThermal(lines, titulo);
