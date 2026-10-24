@@ -141,9 +141,12 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
       return;
     }
     if (recemFinalizada) {
-      // Fecha primeiro e imprime depois, para a impressão não travar o retorno à nova venda.
+      // Fecha primeiro e só imprime depois que a tela da nova venda foi desenhada:
+      // a janela de impressão congela a página e prenderia o cupom na tela.
       flushSync(() => onClose());
-      printThermal(lines, titulo);
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => setTimeout(() => printThermal(lines, titulo), 50)),
+      );
       return;
     }
     printThermal(lines, titulo);
@@ -182,7 +185,10 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
 
   return (
     <>
-      <Dialog open={!!vendaId} onOpenChange={(v) => !v && onClose()}>
+      {/* Montado só enquanto há venda: ao fechar some na hora, sem animação de saída
+          que a janela de impressão pode congelar. */}
+      {vendaId && (
+      <Dialog open onOpenChange={(v) => !v && onClose()}>
         <DialogContent className="max-w-sm p-0 max-h-[95vh] flex flex-col gap-0">
           <div className="p-2 bg-white text-black font-mono text-[11px] leading-tight overflow-y-auto" id="recibo-print">
             <div className="text-center mb-1">
@@ -258,6 +264,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
           </div>
         </DialogContent>
       </Dialog>
+      )}
 
       <AlertDialog open={askSegundaVia} onOpenChange={(o) => !o && setAskSegundaVia(false)}>
         <AlertDialogContent>
