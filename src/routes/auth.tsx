@@ -53,6 +53,10 @@ function AuthPage() {
   const [depSlug, setDepSlug] = useState("");
   const [linkSlug, setLinkSlug] = useState<string>("");
   const [depositos, setDepositos] = useState<Array<{ id: string; nome: string; slug: string }>>([]);
+  const [depositosPub, setDepositosPub] = useState<Array<{
+    id: string; nome: string; slug: string; logo_url: string | null;
+    endereco: { cep: string | null; logradouro: string | null; numero: string | null; bairro: string | null; cidade: string | null; uf: string | null } | null;
+  }>>([]);
   const [marca, setMarca] = useState<{ nome: string; logo_url: string | null; slogan: string | null } | null>(null);
   const dadosPublicos = useServerFn(listarPortalPedidoDados);
 
@@ -90,6 +94,7 @@ function AuthPage() {
       .then((res: any) => {
         const d = res?.deposito;
         if (d) setMarca({ nome: d.nome, logo_url: d.logo_url ?? null, slogan: d.slogan ?? null });
+        if (Array.isArray(res?.depositos)) setDepositosPub(res.depositos);
       })
       .catch(() => {});
   }, [dadosPublicos]);
