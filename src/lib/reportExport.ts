@@ -2,7 +2,7 @@
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { printThermal, row, center, sep, COLS } from "./thermalPrint";
+import { printThermalHtml, escapeHtml, thermalDocumentHtml } from "./thermalPrint";
 import type { EmpresaConfig } from "@/hooks/useEmpresa";
 import { enderecoLinha } from "@/hooks/useEmpresa";
 
@@ -24,58 +24,26 @@ export interface ReportSpec<T = any> {
 
 const brl = (n: number) => Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-// ---------- IMPRESSÃO TÉRMICA (80 col) ----------
-export function printReportThermal<T>(spec: ReportSpec<T>) {
-  const lines: string[] = [];
-  const emp = spec.empresa;
-  if (emp?.nome_fantasia || emp?.razao_social) {
-    lines.push(center(String(emp.nome_fantasia ?? emp.razao_social)));
-    if (emp.cnpj) lines.push(center(`CNPJ: ${emp.cnpj}`));
-    const end = enderecoLinha(emp);
-    if (end) lines.push(center(end));
-    if (emp.telefone || emp.whatsapp) lines.push(center(`Tel: ${emp.telefone ?? emp.whatsapp}`));
-  }
-  lines.push(sep("="));
-  lines.push(center(spec.title.toUpperCase()));
-  if (spec.subtitle) lines.push(center(spec.subtitle));
-  lines.push(center(new Date().toLocaleString("pt-BR")));
-  lines.push(sep("="));
-
-  // Colunas: distribuir espaço proporcional
+// Relatórios usam as mesmas dimensões e identidade do cupom, sem cortar dados.
+export function buildReportThermalHtml<T>(spec: ReportSpec<T>) {
+  const text = (value: unknown) => escapeHtml(String(value ?? ""));
   const cols = spec.columns;
-  const totalCharWidth = COLS;
-  const rightCols = cols.filter((c) => c.align === "right");
-  const rightWidth = rightCols.reduce((a, c) => a + (c.width ?? 12), 0);
-  const leftCols = cols.filter((c) => c.align !== "right");
-  const leftAvailable = totalCharWidth - rightWidth;
-  const leftWidth = leftCols.length ? Math.floor(leftAvailable / leftCols.length) : 0;
-
-  const widths = cols.map((c) =>
-    c.width ?? (c.align === "right" ? 12 : leftWidth),
-  );
-
-  const fmtCell = (text: string, w: number, align: "left" | "right" = "left") => {
-    const t = String(text ?? "").slice(0, w);
-    if (align === "right") return t.padStart(w, " ");
-    return t.padEnd(w, " ");
-  };
-
-  const header = cols.map((c, i) => fmtCell(c.header, widths[i], c.align)).join(" ");
-  lines.push(header);
-  lines.push(sep("-"));
-
-  for (const r of spec.rows) {
-    const line = cols.map((c, i) => fmtCell(String(c.accessor(r)), widths[i], c.align)).join(" ");
-    lines.push(line);
+  let body = `<div class="receipt-center">${spec.subtitle ? `<p>${text(spec.subtitle)}</p>` : ""}<p>${text(new Date().toLocaleString("pt-BR"))}</p></div><div class="receipt-section">`;
+  // Até três colunas cabem sem reduzir a fonte; relatórios densos usam registros
+  // com rótulos para manter todos os campos legíveis dentro dos 74 mm.
+  if (cols.length <= 3) {
+    const cell = (tag: string, value: unknown, align?: string) => `<${tag}${align === "right" ? ' class="receipt-number"' : ""}>${text(value)}</${tag}>`;
+    body += `<table class="receipt-report-table"><thead><tr>${cols.map((c) => cell("th", c.header, c.align)).join("")}</tr></thead><tbody>${spec.rows.map((r) => `<tr>${cols.map((c) => cell("td", c.accessor(r), c.align)).join("")}</tr>`).join("")}</tbody></table>`;
+  } else {
+    body += spec.rows.map((r) => `<div class="receipt-report-item">${cols.map((c) => `<div class="receipt-row"><span>${text(c.header)}</span><span>${text(c.accessor(r))}</span></div>`).join("")}</div>`).join("");
   }
+  if (!spec.rows.length) body += "<p>Nenhum registro encontrado.</p>";
+  body += `</div><div class="receipt-section">${(spec.footer ?? []).map((f) => `<div class="receipt-row"><span>${text(f.label)}</span><span>${text(f.value)}</span></div>`).join("")}<p class="receipt-center">Total de registros: ${spec.rows.length}</p></div>`;
+  return thermalDocumentHtml(body, spec.title, spec.empresa);
+}
 
-  if (spec.footer?.length) {
-    lines.push(sep("-"));
-    for (const f of spec.footer) lines.push(row(f.label, f.value));
-  }
-  lines.push(sep("="));
-  lines.push(center(`Total de registros: ${spec.rows.length}`));
-  printThermal(lines, spec.title);
+export function printReportThermal<T>(spec: ReportSpec<T>) {
+  printThermalHtml(buildReportThermalHtml(spec), spec.title);
 }
 
 // ---------- EXCEL ----------

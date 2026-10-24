@@ -42,7 +42,7 @@ export function FechamentoCaixaDialog({ sessaoId, open, onClose }: Props) {
           <Button variant="outline" onClick={() => onClose()}>
             <X className="h-4 w-4 mr-2" /> Fechar
           </Button>
-          <Button onClick={() => printThermal(lines, "Fechamento de Caixa")} disabled={!lines.length}>
+          <Button onClick={() => printThermal(lines, "Fechamento de Caixa", data?.empresa)} disabled={!lines.length}>
             <Printer className="h-4 w-4 mr-2" /> Imprimir
           </Button>
         </DialogFooter>

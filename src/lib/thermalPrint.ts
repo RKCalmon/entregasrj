@@ -23,7 +23,7 @@ export function sep(char = "-", cols = COLS): string {
   return char.repeat(cols);
 }
 
-const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) =>
+export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
 
 // Shared by the receipt preview and its frozen print copy.
@@ -51,7 +51,14 @@ export const thermalReceiptStyles = `
   .thermal-receipt th:last-child, .thermal-receipt td:last-child { width: 23%; text-align: right; }
   .thermal-receipt td { vertical-align: top; padding: 2px 0; }
   .thermal-receipt .receipt-row { display: flex; justify-content: space-between; gap: 6px; }
+  .thermal-receipt .receipt-row > span { min-width: 0; }
   .thermal-receipt .receipt-row span:last-child { text-align: right; }
+  .thermal-receipt .receipt-report-table th, .thermal-receipt .receipt-report-table td { width: auto; text-align: left; padding: 3px 2px; }
+  .thermal-receipt .receipt-report-table .receipt-number { text-align: right; }
+  .thermal-receipt .receipt-report-item { border-bottom: 1px dashed var(--receipt-ink); padding: 4px 0; break-inside: avoid; }
+  .thermal-receipt .receipt-gap { height: 12px; }
+  .thermal-receipt thead { display: table-header-group; }
+  .thermal-receipt tr { break-inside: avoid; }
   .thermal-receipt .receipt-footer { text-align: center; margin-top: 8px; }
   .thermal-receipt .receipt-footer .footer-gap { height: 12px; }
   .thermal-receipt .receipt-footer .footer-dotted { border-top: 1px dotted var(--receipt-ink); }
@@ -59,8 +66,50 @@ export const thermalReceiptStyles = `
   .thermal-receipt .receipt-footer .receipt-footer-phone { font-size: 12px; }
 `;
 
-export function printThermal(lines: string[], title = "Impressão") {
-  printThermalHtml(`<pre>${escapeHtml(lines.join("\n"))}</pre>`, title);
+export type ThermalEmpresa = {
+  nome_fantasia?: string | null; razao_social?: string | null; cnpj?: string | null;
+  logo_url?: string | null; telefone?: string | null; whatsapp?: string | null;
+  logradouro?: string | null; numero?: string | null; complemento?: string | null;
+  bairro?: string | null; cidade?: string | null; uf?: string | null; cep?: string | null;
+};
+
+export function thermalHeaderHtml(empresa?: ThermalEmpresa | null) {
+  const e = empresa;
+  const address = [[e?.logradouro, e?.numero].filter(Boolean).join(", "), e?.complemento,
+    e?.bairro, [e?.cidade, e?.uf].filter(Boolean).join("/"), e?.cep].filter(Boolean).join(" - ");
+  const logo = e?.logo_url && /^(https?:\/\/|data:image\/|\/)/i.test(e.logo_url)
+    ? `<img src="${escapeHtml(e.logo_url)}" class="receipt-logo" alt="Logomarca do depósito">` : "";
+  return `<div class="receipt-center">${logo}<p class="receipt-heading">${escapeHtml(e?.nome_fantasia || e?.razao_social || "Empresa")}</p>${e?.cnpj ? `<p class="receipt-detail">CNPJ ${escapeHtml(e.cnpj)}</p>` : ""}${address ? `<p class="receipt-detail">${escapeHtml(address)}</p>` : ""}${e?.telefone || e?.whatsapp ? `<p class="receipt-detail">Tel: ${escapeHtml(e.telefone || e.whatsapp || "")}</p>` : ""}</div>`;
+}
+
+export function thermalFooterHtml() {
+  return `<div class="receipt-footer"><p>*** Obrigado pela preferência ***</p><div class="footer-gap"></div><div class="footer-dotted"></div><div class="footer-gap"></div><p class="receipt-footer-brand">Sistema desenvolvido por POWER SYS</p><p class="receipt-footer-phone">WhatsApp 21 98887-5050</p></div>`;
+}
+
+export function thermalDocumentHtml(body: string, title: string, empresa?: ThermalEmpresa | null) {
+  return `<div class="thermal-receipt">${thermalHeaderHtml(empresa)}<div class="receipt-section receipt-center"><p class="receipt-heading">${escapeHtml(title.toUpperCase())}</p></div>${body}${thermalFooterHtml()}</div>`;
+}
+
+export function buildThermalLinesHtml(lines: string[], title: string, empresa?: ThermalEmpresa | null) {
+  const name = empresa?.nome_fantasia || empresa?.razao_social;
+  const body = lines.filter((line) => {
+    const text = line.trim();
+    return text.toUpperCase() !== title.toUpperCase() &&
+      !(name && text.toUpperCase() === name.toUpperCase()) &&
+      !(empresa?.cnpj && text.includes(empresa.cnpj) && text.startsWith("CNPJ"));
+  }).map((line) => {
+    if (!line.trim()) return '<div class="receipt-gap"></div>';
+    if (/^[-=]{3,}$/.test(line.trim())) return '<div class="receipt-section"></div>';
+    if (/^\s{2,}\S/.test(line)) return `<p class="receipt-center">${escapeHtml(line.trim())}</p>`;
+    const cells = line.trim().split(/\s{2,}/);
+    if (cells.length > 1) return `<div class="receipt-row">${cells.map((cell) => `<span>${escapeHtml(cell)}</span>`).join("")}</div>`;
+    return `<p>${escapeHtml(line.trim())}</p>`;
+  }).join("");
+  return thermalDocumentHtml(body, title, empresa);
+}
+
+export function printThermal(lines: string[], title = "Impressão", empresa?: ThermalEmpresa | null) {
+  printThermalHtml(buildThermalLinesHtml(lines, title, empresa), title);
 }
 
 /** Only trusted, application-rendered markup may be passed here. */
@@ -78,12 +127,22 @@ export function printThermalHtml(content: string, title = "Impressão") {
     printWindow.addEventListener("afterprint", cleanup, { once: true });
     // Cleanup is not a completion signal: allow silent print engines time to spool.
     setTimeout(cleanup, 60_000);
-    setTimeout(() => {
+    const print = () => {
       try {
         printWindow.print();
       } catch {
         cleanup();
       }
+    };
+    setTimeout(() => {
+      const images = Array.from(frame.contentDocument?.images ?? []);
+      const ready = Promise.all(images.map((image) => image.complete ? Promise.resolve() :
+        new Promise<void>((resolve) => {
+          image.addEventListener("load", () => resolve(), { once: true });
+          image.addEventListener("error", () => resolve(), { once: true });
+        })));
+      if (images.every((image) => image.complete)) print();
+      else Promise.race([ready, new Promise<void>((resolve) => setTimeout(resolve, 5000))]).then(print);
     }, 150);
   };
   frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>

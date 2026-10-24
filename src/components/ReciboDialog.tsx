@@ -13,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useEmpresa, enderecoLinha } from "@/hooks/useEmpresa";
+import { useEmpresa } from "@/hooks/useEmpresa";
+import { ThermalHeader, ThermalFooter } from "@/components/ThermalIdentity";
 import { Printer, FileText } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { emitirNfce } from "@/lib/nfce.functions";
@@ -133,13 +134,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
           <style>{thermalReceiptStyles}</style>
           <div className="overflow-y-auto p-2">
           <div ref={receiptRef} className="thermal-receipt" id="recibo-print">
-            <div className="receipt-center">
-              {empresa?.logo_url && <img src={empresa.logo_url} className="receipt-logo" alt="Logomarca do depósito" />}
-              <p className="receipt-heading">{empresa?.nome_fantasia || empresa?.razao_social || "Empresa"}</p>
-              {empresa?.cnpj && <p className="receipt-detail">CNPJ {empresa.cnpj}</p>}
-              <p className="receipt-detail">{enderecoLinha(empresa as any)}</p>
-              {empresa?.telefone && <p className="receipt-detail">Tel: {empresa.telefone}</p>}
-            </div>
+            <ThermalHeader empresa={empresa} />
             <div className="receipt-section receipt-center">
               <p className="receipt-heading">CUPOM NÃO FISCAL</p>
               <p>Venda nº {(venda as any)?.numero} · {(venda as any)?.tipo}</p>
@@ -194,14 +189,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
                 <p>Entrega realizada por {entrega.entregador?.nome || "—"}.</p>
               </div>
             )}
-            <div className="receipt-footer">
-              <p>*** Obrigado pela preferência ***</p>
-              <div className="footer-gap" />
-              <div className="footer-dotted" />
-              <div className="footer-gap" />
-              <p className="receipt-footer-brand">Sistema desenvolvido por POWER SYS</p>
-              <p className="receipt-footer-phone">WhatsApp 21 98887-5050</p>
-            </div>
+            <ThermalFooter />
           </div>
           </div>
           <div className="p-2 border-t flex gap-2 shrink-0">

@@ -274,7 +274,7 @@ function CaixaPage() {
     lines.push("");
     lines.push(center("*** Fim do resumo ***"));
 
-    printThermal(lines, "Resumo de Caixa");
+    printThermal(lines, "Resumo de Caixa", empresa);
   }
 
   if (isLoading) return <div className="p-6 text-muted-foreground">Carregando...</div>;
