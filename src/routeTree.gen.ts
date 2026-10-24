@@ -29,6 +29,7 @@ import { Route as AuthenticatedPortalRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedProdutosRouteImport } from './routes/_authenticated/produtos'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as AuthenticatedSelecionarDepositoRouteImport } from './routes/_authenticated/selecionar-deposito'
+import { Route as AuthenticatedTagsRouteImport } from './routes/_authenticated/tags'
 import { Route as AuthenticatedTrocarSenhaRouteImport } from './routes/_authenticated/trocar-senha'
 import { Route as PortalPedidoRouteImport } from './routes/portal.pedido'
 import { Route as AuthenticatedPortalIndexRouteImport } from './routes/_authenticated/portal.index'
@@ -138,6 +139,11 @@ const AuthenticatedSelecionarDepositoRoute =
     path: '/selecionar-deposito',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedTagsRoute = AuthenticatedTagsRouteImport.update({
+  id: '/tags',
+  path: '/tags',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedTrocarSenhaRoute =
   AuthenticatedTrocarSenhaRouteImport.update({
     id: '/trocar-senha',
@@ -194,6 +200,7 @@ export interface FileRoutesByFullPath {
   '/produtos': typeof AuthenticatedProdutosRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/selecionar-deposito': typeof AuthenticatedSelecionarDepositoRoute
+  '/tags': typeof AuthenticatedTagsRoute
   '/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
   '/portal/pedido': typeof PortalPedidoRoute
   '/portal/conta': typeof AuthenticatedPortalContaRoute
@@ -219,6 +226,7 @@ export interface FileRoutesByTo {
   '/produtos': typeof AuthenticatedProdutosRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/selecionar-deposito': typeof AuthenticatedSelecionarDepositoRoute
+  '/tags': typeof AuthenticatedTagsRoute
   '/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
   '/portal/pedido': typeof PortalPedidoRoute
   '/': typeof AuthenticatedIndexRoute
@@ -248,6 +256,7 @@ export interface FileRoutesById {
   '/_authenticated/produtos': typeof AuthenticatedProdutosRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/_authenticated/selecionar-deposito': typeof AuthenticatedSelecionarDepositoRoute
+  '/_authenticated/tags': typeof AuthenticatedTagsRoute
   '/_authenticated/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
   '/portal/pedido': typeof PortalPedidoRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
@@ -278,6 +287,7 @@ export interface FileRouteTypes {
     | '/produtos'
     | '/relatorios'
     | '/selecionar-deposito'
+    | '/tags'
     | '/trocar-senha'
     | '/portal/pedido'
     | '/portal/conta'
@@ -303,6 +313,7 @@ export interface FileRouteTypes {
     | '/produtos'
     | '/relatorios'
     | '/selecionar-deposito'
+    | '/tags'
     | '/trocar-senha'
     | '/portal/pedido'
     | '/'
@@ -331,6 +342,7 @@ export interface FileRouteTypes {
     | '/_authenticated/produtos'
     | '/_authenticated/relatorios'
     | '/_authenticated/selecionar-deposito'
+    | '/_authenticated/tags'
     | '/_authenticated/trocar-senha'
     | '/portal/pedido'
     | '/_authenticated/'
@@ -488,6 +500,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSelecionarDepositoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/tags': {
+      id: '/_authenticated/tags'
+      path: '/tags'
+      fullPath: '/tags'
+      preLoaderRoute: typeof AuthenticatedTagsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/trocar-senha': {
       id: '/_authenticated/trocar-senha'
       path: '/trocar-senha'
@@ -568,6 +587,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedProdutosRoute: typeof AuthenticatedProdutosRoute
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
   AuthenticatedSelecionarDepositoRoute: typeof AuthenticatedSelecionarDepositoRoute
+  AuthenticatedTagsRoute: typeof AuthenticatedTagsRoute
   AuthenticatedTrocarSenhaRoute: typeof AuthenticatedTrocarSenhaRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
 }
@@ -590,6 +610,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedProdutosRoute: AuthenticatedProdutosRoute,
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
   AuthenticatedSelecionarDepositoRoute: AuthenticatedSelecionarDepositoRoute,
+  AuthenticatedTagsRoute: AuthenticatedTagsRoute,
   AuthenticatedTrocarSenhaRoute: AuthenticatedTrocarSenhaRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
 }
