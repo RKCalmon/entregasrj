@@ -163,7 +163,11 @@ function AuthPage() {
     if (!cad.cpf && onlyDigits(cad.telefone).length < 10 && onlyDigits(cad.whatsapp).length < 10) {
       return appMessage.error("Informe um celular (DDD + número) para o seu acesso.");
     }
-    if (!linkSlug && depositos.length > 1 && !depSlug) return appMessage.error("Selecione o depósito onde deseja se cadastrar.");
+    if (!linkSlug && depositos.length > 1 && !depSlug) {
+      // Mantém o cadastro aberto com os dados digitados e leva o cliente até a lista de depósitos.
+      depListRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return appMessage.error("Selecione o depósito onde deseja se cadastrar.");
+    }
     setSavingCad(true);
     try {
       const res: any = await cadastrar({
@@ -288,7 +292,12 @@ function AuthPage() {
       </div>
 
       <Dialog open={openCadastro} onOpenChange={setOpenCadastro}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent
+          className="max-w-2xl max-h-[90vh] overflow-y-auto"
+          onPointerDownOutside={(e) => e.preventDefault()}
+          onInteractOutside={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => e.preventDefault()}
+        >
           <DialogHeader>
             <DialogTitle>Novo cliente</DialogTitle>
           </DialogHeader>
