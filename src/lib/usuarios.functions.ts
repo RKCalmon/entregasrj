@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { emailDeIdentificador } from "./auth-login.shared";
 
 const DEFAULT_PASSWORD = "123456";
 
@@ -67,7 +68,8 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
-      cpf: z.string().regex(/^\d{11}$/, "CPF deve ter 11 dígitos"),
+      cpf: z.string().regex(/^\d{11}$/, "CPF deve ter 11 dígitos").optional().or(z.literal("")),
+      telefone: z.string().optional(),
       nome: z.string().min(1),
       role: z.enum(["admin", "manager", "staff", "cliente"]),
     }),
@@ -76,22 +78,36 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     await assertCanRegister(context.supabase, context.userId, data.role);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    const cpf = (data.cpf ?? "").replace(/\D/g, "");
+    const celular = (data.telefone ?? "").replace(/\D/g, "");
+
+    // Equipe sempre precisa de CPF; cliente sem CPF usa o celular como acesso.
+    if (data.role !== "cliente" && !cpf) {
+      throw new Error("CPF é obrigatório para membros da equipe.");
+    }
+    if (!cpf && celular.length < 10) {
+      throw new Error("Informe o celular do cliente (DDD + número) para criar o acesso.");
+    }
+
     // O novo usuário nasce no mesmo depósito de quem o cadastrou
     const { data: depAtual } = await context.supabase.rpc("deposito_ativo", {
       _user_id: context.userId,
     });
     if (!depAtual) throw new Error("Selecione um depósito antes de cadastrar.");
 
-    const email = `${data.cpf}@gestao.local`;
+    const identificador = cpf || celular;
+    const email = emailDeIdentificador(identificador, cpf ? "cpf" : "telefone");
 
     // Se a pessoa já tem conta (cadastrada em outro depósito), reaproveita o acesso
-    const { data: existente } = await supabaseAdmin
-      .from("profiles")
-      .select("id")
-      .eq("cpf", data.cpf)
-      .maybeSingle();
-
-    let userId: string | null = (existente?.id as string | undefined) ?? null;
+    let userId: string | null = null;
+    if (cpf) {
+      const { data: existente } = await supabaseAdmin
+        .from("profiles")
+        .select("id")
+        .eq("cpf", cpf)
+        .maybeSingle();
+      userId = (existente?.id as string | undefined) ?? null;
+    }
 
     if (!userId) {
       const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
@@ -100,7 +116,8 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
         email_confirm: true,
         user_metadata: {
           nome: data.nome,
-          cpf: data.cpf,
+          cpf: cpf || null,
+          telefone: celular || null,
           role: data.role,
           must_change_password: true,
           deposito_id: depAtual,
@@ -134,7 +151,7 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
       });
 
     await auditar(supabaseAdmin, depAtual, context.userId, "criacao_usuario", "profiles",
-      `Usuário ${data.nome} (CPF ${data.cpf}) cadastrado com perfil ${data.role}.`, userId, { cpf: data.cpf, role: data.role });
+      `Usuário ${data.nome} (${cpf ? `CPF ${cpf}` : `celular ${celular}`}) cadastrado com perfil ${data.role}.`, userId, { cpf: cpf || null, telefone: celular || null, role: data.role });
 
     return { userId };
   });
@@ -142,39 +159,78 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
 
 /**
  * Reseta a senha do usuário para a padrão 123456 e força troca no próximo login.
+ * O cliente tem sempre a mesma senha no sistema todo: o reset alcança todas as
+ * contas ligadas à mesma pessoa (pelo CPF e pelos celulares dos cadastros dela
+ * em qualquer depósito).
  */
 export const resetarSenhaUsuario = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ cpf: z.string().regex(/^\d{11}$/) }))
+  .inputValidator(z.object({
+    cpf: z.string().regex(/^\d{11}$/).optional().or(z.literal("")),
+    telefone: z.string().optional(),
+  }))
   .handler(async ({ data, context }) => {
     await assertAdminOrManager(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const email = `${data.cpf}@gestao.local`;
+    const cpf = (data.cpf ?? "").replace(/\D/g, "");
+    const celular = (data.telefone ?? "").replace(/\D/g, "");
+    if (!cpf && celular.length < 10) throw new Error("Informe o CPF ou o celular do usuário.");
+
+    // Reúne todos os identificadores da pessoa: o CPF/celular informado mais
+    // os CPFs e celulares de todos os cadastros dela em qualquer depósito.
+    const cpfs = new Set<string>();
+    const celulares = new Set<string>();
+    if (cpf) cpfs.add(cpf);
+    if (celular.length >= 10) celulares.add(celular);
+
+    const filtros: string[] = [];
+    if (cpf) filtros.push(`cpf.eq.${cpf}`);
+    if (celular.length >= 10) filtros.push(`telefone.eq.${celular}`, `whatsapp.eq.${celular}`);
+    const { data: cadastros } = await supabaseAdmin
+      .from("clientes")
+      .select("cpf, telefone, whatsapp")
+      .or(filtros.join(","));
+    for (const row of cadastros ?? []) {
+      const c = String(row.cpf ?? "").replace(/\D/g, "");
+      if (c.length === 11) cpfs.add(c);
+      for (const v of [row.telefone, row.whatsapp]) {
+        const d = String(v ?? "").replace(/\D/g, "");
+        if (d.length >= 10) celulares.add(d);
+      }
+    }
+
+    const emails = new Set<string>([
+      ...[...cpfs].map((c) => emailDeIdentificador(c, "cpf")),
+      ...[...celulares].map((t) => emailDeIdentificador(t, "telefone")),
+    ]);
+
     const { data: list, error: listErr } = await supabaseAdmin.auth.admin.listUsers({
       page: 1,
-      perPage: 200,
+      perPage: 1000,
     });
     if (listErr) throw new Error(listErr.message);
-    const user = list.users.find((u) => u.email?.toLowerCase() === email);
-    if (!user) throw new Error("Usuário não possui conta de acesso.");
+    const usuarios = list.users.filter((u) => u.email && emails.has(u.email.toLowerCase()));
+    if (!usuarios.length) throw new Error("Usuário não possui conta de acesso.");
 
-    const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
-      password: DEFAULT_PASSWORD,
-    });
-    if (updErr) throw new Error(updErr.message);
+    for (const user of usuarios) {
+      const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
+        password: DEFAULT_PASSWORD,
+      });
+      if (updErr) throw new Error(updErr.message);
 
-    const { error: profErr } = await supabaseAdmin
-      .from("profiles")
-      .update({ must_change_password: true })
-      .eq("id", user.id);
-    if (profErr) throw new Error(profErr.message);
+      const { error: profErr } = await supabaseAdmin
+        .from("profiles")
+        .update({ must_change_password: true })
+        .eq("id", user.id);
+      if (profErr) throw new Error(profErr.message);
+    }
 
     const { data: depAtual } = await context.supabase.rpc("deposito_atual_usuario");
     await auditar(supabaseAdmin, (depAtual as unknown as string | null) ?? null, context.userId,
-      "reset_senha", "acesso", `Senha do usuário de CPF ${data.cpf} resetada para a senha inicial.`, user.id);
+      "reset_senha", "acesso", `Senha do usuário ${cpf ? `de CPF ${cpf}` : `de celular ${celular}`} resetada para a senha inicial em todos os depósitos.`, usuarios[0].id);
 
-    return { ok: true };
+    return { ok: true, contas: usuarios.length };
   });
 
 /**
@@ -227,6 +283,7 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
       cpf: z.string().regex(/^\d{11}$/).optional(),
+      telefone: z.string().optional(),
       funcionarioId: z.string().uuid().optional(),
       clienteId: z.string().uuid().optional(),
     }),
@@ -248,8 +305,9 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
       await supabaseAdmin.from("clientes").delete().eq("id", data.clienteId).eq("deposito_id", depId);
     }
 
-    if (data.cpf) {
-      const email = `${data.cpf}@gestao.local`;
+    const identExclusao = (data.cpf ?? "").replace(/\D/g, "") || (data.telefone ?? "").replace(/\D/g, "");
+    if (identExclusao) {
+      const email = emailDeIdentificador(identExclusao, data.cpf ? "cpf" : "telefone");
       const { data: list } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       const user = list?.users.find((u) => u.email?.toLowerCase() === email);
       if (user) {

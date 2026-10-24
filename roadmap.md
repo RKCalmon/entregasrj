@@ -21,3 +21,8 @@
 
 - [x] Permitir entrar quando o mesmo celular tem mais de um cadastro, escolhendo qual é o seu.
 - [x] Mostrar, ao entrar, todos os depósitos do cliente com a distância de cada um.
+# CPF opcional para clientes
+
+- [x] Cliente sem CPF usa o celular como acesso (conta própria); equipe continua exigindo CPF.
+- [x] Cadastro interno, cadastro público e portal aceitam cliente sem CPF.
+- [x] Reset de senha do cliente vale para todos os depósitos (mesma senha no sistema todo).

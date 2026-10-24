@@ -175,12 +175,13 @@ function ClientesPage() {
 
     if (error) return toast.error(error.message);
 
-    // Cria conta de acesso com senha padrão 123456 (somente novos cadastros com CPF)
-    if (!editId && payload.cpf) {
+    // Cria conta de acesso com senha padrão 123456 (CPF ou, sem CPF, o celular)
+    const acessoCelular = payload.telefone || payload.whatsapp;
+    if (!editId && (payload.cpf || acessoCelular)) {
       try {
-        await criarAuth({ data: { cpf: payload.cpf, nome: payload.nome, role: "cliente" } });
+        await criarAuth({ data: { cpf: payload.cpf || undefined, telefone: acessoCelular || undefined, nome: payload.nome, role: "cliente" } });
         toast.success("Cliente cadastrado", {
-          description: "Senha inicial: 123456 — o cliente deverá trocá-la no primeiro acesso.",
+          description: `Senha inicial: 123456 — o cliente entra com ${payload.cpf ? "o CPF" : "o celular"} e deverá trocá-la no primeiro acesso.`,
           duration: 8000,
         });
       } catch (e: any) {
@@ -194,10 +195,11 @@ function ClientesPage() {
   }
 
   async function reset(c: Cliente) {
-    if (!c.cpf) return toast.error("Cliente sem CPF, não há conta para resetar.");
+    const celular = onlyDigits(c.telefone ?? "") || onlyDigits(c.whatsapp ?? "");
+    if (!c.cpf && celular.length < 10) return toast.error("Cliente sem CPF e sem celular, não há conta para resetar.");
     if (!confirm(`Resetar senha de ${c.nome} para 123456?`)) return;
     try {
-      await resetSenha({ data: { cpf: c.cpf } });
+      await resetSenha({ data: { cpf: c.cpf || undefined, telefone: celular || undefined } });
       toast.success("Senha resetada para 123456");
     } catch (e: any) {
       toast.error(e.message);
@@ -207,7 +209,7 @@ function ClientesPage() {
   async function remove(c: Cliente) {
     if (!confirm(`Excluir ${c.nome}? Isso removerá todo o histórico (fiado, conta de acesso, etc.).`)) return;
     try {
-      await excluirCompleto({ data: { clienteId: c.id, cpf: c.cpf || undefined } });
+      await excluirCompleto({ data: { clienteId: c.id, cpf: c.cpf || undefined, telefone: onlyDigits(c.telefone ?? "") || onlyDigits(c.whatsapp ?? "") || undefined } });
       toast.success("Cadastro removido completamente");
       qc.invalidateQueries({ queryKey: ["clientes"] });
     } catch (e: any) {
@@ -224,7 +226,7 @@ function ClientesPage() {
     <div>
       <PageHeader
         title="Clientes"
-        description="Cadastro de clientes com validação de CPF e busca automática por CEP."
+        description="Cadastro de clientes (CPF opcional) com busca automática por CEP."
         actions={canRegister && <Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Novo cliente</Button>}
       />
 
@@ -287,7 +289,7 @@ function ClientesPage() {
                 <Input value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
               </div>
               <div className="col-span-6 md:col-span-3 space-y-2">
-                <Label>CPF</Label>
+                <Label>CPF (opcional)</Label>
                 <DocumentoInput kind="cpf" value={form.cpf} onChange={(e) => setForm({ ...form, cpf: formatCPF(e.target.value) })} placeholder="000.000.000-00" />
               </div>
               <div className="col-span-6 md:col-span-3 space-y-2">

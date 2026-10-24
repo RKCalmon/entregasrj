@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { mapearCandidatos, type CandidatoLogin, type RespostaLogin } from "./auth-login.shared";
+import { emailDeIdentificador, mapearCandidatos, type CandidatoLogin, type RespostaLogin } from "./auth-login.shared";
 
 export type { CandidatoLogin, RespostaLogin } from "./auth-login.shared";
 
@@ -9,6 +9,7 @@ export type { CandidatoLogin, RespostaLogin } from "./auth-login.shared";
  * usado pela conta de auth. CPF: usa direto. Celular: busca em `clientes` por
  * telefone/whatsapp. Quando o mesmo celular pertence a mais de um cadastro,
  * devolve a lista de cadastros para o usuário escolher — nunca bloqueia o acesso.
+ * Clientes sem CPF têm a conta identificada pelo celular.
  */
 export const resolverLoginIdentificador = createServerFn({ method: "POST" })
   .inputValidator(
@@ -26,13 +27,13 @@ export const resolverLoginIdentificador = createServerFn({ method: "POST" })
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: rows, error } = await supabaseAdmin
         .from("clientes")
-        .select("cpf, nome, deposito_id, depositos(nome)")
+        .select("cpf, telefone, whatsapp, nome, deposito_id, depositos(nome)")
         .or(`telefone.eq.${digits},whatsapp.eq.${digits}`);
       if (error) throw new Error(error.message);
 
       const candidatos = mapearCandidatos(rows ?? []);
       if (candidatos.length === 0) throw new Error("Celular não encontrado.");
-      if (candidatos.length === 1) return { email: `${candidatos[0].cpf}@gestao.local` };
+      if (candidatos.length === 1) return { email: emailDeIdentificador(candidatos[0].identificador, candidatos[0].tipo) };
       return { candidatos };
     }
 

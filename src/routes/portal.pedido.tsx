@@ -7,6 +7,7 @@ import { limparDepositoSelecionado } from "@/hooks/depositoStore";
 import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
+import { emailDeIdentificador } from "@/lib/auth-login.shared";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -209,6 +210,16 @@ function FazerPedido() {
           .eq("cpf", prof.cpf).maybeSingle();
         if (c) return { ...(c as any), cpf: prof.cpf };
       }
+      // Cliente sem CPF: a conta é identificada pelo celular (email tel<celular>@gestao.local)
+      const celular = user!.email?.match(/^tel(\d{10,11})@gestao\.local$/)?.[1];
+      if (celular) {
+        const { data: c } = await supabase
+          .from("clientes")
+          .select("id, nome, telefone, logradouro, numero, complemento, bairro, cidade, uf, cep, ponto_referencia, pode_pedir_app")
+          .or(`telefone.eq.${celular},whatsapp.eq.${celular}`)
+          .limit(1).maybeSingle();
+        if (c) return { ...(c as any), cpf: null };
+      }
       return prof ? { nome: prof.nome, cpf: prof.cpf } : null;
     },
   });
@@ -344,6 +355,16 @@ function FazerPedido() {
         .select("id, nome, telefone")
         .eq("cpf", prof.cpf).maybeSingle();
       if (c) ci = { ...(c as any), cpf: prof.cpf };
+    } else {
+      const celular = uNow.email?.match(/^tel(\d{10,11})@gestao\.local$/)?.[1];
+      if (celular) {
+        const { data: c } = await supabase
+          .from("clientes")
+          .select("id, nome, telefone")
+          .or(`telefone.eq.${celular},whatsapp.eq.${celular}`)
+          .limit(1).maybeSingle();
+        if (c) ci = { ...(c as any), cpf: null };
+      }
     }
 
     // Verifica distância entre depósito e o endereço escolhido
@@ -565,13 +586,16 @@ function FazerPedido() {
 
   async function onSubmitCadastro() {
     if (!cad.nome.trim()) return toast.error("Informe seu nome");
-    if (!isValidCPF(cad.cpf)) return toast.error("CPF inválido");
+    if (cad.cpf && !isValidCPF(cad.cpf)) return toast.error("CPF inválido");
+    if (!cad.cpf && onlyDigits(cad.telefone).length < 10 && onlyDigits(cad.whatsapp).length < 10) {
+      return toast.error("Informe um celular (DDD + número) para o seu acesso.");
+    }
     setIdentLoading(true);
     try {
-      await cadastrar({
+      const res: any = await cadastrar({
         data: {
           nome: cad.nome,
-          cpf: onlyDigits(cad.cpf),
+          cpf: onlyDigits(cad.cpf) || undefined,
           telefone: onlyDigits(cad.telefone) || undefined,
           whatsapp: onlyDigits(cad.whatsapp) || undefined,
           
@@ -587,7 +611,9 @@ function FazerPedido() {
         },
       });
       // login automático com senha padrão
-      const email = `${onlyDigits(cad.cpf)}@gestao.local`;
+      const email = res?.identificador
+        ? emailDeIdentificador(res.identificador, res.tipo)
+        : emailDeIdentificador(onlyDigits(cad.cpf) || onlyDigits(cad.telefone) || onlyDigits(cad.whatsapp), cad.cpf ? "cpf" : "telefone");
       const { error } = await supabase.auth.signInWithPassword({ email, password: "123456" });
       if (error) {
         toast.error("Cadastro feito, mas não foi possível entrar automaticamente. Faça login com seu CPF e senha 123456.");
@@ -1014,13 +1040,13 @@ function FazerPedido() {
               <div className="space-y-2">
                 {identCandidatos.map((c) => (
                   <Button
-                    key={c.cpf}
+                    key={c.identificador}
                     type="button"
                     variant="outline"
                     className="w-full justify-between text-left"
                     disabled={identLoading}
                     onClick={() => {
-                      setIdentEmail(`${c.cpf}@gestao.local`);
+                      setIdentEmail(emailDeIdentificador(c.identificador, c.tipo));
                       setIdentStep("login");
                     }}
                   >
@@ -1082,7 +1108,7 @@ function FazerPedido() {
                     <Input value={cad.nome} onChange={(e) => setCad({ ...cad, nome: e.target.value })} />
                   </div>
                   <div className="col-span-12 md:col-span-5 space-y-2">
-                    <Label>CPF *</Label>
+                    <Label>CPF (opcional)</Label>
                     <DocumentoInput
                       kind="cpf"
                       value={cad.cpf}

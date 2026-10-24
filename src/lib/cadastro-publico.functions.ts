@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { emailDeIdentificador } from "./auth-login.shared";
 
 const DEFAULT_PASSWORD = "123456";
 
@@ -7,12 +8,13 @@ const DEFAULT_PASSWORD = "123456";
  * Auto-cadastro público de cliente (a partir da tela de login).
  * Não requer autenticação. Cria registro em `clientes`, conta de auth
  * com senha padrão 123456 e uma notificação para a equipe.
+ * CPF é opcional para clientes — quem não informa CPF entra com o celular.
  */
 export const cadastrarClientePublico = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
       nome: z.string().min(2),
-      cpf: z.string().regex(/^\d{11}$/, "CPF deve ter 11 dígitos"),
+      cpf: z.string().regex(/^\d{11}$/, "CPF deve ter 11 dígitos").optional().or(z.literal("")),
       telefone: z.string().optional(),
       whatsapp: z.string().optional(),
       email: z.string().email().optional().or(z.literal("")),
@@ -30,6 +32,16 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    const cpf = (data.cpf ?? "").replace(/\D/g, "");
+    const telefone = (data.telefone ?? "").replace(/\D/g, "");
+    const whatsapp = (data.whatsapp ?? "").replace(/\D/g, "");
+    const celular = telefone.length >= 10 ? telefone : whatsapp.length >= 10 ? whatsapp : "";
+
+    // Sem CPF, o celular vira o identificador de acesso — então é obrigatório.
+    if (!cpf && !celular) {
+      throw new Error("Informe um celular (DDD + número) para o seu acesso.");
+    }
+
     // Resolve o depósito do cadastro (cada depósito tem seus próprios clientes)
     const { data: ativos } = await supabaseAdmin
       .from("depositos")
@@ -43,24 +55,26 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
         : null;
     if (!dep) throw new Error("Selecione o depósito para concluir o cadastro.");
 
-    // Verifica duplicidade por CPF dentro do depósito
-    const { data: existente } = await supabaseAdmin
-      .from("clientes")
-      .select("id")
-      .eq("cpf", data.cpf)
-      .eq("deposito_id", dep.id)
-      .maybeSingle();
-    if (existente) {
-      throw new Error("Você já está cadastrado neste depósito. Faça login com o seu CPF e a sua senha.");
+    // Verifica duplicidade por CPF dentro do depósito (somente quando há CPF)
+    if (cpf) {
+      const { data: existente } = await supabaseAdmin
+        .from("clientes")
+        .select("id")
+        .eq("cpf", cpf)
+        .eq("deposito_id", dep.id)
+        .maybeSingle();
+      if (existente) {
+        throw new Error("Você já está cadastrado neste depósito. Faça login com o seu CPF e a sua senha.");
+      }
     }
 
     // Insere cliente
     const { error: insErr } = await supabaseAdmin.from("clientes").insert({
       deposito_id: dep.id,
       nome: data.nome,
-      cpf: data.cpf,
-      telefone: data.telefone || null,
-      whatsapp: data.whatsapp || null,
+      cpf: cpf || null,
+      telefone: telefone || null,
+      whatsapp: whatsapp || null,
       email: data.email || null,
       cep: data.cep || null,
       logradouro: data.logradouro || null,
@@ -76,14 +90,20 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
 
     // Conta de auth: se o cliente já existe (cadastrado em outro depósito),
     // mantemos a senha atual dele e apenas o vinculamos ao novo depósito.
-    const email = `${data.cpf}@gestao.local`;
-    const { data: jaExiste } = await supabaseAdmin
-      .from("profiles")
-      .select("id")
-      .eq("cpf", data.cpf)
-      .maybeSingle();
+    const identificador = cpf || celular;
+    const tipo = cpf ? "cpf" as const : "telefone" as const;
+    const email = emailDeIdentificador(identificador, tipo);
+    let userId: string | null = null;
 
-    let userId: string | null = (jaExiste?.id as string | undefined) ?? null;
+    if (cpf) {
+      const { data: jaExiste } = await supabaseAdmin
+        .from("profiles")
+        .select("id")
+        .eq("cpf", cpf)
+        .maybeSingle();
+      userId = (jaExiste?.id as string | undefined) ?? null;
+    }
+
     let novaConta = false;
 
     if (!userId) {
@@ -93,7 +113,8 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
         email_confirm: true,
         user_metadata: {
           nome: data.nome,
-          cpf: data.cpf,
+          cpf: cpf || null,
+          telefone: celular || null,
           role: "cliente",
           must_change_password: true,
           deposito_id: dep.id,
@@ -104,6 +125,12 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       }
       userId = created?.user?.id ?? null;
       novaConta = !!userId;
+
+      if (!userId) {
+        // Conta já existe no auth: localiza pelo e-mail sintético
+        const { data: list } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+        userId = list?.users.find((u) => u.email?.toLowerCase() === email)?.id ?? null;
+      }
     }
 
     // Vincula o usuário ao depósito escolhido (pode pertencer a vários)
@@ -127,5 +154,5 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       mensagem: `${data.nome} acabou de se cadastrar pelo portal.`,
     } as any);
 
-    return { ok: true, novaConta, deposito: dep.slug };
+    return { ok: true, novaConta, deposito: dep.slug, identificador, tipo };
   });
