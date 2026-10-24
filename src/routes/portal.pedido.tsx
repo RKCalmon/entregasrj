@@ -122,7 +122,7 @@ function FazerPedido() {
 
   const [cart, setCart] = useState<Record<string, CartItem>>({});
   const [view, setView] = useState<View>({ kind: "categorias" });
-  const [temperatura, setTemperatura] = useState<"sem_gelo" | "gelada" | null>(null);
+  const [tagAtual, setTagAtual] = useState<{ nome: string; modo_preco: string } | null>(null);
   const [formaPagto, setFormaPagto] = useState<string>("");
   const [trocoPara, setTrocoPara] = useState<string>("");
 
@@ -190,6 +190,14 @@ function FazerPedido() {
   const produtos: Prod[] = (dadosPublicos?.produtos ?? []) as Prod[];
   const categorias: Cat[] = (dadosPublicos?.categorias ?? []) as Cat[];
   const subcategorias: Sub[] = (dadosPublicos?.subcategorias ?? []) as Sub[];
+  const tags: Array<{ id: string; nome: string; modo_preco: string }> =
+    ((dadosPublicos as any)?.tags ?? []) as Array<{ id: string; nome: string; modo_preco: string }>;
+  const tagsBotoes = tags.length > 0
+    ? tags
+    : [
+        { id: "sem_gelo", nome: "BEBIDAS SEM GELO", modo_preco: "deposito" },
+        { id: "gelada", nome: "BEBIDAS GELADAS", modo_preco: "loja" },
+      ];
   const taxaEntrega = Number(dadosPublicos?.taxaEntrega ?? 0);
   const distanciaMaximaKm = Number(dadosPublicos?.distanciaMaximaKm ?? 0);
   const enderecoDeposito = dadosPublicos?.enderecoDeposito ?? null;
@@ -304,7 +312,7 @@ function FazerPedido() {
   const totalItens = Object.values(cart).reduce((s, i) => s + i.qtd, 0);
 
   function precoDe(p: Prod) {
-    if (temperatura === "gelada") return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda);
+    if (tagAtual?.modo_preco === "loja") return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda);
     return Number(p.preco_venda) > 0 ? Number(p.preco_venda) : Number(p.preco_loja);
   }
 
@@ -419,7 +427,7 @@ function FazerPedido() {
       setCart({});
       setFormaPagto("");
       setTrocoPara("");
-      setTemperatura(null);
+      setTagAtual(null);
       setAddrOpen(false);
       navigate({ to: "/portal/pedidos" });
     },
@@ -748,24 +756,21 @@ function FazerPedido() {
           <Link to="/portal"><Button variant="outline" className="w-full"><ArrowLeft className="h-4 w-4 mr-2" /> Voltar ao início</Button></Link>
         ) : null}
 
-        {temperatura === null ? (
+        {tagAtual === null ? (
           <>
             <h1 className="text-xl font-bold text-center mt-4">Fazer pedido</h1>
             <p className="text-sm text-muted-foreground text-center">O que você deseja pedir?</p>
             <div className="grid grid-cols-1 gap-3 pt-2">
-              <Button
-                className="h-24 text-lg font-bold"
-                onClick={() => { setTemperatura("sem_gelo"); setView({ kind: "categorias" }); }}
-              >
-                BEBIDAS SEM GELO
-              </Button>
-              <Button
-                className="h-24 text-lg font-bold"
-                variant="secondary"
-                onClick={() => { setTemperatura("gelada"); setView({ kind: "categorias" }); }}
-              >
-                BEBIDAS GELADAS
-              </Button>
+              {tagsBotoes.map((t, i) => (
+                <Button
+                  key={t.id}
+                  className="h-24 text-lg font-bold"
+                  variant={i % 2 === 1 ? "secondary" : "default"}
+                  onClick={() => { setTagAtual({ nome: t.nome, modo_preco: t.modo_preco }); setView({ kind: "categorias" }); }}
+                >
+                  {t.nome.toUpperCase()}
+                </Button>
+              ))}
             </div>
           </>
         ) : (
@@ -774,8 +779,8 @@ function FazerPedido() {
 
         <div className="flex items-center justify-between gap-2">
           <h1 className="text-xl font-bold">Fazer pedido</h1>
-          <Button size="sm" variant="ghost" onClick={() => { setTemperatura(null); setView({ kind: "categorias" }); }}>
-            {temperatura === "gelada" ? "Geladas" : "Sem gelo"} · trocar
+          <Button size="sm" variant="ghost" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
+            {tagAtual.nome} · trocar
           </Button>
         </div>
 

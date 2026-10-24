@@ -11,4 +11,5 @@
 - Resolve a login identifier to a choice instead of a block: when one phone number matches several registrations the caller returns the candidates and the UI asks which one is the user, because blocking here locks people out of their own accounts.
 - Derive a client's depot list from the client records matching their profile CPF plus the phone numbers of those records, and persist the links before listing, so a person registered in several depots always sees every one of them (and the distances) without re-registering.
 - Change the user's own password through the browser Supabase client (`auth.updateUser`) and let the server function only validate strength, clear `must_change_password` and audit; admin-API password updates revoke the session and throw the user back to the login screen.
+- Drive the customer app's order-entry buttons from the per-depot `tags` table (seeded by an insert trigger with the two default temperature tags): each enabled tag renders as a button and its `modo_preco` ("deposito" or "loja") decides which product price is charged, so new buttons never require code changes.
 

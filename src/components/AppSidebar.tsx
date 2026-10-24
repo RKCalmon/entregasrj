@@ -12,6 +12,7 @@ import {
   LogOut,
   Settings,
   Tag,
+  Tags,
   Wallet,
   Bike,
   Receipt,
@@ -52,6 +53,7 @@ const BLOCKED_URLS = ["/caixa", "/pdv", "/comandas", "/entregas"];
 const cadastroItems = [
   { title: "Produtos", url: "/produtos", icon: Package },
   { title: "Categorias", url: "/categorias", icon: Tag },
+  { title: "Tags", url: "/tags", icon: Tags },
   { title: "Clientes", url: "/clientes", icon: Users },
   { title: "Fornecedores", url: "/fornecedores", icon: Truck },
   { title: "Equipe", url: "/equipe", icon: Briefcase },

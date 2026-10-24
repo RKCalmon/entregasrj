@@ -61,13 +61,14 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         produtos: [],
         categorias: [],
         subcategorias: [],
+        tags: [],
         taxaEntrega: 0,
         distanciaMaximaKm: 0,
         enderecoDeposito: null,
       };
     }
 
-    const [prod, cat, sub, emp] = await Promise.all([
+    const [prod, cat, sub, emp, tagsRes] = await Promise.all([
       supabaseAdmin
         .from("produtos")
         .select(
@@ -92,6 +93,13 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         .select("taxa_entrega_padrao, distancia_maxima_km, cep, logradouro, numero, bairro, cidade, uf")
         .eq("deposito_id", deposito.id)
         .maybeSingle(),
+      supabaseAdmin
+        .from("tags")
+        .select("id, nome, modo_preco, ordem")
+        .eq("deposito_id", deposito.id)
+        .eq("habilitada", true)
+        .order("ordem")
+        .order("nome"),
     ]);
     const empData = (emp.data as any) ?? {};
     return {
@@ -111,6 +119,12 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         id: string;
         nome: string;
         categoria_id: string;
+      }>,
+      tags: (tagsRes.data ?? []) as Array<{
+        id: string;
+        nome: string;
+        modo_preco: string;
+        ordem: number;
       }>,
       taxaEntrega: Number(empData.taxa_entrega_padrao ?? 0),
       distanciaMaximaKm: Number(empData.distancia_maxima_km ?? 0),
