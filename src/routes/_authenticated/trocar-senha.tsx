@@ -9,6 +9,7 @@ import { trocarSenhaPropria } from "@/lib/usuarios.functions";
 import { useAuth } from "@/hooks/useAuth";
 import { PasswordInput } from "@/components/PasswordInput";
 import { useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated/trocar-senha")({
   head: () => ({ meta: [{ title: "Trocar senha" }] }),
@@ -26,11 +27,29 @@ function TrocarSenhaPage() {
 
   const isStaff = (profile?.roles ?? []).some((r) => ["admin", "manager", "staff"].includes(r));
 
+  function validarLocal(p: string): string | null {
+    if (isStaff) {
+      if (p.length < 8) return "A senha deve ter no mínimo 8 caracteres.";
+      if (!/[A-Z]/.test(p)) return "A senha deve conter ao menos uma letra maiúscula.";
+      if (!/[a-z]/.test(p) && !/\d/.test(p)) return "A senha deve ser alfanumérica (letras e números).";
+      if (!/[^A-Za-z0-9]/.test(p)) return "A senha deve conter ao menos um caractere especial.";
+    } else if (p.length < 6) {
+      return "A senha deve ter no mínimo 6 caracteres.";
+    }
+    return null;
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (p1 !== p2) return toast.error("As senhas não coincidem");
+    const erroLocal = validarLocal(p1);
+    if (erroLocal) return toast.error(erroLocal);
     setLoading(true);
     try {
+      // A troca acontece na sessão do próprio usuário (não pela API admin),
+      // para que a sessão continue válida e o fluxo siga adiante.
+      const { error } = await supabase.auth.updateUser({ password: p1 });
+      if (error) throw new Error(error.message);
       await trocar({ data: { novaSenha: p1 } });
       toast.success("Senha alterada com sucesso");
       await refetchProfile?.();
