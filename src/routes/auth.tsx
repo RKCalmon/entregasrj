@@ -202,6 +202,29 @@ function AuthPage() {
     complemento: cad.complemento, bairro: cad.bairro, cidade: cad.cidade, uf: cad.uf,
   };
 
+  // Distância do cliente até cada depósito: usa o endereço digitado no
+  // cadastro; enquanto ele não preenche, usa a localização atual do navegador.
+  const enderecoCadastro =
+    cad.logradouro || cad.cep
+      ? {
+          cep: cad.cep || null, logradouro: cad.logradouro || null, numero: cad.numero || null,
+          bairro: cad.bairro || null, cidade: cad.cidade || null, uf: cad.uf || null,
+        }
+      : null;
+  const { distancias, carregando: carregandoDist } = useDistanciasDepositos(
+    openCadastro && !linkSlug ? depositosPub : [],
+    enderecoCadastro,
+  );
+  const depositosOrdenados = useMemo(
+    () =>
+      [...depositosPub].sort(
+        (a, b) =>
+          (distancias[a.id] ?? Number.POSITIVE_INFINITY) -
+          (distancias[b.id] ?? Number.POSITIVE_INFINITY),
+      ),
+    [depositosPub, distancias],
+  );
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4 relative overflow-hidden">
       <div className="absolute inset-x-0 top-0 h-px bg-primary/60" />
