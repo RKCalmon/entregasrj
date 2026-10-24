@@ -85,13 +85,14 @@ export function NovoPedidoAppNotifier() {
 
   useEffect(() => {
     if (!depositoId) return;
+    const depId = depositoId;
     let stop = false;
     async function poll() {
       const { data } = await supabase
         .from("pedidos_app")
         .select("*")
         .eq("status", "pendente")
-        .eq("deposito_id", depositoId)
+        .eq("deposito_id", depId)
         .order("created_at", { ascending: true });
       if (stop || !data) return;
       const dismissed = new Set(readDismissed());
