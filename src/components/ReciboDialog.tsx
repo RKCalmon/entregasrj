@@ -141,7 +141,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
               {empresa?.telefone && <p className="receipt-detail">Tel: {empresa.telefone}</p>}
             </div>
             <div className="receipt-section receipt-center">
-              <p className="receipt-heading">CUPO NÃO FISCAL</p>
+              <p className="receipt-heading">CUPOM NÃO FISCAL</p>
               <p>Venda nº {(venda as any)?.numero} · {(venda as any)?.tipo}</p>
               {(venda as any)?.finalizada_em && (
                 <p>{format(new Date((venda as any).finalizada_em), "dd/MM/yyyy HH:mm", { locale: ptBR })}</p>
@@ -195,8 +195,10 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
             )}
             <div className="receipt-footer">
               <p>*** Obrigado pela preferência ***</p>
-              <p className="receipt-heading">Power Sys – Sistemas para gestão de depósitos e Bares</p>
-              <p>21 98887-5050</p>
+              <div className="footer-gap" />
+              <div className="footer-dotted" />
+              <div className="footer-gap" />
+              <p>Sistema desenvolvido por Power Sys - 21 98887-5050</p>
             </div>
           </div>
           </div>
