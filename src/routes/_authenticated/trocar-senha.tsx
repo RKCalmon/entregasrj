@@ -9,6 +9,7 @@ import { trocarSenhaPropria } from "@/lib/usuarios.functions";
 import { useAuth } from "@/hooks/useAuth";
 import { PasswordInput } from "@/components/PasswordInput";
 import { useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated/trocar-senha")({
   head: () => ({ meta: [{ title: "Trocar senha" }] }),
