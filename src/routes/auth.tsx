@@ -314,7 +314,7 @@ function AuthPage() {
                 </p>
               </div>
             ) : depositos.length > 1 ? (
-              <div className="space-y-2">
+              <div className="space-y-2" ref={depListRef}>
                 <Label>Depósito *</Label>
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                   {depositosOrdenados.map((d) => (
