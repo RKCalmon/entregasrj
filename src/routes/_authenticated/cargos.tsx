@@ -14,7 +14,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 
 export const Route = createFileRoute("/_authenticated/cargos")({
-  head: () => ({ meta: [{ title: "Cargos — Gestão Total" }] }),
+  head: () => ({ meta: [{ title: "Cargos — Entregas.net.br" }] }),
   component: CargosPage,
 });
 

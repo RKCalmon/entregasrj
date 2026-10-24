@@ -15,7 +15,7 @@ import { ReciboDialog } from "@/components/ReciboDialog";
 import { ReportActions } from "@/components/ReportActions";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
-  head: () => ({ meta: [{ title: "Relatórios — Gestão Total" }] }),
+  head: () => ({ meta: [{ title: "Relatórios — Entregas.net.br" }] }),
   component: RelatoriosPage,
 });
 

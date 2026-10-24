@@ -16,7 +16,7 @@ import { formatCurrency } from "@/lib/validators";
 import { CurrencyInput } from "@/components/CurrencyInput";
 
 export const Route = createFileRoute("/_authenticated/produtos")({
-  head: () => ({ meta: [{ title: "Produtos — Gestão Total" }] }),
+  head: () => ({ meta: [{ title: "Produtos — Entregas.net.br" }] }),
   validateSearch: (s: Record<string, unknown>) => ({ edit: typeof s.edit === "string" ? s.edit : undefined }),
   component: ProdutosPage,
 });

@@ -20,7 +20,7 @@ const pdvSearchSchema = z.object({
 
 export const Route = createFileRoute("/_authenticated/pdv")({
   validateSearch: (search) => pdvSearchSchema.parse(search),
-  head: () => ({ meta: [{ title: "PDV — Gestão Total" }] }),
+  head: () => ({ meta: [{ title: "PDV — Entregas.net.br" }] }),
   component: PdvPage,
 });
 

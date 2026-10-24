@@ -14,7 +14,7 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/cortesias")({
-  head: () => ({ meta: [{ title: "Cortesia / Desperdício — Gestão Total" }] }),
+  head: () => ({ meta: [{ title: "Cortesia / Desperdício — Entregas.net.br" }] }),
   component: CortesiasPage,
 });
 

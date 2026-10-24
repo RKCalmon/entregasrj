@@ -23,7 +23,7 @@ import { useDuplicateConfirm } from "@/components/DuplicateConfirm";
 import { CurrencyInput } from "@/components/CurrencyInput";
 
 export const Route = createFileRoute("/_authenticated/clientes")({
-  head: () => ({ meta: [{ title: "Clientes — Gestão Total" }] }),
+  head: () => ({ meta: [{ title: "Clientes — Entregas.net.br" }] }),
   component: ClientesPage,
 });
 

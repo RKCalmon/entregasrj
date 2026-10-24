@@ -18,7 +18,7 @@ import { ReciboDialog } from "@/components/ReciboDialog";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/comandas")({
-  head: () => ({ meta: [{ title: "Comandas — Gestão Total" }] }),
+  head: () => ({ meta: [{ title: "Comandas — Entregas.net.br" }] }),
   component: ComandasPage,
 });
 

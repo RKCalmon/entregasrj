@@ -23,7 +23,7 @@ import { limparDepositoSelecionado } from "@/hooks/depositoStore";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Acessar — Gestão Depósito & Lanchonete" },
+      { title: "Entregas.net.br - Faça seu pedido" },
       { name: "description", content: "Acesse o sistema de gestão do depósito de bebidas e lanchonete." },
     ],
   }),

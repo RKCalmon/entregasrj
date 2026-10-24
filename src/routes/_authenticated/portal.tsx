@@ -11,7 +11,7 @@ import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 
 
 export const Route = createFileRoute("/_authenticated/portal")({
-  head: () => ({ meta: [{ title: "Minha conta — Gestão Total" }] }),
+  head: () => ({ meta: [{ title: "Minha conta — Entregas.net.br" }] }),
   component: PortalLayout,
 });
 
@@ -22,7 +22,7 @@ function PortalLayout() {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const [open, setOpen] = useState(false);
   const { deposito, depositos, trocar } = useDepositoAtual();
-  const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Gestão Total";
+  const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Entregas.net.br";
 
   const { data: clienteInfo } = useQuery({
     queryKey: ["portal-cliente-menu", user?.id],

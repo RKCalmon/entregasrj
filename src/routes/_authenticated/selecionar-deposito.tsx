@@ -12,7 +12,7 @@ import { ArrowRight, MapPin, Warehouse } from "lucide-react";
 export const Route = createFileRoute("/_authenticated/selecionar-deposito")({
   head: () => ({
     meta: [
-      { title: "Selecionar depósito — Sistema de Gestão" },
+      { title: "Selecionar depósito — Entregas.net.br" },
       { name: "description", content: "Escolha o depósito que você deseja acessar." },
       { property: "og:title", content: "Selecionar depósito" },
       { property: "og:description", content: "Escolha o depósito que você deseja acessar." },
