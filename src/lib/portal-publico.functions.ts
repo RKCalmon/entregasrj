@@ -72,7 +72,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
       supabaseAdmin
         .from("produtos")
         .select(
-          "id, descricao, unidade, preco_loja, preco_venda, categoria_id, subcategoria_id",
+          "id, descricao, unidade, preco_loja, preco_venda, categoria_id, subcategoria_id, tag_id",
         )
         .eq("deposito_id", deposito.id)
         .eq("ativo", true)
@@ -113,6 +113,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         preco_venda: number;
         categoria_id: string | null;
         subcategoria_id: string | null;
+        tag_id: string | null;
       }>,
       categorias: (cat.data ?? []) as Array<{ id: string; nome: string }>,
       subcategorias: (sub.data ?? []) as Array<{

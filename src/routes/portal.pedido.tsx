@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { limparDepositoSelecionado } from "@/hooks/depositoStore";
 import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
+import { filtrarProdutosDaTag } from "@/lib/produtos-tags";
 import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
 import { emailDeIdentificador } from "@/lib/auth-login.shared";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
@@ -70,7 +71,14 @@ export const Route = createFileRoute("/portal/pedido")({
   validateSearch: (search: Record<string, unknown>) => ({
     d: typeof search.d === "string" ? search.d : undefined,
   }),
-  head: () => ({ meta: [{ title: "Fazer pedido — Minha conta" }] }),
+  head: () => ({ meta: [
+    { title: "Fazer pedido — Entregas.net.br" },
+    { name: "description", content: "Escolha uma tag e os produtos do depósito para seu pedido de entrega." },
+    { property: "og:title", content: "Fazer pedido — Entregas.net.br" },
+    { property: "og:description", content: "Bebidas e lanches do depósito, organizados por tags e categorias." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: FazerPedido,
 });
 
@@ -92,6 +100,7 @@ interface Prod {
   preco_venda: number;
   categoria_id: string | null;
   subcategoria_id: string | null;
+  tag_id: string | null;
 }
 interface Cat { id: string; nome: string; }
 interface Sub { id: string; nome: string; categoria_id: string; }
@@ -122,7 +131,7 @@ function FazerPedido() {
 
   const [cart, setCart] = useState<Record<string, CartItem>>({});
   const [view, setView] = useState<View>({ kind: "categorias" });
-  const [tagAtual, setTagAtual] = useState<{ nome: string; modo_preco: string } | null>(null);
+  const [tagAtual, setTagAtual] = useState<{ id: string; nome: string; modo_preco: string } | null>(null);
   const [formaPagto, setFormaPagto] = useState<string>("");
   const [trocoPara, setTrocoPara] = useState<string>("");
 
@@ -192,12 +201,11 @@ function FazerPedido() {
   const subcategorias: Sub[] = (dadosPublicos?.subcategorias ?? []) as Sub[];
   const tags: Array<{ id: string; nome: string; modo_preco: string }> =
     ((dadosPublicos as any)?.tags ?? []) as Array<{ id: string; nome: string; modo_preco: string }>;
-  const tagsBotoes = tags.length > 0
-    ? tags
-    : [
-        { id: "sem_gelo", nome: "BEBIDAS SEM GELO", modo_preco: "deposito" },
-        { id: "gelada", nome: "BEBIDAS GELADAS", modo_preco: "loja" },
-      ];
+  const tagsBotoes = tags;
+  const produtosDaTag = useMemo(
+    () => filtrarProdutosDaTag(produtos, tags.some((t) => t.id === tagAtual?.id) ? tagAtual?.id : null),
+    [produtos, tags, tagAtual?.id],
+  );
   const taxaEntrega = Number(dadosPublicos?.taxaEntrega ?? 0);
   const distanciaMaximaKm = Number(dadosPublicos?.distanciaMaximaKm ?? 0);
   const enderecoDeposito = dadosPublicos?.enderecoDeposito ?? null;
@@ -288,21 +296,21 @@ function FazerPedido() {
 
 
   const catsComProdutos = useMemo(() => {
-    const catIds = new Set(produtos.map((p) => p.categoria_id).filter(Boolean) as string[]);
+    const catIds = new Set(produtosDaTag.map((p) => p.categoria_id).filter(Boolean) as string[]);
     return categorias
       .filter((c) => catIds.has(c.id))
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  }, [produtos, categorias]);
+  }, [produtosDaTag, categorias]);
 
   const subsDaCategoria = (catId: string) => {
     const subIds = new Set(
-      produtos.filter((p) => p.categoria_id === catId && p.subcategoria_id).map((p) => p.subcategoria_id!),
+      produtosDaTag.filter((p) => p.categoria_id === catId).flatMap((p) => p.subcategoria_id ? [p.subcategoria_id] : []),
     );
     return subcategorias
       .filter((s) => s.categoria_id === catId && subIds.has(s.id))
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   };
-  const produtosSemSub = (catId: string) => produtos.filter((p) => p.categoria_id === catId && !p.subcategoria_id);
+  const produtosSemSub = (catId: string) => produtosDaTag.filter((p) => p.categoria_id === catId && !p.subcategoria_id);
 
   const subtotal = useMemo(
     () => Object.values(cart).reduce((s, i) => s + i.preco * i.qtd, 0),
@@ -766,11 +774,12 @@ function FazerPedido() {
                   key={t.id}
                   className="h-24 text-lg font-bold"
                   variant={i % 2 === 1 ? "secondary" : "default"}
-                  onClick={() => { setTagAtual({ nome: t.nome, modo_preco: t.modo_preco }); setView({ kind: "categorias" }); }}
+                  onClick={() => { setTagAtual(t); setView({ kind: "categorias" }); }}
                 >
                   {t.nome.toUpperCase()}
                 </Button>
               ))}
+              {tagsBotoes.length === 0 && !loadingPub && <p className="text-sm text-muted-foreground text-center">Nenhuma tag disponível.</p>}
             </div>
           </>
         ) : (
@@ -859,7 +868,7 @@ function FazerPedido() {
         })()}
 
         {view.kind === "produtos" && (() => {
-          const list = produtos.filter((p) =>
+          const list = produtosDaTag.filter((p) =>
             p.categoria_id === view.categoriaId &&
             (view.subcategoriaId === null ? !p.subcategoria_id : p.subcategoria_id === view.subcategoriaId),
           ).sort((a, b) => a.descricao.localeCompare(b.descricao, "pt-BR"));
