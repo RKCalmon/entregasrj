@@ -16,7 +16,14 @@ import { formatCurrency } from "@/lib/validators";
 import { CurrencyInput } from "@/components/CurrencyInput";
 
 export const Route = createFileRoute("/_authenticated/produtos")({
-  head: () => ({ meta: [{ title: "Produtos — Entregas.net.br" }] }),
+  head: () => ({ meta: [
+    { title: "Produtos — Entregas.net.br" },
+    { name: "description", content: "Cadastro de produtos, tags, categorias, preços e estoque do depósito." },
+    { property: "og:title", content: "Produtos — Entregas.net.br" },
+    { property: "og:description", content: "Gerencie os produtos e seus vínculos com as tags do catálogo." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   validateSearch: (s: Record<string, unknown>) => ({ edit: typeof s.edit === "string" ? s.edit : undefined }),
   component: ProdutosPage,
 });
@@ -27,6 +34,7 @@ interface Produto {
   descricao: string;
   categoria: string | null;
   categoria_id: string | null;
+  tag_id: string | null;
   categorias?: { nome: string; prefixo: number } | null;
   unidade: string;
   preco_custo: number;
@@ -43,7 +51,7 @@ interface Produto {
 
 const empty = {
   codigo: "",
-  descricao: "", categoria_id: "", subcategoria_id: "", unidade: "UN",
+  descricao: "", tag_id: "", categoria_id: "", subcategoria_id: "", unidade: "UN",
   preco_custo: "0", preco_venda: "0", preco_loja: "0",
   mostrar_cardapio: false, mostrar_app: false,
   estoque_atual: "0", estoque_minimo: "0",
@@ -68,6 +76,16 @@ function ProdutosPage() {
         .order("codigo");
       if (error) throw error;
       return data as Produto[];
+    },
+  });
+
+  const { data: tags = [] } = useQuery({
+    queryKey: ["tags"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("tags")
+        .select("id, nome, modo_preco, habilitada, ordem").order("ordem").order("nome");
+      if (error) throw error;
+      return data ?? [];
     },
   });
 
@@ -106,6 +124,7 @@ function ProdutosPage() {
     setForm({
       codigo: p.codigo ?? "",
       descricao: p.descricao,
+      tag_id: p.tag_id ?? "",
       categoria_id: p.categoria_id ?? "",
       subcategoria_id: (p as any).subcategoria_id ?? "",
       unidade: p.unidade,
@@ -142,6 +161,7 @@ function ProdutosPage() {
     if (!form.categoria_id) return toast.error("Selecione uma categoria");
     const payload: any = {
       descricao: form.descricao,
+      tag_id: form.tag_id || null,
       categoria_id: form.categoria_id,
       subcategoria_id: form.subcategoria_id || null,
       unidade: form.unidade,
@@ -181,6 +201,7 @@ function ProdutosPage() {
     toast.success(editId ? "Produto atualizado" : "Produto cadastrado");
     setOpen(false);
     qc.invalidateQueries({ queryKey: ["produtos"] });
+    qc.invalidateQueries({ queryKey: ["portal-pedido-publico"] });
   }
 
   async function remove(p: Produto) {
@@ -278,6 +299,18 @@ function ProdutosPage() {
             <div className={`col-span-12 ${editId ? "md:col-span-9" : ""} space-y-2`}>
               <Label>Descrição *</Label>
               <Input value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} />
+            </div>
+            <div className="col-span-12 space-y-2">
+              <Label htmlFor="produto-tag">Tag</Label>
+              <Select value={form.tag_id || "__none"} onValueChange={(v) => setForm({ ...form, tag_id: v === "__none" ? "" : v })}>
+                <SelectTrigger id="produto-tag"><SelectValue placeholder="Selecione uma tag" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none">— Nenhuma —</SelectItem>
+                  {tags.map((tag) => (
+                    <SelectItem key={tag.id} value={tag.id}>{tag.nome}{tag.habilitada ? "" : " (desabilitada)"}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="col-span-8 md:col-span-4 space-y-2">
               <Label>Categoria *</Label>
