@@ -14,8 +14,112 @@ export type Database = {
   }
   public: {
     Tables: {
+      caixa_auditoria: {
+        Row: {
+          acao: string
+          antes: Json
+          created_at: string
+          depois: Json | null
+          deposito_id: string
+          id: string
+          motivo: string
+          operador_id: string
+          registro_id: string
+          responsavel_id: string
+          tipo: string
+        }
+        Insert: {
+          acao: string
+          antes: Json
+          created_at?: string
+          depois?: Json | null
+          deposito_id: string
+          id?: string
+          motivo: string
+          operador_id: string
+          registro_id: string
+          responsavel_id: string
+          tipo: string
+        }
+        Update: {
+          acao?: string
+          antes?: Json
+          created_at?: string
+          depois?: Json | null
+          deposito_id?: string
+          id?: string
+          motivo?: string
+          operador_id?: string
+          registro_id?: string
+          responsavel_id?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "caixa_auditoria_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      caixa_autorizacoes: {
+        Row: {
+          acao: string
+          created_at: string
+          deposito_id: string
+          expira_em: string
+          id: string
+          operador_id: string
+          registro_id: string
+          responsavel_id: string
+          tipo: string
+          token_hash: string
+          usado_em: string | null
+          versao: string
+        }
+        Insert: {
+          acao: string
+          created_at?: string
+          deposito_id: string
+          expira_em?: string
+          id?: string
+          operador_id: string
+          registro_id: string
+          responsavel_id: string
+          tipo: string
+          token_hash: string
+          usado_em?: string | null
+          versao: string
+        }
+        Update: {
+          acao?: string
+          created_at?: string
+          deposito_id?: string
+          expira_em?: string
+          id?: string
+          operador_id?: string
+          registro_id?: string
+          responsavel_id?: string
+          tipo?: string
+          token_hash?: string
+          usado_em?: string | null
+          versao?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "caixa_autorizacoes_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       caixa_movimentos: {
         Row: {
+          cliente_lancamento_id: string | null
           created_at: string
           created_by: string | null
           deposito_id: string
@@ -27,6 +131,7 @@ export type Database = {
           venda_id: string | null
         }
         Insert: {
+          cliente_lancamento_id?: string | null
           created_at?: string
           created_by?: string | null
           deposito_id?: string
@@ -38,6 +143,7 @@ export type Database = {
           venda_id?: string | null
         }
         Update: {
+          cliente_lancamento_id?: string | null
           created_at?: string
           created_by?: string | null
           deposito_id?: string
@@ -49,6 +155,13 @@ export type Database = {
           venda_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "caixa_movimentos_cliente_lancamento_id_fkey"
+            columns: ["cliente_lancamento_id"]
+            isOneToOne: false
+            referencedRelation: "cliente_lancamentos"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "caixa_movimentos_created_by_fkey"
             columns: ["created_by"]
@@ -1613,6 +1726,28 @@ export type Database = {
           _valor_abertura: number
         }
         Returns: string
+      }
+      caixa_corrigir_autorizado: {
+        Args: {
+          _dados: Json
+          _deposito_id: string
+          _motivo: string
+          _operador_id: string
+          _token_hash: string
+        }
+        Returns: string
+      }
+      caixa_registro_versao: {
+        Args: { _deposito_id: string; _id: string; _tipo: string }
+        Returns: string
+      }
+      caixa_responsaveis: {
+        Args: { _deposito_id: string }
+        Returns: {
+          cargo: string
+          id: string
+          nome: string
+        }[]
       }
       cancelar_venda: { Args: { _venda_id: string }; Returns: string }
       criar_deposito: {
