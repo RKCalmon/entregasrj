@@ -39,7 +39,7 @@ export const thermalReceiptStyles = `
   .thermal-receipt * { box-sizing: border-box; }
   .thermal-receipt p { margin: 0; }
   .thermal-receipt .receipt-center { text-align: center; }
-  .thermal-receipt .receipt-logo { display: block; max-width: 54mm; width: auto; height: auto; max-height: 24mm; margin: 0 auto 4px; object-fit: contain; }
+  .thermal-receipt .receipt-logo { display: block; max-width: 64.8mm; width: auto; height: auto; max-height: 28.8mm; margin: 0 auto 4px; object-fit: contain; }
   .thermal-receipt .receipt-heading { font-size: 14px; }
   .thermal-receipt .receipt-detail { font-size: 10px; }
   .thermal-receipt .receipt-section { border-top: 1px dashed var(--receipt-ink); padding-top: 4px; margin-top: 4px; }
