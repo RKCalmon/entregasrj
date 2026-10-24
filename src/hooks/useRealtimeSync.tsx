@@ -6,7 +6,7 @@ const TABLES = [
   "clientes", "produtos", "vendas", "venda_itens", "entregas",
   "cliente_lancamentos", "caixa_movimentos", "caixa_sessoes",
   "estoque_movimentos", "fornecedores", "funcionarios",
-  "categorias", "cargos", "empresa_config",
+  "categorias", "cargos", "empresa_config", "auditoria",
 ];
 
 /**
