@@ -18,6 +18,7 @@ export function NovoClienteNotifier() {
 
   useEffect(() => {
     if (!depositoId) return;
+    const depId = depositoId;
     let stop = false;
     async function poll() {
       const { data } = await supabase
@@ -25,7 +26,7 @@ export function NovoClienteNotifier() {
         .select("id, titulo, mensagem")
         .eq("lida", false)
         .eq("tipo", "novo_cliente")
-        .eq("deposito_id", depositoId)
+        .eq("deposito_id", depId)
         .order("created_at", { ascending: true });
       if (stop || !data || data.length === 0) return;
       setQueue((q) => {
