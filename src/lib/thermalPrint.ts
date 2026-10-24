@@ -89,6 +89,9 @@ export function printThermalHtml(content: string, title = "Impressão") {
   pre { margin: 0; white-space: pre; font: inherit; text-align: left; }
   @media screen { body { padding: 16px; } pre { width: 80ch; } }
   ${thermalReceiptStyles}
+  /* A hidden iframe has a zero-width screen viewport; receipt width must remain
+     physical even before the browser switches to its print page viewport. */
+  .thermal-receipt { max-width: none; }
 </style></head><body>${content}
 </body></html>`;
   document.body.appendChild(frame);
