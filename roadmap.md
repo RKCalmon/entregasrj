@@ -26,3 +26,10 @@
 - [x] Cliente sem CPF usa o celular como acesso (conta própria); equipe continua exigindo CPF.
 - [x] Cadastro interno, cadastro público e portal aceitam cliente sem CPF.
 - [x] Reset de senha do cliente vale para todos os depósitos (mesma senha no sistema todo).
+
+# Cadastro de clientes
+
+- [x] Aviso de "selecione o depósito" mantém o cadastro aberto com os dados e rola até a lista.
+- [x] Tela de seleção de depósito mostra distância e ordena do mais próximo ao mais distante (inclusive cliente sem CPF).
+- [x] Marcar o campo de e-mail como "(opcional)" no cadastro de clientes.
+- [x] Cliente não deve ver a tela da equipe piscando após o cadastro/login — ir direto para a tela de cliente.

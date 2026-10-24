@@ -32,7 +32,7 @@ export const Route = createFileRoute("/_authenticated")({
 });
 
 function AuthenticatedLayout() {
-  const { profile } = useAuth();
+  const { profile, loading } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const isCliente = (profile?.roles ?? []).includes("cliente");
@@ -68,8 +68,33 @@ function AuthenticatedLayout() {
     }
   }, [profile?.must_change_password, isCliente, location.pathname, navigate, blocked, precisaSelecionar]);
 
+  // Enquanto o perfil carrega, não renderiza o layout da equipe —
+  // evita que o cliente veja a tela da equipe piscando antes da dele.
+  if (loading || !profile) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <SystemBlockGate />
+        <p className="text-sm text-muted-foreground">Carregando...</p>
+      </div>
+    );
+  }
+
   // Clientes têm layout próprio (mobile-friendly) definido na rota /portal
   if (isCliente) {
+    const caminhoCliente =
+      location.pathname.startsWith("/portal") ||
+      location.pathname === "/trocar-senha" ||
+      location.pathname === "/selecionar-deposito";
+    // Fora das telas de cliente, mostra "Carregando..." enquanto o
+    // redirecionamento para /portal acontece — nunca o painel da equipe.
+    if (!caminhoCliente) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-background">
+          <SystemBlockGate />
+          <p className="text-sm text-muted-foreground">Carregando...</p>
+        </div>
+      );
+    }
     return (
       <>
         <SystemBlockGate />
