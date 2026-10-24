@@ -10,7 +10,6 @@ import {
   ClipboardList,
   BarChart3,
   LogOut,
-  Beer,
   Settings,
   Tag,
   Wallet,
@@ -36,6 +35,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import logoEntregas from "@/assets/logo-entregas-preta-fundo-transparente.png.asset.json";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useSystemBlocked } from "@/hooks/useSystemBlocked";
 
@@ -111,15 +111,11 @@ export function AppSidebar() {
     <Sidebar collapsible="icon" className="border-sidebar-border">
       <SidebarHeader className="border-b border-sidebar-border">
         <div className="flex items-center gap-3 px-2 py-3">
-          {empresa?.logo_url ? (
-            <img src={empresa.logo_url} alt={empresaNome} className="h-10 w-10 rounded-md object-contain bg-foreground border border-sidebar-border shrink-0" />
-          ) : (
-            <div
-              className="h-10 w-10 rounded-md flex items-center justify-center bg-primary text-primary-foreground shadow-elegant shrink-0"
-            >
-              <Beer className="h-5 w-5" />
-            </div>
-          )}
+          <img
+            src={empresa?.logo_url || logoEntregas.url}
+            alt={empresaNome}
+            className="h-10 w-10 rounded-md object-contain bg-foreground border border-sidebar-border shrink-0"
+          />
           {!collapsed && (
             <div className="leading-tight min-w-0">
               <p className="font-display text-sm text-sidebar-foreground truncate">{empresaNome}</p>
