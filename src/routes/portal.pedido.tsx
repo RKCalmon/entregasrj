@@ -7,6 +7,7 @@ import { limparDepositoSelecionado } from "@/hooks/depositoStore";
 import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
+import { emailDeIdentificador } from "@/lib/auth-login.shared";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";

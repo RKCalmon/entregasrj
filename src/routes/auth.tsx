@@ -13,6 +13,7 @@ import { appMessage } from "@/components/AppMessage";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useServerFn } from "@tanstack/react-start";
 import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
+import { emailDeIdentificador } from "@/lib/auth-login.shared";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { DocumentoInput } from "@/components/DocumentoInput";
@@ -132,11 +133,11 @@ function AuthPage() {
     }
   }
 
-  async function escolherCandidato(cpf: string) {
+  async function escolherCandidato(ident: string) {
     setCandidatos([]);
     setLoading(true);
     try {
-      await entrarComEmail(`${cpf}@gestao.local`, password);
+      await entrarComEmail(emailDeIdentificador(ident), password);
     } finally {
       setLoading(false);
     }
@@ -144,14 +145,17 @@ function AuthPage() {
 
   async function handleCadastro() {
     if (!cad.nome.trim()) return appMessage.error("Informe o seu nome completo.");
-    if (!isValidCPF(cad.cpf)) return appMessage.error("CPF inválido. Confira os números digitados.");
+    if (cad.cpf && !isValidCPF(cad.cpf)) return appMessage.error("CPF inválido. Confira os números digitados.");
+    if (!cad.cpf && onlyDigits(cad.telefone).length < 10 && onlyDigits(cad.whatsapp).length < 10) {
+      return appMessage.error("Informe um celular (DDD + número) para o seu acesso.");
+    }
     if (!linkSlug && depositos.length > 1 && !depSlug) return appMessage.error("Selecione o depósito onde deseja se cadastrar.");
     setSavingCad(true);
     try {
       const res: any = await cadastrar({
         data: {
           nome: cad.nome,
-          cpf: onlyDigits(cad.cpf),
+          cpf: onlyDigits(cad.cpf) || undefined,
           telefone: onlyDigits(cad.telefone) || undefined,
           whatsapp: onlyDigits(cad.whatsapp) || undefined,
           email: cad.email || undefined,
@@ -173,7 +177,7 @@ function AuthPage() {
       );
       setOpenCadastro(false);
       setCad({ ...emptyCadastro });
-      setIdentificador(formatCPF(cad.cpf));
+      setIdentificador(cad.cpf ? formatCPF(cad.cpf) : formatPhone(cad.telefone || cad.whatsapp));
     } catch (e: any) {
       appMessage.error(e?.message || "Não foi possível concluir o cadastro. Tente novamente.");
     } finally {
