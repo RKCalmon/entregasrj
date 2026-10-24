@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowRight, UserPlus } from "lucide-react";
-import logoEntregas from "@/assets/logo-entregas.png.asset.json";
+import logoEntregas from "@/assets/logo-entregas-preta-fundo-transparente.png.asset.json";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -194,7 +194,7 @@ function AuthPage() {
           <img
             src={empresaLogo || logoEntregas.url}
             alt={empresaNome || "Logomarca"}
-            className="h-48 w-48 rounded-xl object-contain shadow-elegant"
+            className="h-[250px] w-[250px] object-contain"
           />
           {empresaNome ? <h1 className="mt-4 text-2xl text-foreground">{empresaNome}</h1> : null}
           {empresaSlogan ? <p className="text-sm text-muted-foreground">{empresaSlogan}</p> : null}
