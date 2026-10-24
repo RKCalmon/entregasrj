@@ -210,6 +210,16 @@ function FazerPedido() {
           .eq("cpf", prof.cpf).maybeSingle();
         if (c) return { ...(c as any), cpf: prof.cpf };
       }
+      // Cliente sem CPF: a conta é identificada pelo celular (email tel<celular>@gestao.local)
+      const celular = user!.email?.match(/^tel(\d{10,11})@gestao\.local$/)?.[1];
+      if (celular) {
+        const { data: c } = await supabase
+          .from("clientes")
+          .select("id, nome, telefone, logradouro, numero, complemento, bairro, cidade, uf, cep, ponto_referencia, pode_pedir_app")
+          .or(`telefone.eq.${celular},whatsapp.eq.${celular}`)
+          .limit(1).maybeSingle();
+        if (c) return { ...(c as any), cpf: null };
+      }
       return prof ? { nome: prof.nome, cpf: prof.cpf } : null;
     },
   });

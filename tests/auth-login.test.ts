@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mapearCandidatos } from "../src/lib/auth-login.shared";
+import { emailDeIdentificador, mapearCandidatos } from "../src/lib/auth-login.shared";
 
 test("o mesmo celular usado por pessoas diferentes vira lista de escolha, nunca bloqueio", () => {
   const candidatos = mapearCandidatos([
@@ -18,4 +18,15 @@ test("cliente cadastrado em vários depósitos é oferecido uma única vez", () 
   ]);
   expect(candidatos.length).toBe(1);
   expect(candidatos[0].cpf).toBe("20071329749");
+});
+
+test("cliente sem CPF é identificado pelo celular e não colide com CPF", () => {
+  const candidatos = mapearCandidatos([
+    { cpf: null, telefone: "21999891560", nome: "Sem CPF", deposito_id: "a", depositos: { nome: "CALMON" } },
+    { cpf: null, telefone: "21999891560", nome: "Sem CPF", deposito_id: "b", depositos: { nome: "TESTE" } },
+  ]);
+  expect(candidatos.length).toBe(1);
+  expect(candidatos[0].identificador).toBe("21999891560");
+  expect(emailDeIdentificador("21999891560")).toBe("tel21999891560@gestao.local");
+  expect(emailDeIdentificador("20071329749")).toBe("20071329749@gestao.local");
 });
