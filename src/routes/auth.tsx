@@ -47,6 +47,7 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [openCadastro, setOpenCadastro] = useState(false);
   const [savingCad, setSavingCad] = useState(false);
+  const [semCadastro, setSemCadastro] = useState("");
   const [cad, setCad] = useState({ ...emptyCadastro });
   const [depSlug, setDepSlug] = useState("");
   const [linkSlug, setLinkSlug] = useState<string>("");
@@ -127,7 +128,12 @@ function AuthPage() {
       }
       await entrarComEmail(res.email as string, password);
     } catch (err: any) {
-      appMessage.error(err?.message || "Não foi possível entrar no sistema.");
+      const msg = err?.message || "";
+      if (msg.includes("não encontrado")) {
+        setSemCadastro(onlyDigits(identificador));
+      } else {
+        appMessage.error(msg || "Não foi possível entrar no sistema.");
+      }
     } finally {
       setLoading(false);
     }
