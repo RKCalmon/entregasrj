@@ -257,10 +257,10 @@ export const trocarSenhaPropria = createServerFn({ method: "POST" })
       if (p.length < 6) throw new Error("A senha deve ter no mínimo 6 caracteres.");
     }
 
+    // A senha em si é trocada pelo próprio usuário no navegador
+    // (supabase.auth.updateUser), que preserva a sessão ativa. Atualizar a
+    // senha pela API admin revoga a sessão e derrubaria o usuário no login.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, { password: p });
-    if (error) throw new Error(error.message);
-
     const { error: profErr } = await supabaseAdmin
       .from("profiles")
       .update({ must_change_password: false })
