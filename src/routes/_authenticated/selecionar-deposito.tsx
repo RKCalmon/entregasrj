@@ -54,9 +54,10 @@ function SelecionarDeposito() {
       }
     : null;
 
-  // Só clientes com endereço têm distância; a equipe entra direto no depósito.
+  // Só clientes têm distância; a equipe entra direto no depósito.
+  // Sem endereço cadastrado, o próprio navegador do cliente fornece a localização.
   const { distancias, carregando: carregandoDist } = useDistanciasDepositos(
-    enderecoCliente ? (depositos as any) : [],
+    cliente ? (depositos as any) : [],
     enderecoCliente,
   );
 
