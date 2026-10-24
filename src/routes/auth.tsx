@@ -47,6 +47,7 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [openCadastro, setOpenCadastro] = useState(false);
   const [savingCad, setSavingCad] = useState(false);
+  const [semCadastro, setSemCadastro] = useState("");
   const [cad, setCad] = useState({ ...emptyCadastro });
   const [depSlug, setDepSlug] = useState("");
   const [linkSlug, setLinkSlug] = useState<string>("");
@@ -127,7 +128,12 @@ function AuthPage() {
       }
       await entrarComEmail(res.email as string, password);
     } catch (err: any) {
-      appMessage.error(err?.message || "Não foi possível entrar no sistema.");
+      const msg = err?.message || "";
+      if (msg.includes("não encontrado")) {
+        setSemCadastro(onlyDigits(identificador));
+      } else {
+        appMessage.error(msg || "Não foi possível entrar no sistema.");
+      }
     } finally {
       setLoading(false);
     }
@@ -332,6 +338,37 @@ function AuthPage() {
             <Button variant="outline" onClick={() => setOpenCadastro(false)} disabled={savingCad}>Cancelar</Button>
             <Button onClick={handleCadastro} disabled={savingCad}>
               {savingCad ? "Cadastrando..." : "Cadastrar"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!semCadastro} onOpenChange={(o) => !o && setSemCadastro("")}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Telefone não cadastrado</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Esse telefone não está cadastrado. Deseja fazer o cadastro?
+          </p>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setSemCadastro("");
+                setIdentificador("");
+              }}
+            >
+              NÃO
+            </Button>
+            <Button
+              onClick={() => {
+                setCad({ ...emptyCadastro, telefone: semCadastro, whatsapp: semCadastro });
+                setSemCadastro("");
+                setOpenCadastro(true);
+              }}
+            >
+              SIM
             </Button>
           </DialogFooter>
         </DialogContent>
