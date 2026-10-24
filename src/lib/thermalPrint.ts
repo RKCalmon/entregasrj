@@ -52,6 +52,8 @@ export const thermalReceiptStyles = `
   .thermal-receipt .receipt-row { display: flex; justify-content: space-between; gap: 6px; }
   .thermal-receipt .receipt-row span:last-child { text-align: right; }
   .thermal-receipt .receipt-footer { text-align: center; margin-top: 8px; }
+  .thermal-receipt .receipt-footer .footer-gap { height: 12px; }
+  .thermal-receipt .receipt-footer .footer-dotted { border-top: 1px dotted var(--receipt-ink); }
 `;
 
 export function printThermal(lines: string[], title = "Impressão") {
