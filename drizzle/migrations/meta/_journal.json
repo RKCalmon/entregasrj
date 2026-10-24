@@ -78,6 +78,13 @@
       "when": 1792813092810,
       "tag": "0010_auditoria_ignora_updates_controle",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1792827976214,
+      "tag": "0011_create_tags",
+      "breakpoints": true
     }
   ]
 }
