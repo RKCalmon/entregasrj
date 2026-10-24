@@ -8,6 +8,8 @@ import {
   Truck,
   ShoppingCart,
   ClipboardList,
+  BarChart3,
+  LogOut,
   Settings,
   Tag,
   Wallet,
