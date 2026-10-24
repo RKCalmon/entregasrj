@@ -250,6 +250,7 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
       cpf: z.string().regex(/^\d{11}$/).optional(),
+      telefone: z.string().optional(),
       funcionarioId: z.string().uuid().optional(),
       clienteId: z.string().uuid().optional(),
     }),
@@ -271,8 +272,9 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
       await supabaseAdmin.from("clientes").delete().eq("id", data.clienteId).eq("deposito_id", depId);
     }
 
-    if (data.cpf) {
-      const email = `${data.cpf}@gestao.local`;
+    const identExclusao = (data.cpf ?? "").replace(/\D/g, "") || (data.telefone ?? "").replace(/\D/g, "");
+    if (identExclusao) {
+      const email = emailDeIdentificador(identExclusao);
       const { data: list } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       const user = list?.users.find((u) => u.email?.toLowerCase() === email);
       if (user) {

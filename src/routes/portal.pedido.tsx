@@ -565,13 +565,16 @@ function FazerPedido() {
 
   async function onSubmitCadastro() {
     if (!cad.nome.trim()) return toast.error("Informe seu nome");
-    if (!isValidCPF(cad.cpf)) return toast.error("CPF inválido");
+    if (cad.cpf && !isValidCPF(cad.cpf)) return toast.error("CPF inválido");
+    if (!cad.cpf && onlyDigits(cad.telefone).length < 10 && onlyDigits(cad.whatsapp).length < 10) {
+      return toast.error("Informe um celular (DDD + número) para o seu acesso.");
+    }
     setIdentLoading(true);
     try {
-      await cadastrar({
+      const res: any = await cadastrar({
         data: {
           nome: cad.nome,
-          cpf: onlyDigits(cad.cpf),
+          cpf: onlyDigits(cad.cpf) || undefined,
           telefone: onlyDigits(cad.telefone) || undefined,
           whatsapp: onlyDigits(cad.whatsapp) || undefined,
           
@@ -587,7 +590,7 @@ function FazerPedido() {
         },
       });
       // login automático com senha padrão
-      const email = `${onlyDigits(cad.cpf)}@gestao.local`;
+      const email = emailDeIdentificador(res?.identificador || onlyDigits(cad.cpf) || onlyDigits(cad.telefone) || onlyDigits(cad.whatsapp));
       const { error } = await supabase.auth.signInWithPassword({ email, password: "123456" });
       if (error) {
         toast.error("Cadastro feito, mas não foi possível entrar automaticamente. Faça login com seu CPF e senha 123456.");
@@ -1014,13 +1017,13 @@ function FazerPedido() {
               <div className="space-y-2">
                 {identCandidatos.map((c) => (
                   <Button
-                    key={c.cpf}
+                    key={c.identificador}
                     type="button"
                     variant="outline"
                     className="w-full justify-between text-left"
                     disabled={identLoading}
                     onClick={() => {
-                      setIdentEmail(`${c.cpf}@gestao.local`);
+                      setIdentEmail(emailDeIdentificador(c.identificador));
                       setIdentStep("login");
                     }}
                   >
@@ -1082,7 +1085,7 @@ function FazerPedido() {
                     <Input value={cad.nome} onChange={(e) => setCad({ ...cad, nome: e.target.value })} />
                   </div>
                   <div className="col-span-12 md:col-span-5 space-y-2">
-                    <Label>CPF *</Label>
+                    <Label>CPF (opcional)</Label>
                     <DocumentoInput
                       kind="cpf"
                       value={cad.cpf}
