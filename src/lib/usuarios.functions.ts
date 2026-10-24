@@ -96,7 +96,7 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     if (!depAtual) throw new Error("Selecione um depósito antes de cadastrar.");
 
     const identificador = cpf || celular;
-    const email = emailDeIdentificador(identificador);
+    const email = emailDeIdentificador(identificador, cpf ? "cpf" : "telefone");
 
     // Se a pessoa já tem conta (cadastrada em outro depósito), reaproveita o acesso
     let userId: string | null = null;
@@ -173,7 +173,7 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
     const cpf = (data.cpf ?? "").replace(/\D/g, "");
     const celular = (data.telefone ?? "").replace(/\D/g, "");
     if (!cpf && celular.length < 10) throw new Error("Informe o CPF ou o celular do usuário.");
-    const email = emailDeIdentificador(cpf || celular);
+    const email = emailDeIdentificador(cpf || celular, cpf ? "cpf" : "telefone");
     const { data: list, error: listErr } = await supabaseAdmin.auth.admin.listUsers({
       page: 1,
       perPage: 200,
@@ -274,7 +274,7 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
 
     const identExclusao = (data.cpf ?? "").replace(/\D/g, "") || (data.telefone ?? "").replace(/\D/g, "");
     if (identExclusao) {
-      const email = emailDeIdentificador(identExclusao);
+      const email = emailDeIdentificador(identExclusao, data.cpf ? "cpf" : "telefone");
       const { data: list } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       const user = list?.users.find((u) => u.email?.toLowerCase() === email);
       if (user) {

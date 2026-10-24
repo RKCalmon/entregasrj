@@ -91,7 +91,8 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
     // Conta de auth: se o cliente já existe (cadastrado em outro depósito),
     // mantemos a senha atual dele e apenas o vinculamos ao novo depósito.
     const identificador = cpf || celular;
-    const email = emailDeIdentificador(identificador);
+    const tipo = cpf ? "cpf" as const : "telefone" as const;
+    const email = emailDeIdentificador(identificador, tipo);
     let userId: string | null = null;
 
     if (cpf) {
@@ -153,5 +154,5 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       mensagem: `${data.nome} acabou de se cadastrar pelo portal.`,
     } as any);
 
-    return { ok: true, novaConta, deposito: dep.slug, identificador };
+    return { ok: true, novaConta, deposito: dep.slug, identificador, tipo };
   });

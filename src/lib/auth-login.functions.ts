@@ -33,7 +33,7 @@ export const resolverLoginIdentificador = createServerFn({ method: "POST" })
 
       const candidatos = mapearCandidatos(rows ?? []);
       if (candidatos.length === 0) throw new Error("Celular não encontrado.");
-      if (candidatos.length === 1) return { email: emailDeIdentificador(candidatos[0].identificador) };
+      if (candidatos.length === 1) return { email: emailDeIdentificador(candidatos[0].identificador, candidatos[0].tipo) };
       return { candidatos };
     }
 

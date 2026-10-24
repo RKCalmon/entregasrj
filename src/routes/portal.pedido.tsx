@@ -611,7 +611,9 @@ function FazerPedido() {
         },
       });
       // login automático com senha padrão
-      const email = emailDeIdentificador(res?.identificador || onlyDigits(cad.cpf) || onlyDigits(cad.telefone) || onlyDigits(cad.whatsapp));
+      const email = res?.identificador
+        ? emailDeIdentificador(res.identificador, res.tipo)
+        : emailDeIdentificador(onlyDigits(cad.cpf) || onlyDigits(cad.telefone) || onlyDigits(cad.whatsapp), cad.cpf ? "cpf" : "telefone");
       const { error } = await supabase.auth.signInWithPassword({ email, password: "123456" });
       if (error) {
         toast.error("Cadastro feito, mas não foi possível entrar automaticamente. Faça login com seu CPF e senha 123456.");
@@ -1044,7 +1046,7 @@ function FazerPedido() {
                     className="w-full justify-between text-left"
                     disabled={identLoading}
                     onClick={() => {
-                      setIdentEmail(emailDeIdentificador(c.identificador));
+                      setIdentEmail(emailDeIdentificador(c.identificador, c.tipo));
                       setIdentStep("login");
                     }}
                   >

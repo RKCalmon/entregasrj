@@ -133,11 +133,11 @@ function AuthPage() {
     }
   }
 
-  async function escolherCandidato(ident: string) {
+  async function escolherCandidato(c: CandidatoLogin) {
     setCandidatos([]);
     setLoading(true);
     try {
-      await entrarComEmail(emailDeIdentificador(ident), password);
+      await entrarComEmail(emailDeIdentificador(c.identificador, c.tipo), password);
     } finally {
       setLoading(false);
     }
@@ -354,7 +354,7 @@ function AuthPage() {
                 variant="outline"
                 className="w-full justify-between"
                 disabled={loading}
-                onClick={() => escolherCandidato(c.identificador)}
+                onClick={() => escolherCandidato(c)}
               >
                 <span className="text-left">
                   <span className="block font-semibold">{c.nome || "Cliente"}</span>
