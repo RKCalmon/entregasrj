@@ -14,7 +14,7 @@ import { Plus, Pencil, Trash2, ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/categorias")({
-  head: () => ({ meta: [{ title: "Categorias — Gestão Total" }] }),
+  head: () => ({ meta: [{ title: "Categorias — Entregas.net.br" }] }),
   component: CategoriasPage,
 });
 

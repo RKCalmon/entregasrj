@@ -18,9 +18,9 @@ import { CurrencyInput } from "@/components/CurrencyInput";
 
 export const Route = createFileRoute("/_authenticated/fiado")({
   head: () => ({ meta: [
-    { title: "Fiado / Conta Corrente — Gestão Total" },
+    { title: "Fiado / Conta Corrente — Entregas.net.br" },
     { name: "description", content: "Saldos, pagamentos e extratos da conta corrente dos clientes do depósito." },
-    { property: "og:title", content: "Fiado / Conta Corrente — Gestão Total" },
+    { property: "og:title", content: "Fiado / Conta Corrente — Entregas.net.br" },
     { property: "og:description", content: "Saldos, pagamentos e extratos da conta corrente dos clientes do depósito." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },

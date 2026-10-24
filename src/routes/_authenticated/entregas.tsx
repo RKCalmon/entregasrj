@@ -21,7 +21,7 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 
 export const Route = createFileRoute("/_authenticated/entregas")({
-  head: () => ({ meta: [{ title: "Entregas — Gestão Total" }] }),
+  head: () => ({ meta: [{ title: "Entregas — Entregas.net.br" }] }),
   validateSearch: (s: Record<string, unknown>) => ({
     pedido: typeof s.pedido === "string" ? s.pedido : undefined,
   }),

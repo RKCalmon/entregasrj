@@ -21,7 +21,7 @@ import { useDuplicateConfirm } from "@/components/DuplicateConfirm";
 import { buscarCNPJ } from "@/lib/api/brasil";
 
 export const Route = createFileRoute("/_authenticated/fornecedores")({
-  head: () => ({ meta: [{ title: "Fornecedores — Gestão Total" }] }),
+  head: () => ({ meta: [{ title: "Fornecedores — Entregas.net.br" }] }),
   component: FornecedoresPage,
 });
 

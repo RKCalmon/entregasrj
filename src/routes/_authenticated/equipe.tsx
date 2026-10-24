@@ -22,7 +22,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto } from "@/lib/usuarios.functions";
 
 export const Route = createFileRoute("/_authenticated/equipe")({
-  head: () => ({ meta: [{ title: "Equipe — Gestão Total" }] }),
+  head: () => ({ meta: [{ title: "Equipe — Entregas.net.br" }] }),
   component: EquipePage,
 });
 

@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
     meta: [
-      { title: "Painel — Gestão Total" },
+      { title: "Painel — Entregas.net.br" },
       { name: "description", content: "Visão geral do negócio em tempo real." },
     ],
   }),

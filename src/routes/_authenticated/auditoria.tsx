@@ -14,7 +14,7 @@ import { ReportActions } from "@/components/ReportActions";
 import { History, Search, X } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/auditoria")({
-  head: () => ({ meta: [{ title: "Auditoria — Gestão Total" }] }),
+  head: () => ({ meta: [{ title: "Auditoria — Entregas.net.br" }] }),
   component: AuditoriaPage,
 });
 
