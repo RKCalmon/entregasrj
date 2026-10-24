@@ -80,9 +80,11 @@ export async function exportReportPdf<T>(spec: ReportSpec<T>) {
   if (emp?.logo_url) {
     try {
       const dataUrl = await loadImageAsDataUrl(emp.logo_url);
-      if (dataUrl) doc.addImage(dataUrl, "PNG", 40, y - 10, 60, 60);
+      const bold = dataUrl ? await boldenLogo(dataUrl) : null;
+      if (bold) doc.addImage(bold, "PNG", 40, y - 10, 60, 60);
     } catch { /* ignore */ }
   }
+
 
   doc.setFontSize(14);
   doc.setFont("helvetica", "bold");
@@ -151,4 +153,30 @@ async function loadImageAsDataUrl(url: string): Promise<string | null> {
   }
 }
 
+// Same treatment the thermal prints give the logo: darker and thicker strokes.
+export const LOGO_BOLD_FILTER = "grayscale(1) contrast(2.4) brightness(0.8) drop-shadow(0.6px 0 0 #000) drop-shadow(-0.6px 0 0 #000) drop-shadow(0 0.6px 0 #000) drop-shadow(0 -0.6px 0 #000)";
+
+async function boldenLogo(dataUrl: string): Promise<string | null> {
+  try {
+    const img = await new Promise<HTMLImageElement | null>((resolve) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => resolve(null);
+      image.src = dataUrl;
+    });
+    if (!img || !img.width || !img.height) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.filter = LOGO_BOLD_FILTER;
+    ctx.drawImage(img, 0, 0);
+    return canvas.toDataURL("image/png");
+  } catch {
+    return dataUrl;
+  }
+}
+
 export { brl };
+

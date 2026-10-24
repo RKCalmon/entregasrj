@@ -39,7 +39,16 @@ export const thermalReceiptStyles = `
   .thermal-receipt * { box-sizing: border-box; }
   .thermal-receipt p { margin: 0; }
   .thermal-receipt .receipt-center { text-align: center; }
-  .thermal-receipt .receipt-logo { display: block; max-width: 64.8mm; width: auto; height: auto; max-height: 28.8mm; margin: 0 auto 4px; object-fit: contain; }
+  .thermal-receipt .receipt-logo {
+    display: block; max-width: 64.8mm; width: auto; height: auto; max-height: 28.8mm;
+    margin: 0 auto 4px; object-fit: contain;
+    /* Thermal paper thins the logo: darken and fatten its strokes so it reads bold. */
+    filter: grayscale(1) contrast(2.4) brightness(0.8)
+      drop-shadow(0.6px 0 0 var(--receipt-ink)) drop-shadow(-0.6px 0 0 var(--receipt-ink))
+      drop-shadow(0 0.6px 0 var(--receipt-ink)) drop-shadow(0 -0.6px 0 var(--receipt-ink));
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+
   .thermal-receipt .receipt-heading { font-size: 14px; }
   .thermal-receipt .receipt-detail { font-size: 10px; }
   .thermal-receipt .receipt-section { border-top: 1px dashed var(--receipt-ink); padding-top: 4px; margin-top: 4px; }

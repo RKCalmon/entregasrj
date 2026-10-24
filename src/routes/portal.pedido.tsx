@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { limparDepositoSelecionado } from "@/hooks/depositoStore";
 import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
-import { resolverLoginIdentificador } from "@/lib/auth-login.functions";
+import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -103,7 +103,7 @@ type View =
   | { kind: "produtos"; categoriaId: string; subcategoriaId: string | null }
   | { kind: "carrinho" };
 
-type IdentStep = "phone" | "login" | "cadastro";
+type IdentStep = "phone" | "escolher" | "login" | "cadastro";
 
 const emptyCadastro = {
   nome: "", cpf: "", telefone: "", whatsapp: "",
@@ -131,6 +131,7 @@ function FazerPedido() {
   const [identTelefone, setIdentTelefone] = useState("");
   const [identSenha, setIdentSenha] = useState("");
   const [identEmail, setIdentEmail] = useState(""); // e-mail sintético resolvido
+  const [identCandidatos, setIdentCandidatos] = useState<CandidatoLogin[]>([]);
   const [identLoading, setIdentLoading] = useState(false);
   const [cad, setCad] = useState({ ...emptyCadastro });
 
@@ -527,8 +528,14 @@ function FazerPedido() {
     }
     setIdentLoading(true);
     try {
-      const { email } = await resolver({ data: { identificador: digits } });
-      setIdentEmail(email);
+      const res = await resolver({ data: { identificador: digits } });
+      if (!res.email && res.candidatos && res.candidatos.length > 1) {
+        // O mesmo celular pertence a mais de um cadastro: o cliente escolhe o seu.
+        setIdentCandidatos(res.candidatos);
+        setIdentStep("escolher");
+        return;
+      }
+      setIdentEmail(res.email as string);
       setIdentStep("login");
     } catch (err: any) {
       // Não encontrado → abre cadastro com telefone/whatsapp preenchido
@@ -992,6 +999,40 @@ function FazerPedido() {
                 <Button onClick={onSubmitTelefone} disabled={identLoading}>
                   {identLoading ? "Verificando..." : "Continuar"}
                 </Button>
+              </DialogFooter>
+            </>
+          )}
+
+          {identStep === "escolher" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Qual é o seu cadastro?</DialogTitle>
+              </DialogHeader>
+              <p className="text-sm text-muted-foreground">
+                Este celular está cadastrado em mais de um nome. Escolha o seu para continuar.
+              </p>
+              <div className="space-y-2">
+                {identCandidatos.map((c) => (
+                  <Button
+                    key={c.cpf}
+                    type="button"
+                    variant="outline"
+                    className="w-full justify-between text-left"
+                    disabled={identLoading}
+                    onClick={() => {
+                      setIdentEmail(`${c.cpf}@gestao.local`);
+                      setIdentStep("login");
+                    }}
+                  >
+                    <span>
+                      <span className="block font-semibold">{c.nome || "Cliente"}</span>
+                      <span className="block text-xs text-muted-foreground">{c.deposito_nome}</span>
+                    </span>
+                  </Button>
+                ))}
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setIdentStep("phone")} disabled={identLoading}>Voltar</Button>
               </DialogFooter>
             </>
           )}

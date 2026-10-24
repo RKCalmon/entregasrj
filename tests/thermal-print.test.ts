@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { printThermal } from "../src/lib/thermalPrint";
+import { printThermal, thermalReceiptStyles } from "../src/lib/thermalPrint";
+
 
 const originalDocument = globalThis.document;
 const originalTimeout = globalThis.setTimeout;
@@ -36,4 +37,14 @@ test("printing uses a same-tab frame even when silent printing emits no afterpri
   expect(removed).toBe(false);
   timers.find((timer) => timer.delay === 60_000)?.callback();
   expect(removed).toBe(true);
+});
+
+test("the printed logo is darkened and fattened so it reads bold", () => {
+  const logo = thermalReceiptStyles.match(/\.receipt-logo\s*\{[^}]*\}/)?.[0] ?? "";
+  expect(logo).toContain("grayscale(1)");
+  expect(logo).toContain("contrast(2.4)");
+  expect(logo).toContain("brightness(0.8)");
+  expect(logo).toContain("drop-shadow(0.6px 0 0 var(--receipt-ink))");
+  expect(logo).toContain("drop-shadow(-0.6px 0 0 var(--receipt-ink))");
+  expect(logo).toContain("print-color-adjust: exact");
 });

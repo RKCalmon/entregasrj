@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Beer, UserPlus } from "lucide-react";
+import { ArrowRight, Beer, UserPlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { appMessage } from "@/components/AppMessage";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useServerFn } from "@tanstack/react-start";
-import { resolverLoginIdentificador } from "@/lib/auth-login.functions";
+import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { DocumentoInput } from "@/components/DocumentoInput";
@@ -40,6 +40,7 @@ function AuthPage() {
   const resolver = useServerFn(resolverLoginIdentificador);
   const cadastrar = useServerFn(cadastrarClientePublico);
   const [loading, setLoading] = useState(false);
+  const [candidatos, setCandidatos] = useState<CandidatoLogin[]>([]);
   const [identificador, setIdentificador] = useState("");
   const [password, setPassword] = useState("");
   const [openCadastro, setOpenCadastro] = useState(false);
@@ -101,20 +102,40 @@ function AuthPage() {
     });
   }, [navigate]);
 
+  async function entrarComEmail(email: string, senha: string) {
+    const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
+    if (error) {
+      appMessage.error("CPF/celular ou senha incorretos. Verifique e tente novamente.");
+      return false;
+    }
+    navigate({ to: "/" });
+    return true;
+  }
+
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     try {
       limparDepositoSelecionado();
-      const { email } = await resolver({ data: { identificador } });
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) {
-        appMessage.error("CPF/celular ou senha incorretos. Verifique e tente novamente.");
+      const res = await resolver({ data: { identificador } });
+      // O mesmo celular pode pertencer a mais de um cadastro: o usuário escolhe o seu.
+      if (res.candidatos && res.candidatos.length > 1) {
+        setCandidatos(res.candidatos);
         return;
       }
-      navigate({ to: "/" });
+      await entrarComEmail(res.email as string, password);
     } catch (err: any) {
       appMessage.error(err?.message || "Não foi possível entrar no sistema.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function escolherCandidato(cpf: string) {
+    setCandidatos([]);
+    setLoading(true);
+    try {
+      await entrarComEmail(`${cpf}@gestao.local`, password);
     } finally {
       setLoading(false);
     }
@@ -313,6 +334,36 @@ function AuthPage() {
               {savingCad ? "Cadastrando..." : "Cadastrar"}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={candidatos.length > 0} onOpenChange={(o) => !o && setCandidatos([])}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Qual é o seu cadastro?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Este celular está cadastrado em mais de um nome. Escolha o seu para continuar e,
+            em seguida, o depósito que você deseja acessar.
+          </p>
+          <div className="space-y-2">
+            {candidatos.map((c) => (
+              <Button
+                key={c.cpf}
+                type="button"
+                variant="outline"
+                className="w-full justify-between"
+                disabled={loading}
+                onClick={() => escolherCandidato(c.cpf)}
+              >
+                <span className="text-left">
+                  <span className="block font-semibold">{c.nome || "Cliente"}</span>
+                  <span className="block text-xs text-muted-foreground">{c.deposito_nome}</span>
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            ))}
+          </div>
         </DialogContent>
       </Dialog>
     </div>

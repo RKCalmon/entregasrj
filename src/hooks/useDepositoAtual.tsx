@@ -1,7 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { sincronizarDepositosCliente } from "@/lib/depositos.functions";
+import type { Endereco } from "@/lib/distancia-entrega";
 import {
   subscribeDeposito,
   getDepositoSelecionado,
@@ -16,18 +19,28 @@ export interface DepositoInfo {
   slug: string;
   ativo: boolean;
   logo_url?: string | null;
+  endereco?: Endereco | null;
 }
 
 export function useDepositoAtual() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const selecionado = useSyncExternalStore(subscribeDeposito, getDepositoSelecionado, () => null);
+  const sincronizar = useServerFn(sincronizarDepositosCliente);
 
   const { data: depositos = [], isLoading } = useQuery({
     queryKey: ["meus_depositos", user?.id],
     enabled: !!user?.id,
     staleTime: 30_000,
     queryFn: async () => {
+      // Cliente em mais de um depósito: garante o vínculo de cada cadastro dele
+      // antes de listar, para que a lista venha completa já na primeira entrada.
+      try {
+        await sincronizar({});
+      } catch {
+        // Sem CPF no perfil ou sem vínculo de cliente: segue com os vínculos atuais.
+      }
+
       const { data } = await supabase
         .from("usuario_depositos")
         .select("deposito_id, depositos(id, nome, slug, ativo)")
@@ -38,10 +51,10 @@ export function useDepositoAtual() {
 
       if (!lista.length) return lista;
 
-      // Nome fantasia + logomarca vêm da configuração da empresa de cada depósito
+      // Nome fantasia + logomarca + endereço vêm da configuração da empresa de cada depósito
       const { data: configs } = await supabase
         .from("empresa_config")
-        .select("deposito_id, nome_fantasia, logo_url")
+        .select("deposito_id, nome_fantasia, logo_url, cep, logradouro, numero, bairro, cidade, uf")
         .in("deposito_id", lista.map((d) => d.id));
 
       return lista.map((d) => {
@@ -50,6 +63,16 @@ export function useDepositoAtual() {
           ...d,
           nome: (cfg?.nome_fantasia?.trim() || d.nome) as string,
           logo_url: cfg?.logo_url ?? null,
+          endereco: cfg
+            ? {
+                cep: cfg.cep ?? null,
+                logradouro: cfg.logradouro ?? null,
+                numero: cfg.numero ?? null,
+                bairro: cfg.bairro ?? null,
+                cidade: cfg.cidade ?? null,
+                uf: cfg.uf ?? null,
+              }
+            : null,
         };
       });
     },
@@ -83,7 +106,7 @@ export function useDepositoAtual() {
     } else if (selecionado) {
       setSelecionadoGlobal(null);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-sdeps
   }, [depositos, selecionado, user?.id]);
 
   async function trocar(id: string) {

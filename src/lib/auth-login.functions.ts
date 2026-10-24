@@ -1,16 +1,20 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { mapearCandidatos, type CandidatoLogin, type RespostaLogin } from "./auth-login.shared";
+
+export type { CandidatoLogin, RespostaLogin } from "./auth-login.shared";
 
 /**
  * Resolve um identificador de login (CPF ou celular) para o e-mail sintético
- * usado pela conta de auth. CPF: usa direto. Celular: só funciona para clientes
- * (busca em `clientes` por telefone/whatsapp e exige CPF cadastrado).
+ * usado pela conta de auth. CPF: usa direto. Celular: busca em `clientes` por
+ * telefone/whatsapp. Quando o mesmo celular pertence a mais de um cadastro,
+ * devolve a lista de cadastros para o usuário escolher — nunca bloqueia o acesso.
  */
 export const resolverLoginIdentificador = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({ identificador: z.string().min(1) }),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data }): Promise<RespostaLogin> => {
     const digits = (data.identificador || "").replace(/\D/g, "");
     if (!digits) throw new Error("Informe seu CPF ou celular.");
 
@@ -22,16 +26,14 @@ export const resolverLoginIdentificador = createServerFn({ method: "POST" })
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: rows, error } = await supabaseAdmin
         .from("clientes")
-        .select("cpf")
-        .or(`telefone.eq.${digits},whatsapp.eq.${digits}`)
-        .limit(2);
+        .select("cpf, nome, deposito_id, depositos(nome)")
+        .or(`telefone.eq.${digits},whatsapp.eq.${digits}`);
       if (error) throw new Error(error.message);
-      const validos = (rows ?? []).filter((r: any) => r.cpf);
-      if (validos.length === 0) throw new Error("Celular não encontrado.");
-      if (validos.length > 1) {
-        throw new Error("Mais de um cadastro com esse celular. Use seu CPF.");
-      }
-      return { email: `${validos[0].cpf}@gestao.local` };
+
+      const candidatos = mapearCandidatos(rows ?? []);
+      if (candidatos.length === 0) throw new Error("Celular não encontrado.");
+      if (candidatos.length === 1) return { email: `${candidatos[0].cpf}@gestao.local` };
+      return { candidatos };
     }
 
     throw new Error("CPF ou celular inválido.");

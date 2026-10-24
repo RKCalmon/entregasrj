@@ -1,9 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, Warehouse } from "lucide-react";
+import { ArrowRight, MapPin, Warehouse } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/selecionar-deposito")({
   head: () => ({
@@ -19,7 +23,42 @@ export const Route = createFileRoute("/_authenticated/selecionar-deposito")({
 
 function SelecionarDeposito() {
   const { depositos, depositoId, trocar, isLoading } = useDepositoAtual();
+  const { profile } = useAuth();
   const navigate = useNavigate();
+
+  const cpf = (profile?.cpf ?? "").replace(/\D/g, "");
+
+  // Endereço do cliente (para medir a distância até cada depósito)
+  const { data: cliente } = useQuery({
+    queryKey: ["cliente-endereco-selecao", cpf],
+    enabled: !!cpf,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("clientes")
+        .select("cep, logradouro, numero, bairro, cidade, uf")
+        .eq("cpf", cpf)
+        .limit(1);
+      return (data ?? [])[0] ?? null;
+    },
+  });
+
+  const enderecoCliente = cliente?.logradouro
+    ? {
+        cep: cliente.cep ?? null,
+        logradouro: cliente.logradouro ?? null,
+        numero: cliente.numero ?? null,
+        bairro: cliente.bairro ?? null,
+        cidade: cliente.cidade ?? null,
+        uf: cliente.uf ?? null,
+      }
+    : null;
+
+  // Só clientes com endereço têm distância; a equipe entra direto no depósito.
+  const { distancias, carregando: carregandoDist } = useDistanciasDepositos(
+    enderecoCliente ? (depositos as any) : [],
+    enderecoCliente,
+  );
 
   useEffect(() => {
     if (!isLoading && depositoId && depositos.length === 1) {
@@ -72,7 +111,16 @@ function SelecionarDeposito() {
                   )}
                   <div className="min-w-0">
                     <span className="font-display text-base text-foreground truncate block">{d.nome}</span>
-                    <span className="text-xs text-muted-foreground">Unidade operacional</span>
+                    {distancias[d.id] != null ? (
+                      <span className="flex items-center gap-1 text-xs text-primary">
+                        <MapPin className="h-3 w-3" />
+                        {formatarKm(distancias[d.id]!)} de você
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        {carregandoDist ? "Calculando distância..." : "Unidade operacional"}
+                      </span>
+                    )}
                   </div>
                 </div>
 
