@@ -115,7 +115,8 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
         email_confirm: true,
         user_metadata: {
           nome: data.nome,
-          cpf: data.cpf,
+          cpf: cpf || null,
+          telefone: celular || null,
           role: data.role,
           must_change_password: true,
           deposito_id: depAtual,
@@ -149,7 +150,7 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
       });
 
     await auditar(supabaseAdmin, depAtual, context.userId, "criacao_usuario", "profiles",
-      `Usuário ${data.nome} (CPF ${data.cpf}) cadastrado com perfil ${data.role}.`, userId, { cpf: data.cpf, role: data.role });
+      `Usuário ${data.nome} (${cpf ? `CPF ${cpf}` : `celular ${celular}`}) cadastrado com perfil ${data.role}.`, userId, { cpf: cpf || null, telefone: celular || null, role: data.role });
 
     return { userId };
   });
@@ -193,7 +194,7 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
 
     const { data: depAtual } = await context.supabase.rpc("deposito_atual_usuario");
     await auditar(supabaseAdmin, (depAtual as unknown as string | null) ?? null, context.userId,
-      "reset_senha", "acesso", `Senha do usuário de CPF ${data.cpf} resetada para a senha inicial.`, user.id);
+      "reset_senha", "acesso", `Senha do usuário ${cpf ? `de CPF ${cpf}` : `de celular ${celular}`} resetada para a senha inicial.`, user.id);
 
     return { ok: true };
   });
