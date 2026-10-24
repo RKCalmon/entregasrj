@@ -43,6 +43,51 @@ export const resolverLoginIdentificador = createServerFn({ method: "POST" })
     throw new Error("CPF ou celular inválido.");
   });
 
+const DEFAULT_PASSWORD = "123456";
+
+/**
+ * Garante que o cliente tenha uma conta de auth. Se o cadastro existe mas a
+ * conta nunca foi criada (cadastros antigos ou falhas anteriores), cria agora
+ * com a senha inicial 123456 e troca obrigatória no primeiro acesso.
+ */
+async function garantirContaCliente(supabaseAdmin: any, c: CandidatoLogin) {
+  const email = emailDeIdentificador(c.identificador, c.tipo);
+  const { data: prof } = await supabaseAdmin
+    .from("profiles")
+    .select("id")
+    .eq("email", email)
+    .maybeSingle();
+  if (prof?.id) return;
+
+  const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
+    email,
+    password: DEFAULT_PASSWORD,
+    email_confirm: true,
+    user_metadata: {
+      nome: c.nome || "Cliente",
+      cpf: c.cpf || null,
+      telefone: c.tipo === "telefone" ? c.identificador : null,
+      role: "cliente",
+      must_change_password: true,
+      deposito_id: c.deposito_id,
+    },
+  });
+  if (error && !error.message.toLowerCase().includes("already")) return;
+
+  const userId = created?.user?.id;
+  if (userId && c.deposito_id) {
+    await supabaseAdmin
+      .from("usuario_depositos")
+      .upsert({ user_id: userId, deposito_id: c.deposito_id } as any);
+    await supabaseAdmin
+      .from("user_roles")
+      .upsert({ user_id: userId, role: "cliente" } as any, {
+        onConflict: "user_id,role",
+        ignoreDuplicates: true,
+      });
+  }
+}
+
 function isCpf(cpf: string): boolean {
   if (!/^\d{11}$/.test(cpf)) return false;
   if (/^(\d)\1+$/.test(cpf)) return false;
