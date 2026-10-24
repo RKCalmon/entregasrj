@@ -20,8 +20,8 @@ import { emitirNfce } from "@/lib/nfce.functions";
 import { appMessage } from "@/components/AppMessage";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { printThermal, row, center, sep, money } from "@/lib/thermalPrint";
-import { useState } from "react";
+import { printThermalHtml, thermalReceiptStyles, money } from "@/lib/thermalPrint";
+import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 
@@ -40,6 +40,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
   const navigate = useNavigate();
   const qc = useQueryClient();
   const emitirNfceFn = useServerFn(emitirNfce);
+  const receiptRef = useRef<HTMLDivElement>(null);
   const [askSegundaVia, setAskSegundaVia] = useState(false);
   const [emitindo, setEmitindo] = useState(false);
   const nfceOn = !!(empresa as any)?.nfce_habilitado;
@@ -48,10 +49,11 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
     queryKey: ["recibo", vendaId],
     enabled: !!vendaId,
     queryFn: async () => {
+      if (!vendaId) return null;
       const { data } = await supabase
         .from("vendas")
         .select("*, cliente:clientes(nome, cpf, telefone), itens:venda_itens(*, produto:produtos(descricao, codigo)), entrega:entregas(*, entregador:funcionarios(nome))")
-        .eq("id", vendaId!)
+        .eq("id", vendaId)
         .maybeSingle();
       return data;
     },
@@ -67,76 +69,13 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
     ? [entrega.logradouro, entrega.numero, entrega.complemento, entrega.bairro, entrega.cidade, entrega.uf].filter(Boolean).join(", ")
     : "";
 
-  function buildLines(): string[] {
-    const lines: string[] = [];
-    const nome = empresa?.nome_fantasia || empresa?.razao_social || "Empresa";
-    lines.push(center(nome.toUpperCase()));
-    if (empresa?.cnpj) lines.push(center(`CNPJ ${empresa.cnpj}`));
-    const end = enderecoLinha(empresa as any);
-    if (end) lines.push(center(end));
-    if (empresa?.telefone) lines.push(center(`Tel: ${empresa.telefone}`));
-    lines.push(sep("="));
-    lines.push(center("CUPOM NAO FISCAL"));
-    lines.push(center(`Venda nº ${v.numero} - ${String(v.tipo).toUpperCase()}`));
-    if (v.finalizada_em) lines.push(center(format(new Date(v.finalizada_em), "dd/MM/yyyy HH:mm", { locale: ptBR })));
-    if (v.cliente?.nome) lines.push(row("Cliente:", v.cliente.nome));
-    lines.push(sep("-"));
-    lines.push(row("ITEM", "QTD x UNIT          TOTAL"));
-    lines.push(sep("-"));
-    for (const i of (v.itens ?? []) as any[]) {
-      const desc = (i.produto?.descricao ?? "").toString();
-      const qtd = Number(i.quantidade);
-      const unit = Number(i.preco_unitario);
-      const tot = qtd * unit;
-      const right = `${qtd}x ${money(unit)}   ${money(tot)}`;
-      if (desc.length + right.length + 1 > 80) {
-        lines.push(desc);
-        lines.push(row("", right));
-      } else {
-        lines.push(row(desc, right));
-      }
-    }
-    lines.push(sep("-"));
-    lines.push(row("Subtotal:", money(Number(v.subtotal ?? 0))));
-    if (Number(v.desconto ?? 0) > 0) lines.push(row("Desconto:", "-" + money(Number(v.desconto))));
-    if (Number(v.taxa_entrega ?? 0) > 0) lines.push(row("Taxa entrega:", money(Number(v.taxa_entrega))));
-    lines.push(row("TOTAL:", money(Number(v.total ?? 0))));
-    if (taxaServico) {
-      const tx = taxaServicoValor;
-      lines.push(row("Taxa de serviço - 10%:", money(tx)));
-      lines.push(row("Total + Taxa de serviço:", money(Number(v.total ?? 0) + tx)));
-    }
-    lines.push(row("Pagamento:", String(v.forma_pagamento ?? "").toUpperCase()));
-    if (String(v.forma_pagamento) === "dinheiro" && Number(v.valor_recebido ?? 0) > 0) {
-      const recebido = Number(v.valor_recebido);
-      const troco = Math.max(0, recebido - Number(v.total ?? 0));
-      lines.push(row("Valor recebido:", money(recebido)));
-      lines.push(row("Troco:", money(troco)));
-    }
-    if (isEntrega) {
-      lines.push("");
-      lines.push(sep("="));
-      lines.push(center("INFORMACOES DA ENTREGA"));
-      lines.push(sep("="));
-      lines.push(row("Cliente:", v?.cliente?.nome || entrega.destinatario || "—"));
-      if (enderecoEntrega) lines.push(row("Endereço:", enderecoEntrega));
-      const tel = entrega.telefone || v?.cliente?.telefone;
-      if (tel) lines.push(row("Telefone:", tel));
-      if (entrega.referencia) lines.push(row("Ponto de Referência:", entrega.referencia));
-      lines.push("");
-      lines.push(`Entrega realizada por ${entrega.entregador?.nome || "—"}.`);
-    }
-    lines.push("");
-    lines.push(center("*** Obrigado pela preferência ***"));
-    return lines;
-  }
-
   function imprimir() {
     if (!v) return;
-    const lines = buildLines();
+    const content = receiptRef.current?.outerHTML;
+    if (!content) return;
     const titulo = `Cupom ${v.numero}`;
     if (isEntrega) {
-      printThermal(lines, titulo);
+      printThermalHtml(content, titulo);
       setAskSegundaVia(true);
       return;
     }
@@ -145,11 +84,11 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
       // a janela de impressão congela a página e prenderia o cupom na tela.
       flushSync(() => onClose());
       requestAnimationFrame(() =>
-        requestAnimationFrame(() => setTimeout(() => printThermal(lines, titulo), 50)),
+        requestAnimationFrame(() => setTimeout(() => printThermalHtml(content, titulo), 50)),
       );
       return;
     }
-    printThermal(lines, titulo);
+    printThermalHtml(content, titulo);
   }
 
   async function emitirNota() {
@@ -176,7 +115,8 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
   function finalizarFluxoEntrega(comSegundaVia: boolean) {
     setAskSegundaVia(false);
     if (comSegundaVia) {
-      printThermal(buildLines(), `Cupom ${v.numero} - Via Entregador`);
+      const content = receiptRef.current?.outerHTML;
+      if (content) printThermalHtml(content, `Cupom ${v.numero} - Via Entregador`);
     }
     onClose();
     navigate({ to: "/pdv", search: { nova: true } });
@@ -190,39 +130,41 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
       {vendaId && (
       <Dialog open onOpenChange={(v) => !v && onClose()}>
         <DialogContent className="max-w-sm p-0 max-h-[95vh] flex flex-col gap-0">
-          <div className="p-2 bg-white text-black font-mono text-[11px] leading-tight overflow-y-auto" id="recibo-print">
-            <div className="text-center mb-1">
-              {empresa?.logo_url && <img src={empresa.logo_url} className="h-10 mx-auto mb-0.5 object-contain" alt="logo" />}
-              <p className="font-bold text-xs">{empresa?.nome_fantasia || empresa?.razao_social || "Empresa"}</p>
-              {empresa?.cnpj && <p>CNPJ {empresa.cnpj}</p>}
-              <p>{enderecoLinha(empresa as any)}</p>
-              {empresa?.telefone && <p>Tel: {empresa.telefone}</p>}
+          <style>{thermalReceiptStyles}</style>
+          <div className="overflow-y-auto p-2">
+          <div ref={receiptRef} className="thermal-receipt" id="recibo-print">
+            <div className="receipt-center">
+              {empresa?.logo_url && <img src={empresa.logo_url} className="receipt-logo" alt="Logomarca do depósito" />}
+              <p className="receipt-heading">{empresa?.nome_fantasia || empresa?.razao_social || "Empresa"}</p>
+              {empresa?.cnpj && <p className="receipt-detail">CNPJ {empresa.cnpj}</p>}
+              <p className="receipt-detail">{enderecoLinha(empresa as any)}</p>
+              {empresa?.telefone && <p className="receipt-detail">Tel: {empresa.telefone}</p>}
             </div>
-            <div className="border-t border-dashed border-black pt-1 mb-1 text-center">
-              <p className="font-bold">CUPOM NÃO FISCAL</p>
+            <div className="receipt-section receipt-center">
+              <p className="receipt-heading">CUPO NÃO FISCAL</p>
               <p>Venda nº {(venda as any)?.numero} · {(venda as any)?.tipo}</p>
               {(venda as any)?.finalizada_em && (
                 <p>{format(new Date((venda as any).finalizada_em), "dd/MM/yyyy HH:mm", { locale: ptBR })}</p>
               )}
               {(venda as any)?.cliente?.nome && <p>Cliente: {(venda as any).cliente.nome}</p>}
             </div>
-            <div className="border-t border-dashed border-black pt-1">
+            <div className="receipt-section">
               <table className="w-full">
                 <thead>
-                  <tr className="border-b border-dashed border-black"><th className="text-left">Item</th><th className="text-right">Qtd</th><th className="text-right">Total</th></tr>
+                  <tr ><th className="text-left">Item</th><th className="text-right">Qtd</th><th className="text-right">Total</th></tr>
                 </thead>
                 <tbody>
                   {((venda as any)?.itens ?? []).map((i: any) => (
                     <tr key={i.id}>
                       <td>{i.produto?.descricao}</td>
-                      <td className="text-right whitespace-nowrap">{Number(i.quantidade)}x{fmt(Number(i.preco_unitario))}</td>
-                      <td className="text-right whitespace-nowrap">{fmt(Number(i.quantidade) * Number(i.preco_unitario))}</td>
+                      <td className="text-right">{Number(i.quantidade)}x{fmt(Number(i.preco_unitario))}</td>
+                      <td className="text-right">{fmt(Number(i.quantidade) * Number(i.preco_unitario))}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-dashed border-black pt-1 mt-1">
+            <div className="receipt-section">
               <Row k="Subtotal" v={fmt(Number((venda as any)?.subtotal ?? 0))} />
               {Number((venda as any)?.desconto ?? 0) > 0 && <Row k="Desconto" v={"-" + fmt(Number((venda as any).desconto))} />}
               {Number((venda as any)?.taxa_entrega ?? 0) > 0 && <Row k="Taxa entrega" v={fmt(Number((venda as any).taxa_entrega))} />}
@@ -242,7 +184,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
               )}
             </div>
             {isEntrega && (
-              <div className="border-t border-dashed border-black pt-1 mt-1">
+              <div className="receipt-section">
                 <p className="font-bold text-center">INFORMAÇÕES DA ENTREGA</p>
                 <p>Cliente: {v?.cliente?.nome || entrega.destinatario}</p>
                 {enderecoEntrega && <p>Endereço: {enderecoEntrega}</p>}
@@ -251,7 +193,12 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
                 <p>Entrega realizada por {entrega.entregador?.nome || "—"}.</p>
               </div>
             )}
-            <p className="text-center mt-1">*** Obrigado pela preferência ***</p>
+            <div className="receipt-footer">
+              <p>*** Obrigado pela preferência ***</p>
+              <p className="receipt-heading">Power Sys – Sistemas para gestão de depósitos e Bares</p>
+              <p>21 98887-5050</p>
+            </div>
+          </div>
           </div>
           <div className="p-2 border-t flex gap-2 shrink-0">
             <Button variant="outline" onClick={onClose} className="flex-1" size="sm">Fechar</Button>
@@ -284,6 +231,6 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
   );
 }
 
-function Row({ k, v, bold }: { k: string; v: string; bold?: boolean }) {
-  return <div className={`flex justify-between ${bold ? "font-bold text-sm" : ""}`}><span>{k}</span><span>{v}</span></div>;
+function Row({ k, v }: { k: string; v: string; bold?: boolean }) {
+  return <div className="receipt-row"><span>{k}</span><span>{v}</span></div>;
 }
