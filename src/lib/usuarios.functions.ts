@@ -159,6 +159,9 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
 
 /**
  * Reseta a senha do usuário para a padrão 123456 e força troca no próximo login.
+ * O cliente tem sempre a mesma senha no sistema todo: o reset alcança todas as
+ * contas ligadas à mesma pessoa (pelo CPF e pelos celulares dos cadastros dela
+ * em qualquer depósito).
  */
 export const resetarSenhaUsuario = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -173,31 +176,61 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
     const cpf = (data.cpf ?? "").replace(/\D/g, "");
     const celular = (data.telefone ?? "").replace(/\D/g, "");
     if (!cpf && celular.length < 10) throw new Error("Informe o CPF ou o celular do usuário.");
-    const email = emailDeIdentificador(cpf || celular, cpf ? "cpf" : "telefone");
+
+    // Reúne todos os identificadores da pessoa: o CPF/celular informado mais
+    // os CPFs e celulares de todos os cadastros dela em qualquer depósito.
+    const cpfs = new Set<string>();
+    const celulares = new Set<string>();
+    if (cpf) cpfs.add(cpf);
+    if (celular.length >= 10) celulares.add(celular);
+
+    const filtros: string[] = [];
+    if (cpf) filtros.push(`cpf.eq.${cpf}`);
+    if (celular.length >= 10) filtros.push(`telefone.eq.${celular}`, `whatsapp.eq.${celular}`);
+    const { data: cadastros } = await supabaseAdmin
+      .from("clientes")
+      .select("cpf, telefone, whatsapp")
+      .or(filtros.join(","));
+    for (const row of cadastros ?? []) {
+      const c = String(row.cpf ?? "").replace(/\D/g, "");
+      if (c.length === 11) cpfs.add(c);
+      for (const v of [row.telefone, row.whatsapp]) {
+        const d = String(v ?? "").replace(/\D/g, "");
+        if (d.length >= 10) celulares.add(d);
+      }
+    }
+
+    const emails = new Set<string>([
+      ...[...cpfs].map((c) => emailDeIdentificador(c, "cpf")),
+      ...[...celulares].map((t) => emailDeIdentificador(t, "telefone")),
+    ]);
+
     const { data: list, error: listErr } = await supabaseAdmin.auth.admin.listUsers({
       page: 1,
-      perPage: 200,
+      perPage: 1000,
     });
     if (listErr) throw new Error(listErr.message);
-    const user = list.users.find((u) => u.email?.toLowerCase() === email);
-    if (!user) throw new Error("Usuário não possui conta de acesso.");
+    const usuarios = list.users.filter((u) => u.email && emails.has(u.email.toLowerCase()));
+    if (!usuarios.length) throw new Error("Usuário não possui conta de acesso.");
 
-    const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
-      password: DEFAULT_PASSWORD,
-    });
-    if (updErr) throw new Error(updErr.message);
+    for (const user of usuarios) {
+      const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
+        password: DEFAULT_PASSWORD,
+      });
+      if (updErr) throw new Error(updErr.message);
 
-    const { error: profErr } = await supabaseAdmin
-      .from("profiles")
-      .update({ must_change_password: true })
-      .eq("id", user.id);
-    if (profErr) throw new Error(profErr.message);
+      const { error: profErr } = await supabaseAdmin
+        .from("profiles")
+        .update({ must_change_password: true })
+        .eq("id", user.id);
+      if (profErr) throw new Error(profErr.message);
+    }
 
     const { data: depAtual } = await context.supabase.rpc("deposito_atual_usuario");
     await auditar(supabaseAdmin, (depAtual as unknown as string | null) ?? null, context.userId,
-      "reset_senha", "acesso", `Senha do usuário ${cpf ? `de CPF ${cpf}` : `de celular ${celular}`} resetada para a senha inicial.`, user.id);
+      "reset_senha", "acesso", `Senha do usuário ${cpf ? `de CPF ${cpf}` : `de celular ${celular}`} resetada para a senha inicial em todos os depósitos.`, usuarios[0].id);
 
-    return { ok: true };
+    return { ok: true, contas: usuarios.length };
   });
 
 /**
