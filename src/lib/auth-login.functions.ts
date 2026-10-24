@@ -33,6 +33,9 @@ export const resolverLoginIdentificador = createServerFn({ method: "POST" })
 
       const candidatos = mapearCandidatos(rows ?? []);
       if (candidatos.length === 0) throw new Error("Celular não encontrado.");
+      // Garante que todo cliente cadastrado tenha conta de acesso — cadastros
+      // antigos ou incompletos são provisionados aqui com a senha inicial 123456.
+      for (const c of candidatos) await garantirContaCliente(supabaseAdmin, c);
       if (candidatos.length === 1) return { email: emailDeIdentificador(candidatos[0].identificador, candidatos[0].tipo) };
       return { candidatos };
     }
