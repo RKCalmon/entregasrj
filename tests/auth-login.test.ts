@@ -27,6 +27,7 @@ test("cliente sem CPF é identificado pelo celular e não colide com CPF", () =>
   ]);
   expect(candidatos.length).toBe(1);
   expect(candidatos[0].identificador).toBe("21999891560");
-  expect(emailDeIdentificador("21999891560")).toBe("tel21999891560@gestao.local");
-  expect(emailDeIdentificador("20071329749")).toBe("20071329749@gestao.local");
+  expect(candidatos[0].tipo).toBe("telefone");
+  expect(emailDeIdentificador("21999891560", "telefone")).toBe("tel21999891560@gestao.local");
+  expect(emailDeIdentificador("20071329749", "cpf")).toBe("20071329749@gestao.local");
 });
