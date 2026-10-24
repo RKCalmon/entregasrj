@@ -10,6 +10,33 @@ async function assertAdminOrManager(supabase: any, userId: string) {
   if (!data) throw new Error("Acesso negado: apenas Diretor ou Gerente.");
 }
 
+/** Registra na auditoria ações feitas com acesso privilegiado (sem sessão do usuário no banco). */
+async function auditar(
+  supabaseAdmin: any,
+  depositoId: string | null,
+  userId: string,
+  acao: string,
+  entidade: string,
+  descricao: string,
+  registroId?: string | null,
+  detalhes?: Record<string, unknown>,
+) {
+  try {
+    await supabaseAdmin.rpc("registrar_auditoria", {
+      _deposito_id: depositoId,
+      _user_id: userId,
+      _acao: acao,
+      _entidade: entidade,
+      _descricao: descricao,
+      _registro_id: registroId ?? null,
+      _valor: null,
+      _detalhes: detalhes ?? null,
+    });
+  } catch {
+    // Auditoria nunca deve impedir a operação principal.
+  }
+}
+
 /**
  * Permite Diretor/Gerente (qualquer role) ou Caixa (apenas role 'staff' ou 'cliente').
  * Caixa = funcionário cujo cargo se chama "Caixa".
@@ -106,6 +133,9 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
         ignoreDuplicates: true,
       });
 
+    await auditar(supabaseAdmin, depAtual, context.userId, "criacao_usuario", "profiles",
+      `Usuário ${data.nome} (CPF ${data.cpf}) cadastrado com perfil ${data.role}.`, userId, { cpf: data.cpf, role: data.role });
+
     return { userId };
   });
 
@@ -139,6 +169,11 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
       .update({ must_change_password: true })
       .eq("id", user.id);
     if (profErr) throw new Error(profErr.message);
+
+    const { data: depAtual } = await context.supabase.rpc("deposito_atual_usuario");
+    await auditar(supabaseAdmin, (depAtual as unknown as string | null) ?? null, context.userId,
+      "reset_senha", "acesso", `Senha do usuário de CPF ${data.cpf} resetada para a senha inicial.`, user.id);
+
     return { ok: true };
   });
 
@@ -175,6 +210,11 @@ export const trocarSenhaPropria = createServerFn({ method: "POST" })
       .update({ must_change_password: false })
       .eq("id", userId);
     if (profErr) throw new Error(profErr.message);
+
+    const { data: depAtual } = await supabase.rpc("deposito_atual_usuario");
+    await auditar(supabaseAdmin, (depAtual as unknown as string | null) ?? null, userId,
+      "troca_senha", "acesso", "Usuário alterou a própria senha.", userId);
+
     return { ok: true };
   });
 
@@ -236,5 +276,11 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
         }
       }
     }
+
+    const alvo = data.funcionarioId ? "funcionário" : data.clienteId ? "cliente" : "usuário";
+    await auditar(supabaseAdmin, depId, context.userId, "exclusao_usuario", "profiles",
+      `Cadastro de ${alvo}${data.cpf ? ` (CPF ${data.cpf})` : ""} excluído deste depósito.`,
+      data.funcionarioId ?? data.clienteId ?? null, { cpf: data.cpf ?? null });
+
     return { ok: true };
   });
