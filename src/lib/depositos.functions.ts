@@ -180,3 +180,58 @@ export const alterarStatusDeposito = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+/**
+ * Vincula o usuário a todos os depósitos onde ele aparece como cliente — pelo
+ * mesmo CPF ou pelo mesmo celular/WhatsApp de um cadastro dele — e devolve os
+ * ids. Assim quem é cliente em mais de um depósito vê a lista completa ao entrar,
+ * sem precisar se cadastrar de novo em cada unidade.
+ */
+export const sincronizarDepositosCliente = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: perfil } = await context.supabase
+      .from("profiles")
+      .select("cpf")
+      .eq("id", context.userId)
+      .maybeSingle();
+    const cpf = String(perfil?.cpf ?? "").replace(/\D/g, "");
+    if (cpf.length !== 11) return { depositos: [] as string[] };
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: porCpf, error } = await supabaseAdmin
+      .from("clientes")
+      .select("deposito_id, telefone, whatsapp")
+      .eq("cpf", cpf);
+    if (error) throw new Error(error.message);
+
+    const ids = new Set<string>((porCpf ?? []).map((r: any) => String(r.deposito_id)));
+
+    // Um mesmo cliente pode usar celulares diferentes em depósitos diferentes:
+    // reunimos os números dos cadastros dele e procuramos os demais depósitos.
+    const celulares = new Set<string>();
+    for (const r of porCpf ?? []) {
+      for (const valor of [r.telefone, r.whatsapp]) {
+        const digitos = String(valor ?? "").replace(/\D/g, "");
+        if (digitos.length >= 10) celulares.add(digitos);
+      }
+    }
+
+    if (celulares.size) {
+      const filtro = [...celulares].flatMap((c) => [`telefone.eq.${c}`, `whatsapp.eq.${c}`]).join(",");
+      const { data: porCelular } = await supabaseAdmin
+        .from("clientes")
+        .select("deposito_id")
+        .or(filtro);
+      for (const r of porCelular ?? []) ids.add(String(r.deposito_id));
+    }
+
+    const lista = [...ids].filter(Boolean);
+    if (lista.length) {
+      await supabaseAdmin
+        .from("usuario_depositos")
+        .upsert(lista.map((deposito_id) => ({ user_id: context.userId, deposito_id })) as any);
+    }
+    return { depositos: lista };
+  });
