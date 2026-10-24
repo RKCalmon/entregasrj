@@ -1,4 +1,6 @@
 export type CandidatoLogin = {
+  /** CPF (11 dígitos) ou celular (10-11 dígitos) que identifica a conta de acesso. */
+  identificador: string;
   cpf: string;
   nome: string;
   deposito_id: string;
@@ -11,23 +13,34 @@ export type RespostaLogin = {
   candidatos?: CandidatoLogin[];
 };
 
+/** Monta o e-mail sintético da conta de auth a partir do identificador (CPF ou celular). */
+export function emailDeIdentificador(identificador: string): string {
+  const d = identificador.replace(/\D/g, "");
+  return d.length === 11 ? `${d}@gestao.local` : `tel${d}@gestao.local`;
+}
+
 /**
- * Agrupa os cadastros de um mesmo celular por CPF.
+ * Agrupa os cadastros de um mesmo celular por identificador de acesso
+ * (CPF quando informado, celular quando o cliente não tem CPF).
  * Um cliente cadastrado em mais de um depósito aparece uma única vez; quando o
  * celular pertence a pessoas diferentes, todas viram opções de escolha — o
  * acesso nunca é bloqueado por isso.
  */
 export function mapearCandidatos(rows: Array<Record<string, unknown>>): CandidatoLogin[] {
-  const porCpf = new Map<string, CandidatoLogin>();
+  const porIdent = new Map<string, CandidatoLogin>();
   for (const row of rows) {
     const cpf = String(row.cpf ?? "").replace(/\D/g, "");
-    if (!cpf || porCpf.has(cpf)) continue;
-    porCpf.set(cpf, {
+    const telefone = String(row.telefone ?? "").replace(/\D/g, "");
+    const whatsapp = String(row.whatsapp ?? "").replace(/\D/g, "");
+    const identificador = cpf || telefone || whatsapp;
+    if (!identificador || porIdent.has(identificador)) continue;
+    porIdent.set(identificador, {
+      identificador,
       cpf,
       nome: String(row.nome ?? ""),
       deposito_id: String(row.deposito_id ?? ""),
       deposito_nome: String((row.depositos as { nome?: string } | null)?.nome ?? ""),
     });
   }
-  return [...porCpf.values()];
+  return [...porIdent.values()];
 }
