@@ -111,13 +111,11 @@ export function AppSidebar() {
       <SidebarHeader className="border-b border-sidebar-border">
         <div className="flex items-center gap-3 px-2 py-3">
           {empresa?.logo_url ? (
-            <img src={empresa.logo_url} alt={empresaNome} className="h-10 w-10 rounded-md object-contain bg-foreground border border-sidebar-border shrink-0" />
-          ) : (
-            <div
-              className="h-10 w-10 rounded-md flex items-center justify-center bg-primary text-primary-foreground shadow-elegant shrink-0"
-            >
-              <Beer className="h-5 w-5" />
-            </div>
+            <img
+              src={empresa?.logo_url || logoEntregas.url}
+              alt={empresaNome}
+              className="h-10 w-10 rounded-md object-contain bg-foreground border border-sidebar-border shrink-0"
+            />
           )}
           {!collapsed && (
             <div className="leading-tight min-w-0">
