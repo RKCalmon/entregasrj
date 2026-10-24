@@ -67,8 +67,8 @@ export const applyCashCorrection = createServerFn({ method: "POST" }).middleware
         _acao: "correcao_caixa",
         _entidade: "caixa_movimentos",
         _descricao: `Correção autorizada no caixa aplicada. Motivo: ${data.motivo}`,
-        _registro_id: null,
-        _valor: null,
+        _registro_id: undefined,
+        _valor: undefined,
         _detalhes: { motivo: data.motivo, dados: data.dados },
       });
     } catch {
