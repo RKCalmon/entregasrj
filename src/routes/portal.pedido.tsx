@@ -122,7 +122,7 @@ function FazerPedido() {
 
   const [cart, setCart] = useState<Record<string, CartItem>>({});
   const [view, setView] = useState<View>({ kind: "categorias" });
-  const [temperatura, setTemperatura] = useState<"sem_gelo" | "gelada" | null>(null);
+  const [tagAtual, setTagAtual] = useState<{ nome: string; modo_preco: string } | null>(null);
   const [formaPagto, setFormaPagto] = useState<string>("");
   const [trocoPara, setTrocoPara] = useState<string>("");
 
@@ -190,6 +190,14 @@ function FazerPedido() {
   const produtos: Prod[] = (dadosPublicos?.produtos ?? []) as Prod[];
   const categorias: Cat[] = (dadosPublicos?.categorias ?? []) as Cat[];
   const subcategorias: Sub[] = (dadosPublicos?.subcategorias ?? []) as Sub[];
+  const tags: Array<{ id: string; nome: string; modo_preco: string }> =
+    ((dadosPublicos as any)?.tags ?? []) as Array<{ id: string; nome: string; modo_preco: string }>;
+  const tagsBotoes = tags.length > 0
+    ? tags
+    : [
+        { id: "sem_gelo", nome: "BEBIDAS SEM GELO", modo_preco: "deposito" },
+        { id: "gelada", nome: "BEBIDAS GELADAS", modo_preco: "loja" },
+      ];
   const taxaEntrega = Number(dadosPublicos?.taxaEntrega ?? 0);
   const distanciaMaximaKm = Number(dadosPublicos?.distanciaMaximaKm ?? 0);
   const enderecoDeposito = dadosPublicos?.enderecoDeposito ?? null;
@@ -304,7 +312,7 @@ function FazerPedido() {
   const totalItens = Object.values(cart).reduce((s, i) => s + i.qtd, 0);
 
   function precoDe(p: Prod) {
-    if (temperatura === "gelada") return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda);
+    if (tagAtual?.modo_preco === "loja") return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda);
     return Number(p.preco_venda) > 0 ? Number(p.preco_venda) : Number(p.preco_loja);
   }
 
