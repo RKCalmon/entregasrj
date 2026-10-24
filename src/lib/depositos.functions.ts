@@ -196,15 +196,30 @@ export const sincronizarDepositosCliente = createServerFn({ method: "POST" })
       .eq("id", context.userId)
       .maybeSingle();
     const cpf = String(perfil?.cpf ?? "").replace(/\D/g, "");
-    if (cpf.length !== 11) return { depositos: [] as string[] };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: porCpf, error } = await supabaseAdmin
-      .from("clientes")
-      .select("deposito_id, telefone, whatsapp")
-      .eq("cpf", cpf);
-    if (error) throw new Error(error.message);
+    let porCpf: Array<Record<string, unknown>> = [];
+
+    if (cpf.length === 11) {
+      const { data, error } = await supabaseAdmin
+        .from("clientes")
+        .select("deposito_id, telefone, whatsapp")
+        .eq("cpf", cpf);
+      if (error) throw new Error(error.message);
+      porCpf = data ?? [];
+    } else {
+      // Cliente sem CPF: a conta é identificada pelo celular (email tel<celular>@gestao.local)
+      const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(context.userId);
+      const celular = String(authUser?.user?.email ?? "").match(/^tel(\d{10,11})@gestao\.local$/)?.[1] ?? "";
+      if (!celular) return { depositos: [] as string[] };
+      const { data, error } = await supabaseAdmin
+        .from("clientes")
+        .select("deposito_id, telefone, whatsapp")
+        .or(`telefone.eq.${celular},whatsapp.eq.${celular}`);
+      if (error) throw new Error(error.message);
+      porCpf = data ?? [];
+    }
 
     const ids = new Set<string>((porCpf ?? []).map((r: any) => String(r.deposito_id)));
 

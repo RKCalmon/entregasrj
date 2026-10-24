@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { emailDeIdentificador } from "./auth-login.shared";
 
 const DEFAULT_PASSWORD = "123456";
 

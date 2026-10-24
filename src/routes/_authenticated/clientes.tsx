@@ -175,12 +175,13 @@ function ClientesPage() {
 
     if (error) return toast.error(error.message);
 
-    // Cria conta de acesso com senha padrão 123456 (somente novos cadastros com CPF)
-    if (!editId && payload.cpf) {
+    // Cria conta de acesso com senha padrão 123456 (CPF ou, sem CPF, o celular)
+    const acessoCelular = payload.telefone || payload.whatsapp;
+    if (!editId && (payload.cpf || acessoCelular)) {
       try {
-        await criarAuth({ data: { cpf: payload.cpf, nome: payload.nome, role: "cliente" } });
+        await criarAuth({ data: { cpf: payload.cpf || undefined, telefone: acessoCelular || undefined, nome: payload.nome, role: "cliente" } });
         toast.success("Cliente cadastrado", {
-          description: "Senha inicial: 123456 — o cliente deverá trocá-la no primeiro acesso.",
+          description: `Senha inicial: 123456 — o cliente entra com ${payload.cpf ? "o CPF" : "o celular"} e deverá trocá-la no primeiro acesso.`,
           duration: 8000,
         });
       } catch (e: any) {
@@ -194,10 +195,11 @@ function ClientesPage() {
   }
 
   async function reset(c: Cliente) {
-    if (!c.cpf) return toast.error("Cliente sem CPF, não há conta para resetar.");
+    const celular = onlyDigits(c.telefone ?? "") || onlyDigits(c.whatsapp ?? "");
+    if (!c.cpf && celular.length < 10) return toast.error("Cliente sem CPF e sem celular, não há conta para resetar.");
     if (!confirm(`Resetar senha de ${c.nome} para 123456?`)) return;
     try {
-      await resetSenha({ data: { cpf: c.cpf } });
+      await resetSenha({ data: { cpf: c.cpf || undefined, telefone: celular || undefined } });
       toast.success("Senha resetada para 123456");
     } catch (e: any) {
       toast.error(e.message);
