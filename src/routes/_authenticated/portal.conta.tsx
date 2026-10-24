@@ -17,23 +17,14 @@ const fmt = (n: number) =>
 
 function MinhaConta() {
   const { user } = useAuth();
+  const { depositoId } = useDepositoAtual();
 
   const { data, isLoading } = useQuery({
-    queryKey: ["minha-conta", user?.id],
+    queryKey: ["minha-conta", user?.id, depositoId],
     enabled: !!user?.id,
     queryFn: async () => {
-      const { data: prof } = await supabase
-        .from("profiles")
-        .select("cpf")
-        .eq("id", user!.id)
-        .maybeSingle();
-      if (!prof?.cpf) return { lancamentos: [] as any[] };
-      const { data: cli } = await supabase
-        .from("clientes")
-        .select("id")
-        .eq("cpf", prof.cpf)
-        .maybeSingle();
-      if (!cli) return { lancamentos: [] as any[] };
+      const cli = await buscarClienteDoUsuario(user!.id, user!.email, "id", depositoId);
+      if (!cli?.id) return { lancamentos: [] as any[] };
       const { data: lanc } = await supabase
         .from("cliente_lancamentos")
         .select("id, tipo, valor, descricao, forma_pagamento, created_at")

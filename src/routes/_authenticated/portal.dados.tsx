@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCPF, formatPhone } from "@/lib/validators";
 import { BackToPortal } from "@/components/BackToPortal";
@@ -13,24 +14,12 @@ export const Route = createFileRoute("/_authenticated/portal/dados")({
 
 function MeusDados() {
   const { user } = useAuth();
+  const { depositoId } = useDepositoAtual();
 
   const { data: cliente, isLoading } = useQuery({
-    queryKey: ["meu-cliente", user?.id],
+    queryKey: ["meu-cliente", user?.id, depositoId],
     enabled: !!user?.id,
-    queryFn: async () => {
-      const { data: prof } = await supabase
-        .from("profiles")
-        .select("cpf, nome, email")
-        .eq("id", user!.id)
-        .maybeSingle();
-      if (!prof?.cpf) return null;
-      const { data } = await supabase
-        .from("clientes")
-        .select("*")
-        .eq("cpf", prof.cpf)
-        .maybeSingle();
-      return data ?? { nome: prof.nome, cpf: prof.cpf, email: prof.email };
-    },
+    queryFn: () => buscarClienteDoUsuario(user!.id, user!.email, "*", depositoId),
   });
 
   if (isLoading) return <p className="text-sm text-muted-foreground">Carregando...</p>;
