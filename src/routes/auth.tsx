@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, MapPin, UserPlus } from "lucide-react";
 import { PasswordInput } from "@/components/PasswordInput";
 import logoEntregas from "@/assets/logo-entregas-preta-fundo-transparente.png.asset.json";
@@ -60,6 +60,7 @@ function AuthPage() {
   }>>([]);
   const [marca, setMarca] = useState<{ nome: string; logo_url: string | null; slogan: string | null } | null>(null);
   const dadosPublicos = useServerFn(listarPortalPedidoDados);
+  const depListRef = useRef<HTMLDivElement>(null);
 
   // Slug do depósito informado no link (?d=slug) — o cadastro vai para ele
   useEffect(() => {
@@ -162,7 +163,11 @@ function AuthPage() {
     if (!cad.cpf && onlyDigits(cad.telefone).length < 10 && onlyDigits(cad.whatsapp).length < 10) {
       return appMessage.error("Informe um celular (DDD + número) para o seu acesso.");
     }
-    if (!linkSlug && depositos.length > 1 && !depSlug) return appMessage.error("Selecione o depósito onde deseja se cadastrar.");
+    if (!linkSlug && depositos.length > 1 && !depSlug) {
+      // Mantém o cadastro aberto com os dados digitados e leva o cliente até a lista de depósitos.
+      depListRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return appMessage.error("Selecione o depósito onde deseja se cadastrar.");
+    }
     setSavingCad(true);
     try {
       const res: any = await cadastrar({
@@ -287,7 +292,12 @@ function AuthPage() {
       </div>
 
       <Dialog open={openCadastro} onOpenChange={setOpenCadastro}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent
+          className="max-w-2xl max-h-[90vh] overflow-y-auto"
+          onPointerDownOutside={(e) => e.preventDefault()}
+          onInteractOutside={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => e.preventDefault()}
+        >
           <DialogHeader>
             <DialogTitle>Novo cliente</DialogTitle>
           </DialogHeader>
@@ -304,7 +314,7 @@ function AuthPage() {
                 </p>
               </div>
             ) : depositos.length > 1 ? (
-              <div className="space-y-2">
+              <div className="space-y-2" ref={depListRef}>
                 <Label>Depósito *</Label>
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                   {depositosOrdenados.map((d) => (
