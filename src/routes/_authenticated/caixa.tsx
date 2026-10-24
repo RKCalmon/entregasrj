@@ -27,7 +27,14 @@ import { CurrencyInput } from "@/components/CurrencyInput";
 import { ptBR } from "date-fns/locale";
 
 export const Route = createFileRoute("/_authenticated/caixa")({
-  head: () => ({ meta: [{ title: "Caixa — Gestão Total" }] }),
+  head: () => ({ meta: [
+    { title: "Caixa — Gestão Total" },
+    { name: "description", content: "Controle do caixa do depósito, movimentos e relatórios de fechamento." },
+    { property: "og:title", content: "Caixa — Gestão Total" },
+    { property: "og:description", content: "Controle do caixa do depósito, movimentos e relatórios de fechamento." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: CaixaPage,
 });
 
