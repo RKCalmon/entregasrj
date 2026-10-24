@@ -6,6 +6,6 @@
 
 # Correções autorizadas no caixa
 
-- [ ] Incluir editar/excluir e seleção do responsável com senha.
-- [ ] Aplicar correções atômicas em vendas, caixa, estoque e fiado, mantendo auditoria e isolamento.
-- [ ] Testar permissões, recálculos e fluxo na tela.
+- [x] Incluir editar/excluir e seleção do responsável com senha.
+- [x] Aplicar correções atômicas em vendas, caixa, estoque e fiado, mantendo auditoria e isolamento.
+- [x] Testar permissões, recálculos e fluxo na tela.
