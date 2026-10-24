@@ -25,9 +25,28 @@ export function sep(char = "-", cols = COLS): string {
 
 export function printThermal(lines: string[], title = "Impressão") {
   const content = lines.join("\n");
-  const w = window.open("", "_blank", "width=720,height=800");
-  if (!w) return;
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
+  // Print in the current tab: Edge silent printing may never fire afterprint,
+  // leaving a popup displaying the receipt over the next sale.
+  const frame = document.createElement("iframe");
+  frame.title = title;
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.cssText = "position:fixed;width:0;height:0;border:0;pointer-events:none;";
+  const cleanup = () => frame.remove();
+  frame.onload = () => {
+    const printWindow = frame.contentWindow;
+    if (!printWindow) return cleanup();
+    printWindow.addEventListener("afterprint", cleanup, { once: true });
+    // Cleanup is not a completion signal: allow silent print engines time to spool.
+    setTimeout(cleanup, 60_000);
+    setTimeout(() => {
+      try {
+        printWindow.print();
+      } catch {
+        cleanup();
+      }
+    }, 150);
+  };
+  frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${title.replace(/[&<>]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[char] ?? char)}</title>
 <style>
   @page { size: 80mm auto; margin: 4mm; }
   html, body { margin: 0; padding: 0; }
@@ -38,7 +57,6 @@ export function printThermal(lines: string[], title = "Impressão") {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")}</pre>
-<script>window.onload=()=>{setTimeout(()=>{window.print();},150);};window.onafterprint=()=>window.close();</script>
-</body></html>`);
-  w.document.close();
+</body></html>`;
+  document.body.appendChild(frame);
 }
