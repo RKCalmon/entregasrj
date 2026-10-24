@@ -61,13 +61,14 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         produtos: [],
         categorias: [],
         subcategorias: [],
+        tags: [],
         taxaEntrega: 0,
         distanciaMaximaKm: 0,
         enderecoDeposito: null,
       };
     }
 
-    const [prod, cat, sub, emp] = await Promise.all([
+    const [prod, cat, sub, emp, tagsRes] = await Promise.all([
       supabaseAdmin
         .from("produtos")
         .select(
