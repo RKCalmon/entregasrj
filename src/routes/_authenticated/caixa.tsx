@@ -6,6 +6,8 @@ import { ComandasPendentesDialog } from "@/components/ComandasPendentesDialog";
 import { EntregasPendentesDialog } from "@/components/EntregasPendentesDialog";
 import { VendaEditor } from "@/components/VendaEditor";
 import { ReciboDialog } from "@/components/ReciboDialog";
+import { CashCorrectionDialog } from "@/components/CashCorrectionDialog";
+import type { CorrectionTarget } from "@/lib/cash-correction-rules";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,7 +21,8 @@ import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { DoorOpen, DoorClosed, ArrowDownCircle, ArrowUpCircle, Wallet, Printer } from "lucide-react";
+import { DoorOpen, DoorClosed, ArrowDownCircle, ArrowUpCircle, Wallet, Printer, Pencil, Trash2 } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { format } from "date-fns";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { printThermal, row, center, sep, money, COLS } from "@/lib/thermalPrint";
@@ -60,15 +63,17 @@ function CaixaPage() {
   const [mostrarPendentes, setMostrarPendentes] = useState(false);
   const [mostrarEntregasPendentes, setMostrarEntregasPendentes] = useState(false);
   const [comandaEditandoId, setComandaEditandoId] = useState<string | null>(null);
+  const [correctionTarget, setCorrectionTarget] = useState<CorrectionTarget | null>(null);
 
   const { data: movimentos = [] } = useQuery({
     queryKey: ["caixa_movimentos", caixa?.id],
     enabled: !!caixa?.id,
     queryFn: async () => {
+      if (!caixa) return [];
       const { data } = await supabase
         .from("caixa_movimentos")
         .select("*")
-        .eq("sessao_id", caixa!.id)
+        .eq("sessao_id", caixa.id)
         .order("created_at", { ascending: false });
       return data ?? [];
     },
@@ -78,10 +83,11 @@ function CaixaPage() {
     queryKey: ["caixa_vendas_sessao", caixa?.id],
     enabled: !!caixa?.id,
     queryFn: async () => {
+      if (!caixa) return [];
       const { data } = await supabase
         .from("vendas")
         .select("id, numero, total, forma_pagamento, status, taxa_servico, tipo, finalizada_em, created_at, cliente_id, clientes(nome), entregas(status)")
-        .eq("sessao_caixa_id", caixa!.id)
+        .eq("sessao_caixa_id", caixa.id)
         .eq("status", "finalizada");
       // Entregas só contam quando status = 'entregue'
       return (data ?? []).filter((v: any) => {
@@ -130,10 +136,11 @@ function CaixaPage() {
     queryKey: ["profile_nome", caixa?.aberto_por],
     enabled: !!caixa?.aberto_por,
     queryFn: async () => {
+      if (!caixa) return null;
       const { data } = await supabase
         .from("profiles")
         .select("nome")
-        .eq("id", caixa!.aberto_por)
+        .eq("id", caixa.aberto_por)
         .maybeSingle();
       return data?.nome ?? null;
     },
@@ -341,7 +348,7 @@ function CaixaPage() {
               <h4 className="font-semibold mb-2">Últimos movimentos</h4>
               <div className="max-h-64 overflow-auto space-y-1 text-sm">
                 {(() => {
-                  const items: Array<{ key: string; when: string; tipo: string; descricao: string; valor: number; sign: "+" | "-"; vendaId?: string; accent: string; }> = [];
+                  const items: Array<{ key: string; when: string; tipo: string; descricao: string; valor: number; sign: "+" | "-"; vendaId?: string; movimentoId?: string; accent: string; }> = [];
                   // Todas as vendas finalizadas da sessão (PDV, Comandas, Entregas, qualquer forma de pagamento)
                   for (const v of vendasSessao as any[]) {
                     const total = Number(v.total || 0) + Number(v.taxa_servico || 0);
@@ -365,6 +372,7 @@ function CaixaPage() {
                     const isOut = m.tipo === "saida" || m.tipo === "sangria";
                     items.push({
                       key: `m-${m.id}`,
+                      movimentoId: m.id,
                       when: m.created_at,
                       tipo: m.tipo,
                       descricao: m.descricao ?? "—",
@@ -380,15 +388,18 @@ function CaixaPage() {
                     return (
                       <div
                         key={it.key}
-                        onClick={clickable ? () => setReciboVendaId(it.vendaId!) : undefined}
-                        className={`flex items-center justify-between py-1 border-b last:border-b-0 ${clickable ? "cursor-pointer hover:bg-muted/50 rounded px-1" : ""}`}
+                        onClick={clickable ? () => { if (it.vendaId) setReciboVendaId(it.vendaId); } : undefined}
+                        className={`flex items-center justify-between gap-2 py-1 border-b last:border-b-0 ${clickable ? "cursor-pointer hover:bg-muted/50 rounded px-1" : ""}`}
                         title={clickable ? "Abrir venda para consulta / reimpressão" : undefined}
                       >
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <Badge variant="outline" className="capitalize">{it.tipo}</Badge>
                           <span className={clickable ? "text-primary underline-offset-2 hover:underline" : "text-muted-foreground"}>{it.descricao}</span>
                         </div>
-                        <span className={it.accent}>{it.sign}{fmt(it.valor)}</span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className={`${it.accent} whitespace-nowrap`}>{it.sign}{fmt(it.valor)}</span>
+                          {(["editar", "excluir"] as const).map((action) => <Tooltip key={action}><TooltipTrigger asChild><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`${action === "editar" ? "Editar" : "Excluir"} ${it.descricao}`} onClick={(e) => { e.stopPropagation(); const id = it.vendaId ?? it.movimentoId; if (id) setCorrectionTarget({ id, kind: it.vendaId ? "venda" : "movimento", action }); }}>{action === "editar" ? <Pencil className="h-4 w-4" /> : <Trash2 className="h-4 w-4 text-destructive" />}</Button></TooltipTrigger><TooltipContent>{action === "editar" ? "Editar" : "Excluir"}</TooltipContent></Tooltip>)}
+                        </div>
                       </div>
                     );
                   });
@@ -444,6 +455,7 @@ function CaixaPage() {
       />
 
       <ReciboDialog vendaId={reciboVendaId} onClose={() => setReciboVendaId(null)} />
+      {correctionTarget && <CashCorrectionDialog key={`${correctionTarget.id}-${correctionTarget.action}`} target={correctionTarget} onClose={() => setCorrectionTarget(null)} />}
 
       <TotalizacaoVendasDialog
         open={mostrarTotalizacao}
