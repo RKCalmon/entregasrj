@@ -1,12 +1,12 @@
 import { format } from "date-fns";
-import { center, money, row, sep } from "./thermalPrint";
+import { center, money, row, sep, type ThermalEmpresa } from "./thermalPrint";
 import { supabase } from "@/integrations/supabase/client";
 
 export type CaixaReportData = {
   sessao: any;
   movimentos: any[];
   vendas: any[];
-  empresa: { nome_fantasia?: string | null; razao_social?: string | null; cnpj?: string | null } | null;
+  empresa: ThermalEmpresa | null;
   abertoPorNome?: string | null;
   fechadoPorNome?: string | null;
 };
@@ -128,7 +128,7 @@ export async function fetchCaixaReport(sessaoId: string): Promise<CaixaReportDat
   const { data: vendas } = await supabase
     .from("vendas").select("id, total, forma_pagamento, status, taxa_servico")
     .eq("sessao_caixa_id", sessaoId).eq("status", "finalizada");
-  const { data: empresa } = await supabase.from("empresa_config").select("nome_fantasia, razao_social, cnpj").maybeSingle();
+  const { data: empresa } = await supabase.from("empresa_config").select("*").eq("deposito_id", sessao?.deposito_id ?? "").maybeSingle();
   let abertoPorNome: string | null = null;
   let fechadoPorNome: string | null = null;
   if (sessao?.aberto_por) {
