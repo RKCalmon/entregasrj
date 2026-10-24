@@ -57,6 +57,13 @@
       "when": 1792811441411,
       "tag": "0007_cash_correction_sql_variable_binding",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1792811617766,
+      "tag": "0008_cash_correction_fiscal_status_guard",
+      "breakpoints": true
     }
   ]
 }
