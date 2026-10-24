@@ -46,8 +46,9 @@ export const thermalReceiptStyles = `
   .thermal-receipt table { width: 100%; border-collapse: collapse; table-layout: fixed; font: inherit; }
   .thermal-receipt th { font-weight: inherit; border-bottom: 1px dashed var(--receipt-ink); }
   .thermal-receipt th:first-child, .thermal-receipt td:first-child { width: 40%; text-align: left; }
-  .thermal-receipt th:nth-child(2), .thermal-receipt td:nth-child(2) { width: 34%; text-align: right; }
-  .thermal-receipt th:last-child, .thermal-receipt td:last-child { width: 26%; text-align: right; }
+  .thermal-receipt th:nth-child(2), .thermal-receipt td:nth-child(2) { width: 14%; text-align: right; }
+  .thermal-receipt th:nth-child(3), .thermal-receipt td:nth-child(3) { width: 23%; text-align: right; }
+  .thermal-receipt th:last-child, .thermal-receipt td:last-child { width: 23%; text-align: right; }
   .thermal-receipt td { vertical-align: top; padding: 2px 0; }
   .thermal-receipt .receipt-row { display: flex; justify-content: space-between; gap: 6px; }
   .thermal-receipt .receipt-row span:last-child { text-align: right; }
