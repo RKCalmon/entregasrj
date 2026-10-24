@@ -60,8 +60,19 @@ function SelecionarDeposito() {
   // Só clientes têm distância; a equipe entra direto no depósito.
   // Sem endereço cadastrado, o próprio navegador do cliente fornece a localização.
   const { distancias, carregando: carregandoDist } = useDistanciasDepositos(
-    cliente ? (depositos as any) : [],
+    cliente !== undefined ? (depositos as any) : [],
     enderecoCliente,
+  );
+
+  // Lista ordenada do depósito mais próximo para o mais distante.
+  const depositosOrdenados = useMemo(
+    () =>
+      [...depositos].sort(
+        (a, b) =>
+          (distancias[a.id] ?? Number.POSITIVE_INFINITY) -
+          (distancias[b.id] ?? Number.POSITIVE_INFINITY),
+      ),
+    [depositos, distancias],
   );
 
   useEffect(() => {
@@ -98,7 +109,7 @@ function SelecionarDeposito() {
         </Card>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {depositos.map((d) => (
+          {depositosOrdenados.map((d) => (
             <Card key={d.id} className="group border-border bg-card/80 hover:border-primary/50 transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-elegant">
               <CardContent className="p-5 space-y-5">
                 <div className="flex items-center gap-4">
