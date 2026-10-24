@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -115,24 +117,15 @@ function useBeep(active: boolean) {
 function MeusPedidos() {
   const { user } = useAuth();
   const qc = useQueryClient();
+  const { depositoId } = useDepositoAtual();
   const [saiuAviso, setSaiuAviso] = useState<{ numero: number; entregador: string } | null>(null);
 
   const { data: pedidos = [], isLoading } = useQuery({
-    queryKey: ["meus-pedidos", user?.id],
+    queryKey: ["meus-pedidos", user?.id, depositoId],
     enabled: !!user?.id,
     queryFn: async () => {
-      const { data: prof } = await supabase
-        .from("profiles")
-        .select("cpf")
-        .eq("id", user!.id)
-        .maybeSingle();
-      if (!prof?.cpf) return [];
-      const { data: cli } = await supabase
-        .from("clientes")
-        .select("id")
-        .eq("cpf", prof.cpf)
-        .maybeSingle();
-      if (!cli) return [];
+      const cli = await buscarClienteDoUsuario(user!.id, user!.email, "id", depositoId);
+      if (!cli?.id) return [];
       const { data } = await supabase
         .from("vendas")
         .select("id, numero, tipo, status, total, finalizada_em, created_at, forma_pagamento, itens:venda_itens(quantidade, preco_unitario, produto:produtos(descricao)), entrega:entregas(status, entregador:funcionarios(nome))")
@@ -144,15 +137,11 @@ function MeusPedidos() {
   });
 
   const { data: pedidosApp = [] } = useQuery({
-    queryKey: ["meus-pedidos-app", user?.id],
+    queryKey: ["meus-pedidos-app", user?.id, depositoId],
     enabled: !!user?.id,
     queryFn: async () => {
-      const { data: prof } = await supabase
-        .from("profiles").select("cpf").eq("id", user!.id).maybeSingle();
-      if (!prof?.cpf) return [];
-      const { data: cli } = await supabase
-        .from("clientes").select("id").eq("cpf", prof.cpf).maybeSingle();
-      if (!cli) return [];
+      const cli = await buscarClienteDoUsuario(user!.id, user!.email, "id", depositoId);
+      if (!cli?.id) return [];
       const { data } = await supabase
         .from("pedidos_app")
         .select("id, created_at, total, taxa_entrega, forma_pagamento, troco_para, status, itens")

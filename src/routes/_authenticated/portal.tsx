@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
 
 
 export const Route = createFileRoute("/_authenticated/portal")({
@@ -25,23 +26,11 @@ function PortalLayout() {
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Entregas.net.br";
 
   const { data: clienteInfo } = useQuery({
-    queryKey: ["portal-cliente-menu", user?.id],
+    queryKey: ["portal-cliente-menu", user?.id, deposito?.id],
     enabled: !!user?.id,
     queryFn: async () => {
-      const { data: prof } = await supabase
-        .from("profiles")
-        .select("cpf, nome")
-        .eq("id", user!.id)
-        .maybeSingle();
-      if (prof?.cpf) {
-        const { data: c } = await supabase
-          .from("clientes")
-          .select("nome, pode_pedir_app")
-          .eq("cpf", prof.cpf)
-          .maybeSingle();
-        if (c) return { nome: c.nome as string, pode_pedir_app: c.pode_pedir_app ?? true };
-      }
-      return { nome: prof?.nome ?? null, pode_pedir_app: true };
+      const c = await buscarClienteDoUsuario(user!.id, user!.email, "nome, pode_pedir_app", deposito?.id);
+      return { nome: c?.nome ?? null, pode_pedir_app: c?.pode_pedir_app ?? true };
     },
   });
   const baseNome = (clienteInfo?.nome ?? profile?.nome ?? "").trim();

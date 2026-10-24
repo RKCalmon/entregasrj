@@ -38,3 +38,7 @@
 
 - [x] Aviso de novo cliente só aparece para o depósito escolhido no cadastro.
 - [x] Aviso de novo pedido do app também filtrado pelo depósito ativo.
+
+# Portal do cliente sem CPF
+
+- [x] "Meus dados", "Meus pedidos", "Minha conta" e telas do portal buscam o cliente por CPF ou pelo celular da conta, no depósito ativo.
