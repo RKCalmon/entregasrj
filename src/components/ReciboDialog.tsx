@@ -132,9 +132,20 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
 
   function imprimir() {
     if (!v) return;
-    printThermal(buildLines(), `Cupom ${v.numero}`);
-    if (isEntrega) setAskSegundaVia(true);
-    else if (recemFinalizada) onClose();
+    const lines = buildLines();
+    const titulo = `Cupom ${v.numero}`;
+    if (isEntrega) {
+      printThermal(lines, titulo);
+      setAskSegundaVia(true);
+      return;
+    }
+    if (recemFinalizada) {
+      // Fecha primeiro e imprime depois, para a impressão não travar o retorno à nova venda.
+      onClose();
+      setTimeout(() => printThermal(lines, titulo), 50);
+      return;
+    }
+    printThermal(lines, titulo);
   }
 
   async function emitirNota() {
