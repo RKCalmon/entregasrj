@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { ArrowRight, UserPlus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, MapPin, UserPlus } from "lucide-react";
 import logoEntregas from "@/assets/logo-entregas-preta-fundo-transparente.png.asset.json";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import { DocumentoInput } from "@/components/DocumentoInput";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
 import { limparDepositoSelecionado } from "@/hooks/depositoStore";
+import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
