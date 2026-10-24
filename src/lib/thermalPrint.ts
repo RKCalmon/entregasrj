@@ -23,8 +23,43 @@ export function sep(char = "-", cols = COLS): string {
   return char.repeat(cols);
 }
 
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
+
+// Shared by the receipt preview and its frozen print copy.
+export const thermalReceiptStyles = `
+  .thermal-receipt {
+    --receipt-ink: #000;
+    --receipt-paper: #fff;
+    box-sizing: border-box; width: 74mm; max-width: 100%; margin: 0 auto;
+    background: var(--receipt-paper); color: var(--receipt-ink);
+    font-family: Arial, sans-serif; font-weight: 700; font-size: 12px;
+    line-height: 1.35; letter-spacing: 0; overflow-wrap: anywhere;
+  }
+  .thermal-receipt * { box-sizing: border-box; }
+  .thermal-receipt p { margin: 0; }
+  .thermal-receipt .receipt-center { text-align: center; }
+  .thermal-receipt .receipt-logo { display: block; max-width: 54mm; width: auto; height: auto; max-height: 24mm; margin: 0 auto 4px; object-fit: contain; }
+  .thermal-receipt .receipt-heading { font-size: 14px; }
+  .thermal-receipt .receipt-detail { font-size: 10px; }
+  .thermal-receipt .receipt-section { border-top: 1px dashed var(--receipt-ink); padding-top: 4px; margin-top: 4px; }
+  .thermal-receipt table { width: 100%; border-collapse: collapse; table-layout: fixed; font: inherit; }
+  .thermal-receipt th { font-weight: inherit; border-bottom: 1px dashed var(--receipt-ink); }
+  .thermal-receipt th:first-child, .thermal-receipt td:first-child { width: 40%; text-align: left; }
+  .thermal-receipt th:nth-child(2), .thermal-receipt td:nth-child(2) { width: 34%; text-align: right; }
+  .thermal-receipt th:last-child, .thermal-receipt td:last-child { width: 26%; text-align: right; }
+  .thermal-receipt td { vertical-align: top; padding: 2px 0; }
+  .thermal-receipt .receipt-row { display: flex; justify-content: space-between; gap: 6px; }
+  .thermal-receipt .receipt-row span:last-child { text-align: right; }
+  .thermal-receipt .receipt-footer { text-align: center; margin-top: 8px; }
+`;
+
 export function printThermal(lines: string[], title = "Impressão") {
-  const content = lines.join("\n");
+  printThermalHtml(`<pre>${escapeHtml(lines.join("\n"))}</pre>`, title);
+}
+
+/** Only trusted, application-rendered markup may be passed here. */
+export function printThermalHtml(content: string, title = "Impressão") {
   // Print in the current tab: Edge silent printing may never fire afterprint,
   // leaving a popup displaying the receipt over the next sale.
   const frame = document.createElement("iframe");
@@ -46,17 +81,15 @@ export function printThermal(lines: string[], title = "Impressão") {
       }
     }, 150);
   };
-  frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${title.replace(/[&<>]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[char] ?? char)}</title>
+  frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
 <style>
-  @page { size: 80mm auto; margin: 4mm; }
+  @page { size: 80mm auto; margin: 3mm; }
   html, body { margin: 0; padding: 0; }
   body { font-family: 'Courier New', ui-monospace, monospace; font-size: 12px; color: #000; background: #fff; }
   pre { margin: 0; white-space: pre; font: inherit; text-align: left; }
   @media screen { body { padding: 16px; } pre { width: 80ch; } }
-</style></head><body><pre>${content
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")}</pre>
+  ${thermalReceiptStyles}
+</style></head><body>${content}
 </body></html>`;
   document.body.appendChild(frame);
 }
