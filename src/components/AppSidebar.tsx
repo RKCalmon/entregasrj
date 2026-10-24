@@ -35,6 +35,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import logoEntregas from "@/assets/logo-entregas-preta-fundo-transparente.png.asset.json";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useSystemBlocked } from "@/hooks/useSystemBlocked";
 
