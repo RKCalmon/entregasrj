@@ -194,7 +194,7 @@ function AuthPage() {
           <img
             src={empresaLogo || logoEntregas.url}
             alt={empresaNome || "Logomarca"}
-            className="h-24 w-24 rounded-xl object-contain shadow-elegant"
+            className="h-48 w-48 rounded-xl object-contain shadow-elegant"
           />
           {empresaNome ? <h1 className="mt-4 text-2xl text-foreground">{empresaNome}</h1> : null}
           {empresaSlogan ? <p className="text-sm text-muted-foreground">{empresaSlogan}</p> : null}
