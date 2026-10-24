@@ -50,6 +50,13 @@
       "when": 1792811275315,
       "tag": "0006_cash_supervisor_corrections",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792811441411,
+      "tag": "0007_cash_correction_sql_variable_binding",
+      "breakpoints": true
     }
   ]
 }
