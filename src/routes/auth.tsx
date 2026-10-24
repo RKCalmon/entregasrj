@@ -378,7 +378,7 @@ function AuthPage() {
                 <Input value={formatPhone(cad.whatsapp)} onChange={(e) => setCad({ ...cad, whatsapp: e.target.value })} />
               </div>
               <div className="col-span-12 space-y-2">
-                <Label>E-mail</Label>
+                <Label>E-mail (opcional)</Label>
                 <Input type="email" value={cad.email} onChange={(e) => setCad({ ...cad, email: e.target.value })} />
               </div>
             </div>
