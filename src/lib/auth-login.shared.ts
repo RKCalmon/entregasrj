@@ -1,6 +1,9 @@
+export type TipoIdentificador = "cpf" | "telefone";
+
 export type CandidatoLogin = {
   /** CPF (11 dígitos) ou celular (10-11 dígitos) que identifica a conta de acesso. */
   identificador: string;
+  tipo: TipoIdentificador;
   cpf: string;
   nome: string;
   deposito_id: string;
@@ -13,10 +16,14 @@ export type RespostaLogin = {
   candidatos?: CandidatoLogin[];
 };
 
-/** Monta o e-mail sintético da conta de auth a partir do identificador (CPF ou celular). */
-export function emailDeIdentificador(identificador: string): string {
+/**
+ * Monta o e-mail sintético da conta de auth a partir do identificador.
+ * Celular sempre leva o prefixo "tel" — um celular de 11 dígitos (DDD + 9xxxx)
+ * nunca pode ser confundido com um CPF.
+ */
+export function emailDeIdentificador(identificador: string, tipo: TipoIdentificador): string {
   const d = identificador.replace(/\D/g, "");
-  return d.length === 11 ? `${d}@gestao.local` : `tel${d}@gestao.local`;
+  return tipo === "cpf" ? `${d}@gestao.local` : `tel${d}@gestao.local`;
 }
 
 /**
@@ -32,10 +39,12 @@ export function mapearCandidatos(rows: Array<Record<string, unknown>>): Candidat
     const cpf = String(row.cpf ?? "").replace(/\D/g, "");
     const telefone = String(row.telefone ?? "").replace(/\D/g, "");
     const whatsapp = String(row.whatsapp ?? "").replace(/\D/g, "");
+    const tipo: TipoIdentificador = cpf ? "cpf" : "telefone";
     const identificador = cpf || telefone || whatsapp;
-    if (!identificador || porIdent.has(identificador)) continue;
-    porIdent.set(identificador, {
+    if (!identificador || porIdent.has(`${tipo}:${identificador}`)) continue;
+    porIdent.set(`${tipo}:${identificador}`, {
       identificador,
+      tipo,
       cpf,
       nome: String(row.nome ?? ""),
       deposito_id: String(row.deposito_id ?? ""),
