@@ -1,0 +1,1 @@
+ALTER TABLE public.tags ALTER COLUMN deposito_id SET DEFAULT public.deposito_atual_usuario();

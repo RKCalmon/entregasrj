@@ -1561,7 +1561,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
-          deposito_id: string
+          deposito_id?: string
           habilitada?: boolean
           id?: string
           modo_preco?: string

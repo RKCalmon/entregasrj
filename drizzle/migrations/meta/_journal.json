@@ -85,6 +85,13 @@
       "when": 1792827976214,
       "tag": "0011_create_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792828192960,
+      "tag": "0012_tags_deposito_default",
+      "breakpoints": true
     }
   ]
 }
