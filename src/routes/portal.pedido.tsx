@@ -355,6 +355,16 @@ function FazerPedido() {
         .select("id, nome, telefone")
         .eq("cpf", prof.cpf).maybeSingle();
       if (c) ci = { ...(c as any), cpf: prof.cpf };
+    } else {
+      const celular = uNow.email?.match(/^tel(\d{10,11})@gestao\.local$/)?.[1];
+      if (celular) {
+        const { data: c } = await supabase
+          .from("clientes")
+          .select("id, nome, telefone")
+          .or(`telefone.eq.${celular},whatsapp.eq.${celular}`)
+          .limit(1).maybeSingle();
+        if (c) ci = { ...(c as any), cpf: null };
+      }
     }
 
     // Verifica distância entre depósito e o endereço escolhido
