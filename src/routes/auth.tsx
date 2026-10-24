@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, MapPin, UserPlus } from "lucide-react";
 import { PasswordInput } from "@/components/PasswordInput";
 import logoEntregas from "@/assets/logo-entregas-preta-fundo-transparente.png.asset.json";
@@ -60,6 +60,7 @@ function AuthPage() {
   }>>([]);
   const [marca, setMarca] = useState<{ nome: string; logo_url: string | null; slogan: string | null } | null>(null);
   const dadosPublicos = useServerFn(listarPortalPedidoDados);
+  const depListRef = useRef<HTMLDivElement>(null);
 
   // Slug do depósito informado no link (?d=slug) — o cadastro vai para ele
   useEffect(() => {
