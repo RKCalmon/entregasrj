@@ -1365,6 +1365,7 @@ export type Database = {
           preco_loja: number
           preco_venda: number
           subcategoria_id: string | null
+          tag_id: string | null
           unidade: string
           updated_at: string
         }
@@ -1388,6 +1389,7 @@ export type Database = {
           preco_loja?: number
           preco_venda?: number
           subcategoria_id?: string | null
+          tag_id?: string | null
           unidade?: string
           updated_at?: string
         }
@@ -1411,6 +1413,7 @@ export type Database = {
           preco_loja?: number
           preco_venda?: number
           subcategoria_id?: string | null
+          tag_id?: string | null
           unidade?: string
           updated_at?: string
         }
@@ -1441,6 +1444,13 @@ export type Database = {
             columns: ["subcategoria_id"]
             isOneToOne: false
             referencedRelation: "subcategorias"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "produtos_tag_id_fkey"
+            columns: ["tag_id"]
+            isOneToOne: false
+            referencedRelation: "tags"
             referencedColumns: ["id"]
           },
         ]

@@ -92,6 +92,13 @@
       "when": 1792828192960,
       "tag": "0012_tags_deposito_default",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792829330260,
+      "tag": "0013_produtos_vinculo_tag",
+      "breakpoints": true
     }
   ]
 }
