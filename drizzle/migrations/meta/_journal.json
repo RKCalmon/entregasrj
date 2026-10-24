@@ -43,6 +43,13 @@
       "when": 1792796363780,
       "tag": "0005_isolamento_total_depositos",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792811275315,
+      "tag": "0006_cash_supervisor_corrections",
+      "breakpoints": true
     }
   ]
 }
