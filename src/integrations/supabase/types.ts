@@ -14,6 +14,56 @@ export type Database = {
   }
   public: {
     Tables: {
+      auditoria: {
+        Row: {
+          acao: string
+          created_at: string
+          deposito_id: string | null
+          descricao: string
+          detalhes: Json | null
+          entidade: string
+          id: string
+          registro_id: string | null
+          user_id: string | null
+          user_nome: string | null
+          valor: number | null
+        }
+        Insert: {
+          acao: string
+          created_at?: string
+          deposito_id?: string | null
+          descricao?: string
+          detalhes?: Json | null
+          entidade: string
+          id?: string
+          registro_id?: string | null
+          user_id?: string | null
+          user_nome?: string | null
+          valor?: number | null
+        }
+        Update: {
+          acao?: string
+          created_at?: string
+          deposito_id?: string | null
+          descricao?: string
+          detalhes?: Json | null
+          entidade?: string
+          id?: string
+          registro_id?: string | null
+          user_id?: string | null
+          user_nome?: string | null
+          valor?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "auditoria_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       caixa_auditoria: {
         Row: {
           acao: string
@@ -1795,6 +1845,19 @@ export type Database = {
       pertence_deposito: {
         Args: { _deposito_id: string; _user_id: string }
         Returns: boolean
+      }
+      registrar_auditoria: {
+        Args: {
+          _acao: string
+          _deposito_id: string
+          _descricao: string
+          _detalhes?: Json
+          _entidade: string
+          _registro_id?: string
+          _user_id: string
+          _valor?: number
+        }
+        Returns: string
       }
       registrar_pagamento_fiado: {
         Args: {

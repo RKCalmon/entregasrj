@@ -64,6 +64,20 @@
       "when": 1792811617766,
       "tag": "0008_cash_correction_fiscal_status_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1792812820953,
+      "tag": "0009_create_auditoria",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792813092810,
+      "tag": "0010_auditoria_ignora_updates_controle",
+      "breakpoints": true
     }
   ]
 }

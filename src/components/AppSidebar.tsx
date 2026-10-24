@@ -18,6 +18,7 @@ import {
   Receipt,
   Gift,
   ChevronRight,
+  History,
 } from "lucide-react";
 import {
   Sidebar,
@@ -60,6 +61,7 @@ const cadastroItems = [
 const financeiroItems = [
   { title: "Fiado / Conta corrente", url: "/fiado", icon: Receipt },
   { title: "Relatórios", url: "/relatorios", icon: BarChart3 },
+  { title: "Auditoria", url: "/auditoria", icon: History },
 ];
 
 export function AppSidebar() {
