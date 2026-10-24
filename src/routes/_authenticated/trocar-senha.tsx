@@ -58,11 +58,11 @@ function TrocarSenhaPage() {
           <form onSubmit={submit} className="space-y-4">
             <div className="space-y-2">
               <Label>Nova senha</Label>
-              <Input type="password" value={p1} onChange={(e) => setP1(e.target.value)} required />
+              <PasswordInput value={p1} onChange={(e) => setP1(e.target.value)} required />
             </div>
             <div className="space-y-2">
               <Label>Confirmar senha</Label>
-              <Input type="password" value={p2} onChange={(e) => setP2(e.target.value)} required />
+              <PasswordInput value={p2} onChange={(e) => setP2(e.target.value)} required />
             </div>
             <div className="text-xs text-muted-foreground rounded-md bg-muted p-3">
               {isStaff ? (

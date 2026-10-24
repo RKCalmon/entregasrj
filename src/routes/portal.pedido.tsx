@@ -1074,8 +1074,7 @@ function FazerPedido() {
                 </p>
                 <div className="space-y-2">
                   <Label>Senha *</Label>
-                  <Input
-                    type="password"
+                  <PasswordInput
                     autoComplete="current-password"
                     value={identSenha}
                     onChange={(e) => setIdentSenha(e.target.value)}
