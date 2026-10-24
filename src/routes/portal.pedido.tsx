@@ -37,6 +37,7 @@ import {
   MapPin,
   LocateFixed,
 } from "lucide-react";
+import { PasswordInput } from "@/components/PasswordInput";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCEP } from "@/lib/validators";
 import { calcularDistanciaKm, obterLocalizacaoAtual, reverseGeocode } from "@/lib/distancia-entrega";
 import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
@@ -1074,8 +1075,7 @@ function FazerPedido() {
                 </p>
                 <div className="space-y-2">
                   <Label>Senha *</Label>
-                  <Input
-                    type="password"
+                  <PasswordInput
                     autoComplete="current-password"
                     value={identSenha}
                     onChange={(e) => setIdentSenha(e.target.value)}

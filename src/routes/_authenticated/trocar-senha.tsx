@@ -2,12 +2,12 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { trocarSenhaPropria } from "@/lib/usuarios.functions";
 import { useAuth } from "@/hooks/useAuth";
+import { PasswordInput } from "@/components/PasswordInput";
 import { useQueryClient } from "@tanstack/react-query";
 
 export const Route = createFileRoute("/_authenticated/trocar-senha")({
@@ -58,11 +58,11 @@ function TrocarSenhaPage() {
           <form onSubmit={submit} className="space-y-4">
             <div className="space-y-2">
               <Label>Nova senha</Label>
-              <Input type="password" value={p1} onChange={(e) => setP1(e.target.value)} required />
+              <PasswordInput value={p1} onChange={(e) => setP1(e.target.value)} required />
             </div>
             <div className="space-y-2">
               <Label>Confirmar senha</Label>
-              <Input type="password" value={p2} onChange={(e) => setP2(e.target.value)} required />
+              <PasswordInput value={p2} onChange={(e) => setP2(e.target.value)} required />
             </div>
             <div className="text-xs text-muted-foreground rounded-md bg-muted p-3">
               {isStaff ? (

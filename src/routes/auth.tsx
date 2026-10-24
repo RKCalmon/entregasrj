@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, MapPin, UserPlus } from "lucide-react";
+import { PasswordInput } from "@/components/PasswordInput";
 import logoEntregas from "@/assets/logo-entregas-preta-fundo-transparente.png.asset.json";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -258,7 +259,7 @@ function AuthPage() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="login-pass">Senha</Label>
-                <Input id="login-pass" type="password" autoComplete="current-password" required
+                <PasswordInput id="login-pass" autoComplete="current-password" required
                   value={password} onChange={(e) => setPassword(e.target.value)} />
               </div>
               <Button type="submit" className="w-full" disabled={loading}>
