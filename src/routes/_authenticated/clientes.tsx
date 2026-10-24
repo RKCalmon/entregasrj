@@ -209,7 +209,7 @@ function ClientesPage() {
   async function remove(c: Cliente) {
     if (!confirm(`Excluir ${c.nome}? Isso removerá todo o histórico (fiado, conta de acesso, etc.).`)) return;
     try {
-      await excluirCompleto({ data: { clienteId: c.id, cpf: c.cpf || undefined } });
+      await excluirCompleto({ data: { clienteId: c.id, cpf: c.cpf || undefined, telefone: onlyDigits(c.telefone ?? "") || onlyDigits(c.whatsapp ?? "") || undefined } });
       toast.success("Cadastro removido completamente");
       qc.invalidateQueries({ queryKey: ["clientes"] });
     } catch (e: any) {
@@ -289,7 +289,7 @@ function ClientesPage() {
                 <Input value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
               </div>
               <div className="col-span-6 md:col-span-3 space-y-2">
-                <Label>CPF</Label>
+                <Label>CPF (opcional)</Label>
                 <DocumentoInput kind="cpf" value={form.cpf} onChange={(e) => setForm({ ...form, cpf: formatCPF(e.target.value) })} placeholder="000.000.000-00" />
               </div>
               <div className="col-span-6 md:col-span-3 space-y-2">

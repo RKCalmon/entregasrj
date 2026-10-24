@@ -289,7 +289,7 @@ function AuthPage() {
                 <Input value={cad.nome} onChange={(e) => setCad({ ...cad, nome: e.target.value })} />
               </div>
               <div className="col-span-12 md:col-span-5 space-y-2">
-                <Label>CPF *</Label>
+                <Label>CPF (opcional)</Label>
                 <DocumentoInput
                   kind="cpf"
                   value={cad.cpf}
@@ -349,12 +349,12 @@ function AuthPage() {
           <div className="space-y-2">
             {candidatos.map((c) => (
               <Button
-                key={c.cpf}
+                key={c.identificador}
                 type="button"
                 variant="outline"
                 className="w-full justify-between"
                 disabled={loading}
-                onClick={() => escolherCandidato(c.cpf)}
+                onClick={() => escolherCandidato(c.identificador)}
               >
                 <span className="text-left">
                   <span className="block font-semibold">{c.nome || "Cliente"}</span>
