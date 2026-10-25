@@ -9,8 +9,10 @@ import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, ShoppingCart, AlertCircle } from "lucide-react";
+import { Plus, ShoppingCart, AlertCircle, Pencil, Trash2 } from "lucide-react";
 import { VendaEditor } from "@/components/VendaEditor";
+import { CashCorrectionDialog } from "@/components/CashCorrectionDialog";
+import type { CorrectionTarget } from "@/lib/cash-correction-rules";
 import { format } from "date-fns";
 import { z } from "zod";
 
@@ -38,6 +40,7 @@ function PdvPage() {
   const navigate = useNavigate();
   const { data: caixa } = useCaixaAberto();
   const [vendaId, setVendaId] = useState<string | null>(null);
+  const [correctionTarget, setCorrectionTarget] = useState<CorrectionTarget | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [dataDe, setDataDe] = useState("");
   const [dataAte, setDataAte] = useState("");
@@ -144,7 +147,8 @@ function PdvPage() {
           ) : (
             <div className="divide-y">
               {(vendas as any[]).map((v) => (
-                <button key={v.id} onClick={() => { setVendaId(v.id); setEditorOpen(true); }} className="w-full p-3 flex items-center justify-between hover:bg-accent text-left">
+                <div key={v.id} className="flex items-center hover:bg-accent">
+                <button onClick={() => { setVendaId(v.id); setEditorOpen(true); }} className="flex-1 p-3 flex items-center justify-between text-left">
                   <div>
                     <p className="font-medium">#{v.numero} · {v.cliente?.nome ?? "Consumidor"}</p>
                     <p className="text-xs text-muted-foreground">{format(new Date(v.created_at), "dd/MM/yyyy HH:mm")}</p>
@@ -154,6 +158,11 @@ function PdvPage() {
                     <span className="font-semibold">{fmt(Number(v.total))}</span>
                   </div>
                 </button>
+                <div className="flex gap-1 pr-2">
+                  <Button size="icon" variant="ghost" className="h-8 w-8" title="Editar" aria-label={`Editar venda ${v.numero}`} onClick={() => setCorrectionTarget({ id: v.id, kind: "venda", action: "editar" })}><Pencil className="h-4 w-4" /></Button>
+                  <Button size="icon" variant="ghost" className="h-8 w-8" title="Excluir" aria-label={`Excluir venda ${v.numero}`} onClick={() => setCorrectionTarget({ id: v.id, kind: "venda", action: "excluir" })}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                </div>
+                </div>
               ))}
             </div>
           )}
@@ -167,6 +176,8 @@ function PdvPage() {
         draft={caixa && !vendaId ? { tipo: "balcao", sessaoCaixaId: caixa.id } : undefined}
         onClose={() => { setVendaId(null); setEditorOpen(false); qc.invalidateQueries({ queryKey: ["vendas"] }); }}
         onFinalized={() => novaVenda()}
+      />
+      {correctionTarget && <CashCorrectionDialog key={`${correctionTarget.id}-${correctionTarget.action}`} target={correctionTarget} onClose={() => setCorrectionTarget(null)}
       />
 
     </div>
