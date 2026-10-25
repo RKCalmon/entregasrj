@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { filtrarProdutosDaTag } from "@/lib/produtos-tags";
 import { useDisponibilidadeEntregas } from "@/hooks/useDisponibilidadeEntregas";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { AvisoEntregas } from "@/components/AvisoEntregas";
 import { MENSAGEM_ENTREGAS_PAUSADAS, podeReceberEntregas } from "@/lib/disponibilidade-entregas";
 import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
@@ -168,6 +169,12 @@ function FazerPedido() {
   });
   const depositoAtual = (dadosPublicos as any)?.deposito ?? null;
   const { data: disponivel, refetch: conferirDisponibilidade } = useDisponibilidadeEntregas(depositoAtual?.id);
+
+  // Tempo real: catálogo, tags e disponibilidade de entregas atualizam na hora.
+  useRealtimeRefresh(
+    ["produtos", "produto_tags", "tags", "empresa_config", "caixa_sessoes"],
+    [["portal-pedido-publico"], ["disponibilidade-entregas"]],
+  );
   const todosDepositos: Array<{ id: string; nome: string; slug: string; logo_url?: string | null }> =
     (dadosPublicos as any)?.depositos ?? [];
 

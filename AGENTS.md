@@ -16,3 +16,4 @@
 - Drive the customer app's order-entry buttons from the per-depot `tags` table (seeded by an insert trigger with the two default temperature tags): each enabled tag renders as a button and its `modo_preco` ("deposito" or "loja") decides which product price is charged, so new buttons never require code changes.
 - Link products to tags through the `produto_tags` join table (many-to-many, depot-checked, ON DELETE CASCADE); the legacy `produtos.tag_id` column is deprecated read-only. Derive all catalog levels from the linked tags through the shared product filter so categories and subcategories cannot expose unrelated products.
 
+- Propagate changes in real time via Supabase Realtime: operational tables are in the supabase_realtime publication, useRealtimeSync (mounted once in the authenticated layout) invalidates all React Query caches on any change, public screens use useRealtimeRefresh, and alert notifiers refetch on postgres_changes with a 60s polling fallback.

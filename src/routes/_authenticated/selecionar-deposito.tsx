@@ -72,7 +72,8 @@ function SelecionarDeposito() {
   const { data: disponibilidade } = useQuery({
     queryKey: ["disponibilidade-entregas-lista", chavesDepositos],
     enabled: isCliente && depositos.length > 0,
-    refetchInterval: 15_000,
+    // O tempo real invalida esta consulta na hora; o intervalo é só um fallback.
+    refetchInterval: 60_000,
     staleTime: 0,
     queryFn: async () => {
       const resultados = await Promise.all(

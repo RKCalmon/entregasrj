@@ -7,6 +7,7 @@ const TABLES = [
   "cliente_lancamentos", "caixa_movimentos", "caixa_sessoes",
   "estoque_movimentos", "fornecedores", "funcionarios",
   "categorias", "cargos", "empresa_config", "auditoria",
+  "pedidos_app", "notificacoes", "produto_tags", "tags", "mesas",
 ];
 
 /**
