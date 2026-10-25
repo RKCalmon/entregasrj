@@ -1344,6 +1344,49 @@ export type Database = {
           },
         ]
       }
+      produto_tags: {
+        Row: {
+          created_at: string
+          deposito_id: string
+          produto_id: string
+          tag_id: string
+        }
+        Insert: {
+          created_at?: string
+          deposito_id: string
+          produto_id: string
+          tag_id: string
+        }
+        Update: {
+          created_at?: string
+          deposito_id?: string
+          produto_id?: string
+          tag_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "produto_tags_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "produto_tags_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "produto_tags_tag_id_fkey"
+            columns: ["tag_id"]
+            isOneToOne: false
+            referencedRelation: "tags"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       produtos: {
         Row: {
           ativo: boolean

@@ -99,6 +99,13 @@
       "when": 1792829330260,
       "tag": "0013_produtos_vinculo_tag",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1792928225671,
+      "tag": "0014_produto_tags_many_to_many",
+      "breakpoints": true
     }
   ]
 }
