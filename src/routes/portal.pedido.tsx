@@ -104,6 +104,8 @@ interface Prod {
   categoria_id: string | null;
   subcategoria_id: string | null;
   tags: string[];
+  detalhes?: string | null;
+  imagem_url?: string | null;
 
 }
 interface Cat { id: string; nome: string; }
@@ -915,8 +917,12 @@ function FazerPedido() {
                   return (
                     <Card key={p.id}>
                       <CardContent className="p-3 flex items-center gap-3">
+                        {p.imagem_url && (
+                          <img src={p.imagem_url} alt={p.descricao} loading="lazy" className="h-14 w-14 shrink-0 rounded-md border object-cover" />
+                        )}
                         <div className="flex-1 min-w-0">
                           <p className="font-medium text-sm truncate">{p.descricao}</p>
+                          {p.detalhes && <p className="text-xs text-muted-foreground line-clamp-2">{p.detalhes}</p>}
                           <p className="text-xs text-muted-foreground">{fmt(precoDe(p))} / {p.unidade}</p>
                         </div>
                         {cur ? (

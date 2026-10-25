@@ -71,7 +71,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
     const [prod, cat, sub, emp, tagsRes, vinculosRes] = await Promise.all([
       supabaseAdmin
         .from("produtos")
-        .select("id, descricao, unidade, preco_loja, preco_venda, categoria_id, subcategoria_id")
+        .select("id, descricao, unidade, preco_loja, preco_venda, categoria_id, subcategoria_id, mostrar_detalhes, detalhes, imagem_url")
         .eq("deposito_id", deposito.id)
         .eq("ativo", true)
         .eq("mostrar_app", true)
@@ -123,7 +123,10 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         preco_venda: number;
         categoria_id: string | null;
         subcategoria_id: string | null;
-      }>).map((p) => ({ ...p, tags: tagsPorProduto.get(p.id) ?? [] })),
+        mostrar_detalhes: boolean;
+        detalhes: string | null;
+        imagem_url: string | null;
+      }>).map((p) => ({ ...p, detalhes: p.mostrar_detalhes ? p.detalhes : null, imagem_url: p.mostrar_detalhes ? p.imagem_url : null, tags: tagsPorProduto.get(p.id) ?? [] })),
       categorias: (cat.data ?? []) as Array<{ id: string; nome: string }>,
       subcategorias: (sub.data ?? []) as Array<{
         id: string;

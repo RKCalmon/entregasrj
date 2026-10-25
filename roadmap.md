@@ -54,3 +54,8 @@
 # Portal do cliente sem CPF
 
 - [x] "Meus dados", "Meus pedidos", "Minha conta" e telas do portal buscam o cliente por CPF ou pelo celular da conta, no depósito ativo.
+
+# Portal e produtos
+
+- [x] Botão "Trocar de Depósito" na tela inicial do app para clientes com mais de um depósito.
+- [x] Cadastro de produto: "Produto" no lugar de "Descrição"; chave "Descrição do Produto" (desmarcada) com texto e imagem exibidos no app.
