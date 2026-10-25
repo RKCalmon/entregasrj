@@ -13,8 +13,10 @@ export async function buscarClienteDoUsuario(
   depositoId?: string | null,
 ): Promise<any | null> {
   if (depositoId) {
-    const { data: vinculado } = await supabase.from("clientes").select(select)
+    const { data: vinculado, error } = await supabase.from("clientes").select(select)
       .eq("portal_usuario_id", userId).eq("deposito_id", depositoId).maybeSingle();
+    // Falha temporária não significa que o cliente perdeu a autorização de fiado.
+    if (error) throw error;
     if (vinculado) return vinculado;
   }
   const { data: prof } = await supabase
@@ -30,7 +32,8 @@ export async function buscarClienteDoUsuario(
         ? q.eq("cpf", valor)
         : q.or(`telefone.eq.${valor},whatsapp.eq.${valor}`);
     if (depositoId) q = q.eq("deposito_id", depositoId);
-    const { data } = await q.maybeSingle();
+    const { data, error } = await q.maybeSingle();
+    if (error) throw error;
     return data as any;
   }
 

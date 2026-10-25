@@ -41,10 +41,11 @@
 
 # Cadastro de clientes
 
+- [x] Unificar e reforçar atualização das permissões de Minha conta, mantendo autorização por depósito; testes passaram e cadastro de Beto conferido na tela.
 - [x] Autorização explícita de fiado, desmarcada por padrão, com limite condicional.
 - [x] Minha conta no app somente para clientes autorizados no depósito.
 - [x] Validar valor padrão, regras em testes e alternância do campo na tela de cadastro.
-- [ ] Conferir salvamento e Minha conta com sessão de cliente (sessão disponível é da equipe).
+- [ ] Conferir Minha conta no app com sessão de cliente; acesso solicitado ao Beto não foi autorizado, e a sessão disponível é da equipe.
 
 - [x] Aviso de "selecione o depósito" mantém o cadastro aberto com os dados e rola até a lista.
 - [x] Tela de seleção de depósito mostra distância e ordena do mais próximo ao mais distante (inclusive cliente sem CPF).

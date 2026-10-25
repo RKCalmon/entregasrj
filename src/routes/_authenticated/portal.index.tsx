@@ -1,12 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Card, CardContent } from "@/components/ui/card";
 import { User, ShoppingBag, Wallet, KeyRound, MessageCircle, ShoppingCart, ArrowLeftRight } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
-import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
+import { useClienteContaPortal } from "@/hooks/useClienteContaPortal";
 import { useDisponibilidadeEntregas } from "@/hooks/useDisponibilidadeEntregas";
 import { AvisoEntregas } from "@/components/AvisoEntregas";
 import { fiadoAutorizado } from "@/lib/fiado.shared";
@@ -24,20 +22,12 @@ export const Route = createFileRoute("/_authenticated/portal/")({
 });
 
 function PortalHome() {
-  const { user, profile } = useAuth();
+  const { profile } = useAuth();
   const { data: empresa } = useEmpresa();
   const { depositoId, deposito, depositos } = useDepositoAtual();
   const { data: disponivel } = useDisponibilidadeEntregas(depositoId);
 
-  const { data: clienteInfo } = useQuery({
-    queryKey: ["portal-nome", user?.id, depositoId],
-    enabled: !!user?.id,
-    queryFn: async () => {
-      if (!user || !depositoId) return null;
-      const c = await buscarClienteDoUsuario(user.id, user.email, "nome, pode_pedir_app, pode_comprar_fiado", depositoId);
-      return { nome: c?.nome ?? null, pode_pedir_app: c?.pode_pedir_app ?? true, pode_comprar_fiado: c?.pode_comprar_fiado ?? false };
-    },
-  });
+  const { data: clienteInfo } = useClienteContaPortal();
 
   const baseNome = (clienteInfo?.nome ?? profile?.nome ?? "").trim();
   const primeiroNome = baseNome ? baseNome.split(/\s+/)[0] : "cliente";

@@ -1,6 +1,7 @@
 # Architecture decisions
 
 - Gate customer account navigation and new posted fiado sales by an explicit per-customer depot authorization; keep historical debts and repayments intact when authorization is revoked.
+- Share one depot-scoped customer permission query between the portal home and menu, enable it only after depot selection, refresh on reconnect/focus with a polling recovery, and propagate lookup errors rather than caching them as denied permission.
 
 - Apply customer self-edits through an authenticated, allowlisted database RPC that resolves the same identity from pre-edit data, synchronizes personal fields across its registered depots and notifies each depot in one transaction; preserve depot-specific credit, permissions and history, and keep direct writes staff-only.
 

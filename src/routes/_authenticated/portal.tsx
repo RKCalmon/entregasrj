@@ -4,11 +4,10 @@ import { Menu, User, ShoppingBag, Wallet, LogOut, Home, ShoppingCart, Warehouse,
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
-import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
+import { useClienteContaPortal } from "@/hooks/useClienteContaPortal";
 import { fiadoAutorizado } from "@/lib/fiado.shared";
 
 
@@ -24,7 +23,7 @@ export const Route = createFileRoute("/_authenticated/portal")({
 });
 
 function PortalLayout() {
-  const { user, profile } = useAuth();
+  const { profile } = useAuth();
   const { data: empresa } = useEmpresa();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
@@ -32,15 +31,7 @@ function PortalLayout() {
   const { deposito, depositos, trocar } = useDepositoAtual();
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Entregas.net.br";
 
-  const { data: clienteInfo } = useQuery({
-    queryKey: ["portal-cliente-menu", user?.id, deposito?.id],
-    enabled: !!user?.id,
-    queryFn: async () => {
-      if (!user || !deposito?.id) return null;
-      const c = await buscarClienteDoUsuario(user.id, user.email, "nome, pode_pedir_app, pode_comprar_fiado", deposito.id);
-      return { nome: c?.nome ?? null, pode_pedir_app: c?.pode_pedir_app ?? true, pode_comprar_fiado: c?.pode_comprar_fiado ?? false };
-    },
-  });
+  const { data: clienteInfo } = useClienteContaPortal();
   const baseNome = (clienteInfo?.nome ?? profile?.nome ?? "").trim();
   const primeiroNome = baseNome ? baseNome.split(/\s+/)[0] : "cliente";
   const podeApp = clienteInfo?.pode_pedir_app ?? true;
