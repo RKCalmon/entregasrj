@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_authenticated/portal/")({
 function PortalHome() {
   const { user, profile } = useAuth();
   const { data: empresa } = useEmpresa();
-  const { depositoId } = useDepositoAtual();
+  const { depositoId, deposito } = useDepositoAtual();
   const { data: disponivel } = useDisponibilidadeEntregas(depositoId);
 
   const { data: clienteInfo } = useQuery({
@@ -54,8 +54,8 @@ function PortalHome() {
     ? `https://wa.me/${whatsappEmpresa.startsWith("55") ? whatsappEmpresa : "55" + whatsappEmpresa}?text=${msg}`
     : null;
 
-  const cards: Array<{ to?: string; href?: string; label: string; desc: string; icon: any }> = [
-    ...(podeApp ? [{ to: "/portal/pedido", label: "Fazer pedido", desc: "Monte seu pedido e envie pelo sistema.", icon: ShoppingCart }] : []),
+  const cards: Array<{ to?: string; search?: { d: string }; href?: string; label: string; desc: string; icon: any }> = [
+    ...(podeApp ? [{ to: "/portal/pedido", search: deposito?.slug ? { d: deposito.slug } : undefined, label: "Fazer pedido", desc: "Monte seu pedido e envie pelo sistema.", icon: ShoppingCart }] : []),
     { to: "/portal/dados", label: "Meus dados", desc: "Veja suas informações de cadastro.", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", desc: "Acompanhe o histórico de pedidos.", icon: ShoppingBag },
     { to: "/portal/conta", label: "Minha conta", desc: "Extrato de compras e pagamentos.", icon: Wallet },
@@ -75,7 +75,7 @@ function PortalHome() {
       <div className="grid gap-3">
         {cards.map((c) =>
           c.to ? (
-            <Link key={c.label} to={c.to}>
+            <Link key={c.label} to={c.to} search={(c as any).search}>
               <CardItem icon={c.icon} label={c.label} desc={c.desc} />
             </Link>
           ) : null,
