@@ -5,7 +5,7 @@ BEGIN;
 DO $do$
 DECLARE
   v_dep uuid; v_sessao uuid; v_resp uuid; v_prod uuid; v_estoque numeric;
-  v_venda uuid; v_venda2 uuid; v_tok text; v_erro text; v_status text; v_total numeric; v_itens int;
+  v_venda uuid; v_venda2 uuid; v_tok text; v_erro text; v_status text; v_total numeric; v_sub numeric; v_itens int;
 BEGIN
   -- fixture: responsável (gestor, diretor ou gerente) com caixa aberto no mesmo depósito
   SELECT p.id, ud.deposito_id, s.id INTO v_resp, v_dep, v_sessao
@@ -60,9 +60,9 @@ BEGIN
     VALUES (v_tok, v_resp, v_resp, v_dep, v_venda, 'venda', 'reabrir', public.caixa_registro_versao('venda', v_venda, v_dep));
   PERFORM public.caixa_corrigir_autorizado(v_tok, v_resp, v_dep, NULL, 'Item digitado errado');
 
-  SELECT status, total, subtotal INTO v_status, v_total, v_estoque FROM public.vendas WHERE id = v_venda;
+  SELECT status, total, subtotal INTO v_status, v_total, v_sub FROM public.vendas WHERE id = v_venda;
   IF v_status <> 'aberta' THEN RAISE EXCEPTION 'A venda não voltou para a tela de venda (status %).', v_status; END IF;
-  IF v_total <> 0 OR v_estoque <> 0 THEN RAISE EXCEPTION 'A reabertura não desfez os valores da venda (total R$ %, subtotal R$ %).', v_total, v_estoque; END IF;
+  IF v_total <> 0 OR v_sub <> 0 THEN RAISE EXCEPTION 'A reabertura não desfez os valores da venda (total R$ %, subtotal R$ %).', v_total, v_sub; END IF;
   IF (SELECT finalizada_em FROM public.vendas WHERE id = v_venda) IS NOT NULL THEN RAISE EXCEPTION 'A reabertura não limpou a data de finalização.'; END IF;
   IF (SELECT taxa_servico FROM public.vendas WHERE id = v_venda) <> 0 THEN RAISE EXCEPTION 'A reabertura não removeu a taxa de serviço.'; END IF;
   IF (SELECT estoque_atual FROM public.produtos WHERE id = v_prod) <> v_estoque THEN RAISE EXCEPTION 'A reabertura não devolveu os produtos ao estoque.'; END IF;
