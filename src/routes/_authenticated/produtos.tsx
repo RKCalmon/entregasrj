@@ -14,6 +14,7 @@ import { Plus, Pencil, Trash2, Search, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/validators";
 import { CurrencyInput } from "@/components/CurrencyInput";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 
 export const Route = createFileRoute("/_authenticated/produtos")({
   head: () => ({ meta: [
@@ -60,6 +61,7 @@ const empty = {
 
 function ProdutosPage() {
   const qc = useQueryClient();
+  const { depositoId } = useDepositoAtual();
   const navigate = Route.useNavigate();
   const { edit: editParam } = Route.useSearch();
   const [open, setOpen] = useState(false);
@@ -221,9 +223,10 @@ function ProdutosPage() {
     const { error: errDel } = await supabase.from("produto_tags").delete().eq("produto_id", produtoId);
     if (errDel) return toast.error(errDel.message);
     if (form.tag_ids.length > 0) {
+      if (!depositoId) return toast.error("Selecione um depósito");
       const { error: errTags } = await supabase
         .from("produto_tags")
-        .insert(form.tag_ids.map((tag_id) => ({ produto_id: produtoId, tag_id })));
+        .insert(form.tag_ids.map((tag_id) => ({ produto_id: produtoId, tag_id, deposito_id: depositoId })));
       if (errTags) return toast.error(errTags.message);
     }
     toast.success(editId ? "Produto atualizado" : "Produto cadastrado");
