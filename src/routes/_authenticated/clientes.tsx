@@ -302,10 +302,6 @@ function ClientesPage() {
                 <Label>CPF (opcional)</Label>
                 <DocumentoInput kind="cpf" value={form.cpf} onChange={(e) => setForm({ ...form, cpf: formatCPF(e.target.value) })} placeholder="000.000.000-00" />
               </div>
-              {form.pode_comprar_fiado && <div className="col-span-6 md:col-span-3 space-y-2">
-                <Label>Limite fiado</Label>
-                <CurrencyInput value={form.limite_fiado} onChange={(n) => setForm({ ...form, limite_fiado: String(n) })} />
-              </div>}
               <div className="col-span-6 md:col-span-4 space-y-2">
                 <Label>Telefone</Label>
                 <Input value={formatPhone(form.telefone)} onChange={(e) => setForm({ ...form, telefone: e.target.value })} />
@@ -378,9 +374,20 @@ function ClientesPage() {
               <Textarea value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} />
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Switch id="autorizar-fiado" checked={form.pode_comprar_fiado} onCheckedChange={checked => setForm({ ...form, pode_comprar_fiado: checked })} />
               <Label htmlFor="autorizar-fiado">Autorizar compras fiado (conta corrente)</Label>
+              {form.pode_comprar_fiado && (
+                <div className="ml-auto flex items-center gap-2">
+                  <Label htmlFor="limite-fiado" className="whitespace-nowrap">Limite fiado</Label>
+                  <CurrencyInput
+                    id="limite-fiado"
+                    className="w-40"
+                    value={form.limite_fiado}
+                    onChange={(n) => setForm({ ...form, limite_fiado: String(n) })}
+                  />
+                </div>
+              )}
             </div>
 
             <label className="flex items-center gap-2 text-sm">
