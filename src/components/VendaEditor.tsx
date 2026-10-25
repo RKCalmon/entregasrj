@@ -56,6 +56,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const [draftClienteId, setDraftClienteId] = useState<string | null>(draft?.clienteId ?? null);
   const [taxaServico, setTaxaServico] = useState(false);
   const [emitindo, setEmitindo] = useState(false);
+  const [confirmarNfce, setConfirmarNfce] = useState(false);
   const emitirNfceFn = useServerFn(emitirNfce);
   const { data: empresaCfg } = useEmpresa();
   const nfceOn = !!(empresaCfg as any)?.nfce_habilitado;
@@ -497,7 +498,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                   <Button variant="secondary" onClick={salvarPagamentoEntrega}>Salvar pagamento</Button>
                 )}
                 {nfceOn && (
-                  <Button variant="secondary" onClick={emitirNota} disabled={emitindo}>
+                  <Button variant="secondary" onClick={() => setConfirmarNfce(true)} disabled={emitindo}>
                     {emitindo ? "Emitindo..." : "Emitir NFC-e"}
                   </Button>
                 )}
