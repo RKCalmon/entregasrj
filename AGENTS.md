@@ -1,5 +1,7 @@
 # Architecture decisions
 
+- Derive delivery availability per depot through a narrow boolean database RPC combining its cash session and delivery setting, and enforce it on app-order inserts so stale screens cannot submit unavailable deliveries.
+
 - Apply recent-cash corrections only through single-use supervisor password authorizations and one database transaction, preserving audit history and reversing inventory/credit deltas; never mutate posted sale movements independently.
 
 - Apply the restaurant operations visual system through semantic global tokens and shared UI primitives so all current and future screens stay consistent.
