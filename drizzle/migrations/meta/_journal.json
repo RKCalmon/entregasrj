@@ -155,6 +155,13 @@
       "when": 1792939198598,
       "tag": "0021_push_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1792949569866,
+      "tag": "0022_reabrir_venda_autorizada",
+      "breakpoints": true
     }
   ]
 }

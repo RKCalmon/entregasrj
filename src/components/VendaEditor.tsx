@@ -526,6 +526,15 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
         vendaId={reciboId}
         taxaServico={taxaServico}
         recemFinalizada={wasFinalized}
+        onVoltar={() => {
+          // A venda foi reaberta com autorização: o cupom fecha e a tela da venda continua aberta, agora editável.
+          setReciboId(null);
+          setWasFinalized(false);
+          qc.invalidateQueries({ queryKey: ["venda", currentVendaId] });
+          qc.invalidateQueries({ queryKey: ["vendas"] });
+          qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
+          qc.invalidateQueries({ queryKey: ["produtos_ativos"] });
+        }}
         onClose={() => {
           setReciboId(null);
           if (wasFinalized) {

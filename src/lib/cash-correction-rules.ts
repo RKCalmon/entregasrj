@@ -3,7 +3,7 @@ import { z } from "zod";
 export const correctionTargetSchema = z.object({
   kind: z.enum(["venda", "movimento"]),
   id: z.string().uuid(),
-  action: z.enum(["editar", "excluir"]),
+  action: z.enum(["editar", "excluir", "reabrir"]),
 });
 export type CorrectionTarget = z.infer<typeof correctionTargetSchema>;
 export const saleCorrectionSchema = z.object({

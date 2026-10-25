@@ -9,7 +9,7 @@
 
 - Derive delivery availability per depot through a narrow boolean database RPC combining its cash session and delivery setting, and enforce it on app-order inserts so stale screens cannot submit unavailable deliveries.
 
-- Apply recent-cash corrections only through single-use supervisor password authorizations and one database transaction, preserving audit history and reversing inventory/credit deltas; never mutate posted sale movements independently.
+- Apply recent-cash corrections only through single-use supervisor password authorizations and one database transaction, preserving audit history and reversing inventory/credit deltas; never mutate posted sale movements independently. Returning a finalized sale to the sale screen ("Voltar" on the receipt) is one of these corrections, so it reopens the sale instead of silently undoing the finalization.
 
 - Apply the restaurant operations visual system through semantic global tokens and shared UI primitives so all current and future screens stay consistent.
 - Initialize depot job titles with a database insert trigger so every creation path gets the same defaults without depending on another depot remaining present.
