@@ -10,7 +10,9 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Pencil, Trash2, Search, AlertTriangle } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, AlertTriangle, Upload, ImageIcon } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/validators";
 import { CurrencyInput } from "@/components/CurrencyInput";
@@ -55,6 +57,7 @@ const empty = {
   descricao: "", tag_ids: [] as string[], categoria_id: "", subcategoria_id: "", unidade: "UN",
   preco_custo: "0", preco_venda: "0", preco_loja: "0",
   mostrar_cardapio: false, mostrar_app: false,
+  mostrar_detalhes: false, detalhes: "", imagem_url: "",
   estoque_atual: "0", estoque_minimo: "0",
   fornecedor_id: "", ativo: true, ncm: "", cfop: "5102",
 };
@@ -152,6 +155,9 @@ function ProdutosPage() {
       preco_loja: String(p.preco_loja ?? 0),
       mostrar_cardapio: !!p.mostrar_cardapio,
       mostrar_app: !!p.mostrar_app,
+      mostrar_detalhes: !!(p as any).mostrar_detalhes,
+      detalhes: (p as any).detalhes ?? "",
+      imagem_url: (p as any).imagem_url ?? "",
       estoque_atual: String(p.estoque_atual),
       estoque_minimo: String(p.estoque_minimo),
       fornecedor_id: p.fornecedor_id ?? "",
@@ -175,8 +181,23 @@ function ProdutosPage() {
     if (!v && editParam) navigate({ search: { edit: undefined } as any, replace: true });
   }
 
+  const [enviandoImg, setEnviandoImg] = useState(false);
+  async function enviarImagem(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setEnviandoImg(true);
+    const ext = file.name.split(".").pop() || "jpg";
+    const path = `produtos/${depositoId ?? "geral"}/${Date.now()}.${ext}`;
+    const { error } = await supabase.storage.from("empresa").upload(path, file, { upsert: true });
+    if (error) { setEnviandoImg(false); return toast.error("Falha ao enviar a imagem: " + error.message); }
+    const { data } = await supabase.storage.from("empresa").createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
+    setEnviandoImg(false);
+    if (data?.signedUrl) setForm((f) => ({ ...f, imagem_url: data.signedUrl }));
+  }
+
   async function save() {
-    if (!form.descricao.trim()) return toast.error("Descrição obrigatória");
+    if (!form.descricao.trim()) return toast.error("Informe o nome do produto");
     if (!form.categoria_id) return toast.error("Selecione uma categoria");
     const payload: any = {
       descricao: form.descricao,
@@ -188,6 +209,9 @@ function ProdutosPage() {
       preco_loja: Number(form.preco_loja) || 0,
       mostrar_cardapio: !!form.mostrar_cardapio,
       mostrar_app: !!form.mostrar_app,
+      mostrar_detalhes: !!form.mostrar_detalhes,
+      detalhes: form.mostrar_detalhes ? (form.detalhes.trim() || null) : null,
+      imagem_url: form.mostrar_detalhes ? (form.imagem_url || null) : null,
       estoque_atual: Number(form.estoque_atual) || 0,
       estoque_minimo: Number(form.estoque_minimo) || 0,
       fornecedor_id: form.fornecedor_id || null,
@@ -338,8 +362,45 @@ function ProdutosPage() {
               </div>
             )}
             <div className={`col-span-12 ${editId ? "md:col-span-9" : ""} space-y-2`}>
-              <Label>Descrição *</Label>
+              <Label>Produto *</Label>
               <Input value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} />
+            </div>
+            <div className="col-span-12 space-y-3 rounded-md border bg-card/50 p-3">
+              <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+                <Switch
+                  checked={form.mostrar_detalhes}
+                  onCheckedChange={(v) => setForm({ ...form, mostrar_detalhes: v })}
+                  aria-label="Descrição do Produto"
+                />
+                Descrição do Produto
+                <span className="text-xs font-normal text-muted-foreground">(aparece no app do celular)</span>
+              </label>
+              {form.mostrar_detalhes && (
+                <div className="grid gap-3 md:grid-cols-[1fr_auto]">
+                  <Textarea
+                    rows={3}
+                    placeholder="Ex.: Cerveja pilsen, 350 ml"
+                    value={form.detalhes}
+                    onChange={(e) => setForm({ ...form, detalhes: e.target.value })}
+                  />
+                  <div className="flex flex-col items-center gap-2">
+                    {form.imagem_url ? (
+                      <img src={form.imagem_url} alt="Imagem do produto" className="h-20 w-20 rounded-md border object-cover" />
+                    ) : (
+                      <div className="flex h-20 w-20 items-center justify-center rounded-md border border-dashed text-muted-foreground">
+                        <ImageIcon className="h-6 w-6" />
+                      </div>
+                    )}
+                    <Label htmlFor="produto-imagem" className="cursor-pointer inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-accent">
+                      <Upload className="h-3 w-3" /> {enviandoImg ? "Enviando..." : "Imagem"}
+                    </Label>
+                    <Input id="produto-imagem" type="file" accept="image/*" className="hidden" disabled={enviandoImg} onChange={enviarImagem} />
+                    {form.imagem_url && (
+                      <button type="button" className="text-xs text-destructive" onClick={() => setForm({ ...form, imagem_url: "" })}>Remover</button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
             <div className="col-span-12 space-y-2">
               <Label>O produto pode pertencer a várias Tags</Label>
