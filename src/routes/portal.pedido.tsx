@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { limparDepositoSelecionado, getDepositoSelecionado, subscribeDeposito } from "@/hooks/depositoStore";
 import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
-import { filtrarProdutosDaTag } from "@/lib/produtos-tags";
+import { filtrarProdutosDaTag, decisaoDeAberturaDaTag } from "@/lib/produtos-tags";
 import { useDisponibilidadeEntregas } from "@/hooks/useDisponibilidadeEntregas";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { AvisoEntregas } from "@/components/AvisoEntregas";
@@ -225,8 +225,10 @@ function FazerPedido() {
   const tags: Array<{ id: string; nome: string; modo_preco: string }> =
     ((dadosPublicos as any)?.tags ?? []) as Array<{ id: string; nome: string; modo_preco: string }>;
   const tagsBotoes = tags;
+  const produtosDaTagPara = (tagId: string | undefined) =>
+    filtrarProdutosDaTag(produtos, tags.some((t) => t.id === tagId) ? tagId : null);
   const produtosDaTag = useMemo(
-    () => filtrarProdutosDaTag(produtos, tags.some((t) => t.id === tagAtual?.id) ? tagAtual?.id : null),
+    () => produtosDaTagPara(tagAtual?.id),
     [produtos, tags, tagAtual?.id],
   );
   const taxaEntrega = Number(dadosPublicos?.taxaEntrega ?? 0);
@@ -334,6 +336,19 @@ function FazerPedido() {
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   };
   const produtosSemSub = (catId: string) => produtosDaTag.filter((p) => p.categoria_id === catId && !p.subcategoria_id);
+
+  // Tag com uma única categoria: o botão da categoria é pulado na abertura.
+  const umaCategoriaSo = catsComProdutos.length === 1;
+
+  function voltarParaTags() {
+    setTagAtual(null);
+    setView({ kind: "categorias" });
+  }
+
+  function abrirTag(t: { id: string; nome: string; modo_preco: string }) {
+    setTagAtual(t);
+    setView(decisaoDeAberturaDaTag(produtos, categorias, subcategorias, t.id));
+  }
 
   const subtotal = useMemo(
     () => Object.values(cart).reduce((s, i) => s + i.preco * i.qtd, 0),
@@ -811,7 +826,7 @@ function FazerPedido() {
                   key={t.id}
                   variant="outline"
                   className="h-20 text-base font-semibold whitespace-normal"
-                  onClick={() => { setTagAtual(t); setView({ kind: "categorias" }); }}
+                  onClick={() => abrirTag(t)}
                 >
                   {t.nome.toUpperCase()}
                 </Button>
@@ -873,7 +888,7 @@ function FazerPedido() {
           return (
             <>
               <div className="flex items-center gap-2">
-                <Button size="sm" variant="ghost" onClick={() => setView({ kind: "categorias" })}>
+                <Button size="sm" variant="ghost" onClick={() => (umaCategoriaSo ? voltarParaTags() : setView({ kind: "categorias" }))}>
                   <ArrowLeft className="h-4 w-4 mr-1" /> Voltar
                 </Button>
                 <p className="text-sm text-muted-foreground">Categoria: <strong>{catNome(view.categoriaId)}</strong></p>
@@ -913,7 +928,7 @@ function FazerPedido() {
           return (
             <>
               <div className="flex items-center gap-2 flex-wrap">
-                <Button size="sm" variant="ghost" onClick={() => temSub ? setView({ kind: "subcategorias", categoriaId: view.categoriaId }) : setView({ kind: "categorias" })}>
+                <Button size="sm" variant="ghost" onClick={() => (umaCategoriaSo ? voltarParaTags() : temSub ? setView({ kind: "subcategorias", categoriaId: view.categoriaId }) : setView({ kind: "categorias" }))}>
                   <ArrowLeft className="h-4 w-4 mr-1" /> Voltar
                 </Button>
                 <p className="text-sm text-muted-foreground">
