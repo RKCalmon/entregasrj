@@ -91,6 +91,17 @@ function SelecionarDeposito() {
   return (
     <div className="mx-auto max-w-5xl py-8 md:py-14 space-y-8">
       <div className="space-y-2">
+        {depositoId ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ml-2 mb-1 text-muted-foreground"
+            onClick={() => navigate({ to: "/", replace: true })}
+          >
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            Voltar
+          </Button>
+        ) : null}
         <div className="flex items-center gap-2 text-xs font-bold uppercase text-primary">
           <span className="h-2 w-2 rounded-full bg-success animate-pulse" />
           Sistema online
