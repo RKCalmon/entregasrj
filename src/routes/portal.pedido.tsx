@@ -1,9 +1,9 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
-import { limparDepositoSelecionado } from "@/hooks/depositoStore";
+import { limparDepositoSelecionado, getDepositoSelecionado, subscribeDeposito } from "@/hooks/depositoStore";
 import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { filtrarProdutosDaTag } from "@/lib/produtos-tags";
