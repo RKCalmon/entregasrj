@@ -44,7 +44,18 @@ const ENTREGA_COLOR: Record<string, string> = {
   cancelada: "bg-red-600 text-white hover:bg-red-600",
 };
 
-const AVISADOS_KEY = "portal-saiu-para-entrega-avisados";
+const STATUS_KEY = "portal-status-entrega-avisados";
+
+function textoAviso(a: { numero: number; entregador: string; status: string }) {
+  switch (a.status) {
+    case "recebido": return `Seu pedido #${a.numero} foi recebido pelo depósito.`;
+    case "preparando": return `Seu pedido #${a.numero} está sendo preparado.`;
+    case "em_rota": return `Seu pedido #${a.numero} saiu para a entrega e será entregue por ${a.entregador}.`;
+    case "entregue": return `Seu pedido #${a.numero} foi entregue. Obrigado!`;
+    case "cancelada": return `Seu pedido #${a.numero} foi cancelado.`;
+    default: return `O status do seu pedido #${a.numero} foi atualizado.`;
+  }
+}
 
 function useBeep(active: boolean) {
   const ctxRef = useRef<AudioContext | null>(null);
@@ -118,7 +129,7 @@ function MeusPedidos() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const { depositoId } = useDepositoAtual();
-  const [saiuAviso, setSaiuAviso] = useState<{ numero: number; entregador: string } | null>(null);
+  const [saiuAviso, setSaiuAviso] = useState<{ numero: number; entregador: string; status: string } | null>(null);
 
   const { data: pedidos = [], isLoading } = useQuery({
     queryKey: ["meus-pedidos", user?.id, depositoId],
@@ -167,27 +178,48 @@ function MeusPedidos() {
     return () => { supabase.removeChannel(channel); };
   }, [user?.id, qc]);
 
-  // Detecta transição para "em_rota" e exibe aviso com som
+  // Pede permissão para notificações do sistema (aparecem com a tela em segundo plano)
+  useEffect(() => {
+    if (typeof Notification !== "undefined" && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
+  }, []);
+
+  // Detecta qualquer alteração de status da entrega e avisa com som
   useEffect(() => {
     if (!Array.isArray(pedidos) || pedidos.length === 0) return;
-    let avisados: string[] = [];
+    let mapa: Record<string, string> = {};
     try {
-      avisados = JSON.parse(localStorage.getItem(AVISADOS_KEY) || "[]");
+      mapa = JSON.parse(localStorage.getItem(STATUS_KEY) || "{}");
     } catch {
-      avisados = [];
+      mapa = {};
     }
+    let aviso: { numero: number; entregador: string; status: string } | null = null;
     for (const p of pedidos as any[]) {
       const entrega = Array.isArray(p.entrega) ? p.entrega[0] : p.entrega;
-      if (!entrega) continue;
-      if (entrega.status !== "em_rota") continue;
-      if (avisados.includes(p.id)) continue;
-      const entregadorNome =
-        (Array.isArray(entrega.entregador) ? entrega.entregador[0]?.nome : entrega.entregador?.nome) ||
-        "nosso entregador";
-      setSaiuAviso({ numero: p.numero, entregador: entregadorNome });
-      avisados.push(p.id);
-      localStorage.setItem(AVISADOS_KEY, JSON.stringify(avisados));
-      break;
+      if (!entrega?.status) continue;
+      const anterior = mapa[p.id];
+      if (anterior === entrega.status) continue;
+      mapa[p.id] = entrega.status;
+      if (entrega.status === "pendente") continue;
+      if (!aviso) {
+        const entregadorNome =
+          (Array.isArray(entrega.entregador) ? entrega.entregador[0]?.nome : entrega.entregador?.nome) ||
+          "nosso entregador";
+        aviso = { numero: p.numero, entregador: entregadorNome, status: entrega.status };
+      }
+    }
+    localStorage.setItem(STATUS_KEY, JSON.stringify(mapa));
+    if (aviso) {
+      setSaiuAviso(aviso);
+      const texto = textoAviso(aviso);
+      try { navigator.vibrate?.([400, 200, 400, 200, 400]); } catch {}
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        const opts: NotificationOptions = { body: texto, icon: "/favicon.png", tag: `pedido-${aviso.numero}` };
+        navigator.serviceWorker?.getRegistration?.()
+          .then((reg) => { if (reg) return reg.showNotification(ENTREGA_LABEL[aviso!.status] ?? "Pedido", opts); new Notification(ENTREGA_LABEL[aviso!.status] ?? "Pedido", opts); })
+          .catch(() => { try { new Notification(ENTREGA_LABEL[aviso!.status] ?? "Pedido", opts); } catch {} });
+      }
     }
   }, [pedidos]);
 
@@ -259,13 +291,15 @@ function MeusPedidos() {
                     </p>
                   </div>
                   <div className="flex flex-col items-end gap-1">
-                    <Badge className={p.status === "finalizada" ? "bg-sky-500 text-white hover:bg-sky-500" : ""} variant={p.status === "finalizada" ? "default" : "secondary"}>
-                      {p.status === "finalizada" ? "Pedido enviado" : p.status}
-                    </Badge>
+                    {(!entregaStatus || entregaStatus === "pendente") && (
+                      <Badge className={p.status === "finalizada" ? "bg-sky-500 text-white hover:bg-sky-500" : ""} variant={p.status === "finalizada" ? "default" : "secondary"}>
+                        {p.status === "finalizada" ? "Pedido enviado" : p.status}
+                      </Badge>
+                    )}
                     <span className="font-bold">{fmt(Number(p.total))}</span>
                   </div>
                 </div>
-                {entregaStatus && (
+                {entregaStatus && entregaStatus !== "pendente" && (
                   <div>
                     <Badge className={ENTREGA_COLOR[entregaStatus] ?? ""}>
                       {ENTREGA_LABEL[entregaStatus] ?? entregaStatus}
@@ -300,14 +334,11 @@ function MeusPedidos() {
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
               <Truck className="h-5 w-5 text-primary" />
-              Seu pedido saiu para entrega
+              {saiuAviso ? ENTREGA_LABEL[saiuAviso.status] ?? "Pedido atualizado" : ""}
             </AlertDialogTitle>
           </AlertDialogHeader>
           {saiuAviso && (
-            <p className="text-sm">
-              Seu pedido <strong>#{saiuAviso.numero}</strong> saiu para a entrega e será entregue por{" "}
-              <strong>{saiuAviso.entregador}</strong>.
-            </p>
+            <p className="text-sm">{textoAviso(saiuAviso)}</p>
           )}
           <AlertDialogFooter>
             <AlertDialogAction onClick={() => setSaiuAviso(null)}>Ok</AlertDialogAction>
