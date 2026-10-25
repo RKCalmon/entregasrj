@@ -54,7 +54,7 @@
 # Avisos por depósito
 
 - [x] Permitir editar os próprios dados em Meus dados.
-- [x] Persistir aviso de alteração somente para o depósito correspondente.
+- [ ] Sincronizar dados pessoais e emitir aviso em todos os depósitos do cliente, preservando regras financeiras locais.
 - [ ] Validar salvamento e aviso na tela com uma sessão de cliente (sessão disponível é da equipe); validação de dados e permissões concluída.
 
 - [x] Aviso de novo cliente só aparece para o depósito escolhido no cadastro.
