@@ -1,10 +1,10 @@
-# Produtos por tag
-
 # Disponibilidade de entregas
 
-- [ ] Guardar controle de entregas por depósito, habilitado por padrão.
-- [ ] Incluir controle ao lado de Nova entrega e aviso no app quando indisponível.
-- [ ] Validar caixa fechado, pausa de entregas e isolamento por depósito.
+- [x] Guardar controle de entregas por depósito, habilitado por padrão.
+- [x] Incluir controle ao lado de Nova entrega e aviso no app quando indisponível.
+- [x] Validar caixa fechado, pausa de entregas e isolamento por depósito.
+
+# Produtos por tag
 
 - [x] Vincular produto a uma Tag antes de Categoria no cadastro.
 - [x] Filtrar categorias, subcategorias e produtos do pedido pela tag escolhida.
