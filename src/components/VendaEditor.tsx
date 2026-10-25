@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -55,6 +56,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const [draftClienteId, setDraftClienteId] = useState<string | null>(draft?.clienteId ?? null);
   const [taxaServico, setTaxaServico] = useState(false);
   const [emitindo, setEmitindo] = useState(false);
+  const [confirmarNfce, setConfirmarNfce] = useState(false);
   const emitirNfceFn = useServerFn(emitirNfce);
   const { data: empresaCfg } = useEmpresa();
   const nfceOn = !!(empresaCfg as any)?.nfce_habilitado;
@@ -496,7 +498,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                   <Button variant="secondary" onClick={salvarPagamentoEntrega}>Salvar pagamento</Button>
                 )}
                 {nfceOn && (
-                  <Button variant="secondary" onClick={emitirNota} disabled={emitindo}>
+                  <Button variant="secondary" onClick={() => setConfirmarNfce(true)} disabled={emitindo}>
                     {emitindo ? "Emitindo..." : "Emitir NFC-e"}
                   </Button>
                 )}
@@ -506,6 +508,19 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
           </div>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={confirmarNfce} onOpenChange={(o) => !o && setConfirmarNfce(false)}>
+        <AlertDialogContent className="max-w-sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>NFC-e</AlertDialogTitle>
+            <AlertDialogDescription>Deseja emitir NFC-e para esta venda?</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setConfirmarNfce(false)}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { setConfirmarNfce(false); emitirNota(); }} autoFocus>Sim</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <ReciboDialog
         vendaId={reciboId}
