@@ -41,6 +41,7 @@
 
 # Cadastro de clientes
 
+- [ ] Corrigir atualização de Minha conta para clientes autorizados, mantendo autorização por depósito.
 - [x] Autorização explícita de fiado, desmarcada por padrão, com limite condicional.
 - [x] Minha conta no app somente para clientes autorizados no depósito.
 - [x] Validar valor padrão, regras em testes e alternância do campo na tela de cadastro.
