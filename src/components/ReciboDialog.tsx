@@ -24,8 +24,7 @@ import { appMessage } from "@/components/AppMessage";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { printThermalHtml, thermalReceiptStyles, money } from "@/lib/thermalPrint";
-import { CashCorrectionDialog } from "@/components/CashCorrectionDialog";
-import type { CorrectionTarget } from "@/lib/cash-correction-rules";
+import { reabrirVendaDireto } from "@/lib/cash-corrections.functions";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
