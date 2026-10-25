@@ -100,7 +100,8 @@ interface Prod {
   preco_venda: number;
   categoria_id: string | null;
   subcategoria_id: string | null;
-  tag_id: string | null;
+  tags: string[];
+
 }
 interface Cat { id: string; nome: string; }
 interface Sub { id: string; nome: string; categoria_id: string; }

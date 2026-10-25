@@ -14,6 +14,7 @@ import { Plus, Pencil, Trash2, Search, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/validators";
 import { CurrencyInput } from "@/components/CurrencyInput";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 
 export const Route = createFileRoute("/_authenticated/produtos")({
   head: () => ({ meta: [
@@ -34,7 +35,7 @@ interface Produto {
   descricao: string;
   categoria: string | null;
   categoria_id: string | null;
-  tag_id: string | null;
+  tags?: string[];
   categorias?: { nome: string; prefixo: number } | null;
   unidade: string;
   preco_custo: number;
@@ -51,7 +52,7 @@ interface Produto {
 
 const empty = {
   codigo: "",
-  descricao: "", tag_id: "", categoria_id: "", subcategoria_id: "", unidade: "UN",
+  descricao: "", tag_ids: [] as string[], categoria_id: "", subcategoria_id: "", unidade: "UN",
   preco_custo: "0", preco_venda: "0", preco_loja: "0",
   mostrar_cardapio: false, mostrar_app: false,
   estoque_atual: "0", estoque_minimo: "0",
@@ -60,6 +61,7 @@ const empty = {
 
 function ProdutosPage() {
   const qc = useQueryClient();
+  const { depositoId } = useDepositoAtual();
   const navigate = Route.useNavigate();
   const { edit: editParam } = Route.useSearch();
   const [open, setOpen] = useState(false);
@@ -89,6 +91,15 @@ function ProdutosPage() {
     },
   });
 
+  const { data: vinculos = [] } = useQuery({
+    queryKey: ["produto-tags"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("produto_tags").select("produto_id, tag_id");
+      if (error) throw error;
+      return data as Array<{ produto_id: string; tag_id: string }>;
+    },
+  });
+
   const { data: categorias = [] } = useQuery({
     queryKey: ["categorias-mini"],
     queryFn: async () => {
@@ -113,6 +124,14 @@ function ProdutosPage() {
     },
   });
 
+  const tagsPorProduto = new Map<string, string[]>();
+  for (const v of vinculos) {
+    const arr = tagsPorProduto.get(v.produto_id) ?? [];
+    arr.push(v.tag_id);
+    tagsPorProduto.set(v.produto_id, arr);
+  }
+  const tagNome = new Map((tags as Array<{ id: string; nome: string }>).map((t) => [t.id, t.nome]));
+
   const filtered = produtos.filter((p) =>
     [p.descricao, p.codigo ?? "", p.categorias?.nome ?? ""].some((v) => v.toLowerCase().includes(search.toLowerCase())),
   );
@@ -124,7 +143,7 @@ function ProdutosPage() {
     setForm({
       codigo: p.codigo ?? "",
       descricao: p.descricao,
-      tag_id: p.tag_id ?? "",
+      tag_ids: tagsPorProduto.get(p.id) ?? [],
       categoria_id: p.categoria_id ?? "",
       subcategoria_id: (p as any).subcategoria_id ?? "",
       unidade: p.unidade,
@@ -161,7 +180,6 @@ function ProdutosPage() {
     if (!form.categoria_id) return toast.error("Selecione uma categoria");
     const payload: any = {
       descricao: form.descricao,
-      tag_id: form.tag_id || null,
       categoria_id: form.categoria_id,
       subcategoria_id: form.subcategoria_id || null,
       unidade: form.unidade,
@@ -177,7 +195,9 @@ function ProdutosPage() {
       ncm: form.ncm || null,
       cfop: form.cfop || "5102",
     };
+    let produtoId: string;
     if (editId) {
+      produtoId = editId;
       const novoCodigo = (form.codigo || "").trim();
       const atual = produtos.find((p) => p.id === editId);
       if (novoCodigo && novoCodigo !== (atual?.codigo ?? "")) {
@@ -195,12 +215,24 @@ function ProdutosPage() {
     } else {
       const { data: codigo, error: errCodigo } = await supabase.rpc("gerar_codigo_produto", { _categoria_id: form.categoria_id });
       if (errCodigo) return toast.error(errCodigo.message);
-      const { error } = await supabase.from("produtos").insert({ ...payload, codigo });
+      const { data: novo, error } = await supabase.from("produtos").insert({ ...payload, codigo }).select("id").single();
       if (error) return toast.error(error.message);
+      produtoId = novo.id;
+    }
+    // O produto pode pertencer a várias tags: reescreve todos os vínculos.
+    const { error: errDel } = await supabase.from("produto_tags").delete().eq("produto_id", produtoId);
+    if (errDel) return toast.error(errDel.message);
+    if (form.tag_ids.length > 0) {
+      if (!depositoId) return toast.error("Selecione um depósito");
+      const { error: errTags } = await supabase
+        .from("produto_tags")
+        .insert(form.tag_ids.map((tag_id) => ({ produto_id: produtoId, tag_id, deposito_id: depositoId })));
+      if (errTags) return toast.error(errTags.message);
     }
     toast.success(editId ? "Produto atualizado" : "Produto cadastrado");
     setOpen(false);
     qc.invalidateQueries({ queryKey: ["produtos"] });
+    qc.invalidateQueries({ queryKey: ["produto-tags"] });
     qc.invalidateQueries({ queryKey: ["portal-pedido-publico"] });
   }
 
@@ -239,6 +271,7 @@ function ProdutosPage() {
                 <TableHead>Código</TableHead>
                 <TableHead>Descrição</TableHead>
                 <TableHead>Categoria</TableHead>
+                <TableHead>Tags</TableHead>
                 <TableHead className="text-right">Custo</TableHead>
                 <TableHead className="text-right">Venda Depósito</TableHead>
                 <TableHead className="text-right">Venda Loja</TableHead>
@@ -247,8 +280,8 @@ function ProdutosPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isLoading && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
-              {!isLoading && filtered.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">Nenhum produto.</TableCell></TableRow>}
+              {isLoading && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+              {!isLoading && filtered.length === 0 && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">Nenhum produto.</TableCell></TableRow>}
               {filtered.map((p) => {
                 const baixo = Number(p.estoque_atual) <= Number(p.estoque_minimo);
                 return (
@@ -256,6 +289,14 @@ function ProdutosPage() {
                     <TableCell className="font-mono text-xs">{p.codigo ?? "-"}</TableCell>
                     <TableCell className="font-medium">{p.descricao}</TableCell>
                     <TableCell>{p.categorias?.nome ?? "-"}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        {(tagsPorProduto.get(p.id) ?? []).map((id) => (
+                          <span key={id} className="rounded bg-muted px-1.5 py-0.5 text-xs">{tagNome.get(id) ?? id}</span>
+                        ))}
+                        {(tagsPorProduto.get(p.id) ?? []).length === 0 && <span className="text-muted-foreground text-xs">—</span>}
+                      </div>
+                    </TableCell>
                     <TableCell className="text-right">{formatCurrency(Number(p.preco_custo))}</TableCell>
                     <TableCell className="text-right font-semibold">{formatCurrency(Number(p.preco_venda))}</TableCell>
                     <TableCell className="text-right font-semibold">{formatCurrency(Number(p.preco_loja ?? 0))}</TableCell>
@@ -301,16 +342,30 @@ function ProdutosPage() {
               <Input value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} />
             </div>
             <div className="col-span-12 space-y-2">
-              <Label htmlFor="produto-tag">Tag</Label>
-              <Select value={form.tag_id || "__none"} onValueChange={(v) => setForm({ ...form, tag_id: v === "__none" ? "" : v })}>
-                <SelectTrigger id="produto-tag"><SelectValue placeholder="Selecione uma tag" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none">— Nenhuma —</SelectItem>
-                  {tags.map((tag) => (
-                    <SelectItem key={tag.id} value={tag.id}>{tag.nome}{tag.habilitada ? "" : " (desabilitada)"}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label>O produto pode pertencer a várias Tags</Label>
+              <div className="max-h-40 overflow-y-auto rounded-md border bg-card/50 p-3 grid grid-cols-1 md:grid-cols-2 gap-2">
+                {tags.length === 0 && (
+                  <p className="text-sm text-muted-foreground col-span-full">Cadastre uma tag primeiro (menu Tags)</p>
+                )}
+                {tags.map((tag: any) => (
+                  <label key={tag.id} className="flex items-center gap-2 cursor-pointer text-sm">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={form.tag_ids.includes(tag.id)}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          tag_ids: e.target.checked
+                            ? [...form.tag_ids, tag.id]
+                            : form.tag_ids.filter((id) => id !== tag.id),
+                        })
+                      }
+                    />
+                    {tag.nome}{tag.habilitada ? "" : " (desabilitada)"}
+                  </label>
+                ))}
+              </div>
             </div>
             <div className="col-span-8 md:col-span-4 space-y-2">
               <Label>Categoria *</Label>
