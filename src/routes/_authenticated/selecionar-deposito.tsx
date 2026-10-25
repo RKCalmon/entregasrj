@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { MapPin, Warehouse, ArrowLeft } from "lucide-react";
+import { MapPin, Warehouse, ArrowLeft, AlertTriangle } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/selecionar-deposito")({
   head: () => ({
@@ -31,6 +31,7 @@ function SelecionarDeposito() {
   const cpf = (profile?.cpf ?? "").replace(/\D/g, "");
   // Cliente cadastrado sem CPF entra com o celular (conta tel<celular>@gestao.local)
   const celular = (profile?.email ?? "").match(/^tel(\d+)@/)?.[1] ?? "";
+  const isCliente = (profile?.roles ?? []).includes("cliente");
 
   // Endereço do cliente (para medir a distância até cada depósito)
   const { data: cliente } = useQuery({
