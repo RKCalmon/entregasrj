@@ -48,6 +48,18 @@ export const authorizeCashCorrection = createServerFn({ method: "POST" }).middle
     if (readError || !registro) throw new Error("Registro não encontrado neste depósito.");
     return { token, registro: registro as any };
   });
+// "Voltar" no cupom reabre a venda direto, sem autorização do responsável (decisão do usuário):
+// a função no banco só exige depósito ativo, caixa aberto, sem NFC-e ativa e sem entrega concluída.
+export const reabrirVendaDireto = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ vendaId: z.string().uuid() }))
+  .handler(async ({ data, context }) => {
+    const { data: depositoId, error } = await context.supabase.rpc("deposito_ativo", { _user_id: context.userId });
+    if (error || !depositoId) throw new Error("Selecione um depósito antes de continuar.");
+    const { error: rpcError } = await context.supabase.rpc("venda_reabrir_direto", { _venda: data.vendaId });
+    // As mensagens da função são sempre em português e seguras para exibir.
+    if (rpcError) throw new Error(rpcError.message);
+    return { ok: true };
+  });
 export const applyCashCorrection = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(z.object({ token: z.string().min(64).max(100), motivo: z.string().trim().min(3).max(1000), dados: z.union([saleCorrectionSchema, movementCorrectionSchema, z.null()]) }))
   .handler(async ({ data, context }) => {
