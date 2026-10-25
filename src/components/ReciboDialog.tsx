@@ -1,4 +1,4 @@
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,7 +15,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { ThermalHeader, ThermalFooter } from "@/components/ThermalIdentity";
-import { Printer, FileText } from "lucide-react";
+import { Printer, FileText, MessageCircle, Download, Share2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { createReceiptPdf, downloadReceiptPdf } from "@/lib/receiptPdf";
+import { receiptWhatsAppNumber, receiptWhatsAppUrl, RECEIPT_WHATSAPP_MESSAGE } from "@/lib/receipt-whatsapp.shared";
 import { useServerFn } from "@tanstack/react-start";
 import { emitirNfce } from "@/lib/nfce.functions";
 import { appMessage } from "@/components/AppMessage";
@@ -44,6 +48,12 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
   const receiptRef = useRef<HTMLDivElement>(null);
   const [askSegundaVia, setAskSegundaVia] = useState(false);
   const [emitindo, setEmitindo] = useState(false);
+  const [whatsappOpen, setWhatsappOpen] = useState(false);
+  const [whatsapp, setWhatsapp] = useState("");
+  const [pdf, setPdf] = useState<File | null>(null);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
+  const [compartilhando, setCompartilhando] = useState(false);
+  const [whatsappError, setWhatsappError] = useState("");
   const nfceOn = !!(empresa as any)?.nfce_habilitado;
 
   const { data: venda } = useQuery({
@@ -51,9 +61,9 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
     enabled: !!vendaId,
     queryFn: async () => {
       if (!vendaId) return null;
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("vendas")
-        .select("*, cliente:clientes(nome, cpf, telefone), itens:venda_itens(*, produto:produtos(descricao, codigo)), entrega:entregas(*, entregador:funcionarios(nome))")
+        .select("*, cliente:clientes(nome, cpf, telefone, whatsapp), itens:venda_itens(*, produto:produtos(descricao, codigo)), entrega:entregas(*, entregador:funcionarios(nome))")
         .eq("id", vendaId)
         .maybeSingle();
       return data;
