@@ -217,7 +217,7 @@ function MeusPedidos() {
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
         const opts: NotificationOptions = { body: texto, icon: "/favicon.png", tag: `pedido-${aviso.numero}` };
         navigator.serviceWorker?.getRegistration?.()
-          .then((reg) => (reg ? reg.showNotification(ENTREGA_LABEL[aviso!.status] ?? "Pedido", opts) : new Notification(ENTREGA_LABEL[aviso!.status] ?? "Pedido", opts)))
+          .then((reg) => { if (reg) return reg.showNotification(ENTREGA_LABEL[aviso!.status] ?? "Pedido", opts); new Notification(ENTREGA_LABEL[aviso!.status] ?? "Pedido", opts); })
           .catch(() => { try { new Notification(ENTREGA_LABEL[aviso!.status] ?? "Pedido", opts); } catch {} });
       }
     }
