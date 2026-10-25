@@ -263,19 +263,14 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
           <DialogContent className="max-w-sm" onEscapeKeyDown={(event) => (gerandoPdf || compartilhando) && event.preventDefault()} onInteractOutside={(event) => event.preventDefault()}>
             <DialogHeader>
               <DialogTitle>Cupom pelo WhatsApp</DialogTitle>
-              <DialogDescription>O WhatsApp não aceita anexos automáticos por link. Anexe o PDF baixado na conversa ou compartilhe o arquivo e escolha o contato no WhatsApp.</DialogDescription>
+              <DialogDescription>Escolha como enviar o cupom em PDF, igual à impressão térmica.</DialogDescription>
             </DialogHeader>
-            <div className="space-y-2">
-              <Label htmlFor="cupom-whatsapp">WhatsApp do cliente (com DDD)</Label>
-              <Input id="cupom-whatsapp" type="tel" inputMode="tel" autoComplete="tel" value={whatsapp} onChange={(event) => { setWhatsapp(event.target.value); setWhatsappError(""); }} placeholder="(21) 99999-9999" disabled={gerandoPdf || compartilhando} />
-              {gerandoPdf && <p role="status" className="text-sm text-muted-foreground">Gerando PDF do cupom...</p>}
-              {whatsappError && <p role="alert" className="text-sm text-destructive">{whatsappError}</p>}
-            </div>
+            {gerandoPdf && <p role="status" className="text-sm text-muted-foreground">Gerando PDF do cupom...</p>}
+            {whatsappError && <p role="alert" className="text-sm text-destructive">{whatsappError}</p>}
             <div className="flex flex-wrap gap-2">
-              <Button onClick={abrirWhatsApp} disabled={!pdf || compartilhando} className="flex-1"><MessageCircle className="h-4 w-4 mr-2" />Abrir WhatsApp</Button>
-              <Button variant="outline" onClick={compartilharPdf} disabled={!pdf || compartilhando} className="flex-1"><Share2 className="h-4 w-4 mr-2" />Compartilhar PDF</Button>
-              <Button variant="outline" onClick={() => pdf && downloadReceiptPdf(pdf)} disabled={!pdf || compartilhando} className="flex-1"><Download className="h-4 w-4 mr-2" />Baixar PDF</Button>
-              <Button variant="secondary" onClick={concluirWhatsApp} disabled={gerandoPdf || compartilhando} className="flex-1">Concluir</Button>
+              <Button onClick={compartilharPdf} disabled={!pdf || gerandoPdf || compartilhando} className="flex-1"><MessageCircle className="h-4 w-4 mr-2" />Compartilhar pelo WhatsApp</Button>
+              <Button variant="outline" onClick={() => pdf && downloadReceiptPdf(pdf)} disabled={!pdf || gerandoPdf || compartilhando} className="flex-1"><Download className="h-4 w-4 mr-2" />Baixar PDF</Button>
+              <Button variant="secondary" onClick={concluirWhatsApp} disabled={gerandoPdf || compartilhando} className="flex-1">Cancelar</Button>
             </div>
           </DialogContent>
         </Dialog>
