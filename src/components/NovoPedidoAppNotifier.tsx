@@ -103,10 +103,16 @@ export function NovoPedidoAppNotifier() {
       });
     }
     poll();
-    const id = setInterval(poll, 10000);
+    // Tempo real: novo pedido dispara o aviso imediatamente.
+    const channel = supabase
+      .channel(`rt-pedidos-app-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos_app" }, () => { poll(); })
+      .subscribe();
+    const id = setInterval(poll, 60000); // fallback caso o tempo real caia
     return () => {
       stop = true;
       clearInterval(id);
+      supabase.removeChannel(channel);
     };
   }, [current?.id, depositoId]);
 

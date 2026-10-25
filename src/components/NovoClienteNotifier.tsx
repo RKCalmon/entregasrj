@@ -36,8 +36,13 @@ export function NovoClienteNotifier() {
       });
     }
     poll();
-    const id = setInterval(poll, 15000);
-    return () => { stop = true; clearInterval(id); };
+    // Tempo real: novo cadastro dispara o aviso imediatamente.
+    const channel = supabase
+      .channel(`rt-notif-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "notificacoes" }, () => { poll(); })
+      .subscribe();
+    const id = setInterval(poll, 60000); // fallback caso o tempo real caia
+    return () => { stop = true; clearInterval(id); supabase.removeChannel(channel); };
   }, [current?.id, depositoId]);
 
   useEffect(() => {
