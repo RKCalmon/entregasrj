@@ -1,4 +1,4 @@
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,7 +15,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { ThermalHeader, ThermalFooter } from "@/components/ThermalIdentity";
-import { Printer, FileText } from "lucide-react";
+import { Printer, FileText, MessageCircle, Download, Share2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { createReceiptPdf, downloadReceiptPdf } from "@/lib/receiptPdf";
+import { receiptWhatsAppNumber, receiptWhatsAppUrl, RECEIPT_WHATSAPP_MESSAGE } from "@/lib/receipt-whatsapp.shared";
 import { useServerFn } from "@tanstack/react-start";
 import { emitirNfce } from "@/lib/nfce.functions";
 import { appMessage } from "@/components/AppMessage";
@@ -44,6 +48,12 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
   const receiptRef = useRef<HTMLDivElement>(null);
   const [askSegundaVia, setAskSegundaVia] = useState(false);
   const [emitindo, setEmitindo] = useState(false);
+  const [whatsappOpen, setWhatsappOpen] = useState(false);
+  const [whatsapp, setWhatsapp] = useState("");
+  const [pdf, setPdf] = useState<File | null>(null);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
+  const [compartilhando, setCompartilhando] = useState(false);
+  const [whatsappError, setWhatsappError] = useState("");
   const nfceOn = !!(empresa as any)?.nfce_habilitado;
 
   const { data: venda } = useQuery({
@@ -51,11 +61,12 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
     enabled: !!vendaId,
     queryFn: async () => {
       if (!vendaId) return null;
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("vendas")
-        .select("*, cliente:clientes(nome, cpf, telefone), itens:venda_itens(*, produto:produtos(descricao, codigo)), entrega:entregas(*, entregador:funcionarios(nome))")
+        .select("*, cliente:clientes(nome, cpf, telefone, whatsapp), itens:venda_itens(*, produto:produtos(descricao, codigo)), entrega:entregas(*, entregador:funcionarios(nome))")
         .eq("id", vendaId)
         .maybeSingle();
+      if (error) throw error;
       return data;
     },
   });
@@ -69,6 +80,68 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
   const enderecoEntrega = entrega
     ? [entrega.logradouro, entrega.numero, entrega.complemento, entrega.bairro, entrega.cidade, entrega.uf].filter(Boolean).join(", ")
     : "";
+
+  function concluirWhatsApp() {
+    setWhatsappOpen(false);
+    setPdf(null);
+    if (recemFinalizada) onClose();
+  }
+
+  async function prepararWhatsApp() {
+    const content = receiptRef.current?.outerHTML;
+    if (!v || !content || !empresa) return;
+    const number = receiptWhatsAppNumber(v.cliente?.whatsapp);
+    // Reserve the conversation in the click gesture so popup blockers do not reject it.
+    const conversation = number ? window.open("about:blank", "_blank") : null;
+    if (conversation) conversation.opener = null;
+    setWhatsapp(number ?? "");
+    setPdf(null);
+    setWhatsappError("");
+    setWhatsappOpen(true);
+    setGerandoPdf(true);
+    try {
+      const file = await createReceiptPdf(content, String(v.numero));
+      setPdf(file);
+      if (number) {
+        downloadReceiptPdf(file);
+        if (conversation) conversation.location.href = receiptWhatsAppUrl(number);
+        else setWhatsappError("A conversa foi bloqueada pelo navegador. Toque em Abrir WhatsApp.");
+      }
+    } catch {
+      conversation?.close();
+      setWhatsappError("Não foi possível gerar o PDF completo do cupom. Feche esta janela e tente novamente.");
+    } finally {
+      setGerandoPdf(false);
+    }
+  }
+
+  function abrirWhatsApp() {
+    const number = receiptWhatsAppNumber(whatsapp);
+    if (!number) return setWhatsappError("Informe um WhatsApp válido com DDD.");
+    if (!pdf) return;
+    downloadReceiptPdf(pdf);
+    window.open(receiptWhatsAppUrl(number), "_blank", "noopener,noreferrer");
+    setWhatsappError("");
+  }
+
+  async function compartilharPdf() {
+    if (!pdf) return;
+    if (!navigator.canShare?.({ files: [pdf] })) {
+      abrirWhatsApp();
+      return;
+    }
+    setCompartilhando(true);
+    try {
+      await navigator.share({ files: [pdf], text: RECEIPT_WHATSAPP_MESSAGE });
+      concluirWhatsApp();
+    } catch (error) {
+      if (!(error instanceof Error && error.name === "AbortError")) {
+        setWhatsappError("Não foi possível compartilhar. Use Abrir WhatsApp e anexe o PDF baixado.");
+      }
+    } finally {
+      setCompartilhando(false);
+    }
+  }
 
   function imprimir() {
     if (!v) return;
@@ -192,9 +265,10 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
             <ThermalFooter />
           </div>
           </div>
-          <div className="p-2 border-t flex gap-2 shrink-0">
+          <div className="p-2 border-t flex flex-wrap gap-2 shrink-0">
             <Button variant="outline" onClick={onClose} className="flex-1" size="sm">Fechar</Button>
             <Button onClick={imprimir} className="flex-1" size="sm"><Printer className="h-4 w-4 mr-2" />Imprimir</Button>
+            <Button variant="secondary" onClick={prepararWhatsApp} disabled={!v || !empresa || gerandoPdf} className="flex-1" size="sm"><MessageCircle className="h-4 w-4 mr-2" />WhatsApp</Button>
             {nfceOn && v?.status === "finalizada" && (
               <Button variant="secondary" onClick={emitirNota} disabled={emitindo} size="sm" className="flex-1 whitespace-nowrap">
                 <FileText className="h-4 w-4 mr-2" />{emitindo ? "Emitindo..." : "Emitir NFC-e"}
@@ -203,6 +277,29 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
           </div>
         </DialogContent>
       </Dialog>
+      )}
+
+      {whatsappOpen && (
+        <Dialog open onOpenChange={(open) => !open && !gerandoPdf && !compartilhando && concluirWhatsApp()}>
+          <DialogContent className="max-w-sm" onEscapeKeyDown={(event) => (gerandoPdf || compartilhando) && event.preventDefault()} onInteractOutside={(event) => event.preventDefault()}>
+            <DialogHeader>
+              <DialogTitle>Cupom pelo WhatsApp</DialogTitle>
+              <DialogDescription>O WhatsApp não aceita anexos automáticos por link. Anexe o PDF baixado na conversa ou compartilhe o arquivo e escolha o contato no WhatsApp.</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2">
+              <Label htmlFor="cupom-whatsapp">WhatsApp do cliente (com DDD)</Label>
+              <Input id="cupom-whatsapp" type="tel" inputMode="tel" autoComplete="tel" value={whatsapp} onChange={(event) => { setWhatsapp(event.target.value); setWhatsappError(""); }} placeholder="(21) 99999-9999" disabled={gerandoPdf || compartilhando} />
+              {gerandoPdf && <p role="status" className="text-sm text-muted-foreground">Gerando PDF do cupom...</p>}
+              {whatsappError && <p role="alert" className="text-sm text-destructive">{whatsappError}</p>}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={abrirWhatsApp} disabled={!pdf || compartilhando} className="flex-1"><MessageCircle className="h-4 w-4 mr-2" />Abrir WhatsApp</Button>
+              <Button variant="outline" onClick={compartilharPdf} disabled={!pdf || compartilhando} className="flex-1"><Share2 className="h-4 w-4 mr-2" />Compartilhar PDF</Button>
+              <Button variant="outline" onClick={() => pdf && downloadReceiptPdf(pdf)} disabled={!pdf || compartilhando} className="flex-1"><Download className="h-4 w-4 mr-2" />Baixar PDF</Button>
+              <Button variant="secondary" onClick={concluirWhatsApp} disabled={gerandoPdf || compartilhando} className="flex-1">Concluir</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
 
       <AlertDialog open={askSegundaVia} onOpenChange={(o) => !o && setAskSegundaVia(false)}>
