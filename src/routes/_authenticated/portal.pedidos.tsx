@@ -21,7 +21,14 @@ import { ptBR } from "date-fns/locale";
 import { BackToPortal } from "@/components/BackToPortal";
 
 export const Route = createFileRoute("/_authenticated/portal/pedidos")({
-  head: () => ({ meta: [{ title: "Meus pedidos — Minha conta" }] }),
+  head: () => ({ meta: [
+    { title: "Meus pedidos — Entregas.net.br" },
+    { name: "description", content: "Acompanhe seus pedidos e o andamento das entregas no Entregas.net.br." },
+    { property: "og:title", content: "Meus pedidos — Entregas.net.br" },
+    { property: "og:description", content: "Consulte seus pedidos e as atualizações de entrega." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: MeusPedidos,
 });
 
@@ -177,13 +184,6 @@ function MeusPedidos() {
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [user?.id, qc]);
-
-  // Pede permissão para notificações do sistema (aparecem com a tela em segundo plano)
-  useEffect(() => {
-    if (typeof Notification !== "undefined" && Notification.permission === "default") {
-      Notification.requestPermission().catch(() => {});
-    }
-  }, []);
 
   // Detecta qualquer alteração de status da entrega e avisa com som
   useEffect(() => {

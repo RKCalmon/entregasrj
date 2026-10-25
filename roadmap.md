@@ -1,3 +1,9 @@
+# Autorização dos avisos
+
+- [x] Exibir autorização a cada acesso e reavaliar ao voltar ao app; só ocultar após inscrição confirmada.
+- [x] Testar regras de autorização e falha de inscrição; verificar opção e bloqueio no navegador com sessão disponível.
+- [ ] Confirmar ativação e recebimento no Android com uma sessão de cliente; sessão disponível é da equipe.
+
 # Disponibilidade de entregas
 
 - [x] Guardar controle de entregas por depósito, habilitado por padrão.

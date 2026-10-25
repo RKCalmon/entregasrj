@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouterState } from "@tanstack/react-router";
 import { BellRing } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { VAPID_PUBLIC_KEY } from "@/lib/push.shared";
+import { estadoDosAvisos, type EstadoAvisos } from "@/lib/push-activation";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction } from "@/components/ui/alert-dialog";
 
 function b64ToBytes(b64: string) {
   const pad = "=".repeat((4 - (b64.length % 4)) % 4);
@@ -21,30 +24,70 @@ async function salvar(userId: string) {
   if (!sub) {
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC_KEY) });
   }
-  const j = sub.toJSON() as any;
-  await supabase.from("push_subscriptions").delete().eq("endpoint", j.endpoint);
-  await supabase.from("push_subscriptions").insert({ user_id: userId, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth });
+  const j = sub.toJSON();
+  if (!j.endpoint || !j.keys?.p256dh || !j.keys.auth) throw new Error("Inscrição incompleta.");
+  const { error } = await supabase.from("push_subscriptions").upsert(
+    { user_id: userId, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth },
+    { onConflict: "endpoint" },
+  );
+  if (error) throw error;
 }
 
 /** Cartão que ativa os avisos no celular, mesmo com o app fechado. */
 export function AtivarAvisosPush() {
   const { user } = useAuth();
-  const [estado, setEstado] = useState<"carregando" | "ativo" | "pendente" | "bloqueado" | "indisponivel">("carregando");
+  const [estado, setEstado] = useState<EstadoAvisos>("carregando");
+  const [ativando, setAtivando] = useState(false);
+  const [falha, setFalha] = useState(false);
+  const [orientacao, setOrientacao] = useState(false);
+  const operacao = useRef(0);
+  const pathname = useRouterState({ select: (r) => r.location.pathname });
 
   useEffect(() => {
-    if (!user?.id) return;
-    if (!suportado()) { setEstado("indisponivel"); return; }
-    if (Notification.permission === "denied") { setEstado("bloqueado"); return; }
-    if (Notification.permission === "granted") {
-      salvar(user.id).then(() => setEstado("ativo")).catch(() => setEstado("pendente"));
-    } else setEstado("pendente");
-  }, [user?.id]);
+    const userId = user?.id;
+    if (!userId) { setEstado("carregando"); return; }
+    let encerrado = false;
+    async function verificar() {
+      if (!userId) return;
+      const id = ++operacao.current;
+      const suporta = suportado();
+      const permissao = suporta ? Notification.permission : "default";
+      setEstado(estadoDosAvisos(suporta, permissao));
+      setFalha(false);
+      if (!suporta || permissao !== "granted") return;
+      try {
+        await salvar(userId);
+        if (!encerrado && id === operacao.current) setEstado(estadoDosAvisos(true, Notification.permission, true));
+      } catch {
+        if (!encerrado && id === operacao.current) { setEstado("pendente"); setFalha(true); }
+      }
+    }
+    const aoVoltar = () => { if (document.visibilityState === "visible") void verificar(); };
+    void verificar();
+    window.addEventListener("focus", aoVoltar);
+    window.addEventListener("online", aoVoltar);
+    document.addEventListener("visibilitychange", aoVoltar);
+    return () => {
+      encerrado = true;
+      ++operacao.current;
+      window.removeEventListener("focus", aoVoltar);
+      window.removeEventListener("online", aoVoltar);
+      document.removeEventListener("visibilitychange", aoVoltar);
+    };
+  }, [user?.id, pathname]);
 
   async function ativar() {
-    if (!user?.id) return;
-    const p = await Notification.requestPermission();
-    if (p !== "granted") { setEstado(p === "denied" ? "bloqueado" : "pendente"); return; }
-    try { await salvar(user.id); setEstado("ativo"); } catch { setEstado("pendente"); }
+    if (!user?.id || ativando) return;
+    setAtivando(true);
+    setFalha(false);
+    try {
+      const p = await Notification.requestPermission();
+      setEstado(estadoDosAvisos(true, p));
+      if (p !== "granted") return;
+      await salvar(user.id);
+      setEstado(estadoDosAvisos(true, Notification.permission, true));
+    } catch { setEstado("pendente"); setFalha(true); }
+    finally { setAtivando(false); }
   }
 
   if (estado === "carregando" || estado === "ativo") return null;
@@ -53,10 +96,17 @@ export function AtivarAvisosPush() {
       <p className="flex items-center gap-2 font-semibold"><BellRing className="h-4 w-4 text-primary" />Avisos dos seus pedidos</p>
       {estado === "pendente" && (<>
         <p className="text-muted-foreground">Ative para receber no celular cada mudança do seu pedido, mesmo com o app fechado.</p>
-        <Button size="sm" onClick={ativar}>Ativar avisos</Button>
+        {falha && <p className="text-destructive" role="alert">Não foi possível ativar os avisos. Tente novamente.</p>}
+        <Button size="sm" onClick={ativar} disabled={ativando}><BellRing className="h-4 w-4 mr-2" />{ativando ? "Ativando..." : "Ativar avisos"}</Button>
       </>)}
-      {estado === "bloqueado" && <p className="text-muted-foreground">Os avisos estão bloqueados. Libere as notificações deste site nas configurações do navegador.</p>}
-      {estado === "indisponivel" && <p className="text-muted-foreground">No iPhone, toque em Compartilhar → "Adicionar à Tela de Início" e abra o app pelo ícone para ativar os avisos.</p>}
+      {estado === "bloqueado" && <><p className="text-muted-foreground">Os avisos estão bloqueados neste navegador.</p><Button size="sm" variant="outline" onClick={() => setOrientacao(true)}>Como autorizar</Button></>}
+      {estado === "indisponivel" && <p className="text-muted-foreground">No Android, abra este site no Chrome. No iPhone, adicione à Tela de Início e abra pelo ícone para ativar os avisos.</p>}
+      <AlertDialog open={orientacao} onOpenChange={setOrientacao}>
+        <AlertDialogContent className="max-w-sm">
+          <AlertDialogHeader><AlertDialogTitle>Autorizar avisos</AlertDialogTitle><AlertDialogDescription>Nas configurações deste site no navegador, permita as notificações. Confira também se o Android permite notificações do Chrome. Depois, volte ao app para ativar os avisos.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogAction onClick={() => setOrientacao(false)}>Ok</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
