@@ -1,3 +1,9 @@
+# Cupom pelo WhatsApp
+
+- [ ] Gerar PDF a partir do mesmo cupom térmico e incluir WhatsApp na tela do cupom.
+- [ ] Usar WhatsApp do cliente ou solicitar número; abrir conversa com a mensagem solicitada e oferecer compartilhamento do PDF.
+- [ ] Validar geração, destinatário e fluxo na tela sem criar vendas de teste.
+
 # Autorização dos avisos
 
 - [x] Exibir autorização a cada acesso e reavaliar ao voltar ao app; só ocultar após inscrição confirmada.
