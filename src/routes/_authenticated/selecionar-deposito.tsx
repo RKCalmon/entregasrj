@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { MapPin, Warehouse } from "lucide-react";
+import { MapPin, Warehouse, ArrowLeft } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/selecionar-deposito")({
   head: () => ({
