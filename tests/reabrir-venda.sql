@@ -7,28 +7,25 @@ DECLARE
   v_dep uuid; v_sessao uuid; v_resp uuid; v_prod uuid; v_estoque numeric;
   v_venda uuid; v_venda2 uuid; v_tok text; v_erro text; v_status text; v_total numeric; v_itens int;
 BEGIN
-  -- fixture: depósito com caixa aberto e um responsável (gestor, diretor ou gerente)
-  SELECT s.deposito_id, s.id INTO v_dep, v_sessao
-    FROM public.caixa_sessoes s
-   WHERE s.status = 'aberta'
-     AND EXISTS (
-       SELECT 1
-         FROM public.funcionarios f
-         JOIN public.cargos c ON c.id = f.cargo_id
-         JOIN public.profiles p ON (f.user_id = p.id OR (f.user_id IS NULL AND f.cpf = p.cpf))
-         JOIN public.usuario_depositos ud ON ud.user_id = p.id AND ud.deposito_id = f.deposito_id
-        WHERE f.deposito_id = s.deposito_id AND f.ativo AND lower(c.nome) IN ('gestor','diretor','gerente'))
+  -- fixture: responsável (gestor, diretor ou gerente) com caixa aberto no mesmo depósito
+  SELECT p.id, ud.deposito_id, s.id INTO v_resp, v_dep, v_sessao
+    FROM public.profiles p
+    JOIN public.usuario_depositos ud ON ud.user_id = p.id
+    JOIN public.caixa_sessoes s ON s.deposito_id = ud.deposito_id AND s.status = 'aberta'
+   WHERE public.is_super_admin(p.id)
+      OR EXISTS (
+         SELECT 1
+           FROM public.funcionarios f
+           JOIN public.cargos c ON c.id = f.cargo_id
+          WHERE f.deposito_id = ud.deposito_id AND f.ativo
+            AND lower(c.nome) IN ('gestor','diretor','gerente')
+            AND (f.user_id = p.id OR (f.user_id IS NULL AND f.cpf = p.cpf)))
+      OR (EXISTS (SELECT 1 FROM public.cargos c WHERE c.id = p.cargo_id AND lower(c.nome) IN ('gestor','diretor','gerente'))
+          AND p.deposito_id = ud.deposito_id
+          AND NOT EXISTS (SELECT 1 FROM public.funcionarios f WHERE f.deposito_id = ud.deposito_id AND (f.user_id = p.id OR f.cpf = p.cpf)))
    ORDER BY s.aberto_em DESC
    LIMIT 1;
-  IF v_dep IS NULL THEN RAISE EXCEPTION 'O teste precisa de um depósito com caixa aberto e um responsável cadastrado.'; END IF;
-
-  SELECT p.id INTO v_resp
-    FROM public.funcionarios f
-    JOIN public.cargos c ON c.id = f.cargo_id
-    JOIN public.profiles p ON (f.user_id = p.id OR (f.user_id IS NULL AND f.cpf = p.cpf))
-    JOIN public.usuario_depositos ud ON ud.user_id = p.id AND ud.deposito_id = f.deposito_id
-   WHERE f.deposito_id = v_dep AND f.ativo AND lower(c.nome) IN ('gestor','diretor','gerente')
-   LIMIT 1;
+  IF v_resp IS NULL THEN RAISE EXCEPTION 'O teste precisa de um depósito com caixa aberto e um responsável (gestor, diretor ou gerente) cadastrado.'; END IF;
 
   SELECT id, estoque_atual INTO v_prod, v_estoque
     FROM public.produtos
