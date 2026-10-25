@@ -15,7 +15,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { ThermalHeader, ThermalFooter } from "@/components/ThermalIdentity";
-import { Printer, FileText, MessageCircle, Download, Share2 } from "lucide-react";
+import { Printer, FileText, MessageCircle, Download } from "lucide-react";
 import { createReceiptPdf, downloadReceiptPdf } from "@/lib/receiptPdf";
 import { RECEIPT_WHATSAPP_MESSAGE } from "@/lib/receipt-whatsapp.shared";
 import { useServerFn } from "@tanstack/react-start";
