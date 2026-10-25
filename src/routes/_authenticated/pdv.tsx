@@ -177,8 +177,7 @@ function PdvPage() {
         onClose={() => { setVendaId(null); setEditorOpen(false); qc.invalidateQueries({ queryKey: ["vendas"] }); }}
         onFinalized={() => novaVenda()}
       />
-      {correctionTarget && <CashCorrectionDialog key={`${correctionTarget.id}-${correctionTarget.action}`} target={correctionTarget} onClose={() => setCorrectionTarget(null)}
-      />
+      {correctionTarget && <CashCorrectionDialog key={`${correctionTarget.id}-${correctionTarget.action}`} target={correctionTarget} onClose={() => setCorrectionTarget(null)} />}
 
     </div>
   );
