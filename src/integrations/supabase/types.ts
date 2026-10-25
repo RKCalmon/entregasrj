@@ -749,6 +749,7 @@ export type Database = {
           deposito_id: string
           distancia_maxima_km: number
           email: string | null
+          entregas_habilitadas: boolean
           inscricao_estadual: string | null
           logo_url: string | null
           logradouro: string | null
@@ -776,6 +777,7 @@ export type Database = {
           deposito_id: string
           distancia_maxima_km?: number
           email?: string | null
+          entregas_habilitadas?: boolean
           inscricao_estadual?: string | null
           logo_url?: string | null
           logradouro?: string | null
@@ -803,6 +805,7 @@ export type Database = {
           deposito_id?: string
           distancia_maxima_km?: number
           email?: string | null
+          entregas_habilitadas?: boolean
           inscricao_estadual?: string | null
           logo_url?: string | null
           logradouro?: string | null
@@ -1898,12 +1901,17 @@ export type Database = {
         Args: { _nome: string; _slug: string }
         Returns: string
       }
+      definir_entregas_habilitadas: {
+        Args: { _deposito_id: string; _habilitadas: boolean }
+        Returns: undefined
+      }
       deposito_ativo: { Args: { _user_id: string }; Returns: string }
       deposito_atual_usuario: { Args: never; Returns: string }
       deposito_padrao_do_usuario: {
         Args: { _user_id: string }
         Returns: string
       }
+      entregas_disponiveis: { Args: { _deposito_id: string }; Returns: boolean }
       exigir_deposito_ativo: {
         Args: { _deposito_id: string }
         Returns: undefined
