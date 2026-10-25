@@ -27,11 +27,17 @@ export const resolverLoginIdentificador = createServerFn({ method: "POST" })
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: rows, error } = await supabaseAdmin
         .from("clientes")
-        .select("cpf, telefone, whatsapp, nome, deposito_id, depositos(nome)")
+        .select("cpf, telefone, whatsapp, nome, deposito_id, portal_usuario_id, depositos(nome)")
         .or(`telefone.eq.${digits},whatsapp.eq.${digits}`);
       if (error) throw new Error(error.message);
 
-      const candidatos = mapearCandidatos(rows ?? []);
+      const resolvedRows = await Promise.all((rows ?? []).map(async row => {
+        if (!row.portal_usuario_id) return row;
+        const { data: profile } = await supabaseAdmin.from("profiles").select("email, cpf").eq("id", row.portal_usuario_id).maybeSingle();
+        const originalPhone = profile?.email.match(/^tel(\d{10,11})@gestao\.local$/)?.[1];
+        return originalPhone ? { ...row, cpf: null, telefone: originalPhone, whatsapp: originalPhone } : row;
+      }));
+      const candidatos = mapearCandidatos(resolvedRows);
       if (candidatos.length === 0) throw new Error("Celular não encontrado.");
       // Garante que todo cliente cadastrado tenha conta de acesso — cadastros
       // antigos ou incompletos são provisionados aqui com a senha inicial 123456.

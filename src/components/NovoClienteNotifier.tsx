@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -13,10 +13,14 @@ interface Notif {
 export function NovoClienteNotifier() {
   const [current, setCurrent] = useState<Notif | null>(null);
   const [queue, setQueue] = useState<Notif[]>([]);
+  const seen = useRef(new Set<string>());
   // O aviso só aparece para o depósito que o cliente escolheu no cadastro.
   const { depositoId } = useDepositoAtual();
 
   useEffect(() => {
+    setCurrent(null);
+    setQueue([]);
+    seen.current.clear();
     if (!depositoId) return;
     const depId = depositoId;
     let stop = false;
@@ -25,15 +29,13 @@ export function NovoClienteNotifier() {
         .from("notificacoes")
         .select("id, titulo, mensagem")
         .eq("lida", false)
-        .eq("tipo", "novo_cliente")
+        .in("tipo", ["novo_cliente", "cliente_dados_atualizados"])
         .eq("deposito_id", depId)
         .order("created_at", { ascending: true });
       if (stop || !data || data.length === 0) return;
-      setQueue((q) => {
-        const seen = new Set([...q.map((n) => n.id), current?.id].filter(Boolean));
-        const novos = (data as Notif[]).filter((n) => !seen.has(n.id));
-        return [...q, ...novos];
-      });
+      const novos = (data as Notif[]).filter((n) => !seen.current.has(n.id));
+      novos.forEach(n => seen.current.add(n.id));
+      setQueue(q => [...q, ...novos]);
     }
     poll();
     // Tempo real: novo cadastro dispara o aviso imediatamente.
@@ -43,7 +45,7 @@ export function NovoClienteNotifier() {
       .subscribe();
     const id = setInterval(poll, 60000); // fallback caso o tempo real caia
     return () => { stop = true; clearInterval(id); supabase.removeChannel(channel); };
-  }, [current?.id, depositoId]);
+  }, [depositoId]);
 
   useEffect(() => {
     if (!current && queue.length > 0) {
@@ -54,7 +56,7 @@ export function NovoClienteNotifier() {
 
   async function handleOk() {
     if (!current) return;
-    await supabase.from("notificacoes").update({ lida: true }).eq("id", current.id);
+    await supabase.from("notificacoes").update({ lida: true }).eq("id", current.id).eq("deposito_id", depositoId ?? "");
     setCurrent(null);
   }
 

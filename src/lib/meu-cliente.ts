@@ -12,6 +12,11 @@ export async function buscarClienteDoUsuario(
   select = "*",
   depositoId?: string | null,
 ): Promise<any | null> {
+  if (depositoId) {
+    const { data: vinculado } = await supabase.from("clientes").select(select)
+      .eq("portal_usuario_id", userId).eq("deposito_id", depositoId).maybeSingle();
+    if (vinculado) return vinculado;
+  }
   const { data: prof } = await supabase
     .from("profiles")
     .select("cpf, nome, email")
