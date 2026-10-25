@@ -7,6 +7,9 @@ import { limparDepositoSelecionado } from "@/hooks/depositoStore";
 import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { filtrarProdutosDaTag } from "@/lib/produtos-tags";
+import { useDisponibilidadeEntregas } from "@/hooks/useDisponibilidadeEntregas";
+import { AvisoEntregas } from "@/components/AvisoEntregas";
+import { MENSAGEM_ENTREGAS_PAUSADAS, podeReceberEntregas } from "@/lib/disponibilidade-entregas";
 import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
 import { emailDeIdentificador } from "@/lib/auth-login.shared";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
@@ -162,6 +165,7 @@ function FazerPedido() {
     queryFn: () => carregarDados({ data: { slug: slugDeposito } }),
   });
   const depositoAtual = (dadosPublicos as any)?.deposito ?? null;
+  const { data: disponivel, refetch: conferirDisponibilidade } = useDisponibilidadeEntregas(depositoAtual?.id);
   const todosDepositos: Array<{ id: string; nome: string; slug: string; logo_url?: string | null }> =
     (dadosPublicos as any)?.depositos ?? [];
 
@@ -356,6 +360,8 @@ function FazerPedido() {
 
   // Envia o pedido para pedidos_app + notificacoes (requer usuário autenticado)
   async function enviarPedidoAutenticado(endereco: EnderecoEntrega) {
+    const disponibilidade = await conferirDisponibilidade();
+    if (!podeReceberEntregas(disponibilidade.data === true)) throw new Error(MENSAGEM_ENTREGAS_PAUSADAS);
     if (Object.keys(cart).length === 0) throw new Error("Seu carrinho está vazio.");
     if (!formaPagto) throw new Error("Selecione a forma de pagamento.");
     const troco = formaPagto === "dinheiro" ? Number(trocoPara.replace(",", ".")) || 0 : 0;
@@ -756,6 +762,14 @@ function FazerPedido() {
     );
   }
 
+  if (disponivel !== true) {
+    return <div className="min-h-screen bg-background"><main className="max-w-2xl mx-auto p-4 space-y-4">
+      <h1 className="text-xl font-bold">{depositoAtual.nome}</h1>
+      <AvisoEntregas depositoId={depositoAtual.id} disponivel={disponivel} />
+      {disponivel === undefined && <p className="text-sm text-muted-foreground">Consultando disponibilidade das entregas...</p>}
+      {user && <Button asChild variant="outline"><Link to="/portal">Voltar ao início</Link></Button>}
+    </main></div>;
+  }
 
 
   return (

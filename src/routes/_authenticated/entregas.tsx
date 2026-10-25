@@ -19,9 +19,17 @@ import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/E
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { appMessage } from "@/components/AppMessage";
 
 export const Route = createFileRoute("/_authenticated/entregas")({
-  head: () => ({ meta: [{ title: "Entregas — Entregas.net.br" }] }),
+  head: () => ({ meta: [
+    { title: "Entregas — Entregas.net.br" },
+    { name: "description", content: "Gerencie pedidos e a disponibilidade de entregas do depósito." },
+    { property: "og:title", content: "Entregas — Entregas.net.br" },
+    { property: "og:description", content: "Gerencie pedidos e a disponibilidade de entregas do depósito." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   validateSearch: (s: Record<string, unknown>) => ({
     pedido: typeof s.pedido === "string" ? s.pedido : undefined,
   }),
@@ -107,20 +115,36 @@ function EntregasPage() {
   const [enderecoSelecionado, setEnderecoSelecionado] = useState<string>("principal");
 
   const { data: taxaCfg } = useQuery({
-    queryKey: ["entrega_config"],
+    queryKey: ["entrega_config", depositoId],
+    enabled: !!depositoId,
     queryFn: async () => {
+      if (!depositoId) return null;
       const { data } = await supabase
         .from("empresa_config")
-        .select("taxa_entrega_padrao, distancia_maxima_km")
-        .eq("deposito_id", depositoId!)
+        .select("taxa_entrega_padrao, distancia_maxima_km, entregas_habilitadas")
+        .eq("deposito_id", depositoId)
         .maybeSingle();
       return {
         taxa: Number((data as any)?.taxa_entrega_padrao ?? 0),
         distancia: Number((data as any)?.distancia_maxima_km ?? 0),
+        habilitadas: data?.entregas_habilitadas ?? true,
       };
     },
   });
   const [taxaPadrao, setTaxaPadrao] = useState<number>(0);
+  const [salvandoDisponibilidade, setSalvandoDisponibilidade] = useState(false);
+  async function alternarEntregas() {
+    if (!depositoId || !taxaCfg || salvandoDisponibilidade) return;
+    setSalvandoDisponibilidade(true);
+    try {
+      const { error } = await supabase.rpc("definir_entregas_habilitadas", {
+        _deposito_id: depositoId, _habilitadas: !taxaCfg.habilitadas,
+      });
+      if (error) { appMessage.error("Não foi possível alterar a disponibilidade das entregas. Verifique sua permissão e a configuração da empresa."); return; }
+      await qc.invalidateQueries({ queryKey: ["entrega_config", depositoId] });
+      await qc.invalidateQueries({ queryKey: ["disponibilidade-entregas", depositoId] });
+    } finally { setSalvandoDisponibilidade(false); }
+  }
   const [distanciaMax, setDistanciaMax] = useState<number>(0);
   useEffect(() => {
     if (taxaCfg) {
@@ -337,7 +361,12 @@ function EntregasPage() {
 
   return (
     <div>
-      <PageHeader title="Entregas" description="Pedidos com endereço de entrega." actions={<Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Nova entrega</Button>} />
+      <PageHeader title="Entregas" description="Pedidos com endereço de entrega." actions={<>
+        <Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Nova entrega</Button>
+        <Button variant="outline" role="switch" aria-label="Fazendo entregas" aria-checked={taxaCfg?.habilitadas ?? true} disabled={!taxaCfg || salvandoDisponibilidade} onClick={alternarEntregas} className={taxaCfg?.habilitadas ? "border-success text-success" : "text-muted-foreground"}>
+          <Truck className="h-4 w-4" />{taxaCfg?.habilitadas === false ? "Entregas pausadas" : "Fazendo entregas"}
+        </Button>
+      </>} />
 
       <Card className="mb-4">
         <CardContent className="p-3 flex flex-wrap items-center gap-3">
