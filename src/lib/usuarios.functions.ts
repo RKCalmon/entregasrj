@@ -189,7 +189,7 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
     if (celular.length >= 10) filtros.push(`telefone.eq.${celular}`, `whatsapp.eq.${celular}`);
     const { data: cadastros } = await supabaseAdmin
       .from("clientes")
-      .select("cpf, telefone, whatsapp")
+      .select("cpf, telefone, whatsapp, portal_usuario_id")
       .or(filtros.join(","));
     for (const row of cadastros ?? []) {
       const c = String(row.cpf ?? "").replace(/\D/g, "");
@@ -204,13 +204,14 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
       ...[...cpfs].map((c) => emailDeIdentificador(c, "cpf")),
       ...[...celulares].map((t) => emailDeIdentificador(t, "telefone")),
     ]);
+    const contasVinculadas = new Set((cadastros ?? []).map(row => row.portal_usuario_id).filter(Boolean));
 
     const { data: list, error: listErr } = await supabaseAdmin.auth.admin.listUsers({
       page: 1,
       perPage: 1000,
     });
     if (listErr) throw new Error(listErr.message);
-    const usuarios = list.users.filter((u) => u.email && emails.has(u.email.toLowerCase()));
+    const usuarios = list.users.filter((u) => contasVinculadas.has(u.id) || (u.email && emails.has(u.email.toLowerCase())));
     if (!usuarios.length) throw new Error("Usuário não possui conta de acesso.");
 
     for (const user of usuarios) {
