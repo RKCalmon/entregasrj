@@ -8,9 +8,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { BackToPortal } from "@/components/BackToPortal";
+import { fiadoAutorizado } from "@/lib/fiado.shared";
 
 export const Route = createFileRoute("/_authenticated/portal/conta")({
-  head: () => ({ meta: [{ title: "Minha conta — Extrato" }] }),
+  head: () => ({ meta: [
+    { title: "Extrato da conta corrente — Entregas.net.br" },
+    { name: "description", content: "Extrato de compras fiado e pagamentos do cliente." },
+    { property: "og:title", content: "Extrato da conta corrente — Entregas.net.br" },
+    { property: "og:description", content: "Consulte o saldo e os lançamentos da sua conta corrente." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+  ] }),
   component: MinhaConta,
 });
 
@@ -25,14 +32,14 @@ function MinhaConta() {
     queryKey: ["minha-conta", user?.id, depositoId],
     enabled: !!user?.id,
     queryFn: async () => {
-      const cli = await buscarClienteDoUsuario(user!.id, user!.email, "id", depositoId);
-      if (!cli?.id) return { lancamentos: [] as any[] };
+      const cli = user && depositoId ? await buscarClienteDoUsuario(user.id, user.email, "id, pode_comprar_fiado", depositoId) : null;
+      if (!cli?.id || !fiadoAutorizado(cli)) return { autorizado: false, lancamentos: [] as any[] };
       const { data: lanc } = await supabase
         .from("cliente_lancamentos")
         .select("id, tipo, valor, descricao, forma_pagamento, created_at")
         .eq("cliente_id", cli.id)
         .order("created_at", { ascending: true });
-      return { lancamentos: lanc ?? [] };
+      return { autorizado: true, lancamentos: lanc ?? [] };
     },
   });
 
@@ -49,6 +56,9 @@ function MinhaConta() {
 
   // exibir do mais recente para o mais antigo
   const linhasRev = [...linhas].reverse();
+
+  if (isLoading) return <p className="text-sm text-muted-foreground">Carregando...</p>;
+  if (!data?.autorizado) return <div className="space-y-4"><BackToPortal /><p className="text-sm text-muted-foreground">Conta corrente não autorizada neste depósito.</p></div>;
 
   return (
     <div className="space-y-4">

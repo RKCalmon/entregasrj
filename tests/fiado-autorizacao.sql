@@ -1,0 +1,2 @@
+SELECT 1 / CASE WHEN column_default='false' AND is_nullable='NO' THEN 1 ELSE 0 END AS autorizacao_desativada_por_padrao
+FROM information_schema.columns WHERE table_schema='public' AND table_name='clientes' AND column_name='pode_comprar_fiado';

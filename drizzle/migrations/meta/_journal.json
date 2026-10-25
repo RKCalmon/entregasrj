@@ -127,6 +127,20 @@
       "when": 1792936012004,
       "tag": "0017_cliente_edicao_portal",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1792936528436,
+      "tag": "0018_autorizacao_fiado_cliente",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792936589721,
+      "tag": "0019_autorizacao_fiado_lancamentos",
+      "breakpoints": true
     }
   ]
 }

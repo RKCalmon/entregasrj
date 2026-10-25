@@ -9,10 +9,17 @@ import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
+import { fiadoAutorizado } from "@/lib/fiado.shared";
 
 
 export const Route = createFileRoute("/_authenticated/portal")({
-  head: () => ({ meta: [{ title: "Minha conta — Entregas.net.br" }] }),
+  head: () => ({ meta: [
+    { title: "App do cliente — Entregas.net.br" },
+    { name: "description", content: "Pedidos e cadastro do cliente no Entregas.net.br." },
+    { property: "og:title", content: "App do cliente — Entregas.net.br" },
+    { property: "og:description", content: "Acesse pedidos e dados do seu cadastro." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+  ] }),
   component: PortalLayout,
 });
 
@@ -29,8 +36,9 @@ function PortalLayout() {
     queryKey: ["portal-cliente-menu", user?.id, deposito?.id],
     enabled: !!user?.id,
     queryFn: async () => {
-      const c = await buscarClienteDoUsuario(user!.id, user!.email, "nome, pode_pedir_app", deposito?.id);
-      return { nome: c?.nome ?? null, pode_pedir_app: c?.pode_pedir_app ?? true };
+      if (!user || !deposito?.id) return null;
+      const c = await buscarClienteDoUsuario(user.id, user.email, "nome, pode_pedir_app, pode_comprar_fiado", deposito.id);
+      return { nome: c?.nome ?? null, pode_pedir_app: c?.pode_pedir_app ?? true, pode_comprar_fiado: c?.pode_comprar_fiado ?? false };
     },
   });
   const baseNome = (clienteInfo?.nome ?? profile?.nome ?? "").trim();
@@ -43,7 +51,7 @@ function PortalLayout() {
     ...(podeApp ? [{ to: "/portal/pedido", search: deposito?.slug ? { d: deposito.slug } : undefined, label: "Fazer pedido", icon: ShoppingCart }] : []),
     { to: "/portal/dados", label: "Meus dados", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", icon: ShoppingBag },
-    { to: "/portal/conta", label: "Minha conta", icon: Wallet },
+    ...(fiadoAutorizado(clienteInfo) ? [{ to: "/portal/conta", label: "Minha conta", icon: Wallet }] : []),
   ];
 
 

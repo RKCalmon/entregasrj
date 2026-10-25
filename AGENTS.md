@@ -1,5 +1,7 @@
 # Architecture decisions
 
+- Gate customer account navigation and new posted fiado sales by an explicit per-customer depot authorization; keep historical debts and repayments intact when authorization is revoked.
+
 - Apply customer self-edits through an authenticated, allowlisted database RPC that binds the customer row to its account, updates only the active depot and inserts a depot-scoped notification in the same transaction; staff-only write policies prevent bypassing that boundary.
 
 - Derive delivery availability per depot through a narrow boolean database RPC combining its cash session and delivery setting, and enforce it on app-order inserts so stale screens cannot submit unavailable deliveries.

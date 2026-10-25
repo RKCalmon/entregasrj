@@ -533,6 +533,7 @@ export type Database = {
           nome: string
           numero: string | null
           observacoes: string | null
+          pode_comprar_fiado: boolean
           pode_pedir_app: boolean
           ponto_referencia: string | null
           portal_usuario_id: string | null
@@ -557,6 +558,7 @@ export type Database = {
           nome: string
           numero?: string | null
           observacoes?: string | null
+          pode_comprar_fiado?: boolean
           pode_pedir_app?: boolean
           ponto_referencia?: string | null
           portal_usuario_id?: string | null
@@ -581,6 +583,7 @@ export type Database = {
           nome?: string
           numero?: string | null
           observacoes?: string | null
+          pode_comprar_fiado?: boolean
           pode_pedir_app?: boolean
           ponto_referencia?: string | null
           portal_usuario_id?: string | null
