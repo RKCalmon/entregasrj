@@ -2,6 +2,13 @@ import { useEffect, useRef } from "react";
 import { appMessage } from "@/components/AppMessage";
 import { MENSAGEM_ENTREGAS_PAUSADAS } from "@/lib/disponibilidade-entregas";
 
+/**
+ * Depósitos cujo aviso de "entregas pausadas" já foi mostrado nesta sessão do app.
+ * Fica fora do componente para que trocar de tela (ex.: "Ok" volta ao início)
+ * não mostre a mesma janela outra vez; volta a avisar só depois que as entregas reabrirem.
+ */
+const depositosAvisados = new Set<string>();
+
 export function AvisoEntregas({
   depositoId,
   disponivel,
@@ -12,14 +19,14 @@ export function AvisoEntregas({
   /** Executada quando o cliente clica em "Ok" na janela do aviso. */
   onOk?: () => void;
 }) {
-  const avisado = useRef<string | null>(null);
   const onOkRef = useRef(onOk);
   onOkRef.current = onOk;
 
   useEffect(() => {
-    if (disponivel === true) avisado.current = null;
-    if (depositoId && disponivel === false && avisado.current !== depositoId) {
-      avisado.current = depositoId;
+    if (!depositoId) return;
+    if (disponivel === true) depositosAvisados.delete(depositoId);
+    if (disponivel === false && !depositosAvisados.has(depositoId)) {
+      depositosAvisados.add(depositoId);
       appMessage.info(MENSAGEM_ENTREGAS_PAUSADAS, undefined, () => onOkRef.current?.());
     }
   }, [depositoId, disponivel]);
