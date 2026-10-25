@@ -1,9 +1,10 @@
-# Disponibilidade de entregas
-
 # Autorização dos avisos
 
-- [ ] Exibir autorização a cada acesso e reavaliar ao voltar ao app; só ocultar após inscrição confirmada.
-- [ ] Testar permissões pendentes, bloqueadas e falhas de inscrição.
+- [x] Exibir autorização a cada acesso e reavaliar ao voltar ao app; só ocultar após inscrição confirmada.
+- [x] Testar regras de autorização e falha de inscrição; verificar opção e bloqueio no navegador com sessão disponível.
+- [ ] Confirmar ativação e recebimento no Android com uma sessão de cliente; sessão disponível é da equipe.
+
+# Disponibilidade de entregas
 
 - [x] Guardar controle de entregas por depósito, habilitado por padrão.
 - [x] Incluir controle ao lado de Nova entrega e aviso no app quando indisponível.
