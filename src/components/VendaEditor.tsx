@@ -18,6 +18,7 @@ import { ClienteCombobox } from "@/components/ClienteCombobox";
 import { useServerFn } from "@tanstack/react-start";
 import { emitirNfce } from "@/lib/nfce.functions";
 import { useEmpresa } from "@/hooks/useEmpresa";
+import { fiadoAutorizado } from "@/lib/fiado.shared";
 
 interface Props {
   vendaId: string | null;
@@ -89,7 +90,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     queryFn: async () => {
       const { data } = await supabase
         .from("clientes")
-        .select("id, nome")
+        .select("id, nome, pode_comprar_fiado")
         .order("nome");
       return data ?? [];
     },
@@ -437,7 +438,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                   <SelectItem value="pix">PIX</SelectItem>
                   <SelectItem value="debito">Cartão Débito</SelectItem>
                   <SelectItem value="credito">Cartão Crédito</SelectItem>
-                  <SelectItem value="fiado">Fiado</SelectItem>
+                  {(fiadoAutorizado(clientes.find(c => c.id === (venda?.cliente_id ?? draftClienteId))) || formaPagto === "fiado") && <SelectItem value="fiado">Fiado</SelectItem>}
                 </SelectContent>
               </Select>
             </div>

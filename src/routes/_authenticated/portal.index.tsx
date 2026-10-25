@@ -9,6 +9,7 @@ import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
 import { useDisponibilidadeEntregas } from "@/hooks/useDisponibilidadeEntregas";
 import { AvisoEntregas } from "@/components/AvisoEntregas";
+import { fiadoAutorizado } from "@/lib/fiado.shared";
 
 export const Route = createFileRoute("/_authenticated/portal/")({
   head: () => ({ meta: [
@@ -32,8 +33,9 @@ function PortalHome() {
     queryKey: ["portal-nome", user?.id, depositoId],
     enabled: !!user?.id,
     queryFn: async () => {
-      const c = await buscarClienteDoUsuario(user!.id, user!.email, "nome, pode_pedir_app", depositoId);
-      return { nome: c?.nome ?? null, pode_pedir_app: c?.pode_pedir_app ?? true };
+      if (!user || !depositoId) return null;
+      const c = await buscarClienteDoUsuario(user.id, user.email, "nome, pode_pedir_app, pode_comprar_fiado", depositoId);
+      return { nome: c?.nome ?? null, pode_pedir_app: c?.pode_pedir_app ?? true, pode_comprar_fiado: c?.pode_comprar_fiado ?? false };
     },
   });
 
@@ -58,7 +60,7 @@ function PortalHome() {
     ...(podeApp ? [{ to: "/portal/pedido", search: deposito?.slug ? { d: deposito.slug } : undefined, label: "Fazer pedido", desc: "Monte seu pedido e envie pelo sistema.", icon: ShoppingCart }] : []),
     { to: "/portal/dados", label: "Meus dados", desc: "Veja suas informações de cadastro.", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", desc: "Acompanhe o histórico de pedidos.", icon: ShoppingBag },
-    { to: "/portal/conta", label: "Minha conta", desc: "Extrato de compras e pagamentos.", icon: Wallet },
+    ...(fiadoAutorizado(clienteInfo) ? [{ to: "/portal/conta", label: "Minha conta", desc: "Extrato de compras e pagamentos.", icon: Wallet }] : []),
     { to: "/trocar-senha", label: "Alterar a senha", desc: "Troque sua senha de acesso.", icon: KeyRound },
     ...(depositos.length > 1
       ? [{ to: "/selecionar-deposito", label: "Trocar de Depósito", desc: "Escolha outro depósito para fazer seu pedido.", icon: ArrowLeftRight }]

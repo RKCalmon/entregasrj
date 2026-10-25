@@ -21,9 +21,16 @@ import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCurrency } from "
 import { findDuplicates, type DuplicateItem } from "@/lib/duplicateCheck";
 import { useDuplicateConfirm } from "@/components/DuplicateConfirm";
 import { CurrencyInput } from "@/components/CurrencyInput";
+import { Switch } from "@/components/ui/switch";
 
 export const Route = createFileRoute("/_authenticated/clientes")({
-  head: () => ({ meta: [{ title: "Clientes — Entregas.net.br" }] }),
+  head: () => ({ meta: [
+    { title: "Clientes — Entregas.net.br" },
+    { name: "description", content: "Cadastro de clientes e autorização de compras fiado por depósito." },
+    { property: "og:title", content: "Clientes — Entregas.net.br" },
+    { property: "og:description", content: "Gerencie cadastros e autorizações de conta corrente." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+  ] }),
   component: ClientesPage,
 });
 
@@ -35,12 +42,13 @@ interface Cliente {
   whatsapp: string | null;
   cidade: string | null;
   limite_fiado: number;
+  pode_comprar_fiado: boolean;
   ativo: boolean;
 }
 
 const empty = {
   nome: "", cpf: "", telefone: "", whatsapp: "",
-  limite_fiado: "0", observacoes: "", ponto_referencia: "", ativo: true, pode_pedir_app: true, ...emptyEndereco,
+  limite_fiado: "0", pode_comprar_fiado: false, observacoes: "", ponto_referencia: "", ativo: true, pode_pedir_app: true, ...emptyEndereco,
 };
 
 
@@ -113,6 +121,7 @@ function ClientesPage() {
       whatsapp: data.whatsapp ?? "",
       
       limite_fiado: String(data.limite_fiado ?? 0),
+      pode_comprar_fiado: data.pode_comprar_fiado,
       observacoes: data.observacoes ?? "",
       ponto_referencia: (data as any).ponto_referencia ?? "",
       ativo: data.ativo,
@@ -155,6 +164,7 @@ function ClientesPage() {
       whatsapp: onlyDigits(form.whatsapp) || null,
       
       limite_fiado: Number(form.limite_fiado) || 0,
+      pode_comprar_fiado: form.pode_comprar_fiado,
       observacoes: form.observacoes || null,
       ponto_referencia: form.ponto_referencia || null,
       ativo: form.ativo,
@@ -257,7 +267,7 @@ function ClientesPage() {
                   <TableCell className="font-mono text-xs">{c.cpf ? formatCPF(c.cpf) : "-"}</TableCell>
                   <TableCell>{c.telefone ? formatPhone(c.telefone) : "-"}</TableCell>
                   <TableCell>{c.cidade ?? "-"}</TableCell>
-                  <TableCell className="text-right">{formatCurrency(Number(c.limite_fiado))}</TableCell>
+                  <TableCell className="text-right">{c.pode_comprar_fiado ? formatCurrency(Number(c.limite_fiado)) : "Não autorizado"}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
                       <Button size="icon" variant="ghost" onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
@@ -292,10 +302,10 @@ function ClientesPage() {
                 <Label>CPF (opcional)</Label>
                 <DocumentoInput kind="cpf" value={form.cpf} onChange={(e) => setForm({ ...form, cpf: formatCPF(e.target.value) })} placeholder="000.000.000-00" />
               </div>
-              <div className="col-span-6 md:col-span-3 space-y-2">
+              {form.pode_comprar_fiado && <div className="col-span-6 md:col-span-3 space-y-2">
                 <Label>Limite fiado</Label>
                 <CurrencyInput value={form.limite_fiado} onChange={(n) => setForm({ ...form, limite_fiado: String(n) })} />
-              </div>
+              </div>}
               <div className="col-span-6 md:col-span-4 space-y-2">
                 <Label>Telefone</Label>
                 <Input value={formatPhone(form.telefone)} onChange={(e) => setForm({ ...form, telefone: e.target.value })} />
@@ -366,6 +376,11 @@ function ClientesPage() {
             <div className="space-y-2">
               <Label>Observações</Label>
               <Textarea value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} />
+            </div>
+
+            <div className="flex items-center gap-3">
+              <Switch id="autorizar-fiado" checked={form.pode_comprar_fiado} onCheckedChange={checked => setForm({ ...form, pode_comprar_fiado: checked })} />
+              <Label htmlFor="autorizar-fiado">Autorizar compras fiado (conta corrente)</Label>
             </div>
 
             <label className="flex items-center gap-2 text-sm">
