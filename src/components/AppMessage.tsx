@@ -16,6 +16,8 @@ export interface AppMessageItem {
   kind: AppMessageKind;
   titulo: string;
   texto: string;
+  /** Executada quando o usuário clica em "Ok". */
+  onOk?: () => void;
 }
 
 type Listener = (item: AppMessageItem) => void;
@@ -23,21 +25,22 @@ type Listener = (item: AppMessageItem) => void;
 const listeners = new Set<Listener>();
 let seq = 0;
 
-function emit(kind: AppMessageKind, texto: string, titulo?: string) {
+function emit(kind: AppMessageKind, texto: string, titulo?: string, onOk?: () => void) {
   const item: AppMessageItem = {
     id: ++seq,
     kind,
     titulo: titulo ?? (kind === "error" ? "Atenção" : kind === "success" ? "Tudo certo!" : "Aviso"),
     texto,
+    onOk,
   };
   listeners.forEach((l) => l(item));
 }
 
 /** Mensagens do sistema — sempre em português, em janela central com botão "Ok". */
 export const appMessage = {
-  info: (texto: string, titulo?: string) => emit("info", texto, titulo),
-  success: (texto: string, titulo?: string) => emit("success", texto, titulo),
-  error: (texto: string, titulo?: string) => emit("error", texto, titulo),
+  info: (texto: string, titulo?: string, onOk?: () => void) => emit("info", texto, titulo, onOk),
+  success: (texto: string, titulo?: string, onOk?: () => void) => emit("success", texto, titulo, onOk),
+  error: (texto: string, titulo?: string, onOk?: () => void) => emit("error", texto, titulo, onOk),
 };
 
 /** Host global das mensagens. Renderizar uma única vez na raiz do app. */
@@ -68,7 +71,14 @@ export function AppMessageHost() {
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogAction onClick={() => setFila((f) => f.slice(1))} autoFocus>
+          <AlertDialogAction
+            onClick={() => {
+              const acao = atual?.onOk;
+              setFila((f) => f.slice(1));
+              acao?.();
+            }}
+            autoFocus
+          >
             Ok
           </AlertDialogAction>
         </AlertDialogFooter>
