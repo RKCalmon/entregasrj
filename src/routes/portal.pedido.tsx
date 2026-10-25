@@ -769,12 +769,12 @@ function FazerPedido() {
           <>
             <h1 className="text-xl font-bold text-center mt-4">Fazer pedido</h1>
             <p className="text-sm text-muted-foreground text-center">O que você deseja pedir?</p>
-            <div className="grid grid-cols-1 gap-3 pt-2">
-              {tagsBotoes.map((t, i) => (
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              {tagsBotoes.map((t) => (
                 <Button
                   key={t.id}
-                  className="h-24 text-lg font-bold"
-                  variant={i % 2 === 1 ? "secondary" : "default"}
+                  variant="outline"
+                  className="h-20 text-base font-semibold whitespace-normal"
                   onClick={() => { setTagAtual(t); setView({ kind: "categorias" }); }}
                 >
                   {t.nome.toUpperCase()}
