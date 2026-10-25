@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { filtrarProdutosDaTag } from "../src/lib/produtos-tags";
+import { filtrarProdutosDaTag, decisaoDeAberturaDaTag } from "../src/lib/produtos-tags";
 
 describe("produtos de cada botão de tag", () => {
   const produtos = [
@@ -24,6 +24,56 @@ describe("produtos de cada botão de tag", () => {
   test("produtos sem tag não aparecem no catálogo de nenhum botão", () => {
     expect(filtrarProdutosDaTag(produtos, null)).toEqual([]);
     expect(filtrarProdutosDaTag(produtos, "inexistente")).toEqual([]);
-    expect(filtrarProdutosDaTag(produtos, "bebidas-sem-gelo").some((p) => p.id === "sem-vinculo")).toBe(false);
+    expect(
+      filtrarProdutosDaTag(produtos, "bebidas-sem-gelo").some((p) => p.id === "sem-vinculo"),
+    ).toBe(false);
+  });
+});
+
+describe("abertura direta quando a tag tem uma única categoria", () => {
+  const produtos = [
+    { id: "longneck-1", tags: ["duas-subs"], categoria_id: "cerveja", subcategoria_id: "longneck" },
+    { id: "lata-1", tags: ["duas-subs"], categoria_id: "cerveja", subcategoria_id: "lata" },
+    { id: "longneck-2", tags: ["uma-sub"], categoria_id: "cerveja", subcategoria_id: "longneck" },
+    { id: "refri-1", tags: ["sem-sub"], categoria_id: "refrigerante", subcategoria_id: null },
+    { id: "kit-cerveja", tags: ["duas-categorias"], categoria_id: "cerveja", subcategoria_id: null },
+    { id: "kit-refri", tags: ["duas-categorias"], categoria_id: "refrigerante", subcategoria_id: null },
+  ];
+  const categorias = [
+    { id: "cerveja", nome: "Cerveja" },
+    { id: "refrigerante", nome: "Refrigerante" },
+  ];
+  const subcategorias = [
+    { id: "longneck", nome: "Longneck", categoria_id: "cerveja" },
+    { id: "lata", nome: "Lata", categoria_id: "cerveja" },
+  ];
+
+  test("tag com uma categoria e várias subcategorias pula o botão da categoria", () => {
+    expect(decisaoDeAberturaDaTag(produtos, categorias, subcategorias, "duas-subs")).toEqual({
+      kind: "subcategorias",
+      categoriaId: "cerveja",
+    });
+  });
+
+  test("tag com uma categoria de subcategoria única abre os produtos direto", () => {
+    expect(decisaoDeAberturaDaTag(produtos, categorias, subcategorias, "uma-sub")).toEqual({
+      kind: "produtos",
+      categoriaId: "cerveja",
+      subcategoriaId: "longneck",
+    });
+  });
+
+  test("tag com uma categoria sem subcategoria abre os produtos direto", () => {
+    expect(decisaoDeAberturaDaTag(produtos, categorias, subcategorias, "sem-sub")).toEqual({
+      kind: "produtos",
+      categoriaId: "refrigerante",
+      subcategoriaId: null,
+    });
+  });
+
+  test("tag ligada a mais de uma categoria ainda mostra os botões das categorias", () => {
+    expect(decisaoDeAberturaDaTag(produtos, categorias, subcategorias, "duas-categorias")).toEqual({
+      kind: "categorias",
+    });
   });
 });
