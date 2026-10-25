@@ -10,6 +10,7 @@ import { filtrarProdutosDaTag, decisaoDeAberturaDaTag } from "@/lib/produtos-tag
 import { useDisponibilidadeEntregas } from "@/hooks/useDisponibilidadeEntregas";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { AvisoEntregas } from "@/components/AvisoEntregas";
+import { AtivarAvisosPush } from "@/components/AtivarAvisosPush";
 import { MENSAGEM_ENTREGAS_PAUSADAS, podeReceberEntregas } from "@/lib/disponibilidade-entregas";
 import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
 import { emailDeIdentificador } from "@/lib/auth-login.shared";
@@ -730,6 +731,7 @@ function FazerPedido() {
     return (
       <div className="min-h-screen bg-background">
         <main className="max-w-2xl mx-auto p-4 space-y-3">
+          {user && <AtivarAvisosPush />}
           <h1 className="text-xl font-bold text-center mt-4">Escolha o depósito</h1>
           <p className="text-sm text-muted-foreground text-center">
             Selecione onde você deseja fazer o seu pedido.
@@ -797,6 +799,7 @@ function FazerPedido() {
 
   if (disponivel !== true) {
     return <div className="min-h-screen bg-background"><main className="max-w-2xl mx-auto p-4 space-y-4">
+      {user && <AtivarAvisosPush />}
       <h1 className="text-xl font-bold">{depositoAtual.nome}</h1>
       <AvisoEntregas
         depositoId={depositoAtual.id}
@@ -812,6 +815,7 @@ function FazerPedido() {
   return (
     <div className="min-h-screen bg-background">
       <main className="max-w-2xl mx-auto p-4 space-y-3">
+        {user && <AtivarAvisosPush />}
         {user ? (
           <Link to="/portal"><Button variant="outline" className="w-full"><ArrowLeft className="h-4 w-4 mr-2" /> Voltar ao início</Button></Link>
         ) : null}

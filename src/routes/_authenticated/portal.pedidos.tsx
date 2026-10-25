@@ -178,13 +178,6 @@ function MeusPedidos() {
     return () => { supabase.removeChannel(channel); };
   }, [user?.id, qc]);
 
-  // Pede permissão para notificações do sistema (aparecem com a tela em segundo plano)
-  useEffect(() => {
-    if (typeof Notification !== "undefined" && Notification.permission === "default") {
-      Notification.requestPermission().catch(() => {});
-    }
-  }, []);
-
   // Detecta qualquer alteração de status da entrega e avisa com som
   useEffect(() => {
     if (!Array.isArray(pedidos) || pedidos.length === 0) return;
