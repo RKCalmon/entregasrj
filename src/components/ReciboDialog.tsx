@@ -328,15 +328,6 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      {reabrirTarget && (
-        <CashCorrectionDialog
-          key={`${reabrirTarget.id}-${reabrirTarget.action}`}
-          target={reabrirTarget}
-          onClose={() => setReabrirTarget(null)}
-          onApplied={() => { setReabrirTarget(null); onVoltar?.(); }}
-        />
-      )}
     </>
   );
 }
