@@ -48,6 +48,7 @@ export function AtivarAvisosPush() {
     if (!userId) { setEstado("carregando"); return; }
     let encerrado = false;
     async function verificar() {
+      if (!userId) return;
       const id = ++operacao.current;
       const suporta = suportado();
       const permissao = suporta ? Notification.permission : "default";
