@@ -895,15 +895,6 @@ function FazerPedido() {
               </div>
               <p className="text-sm text-muted-foreground">Escolha uma subcategoria:</p>
               <div className="grid grid-cols-2 gap-2">
-                {sem.length > 0 && (
-                  <Button
-                    variant="outline"
-                    className="h-16 text-base font-semibold whitespace-normal"
-                    onClick={() => setView({ kind: "produtos", categoriaId: view.categoriaId, subcategoriaId: null })}
-                  >
-                    Sem subcategoria
-                  </Button>
-                )}
                 {subs.map((s) => (
                   <Button
                     key={s.id}
@@ -915,6 +906,39 @@ function FazerPedido() {
                   </Button>
                 ))}
               </div>
+              {sem.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  {[...sem]
+                    .sort((a, b) => a.descricao.localeCompare(b.descricao, "pt-BR"))
+                    .map((p) => {
+                      const cur = cart[p.id];
+                      return (
+                        <Card key={p.id}>
+                          <CardContent className="p-3 flex items-center gap-3">
+                            {p.imagem_url && (
+                              <img src={p.imagem_url} alt={p.descricao} loading="lazy" className="h-14 w-14 shrink-0 rounded-md border object-cover" />
+                            )}
+                            <div className="flex-1 min-w-0">
+                              <p className="font-medium text-sm truncate">{p.descricao}</p>
+                              {p.detalhes && <p className="text-xs text-muted-foreground line-clamp-2">{p.detalhes}</p>}
+                              <p className="text-xs text-muted-foreground">{fmt(precoDe(p))} / {p.unidade}</p>
+                            </div>
+                            {cur ? (
+                              <div className="flex items-center gap-1">
+                                <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => dec(p.id)}><Minus className="h-3 w-3" /></Button>
+                                <Input className="w-14 h-8 text-center" inputMode="numeric" value={cur.qtd}
+                                  onChange={(e) => setQtd(p.id, Number(e.target.value) || 0)} />
+                                <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => add(p)}><Plus className="h-3 w-3" /></Button>
+                              </div>
+                            ) : (
+                              <Button size="sm" onClick={() => add(p)}><Plus className="h-4 w-4 mr-1" /> Adicionar</Button>
+                            )}
+                          </CardContent>
+                        </Card>
+                      );
+                    })}
+                </div>
+              )}
             </>
           );
         })()}
