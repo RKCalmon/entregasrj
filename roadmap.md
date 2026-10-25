@@ -1,5 +1,10 @@
 # Disponibilidade de entregas
 
+# Autorização dos avisos
+
+- [ ] Exibir autorização a cada acesso e reavaliar ao voltar ao app; só ocultar após inscrição confirmada.
+- [ ] Testar permissões pendentes, bloqueadas e falhas de inscrição.
+
 - [x] Guardar controle de entregas por depósito, habilitado por padrão.
 - [x] Incluir controle ao lado de Nova entrega e aviso no app quando indisponível.
 - [x] Validar caixa fechado, pausa de entregas e isolamento por depósito.
