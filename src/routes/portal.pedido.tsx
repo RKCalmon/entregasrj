@@ -1,9 +1,9 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
-import { limparDepositoSelecionado } from "@/hooks/depositoStore";
+import { limparDepositoSelecionado, getDepositoSelecionado, subscribeDeposito } from "@/hooks/depositoStore";
 import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { filtrarProdutosDaTag } from "@/lib/produtos-tags";
@@ -186,19 +186,28 @@ function FazerPedido() {
     ? todosDepositos.filter((d) => (meusDepositosIds ?? []).includes(d.id))
     : todosDepositos;
 
-  // Se o cliente só tem um depósito, entra direto — sem tela de escolha.
+  // Depósito já escolhido no login: entra direto nele, sem tela de escolha.
+  const selecionadoId = useSyncExternalStore(subscribeDeposito, getDepositoSelecionado, () => null);
+  const depositoAlvo = useMemo(() => {
+    if (user && !meusDepositosIds) return null;
+    if (user && selecionadoId) {
+      return depositosDisponiveis.find((d) => d.id === selecionadoId) ?? null;
+    }
+    return depositosDisponiveis.length === 1 ? depositosDisponiveis[0] : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, selecionadoId, meusDepositosIds, dadosPublicos]);
+
   useEffect(() => {
     if (loadingPub || depositoAtual || slugDeposito) return;
-    if (user && !meusDepositosIds) return;
-    if (depositosDisponiveis.length === 1) {
+    if (depositoAlvo) {
       navigate({
         to: "/portal/pedido",
-        search: { d: depositosDisponiveis[0].slug },
+        search: { d: depositoAlvo.slug },
         replace: true,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadingPub, depositoAtual, slugDeposito, user?.id, meusDepositosIds, depositosDisponiveis.length]);
+  }, [loadingPub, depositoAtual, slugDeposito, depositoAlvo, navigate]);
 
 
   const produtos: Prod[] = (dadosPublicos?.produtos ?? []) as Prod[];
@@ -693,7 +702,7 @@ function FazerPedido() {
     complemento: cad.complemento, bairro: cad.bairro, cidade: cad.cidade, uf: cad.uf,
   };
 
-  if (!loadingPub && !depositoAtual && depositosDisponiveis.length !== 1) {
+  if (!loadingPub && !depositoAtual && !depositoAlvo && depositosDisponiveis.length !== 1) {
     return (
       <div className="min-h-screen bg-background">
         <main className="max-w-2xl mx-auto p-4 space-y-3">

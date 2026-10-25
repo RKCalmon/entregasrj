@@ -40,7 +40,7 @@ function PortalLayout() {
 
   const items = [
     { to: "/portal", label: "Início", icon: Home, exact: true },
-    ...(podeApp ? [{ to: "/portal/pedido", label: "Fazer pedido", icon: ShoppingCart }] : []),
+    ...(podeApp ? [{ to: "/portal/pedido", search: deposito?.slug ? { d: deposito.slug } : undefined, label: "Fazer pedido", icon: ShoppingCart }] : []),
     { to: "/portal/dados", label: "Meus dados", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", icon: ShoppingBag },
     { to: "/portal/conta", label: "Minha conta", icon: Wallet },
@@ -84,6 +84,7 @@ function PortalLayout() {
                 <Link
                   key={it.to}
                   to={it.to}
+                  search={(it as any).search}
                   onClick={() => setOpen(false)}
                   className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm ${
                     isActive(it.to, it.exact) ? "bg-accent font-medium" : "hover:bg-accent/50"
