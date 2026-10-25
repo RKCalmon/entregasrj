@@ -67,7 +67,7 @@ function MeusDados() {
       const resultado = await salvar({ data: form });
       await qc.invalidateQueries();
       setForm(null);
-      appMessage.success(resultado.alterado ? "Seus dados foram atualizados e o depósito foi avisado." : "Nenhum dado foi alterado.");
+      appMessage.success(resultado.alterado ? "Seus dados foram atualizados em todos os depósitos onde você está cadastrado, e todos foram avisados." : "Nenhum dado foi alterado.");
     } catch (error) {
       appMessage.error(error instanceof Error ? error.message : "Não foi possível salvar seus dados. Tente novamente.");
     } finally {
