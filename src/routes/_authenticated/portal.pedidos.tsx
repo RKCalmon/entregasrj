@@ -129,7 +129,7 @@ function MeusPedidos() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const { depositoId } = useDepositoAtual();
-  const [saiuAviso, setSaiuAviso] = useState<{ numero: number; entregador: string } | null>(null);
+  const [saiuAviso, setSaiuAviso] = useState<{ numero: number; entregador: string; status: string } | null>(null);
 
   const { data: pedidos = [], isLoading } = useQuery({
     queryKey: ["meus-pedidos", user?.id, depositoId],
@@ -291,13 +291,15 @@ function MeusPedidos() {
                     </p>
                   </div>
                   <div className="flex flex-col items-end gap-1">
-                    <Badge className={p.status === "finalizada" ? "bg-sky-500 text-white hover:bg-sky-500" : ""} variant={p.status === "finalizada" ? "default" : "secondary"}>
-                      {p.status === "finalizada" ? "Pedido enviado" : p.status}
-                    </Badge>
+                    {(!entregaStatus || entregaStatus === "pendente") && (
+                      <Badge className={p.status === "finalizada" ? "bg-sky-500 text-white hover:bg-sky-500" : ""} variant={p.status === "finalizada" ? "default" : "secondary"}>
+                        {p.status === "finalizada" ? "Pedido enviado" : p.status}
+                      </Badge>
+                    )}
                     <span className="font-bold">{fmt(Number(p.total))}</span>
                   </div>
                 </div>
-                {entregaStatus && (
+                {entregaStatus && entregaStatus !== "pendente" && (
                   <div>
                     <Badge className={ENTREGA_COLOR[entregaStatus] ?? ""}>
                       {ENTREGA_LABEL[entregaStatus] ?? entregaStatus}
@@ -332,14 +334,11 @@ function MeusPedidos() {
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
               <Truck className="h-5 w-5 text-primary" />
-              Seu pedido saiu para entrega
+              {saiuAviso ? ENTREGA_LABEL[saiuAviso.status] ?? "Pedido atualizado" : ""}
             </AlertDialogTitle>
           </AlertDialogHeader>
           {saiuAviso && (
-            <p className="text-sm">
-              Seu pedido <strong>#{saiuAviso.numero}</strong> saiu para a entrega e será entregue por{" "}
-              <strong>{saiuAviso.entregador}</strong>.
-            </p>
+            <p className="text-sm">{textoAviso(saiuAviso)}</p>
           )}
           <AlertDialogFooter>
             <AlertDialogAction onClick={() => setSaiuAviso(null)}>Ok</AlertDialogAction>
