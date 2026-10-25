@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Card, CardContent } from "@/components/ui/card";
-import { User, ShoppingBag, Wallet, KeyRound, MessageCircle, ShoppingCart } from "lucide-react";
+import { User, ShoppingBag, Wallet, KeyRound, MessageCircle, ShoppingCart, ArrowLeftRight } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_authenticated/portal/")({
 function PortalHome() {
   const { user, profile } = useAuth();
   const { data: empresa } = useEmpresa();
-  const { depositoId, deposito } = useDepositoAtual();
+  const { depositoId, deposito, depositos } = useDepositoAtual();
   const { data: disponivel } = useDisponibilidadeEntregas(depositoId);
 
   const { data: clienteInfo } = useQuery({
@@ -60,6 +60,9 @@ function PortalHome() {
     { to: "/portal/pedidos", label: "Meus pedidos", desc: "Acompanhe o histórico de pedidos.", icon: ShoppingBag },
     { to: "/portal/conta", label: "Minha conta", desc: "Extrato de compras e pagamentos.", icon: Wallet },
     { to: "/trocar-senha", label: "Alterar a senha", desc: "Troque sua senha de acesso.", icon: KeyRound },
+    ...(depositos.length > 1
+      ? [{ to: "/selecionar-deposito", label: "Trocar de Depósito", desc: "Escolha outro depósito para fazer seu pedido.", icon: ArrowLeftRight }]
+      : []),
   ];
 
 
