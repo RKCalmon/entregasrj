@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, MapPin, Warehouse } from "lucide-react";
+import { MapPin, Warehouse } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/selecionar-deposito")({
   head: () => ({
@@ -16,6 +16,8 @@ export const Route = createFileRoute("/_authenticated/selecionar-deposito")({
       { name: "description", content: "Escolha o depósito que você deseja acessar." },
       { property: "og:title", content: "Selecionar depósito" },
       { property: "og:description", content: "Escolha o depósito que você deseja acessar." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: SelecionarDeposito,
@@ -110,9 +112,14 @@ function SelecionarDeposito() {
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {depositosOrdenados.map((d) => (
-            <Card key={d.id} className="group border-border bg-card/80 hover:border-primary/50 transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-elegant">
-              <CardContent className="p-5 space-y-5">
-                <div className="flex items-center gap-4">
+            <Button
+              key={d.id}
+              variant="outline"
+              aria-label={`Selecionar depósito ${d.nome}`}
+              onClick={() => escolher(d.id)}
+              className="h-auto min-h-24 w-full justify-start whitespace-normal p-5 text-left bg-card/80"
+            >
+                <span className="flex w-full items-center gap-4">
                   {d.logo_url ? (
                     <img
                       src={d.logo_url}
@@ -124,27 +131,21 @@ function SelecionarDeposito() {
                       <Warehouse className="h-6 w-6 text-primary" />
                     </span>
                   )}
-                  <div className="min-w-0">
-                    <span className="font-display text-base text-foreground truncate block">{d.nome}</span>
+                   <span className="min-w-0">
+                     <span className="font-display text-base text-foreground break-words block">{d.nome}</span>
                     {distancias[d.id] != null ? (
                       <span className="flex items-center gap-1 text-xs text-primary">
                         <MapPin className="h-3 w-3" />
-                        {formatarKm(distancias[d.id]!)} de você
+                         {formatarKm(distancias[d.id] ?? 0)} de você
                       </span>
                     ) : (
                       <span className="text-xs text-muted-foreground">
                         {carregandoDist ? "Calculando distância..." : "Unidade operacional"}
                       </span>
                     )}
-                  </div>
-                </div>
-
-                <Button className="w-full justify-between" onClick={() => escolher(d.id)}>
-                  {depositoId === d.id ? "Continuar" : "Acessar"}
-                  <ArrowRight className="transition-transform group-hover:translate-x-1" />
-                </Button>
-              </CardContent>
-            </Card>
+                   </span>
+                 </span>
+             </Button>
           ))}
         </div>
       )}
