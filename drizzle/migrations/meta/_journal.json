@@ -148,6 +148,13 @@
       "when": 1792936783288,
       "tag": "0020_sincronizar_cadastro_cliente_depositos",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1792939198598,
+      "tag": "0021_push_subscriptions",
+      "breakpoints": true
     }
   ]
 }

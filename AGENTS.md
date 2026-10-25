@@ -23,3 +23,4 @@
 - Decide the customer app's catalog landing screen with the shared `decisaoDeAberturaDaTag` helper: a tag whose visible products sit in a single category skips the category buttons and opens its subcategories or products directly, and "Voltar" then returns to the tag list.
 
 - Propagate changes in real time via Supabase Realtime: operational tables are in the supabase_realtime publication, useRealtimeSync (mounted once in the authenticated layout) invalidates all React Query caches on any change, public screens use useRealtimeRefresh, and alert notifiers refetch on postgres_changes with a 60s polling fallback.
+- Deliver customer delivery-status alerts through standard Web Push: the customer app subscribes via the dedicated push-only worker `/push-sw.js` (no caching), and the staff status change calls a server function that verifies the caller can read the delivery before pushing to the linked customer account.
