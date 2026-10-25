@@ -175,6 +175,12 @@ function SelecionarDeposito() {
                         {carregandoDist ? "Calculando distância..." : "Unidade operacional"}
                       </span>
                     )}
+                    {disponibilidade?.[d.id] === false ? (
+                      <span className="mt-1 flex items-start gap-1 text-xs font-semibold text-destructive">
+                        <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                        Não está fazendo entregas nesse momento, tente mais tarde.
+                      </span>
+                    ) : null}
                    </span>
                  </span>
              </Button>
