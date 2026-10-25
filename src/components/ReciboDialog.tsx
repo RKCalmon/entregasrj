@@ -78,6 +78,12 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
     ? [entrega.logradouro, entrega.numero, entrega.complemento, entrega.bairro, entrega.cidade, entrega.uf].filter(Boolean).join(", ")
     : "";
 
+  function concluirWhatsApp() {
+    setWhatsappOpen(false);
+    setPdf(null);
+    if (recemFinalizada) onClose();
+  }
+
   async function prepararWhatsApp() {
     const content = receiptRef.current?.outerHTML;
     if (!v || !content || !empresa) return;
