@@ -48,6 +48,10 @@
 
 # Avisos por depósito
 
+- [ ] Permitir editar os próprios dados em Meus dados.
+- [ ] Persistir aviso de alteração somente para o depósito correspondente.
+- [ ] Validar edição, notificação e permissões.
+
 - [x] Aviso de novo cliente só aparece para o depósito escolhido no cadastro.
 - [x] Aviso de novo pedido do app também filtrado pelo depósito ativo.
 
