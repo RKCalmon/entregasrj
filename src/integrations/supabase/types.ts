@@ -1400,12 +1400,15 @@ export type Database = {
           created_at: string
           deposito_id: string
           descricao: string
+          detalhes: string | null
           estoque_atual: number
           estoque_minimo: number
           fornecedor_id: string | null
           id: string
+          imagem_url: string | null
           mostrar_app: boolean
           mostrar_cardapio: boolean
+          mostrar_detalhes: boolean
           ncm: string | null
           preco_custo: number
           preco_loja: number
@@ -1424,12 +1427,15 @@ export type Database = {
           created_at?: string
           deposito_id?: string
           descricao: string
+          detalhes?: string | null
           estoque_atual?: number
           estoque_minimo?: number
           fornecedor_id?: string | null
           id?: string
+          imagem_url?: string | null
           mostrar_app?: boolean
           mostrar_cardapio?: boolean
+          mostrar_detalhes?: boolean
           ncm?: string | null
           preco_custo?: number
           preco_loja?: number
@@ -1448,12 +1454,15 @@ export type Database = {
           created_at?: string
           deposito_id?: string
           descricao?: string
+          detalhes?: string | null
           estoque_atual?: number
           estoque_minimo?: number
           fornecedor_id?: string | null
           id?: string
+          imagem_url?: string | null
           mostrar_app?: boolean
           mostrar_cardapio?: boolean
+          mostrar_detalhes?: boolean
           ncm?: string | null
           preco_custo?: number
           preco_loja?: number
