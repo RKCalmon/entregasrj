@@ -41,6 +41,10 @@
 
 # Cadastro de clientes
 
+- [ ] Autorização explícita de fiado, desmarcada por padrão, com limite condicional.
+- [ ] Minha conta no app somente para clientes autorizados no depósito.
+- [ ] Validar autorização, persistência e visibilidade.
+
 - [x] Aviso de "selecione o depósito" mantém o cadastro aberto com os dados e rola até a lista.
 - [x] Tela de seleção de depósito mostra distância e ordena do mais próximo ao mais distante (inclusive cliente sem CPF).
 - [x] Marcar o campo de e-mail como "(opcional)" no cadastro de clientes.
