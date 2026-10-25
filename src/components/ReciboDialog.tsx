@@ -78,20 +78,9 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
     ? [entrega.logradouro, entrega.numero, entrega.complemento, entrega.bairro, entrega.cidade, entrega.uf].filter(Boolean).join(", ")
     : "";
 
-  function concluirWhatsApp() {
-    setWhatsappOpen(false);
-    setPdf(null);
-    if (recemFinalizada) onClose();
-  }
-
   async function prepararWhatsApp() {
     const content = receiptRef.current?.outerHTML;
     if (!v || !content || !empresa) return;
-    const number = receiptWhatsAppNumber(v.cliente?.whatsapp);
-    // Reserve the conversation in the click gesture so popup blockers do not reject it.
-    const conversation = number ? window.open("about:blank", "_blank") : null;
-    if (conversation) conversation.opener = null;
-    setWhatsapp(number ?? "");
     setPdf(null);
     setWhatsappError("");
     setWhatsappOpen(true);
@@ -99,41 +88,28 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
     try {
       const file = await createReceiptPdf(content, String(v.numero));
       setPdf(file);
-      if (number) {
-        downloadReceiptPdf(file);
-        if (conversation) conversation.location.href = receiptWhatsAppUrl(number);
-        else setWhatsappError("A conversa foi bloqueada pelo navegador. Toque em Abrir WhatsApp.");
-      }
     } catch {
-      conversation?.close();
       setWhatsappError("Não foi possível gerar o PDF completo do cupom. Feche esta janela e tente novamente.");
     } finally {
       setGerandoPdf(false);
     }
   }
 
-  function abrirWhatsApp() {
-    const number = receiptWhatsAppNumber(whatsapp);
-    if (!number) return setWhatsappError("Informe um WhatsApp válido com DDD.");
-    if (!pdf) return;
-    downloadReceiptPdf(pdf);
-    window.open(receiptWhatsAppUrl(number), "_blank", "noopener,noreferrer");
-    setWhatsappError("");
-  }
-
   async function compartilharPdf() {
     if (!pdf) return;
-    if (!navigator.canShare?.({ files: [pdf] })) {
-      abrirWhatsApp();
-      return;
-    }
     setCompartilhando(true);
     try {
-      await navigator.share({ files: [pdf], text: RECEIPT_WHATSAPP_MESSAGE });
-      concluirWhatsApp();
+      if (navigator.canShare?.({ files: [pdf] })) {
+        await navigator.share({ files: [pdf], text: RECEIPT_WHATSAPP_MESSAGE });
+        concluirWhatsApp();
+      } else {
+        // Sem suporte para compartilhar arquivos: baixa o PDF para anexar manualmente.
+        downloadReceiptPdf(pdf);
+        setWhatsappError("Este navegador não compartilha arquivos. O PDF foi baixado — anexe-o na conversa do WhatsApp.");
+      }
     } catch (error) {
       if (!(error instanceof Error && error.name === "AbortError")) {
-        setWhatsappError("Não foi possível compartilhar. Use Abrir WhatsApp e anexe o PDF baixado.");
+        setWhatsappError("Não foi possível compartilhar. Baixe o PDF e anexe-o na conversa do WhatsApp.");
       }
     } finally {
       setCompartilhando(false);
