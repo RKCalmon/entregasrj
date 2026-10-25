@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { MapPin, Warehouse, ArrowLeft } from "lucide-react";
+import { MapPin, Warehouse, ArrowLeft, AlertTriangle } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/selecionar-deposito")({
   head: () => ({
@@ -31,6 +31,7 @@ function SelecionarDeposito() {
   const cpf = (profile?.cpf ?? "").replace(/\D/g, "");
   // Cliente cadastrado sem CPF entra com o celular (conta tel<celular>@gestao.local)
   const celular = (profile?.email ?? "").match(/^tel(\d+)@/)?.[1] ?? "";
+  const isCliente = (profile?.roles ?? []).includes("cliente");
 
   // Endereço do cliente (para medir a distância até cada depósito)
   const { data: cliente } = useQuery({
@@ -65,6 +66,26 @@ function SelecionarDeposito() {
     cliente !== undefined ? (depositos as any) : [],
     enderecoCliente,
   );
+
+  // Disponibilidade de entregas de cada depósito (caixa aberto + flag do depósito).
+  const chavesDepositos = depositos.map((d) => d.id).sort().join(",");
+  const { data: disponibilidade } = useQuery({
+    queryKey: ["disponibilidade-entregas-lista", chavesDepositos],
+    enabled: isCliente && depositos.length > 0,
+    refetchInterval: 15_000,
+    staleTime: 0,
+    queryFn: async () => {
+      const resultados = await Promise.all(
+        depositos.map(async (d) => {
+          const { data, error } = await supabase.rpc("entregas_disponiveis", {
+            _deposito_id: d.id,
+          });
+          return [d.id, !error && data === true] as const;
+        }),
+      );
+      return Object.fromEntries(resultados) as Record<string, boolean>;
+    },
+  });
 
   // Lista ordenada do depósito mais próximo para o mais distante.
   const depositosOrdenados = useMemo(
@@ -154,6 +175,12 @@ function SelecionarDeposito() {
                         {carregandoDist ? "Calculando distância..." : "Unidade operacional"}
                       </span>
                     )}
+                    {disponibilidade?.[d.id] === false ? (
+                      <span className="mt-1 flex items-start gap-1 text-xs font-semibold text-destructive">
+                        <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                        Não está fazendo entregas nesse momento, tente mais tarde.
+                      </span>
+                    ) : null}
                    </span>
                  </span>
              </Button>
