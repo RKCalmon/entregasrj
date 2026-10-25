@@ -67,6 +67,26 @@ function SelecionarDeposito() {
     enderecoCliente,
   );
 
+  // Disponibilidade de entregas de cada depósito (caixa aberto + flag do depósito).
+  const chavesDepositos = depositos.map((d) => d.id).sort().join(",");
+  const { data: disponibilidade } = useQuery({
+    queryKey: ["disponibilidade-entregas-lista", chavesDepositos],
+    enabled: isCliente && depositos.length > 0,
+    refetchInterval: 15_000,
+    staleTime: 0,
+    queryFn: async () => {
+      const resultados = await Promise.all(
+        depositos.map(async (d) => {
+          const { data, error } = await supabase.rpc("entregas_disponiveis", {
+            _deposito_id: d.id,
+          });
+          return [d.id, !error && data === true] as const;
+        }),
+      );
+      return Object.fromEntries(resultados) as Record<string, boolean>;
+    },
+  });
+
   // Lista ordenada do depósito mais próximo para o mais distante.
   const depositosOrdenados = useMemo(
     () =>
