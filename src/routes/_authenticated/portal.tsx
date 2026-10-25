@@ -9,6 +9,7 @@ import { useEmpresa } from "@/hooks/useEmpresa";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useClienteContaPortal } from "@/hooks/useClienteContaPortal";
 import { fiadoAutorizado } from "@/lib/fiado.shared";
+import { AtivarAvisosPush } from "@/components/AtivarAvisosPush";
 
 
 export const Route = createFileRoute("/_authenticated/portal")({
@@ -129,6 +130,7 @@ function PortalLayout() {
       </header>
 
       <main className="flex-1 p-4 max-w-2xl w-full mx-auto">
+        <div className="mb-3"><AtivarAvisosPush /></div>
         <Outlet />
       </main>
     </div>

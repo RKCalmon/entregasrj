@@ -1,3 +1,4 @@
+import { notificarStatusEntrega } from "@/lib/push.functions";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
@@ -357,6 +358,7 @@ function EntregasPage() {
     const { error } = await supabase.from("entregas").update(patch).eq("id", id);
     if (error) return toast.error(error.message);
     qc.invalidateQueries({ queryKey: ["entregas"] });
+    notificarStatusEntrega({ data: { entregaId: id } }).catch((e) => console.error("aviso push", e));
   }
 
   return (
