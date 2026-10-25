@@ -268,6 +268,7 @@ function ProdutosPage() {
                 <TableHead>Código</TableHead>
                 <TableHead>Descrição</TableHead>
                 <TableHead>Categoria</TableHead>
+                <TableHead>Tags</TableHead>
                 <TableHead className="text-right">Custo</TableHead>
                 <TableHead className="text-right">Venda Depósito</TableHead>
                 <TableHead className="text-right">Venda Loja</TableHead>
@@ -276,8 +277,8 @@ function ProdutosPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isLoading && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
-              {!isLoading && filtered.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">Nenhum produto.</TableCell></TableRow>}
+              {isLoading && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+              {!isLoading && filtered.length === 0 && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">Nenhum produto.</TableCell></TableRow>}
               {filtered.map((p) => {
                 const baixo = Number(p.estoque_atual) <= Number(p.estoque_minimo);
                 return (
@@ -285,6 +286,14 @@ function ProdutosPage() {
                     <TableCell className="font-mono text-xs">{p.codigo ?? "-"}</TableCell>
                     <TableCell className="font-medium">{p.descricao}</TableCell>
                     <TableCell>{p.categorias?.nome ?? "-"}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        {(tagsPorProduto.get(p.id) ?? []).map((id) => (
+                          <span key={id} className="rounded bg-muted px-1.5 py-0.5 text-xs">{tagNome.get(id) ?? id}</span>
+                        ))}
+                        {(tagsPorProduto.get(p.id) ?? []).length === 0 && <span className="text-muted-foreground text-xs">—</span>}
+                      </div>
+                    </TableCell>
                     <TableCell className="text-right">{formatCurrency(Number(p.preco_custo))}</TableCell>
                     <TableCell className="text-right font-semibold">{formatCurrency(Number(p.preco_venda))}</TableCell>
                     <TableCell className="text-right font-semibold">{formatCurrency(Number(p.preco_loja ?? 0))}</TableCell>
