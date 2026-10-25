@@ -509,6 +509,19 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
         </DialogContent>
       </Dialog>
 
+      <AlertDialog open={confirmarNfce} onOpenChange={(o) => !o && setConfirmarNfce(false)}>
+        <AlertDialogContent className="max-w-sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>NFC-e</AlertDialogTitle>
+            <AlertDialogDescription>Deseja emitir NFC-e para esta venda?</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setConfirmarNfce(false)}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { setConfirmarNfce(false); emitirNota(); }} autoFocus>Sim</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <ReciboDialog
         vendaId={reciboId}
         taxaServico={taxaServico}
