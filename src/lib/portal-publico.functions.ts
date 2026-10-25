@@ -68,12 +68,10 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
       };
     }
 
-    const [prod, cat, sub, emp, tagsRes] = await Promise.all([
+    const [prod, cat, sub, emp, tagsRes, vinculosRes] = await Promise.all([
       supabaseAdmin
         .from("produtos")
-        .select(
-          "id, descricao, unidade, preco_loja, preco_venda, categoria_id, subcategoria_id, tag_id",
-        )
+        .select("id, descricao, unidade, preco_loja, preco_venda, categoria_id, subcategoria_id")
         .eq("deposito_id", deposito.id)
         .eq("ativo", true)
         .eq("mostrar_app", true)
@@ -100,12 +98,24 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         .eq("habilitada", true)
         .order("ordem")
         .order("nome"),
+      supabaseAdmin
+        .from("produto_tags")
+        .select("produto_id, tag_id")
+        .eq("deposito_id", deposito.id),
     ]);
+
+    const vinculos = (vinculosRes.data ?? []) as Array<{ produto_id: string; tag_id: string }>;
+    const tagsPorProduto = new Map<string, string[]>();
+    for (const v of vinculos) {
+      const arr = tagsPorProduto.get(v.produto_id) ?? [];
+      arr.push(v.tag_id);
+      tagsPorProduto.set(v.produto_id, arr);
+    }
     const empData = (emp.data as any) ?? {};
     return {
       deposito,
       depositos,
-      produtos: (prod.data ?? []) as Array<{
+      produtos: ((prod.data ?? []) as Array<{
         id: string;
         descricao: string;
         unidade: string;
@@ -113,8 +123,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         preco_venda: number;
         categoria_id: string | null;
         subcategoria_id: string | null;
-        tag_id: string | null;
-      }>,
+      }>).map((p) => ({ ...p, tags: tagsPorProduto.get(p.id) ?? [] })),
       categorias: (cat.data ?? []) as Array<{ id: string; nome: string }>,
       subcategorias: (sub.data ?? []) as Array<{
         id: string;
