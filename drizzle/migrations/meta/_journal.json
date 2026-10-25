@@ -162,6 +162,13 @@
       "when": 1792949569866,
       "tag": "0022_reabrir_venda_autorizada",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1792950401769,
+      "tag": "0023_reabrir_venda_direto",
+      "breakpoints": true
     }
   ]
 }

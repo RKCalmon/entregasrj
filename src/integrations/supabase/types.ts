@@ -2013,6 +2013,7 @@ export type Database = {
         }
         Returns: string
       }
+      venda_reabrir_direto: { Args: { _venda: string }; Returns: string }
     }
     Enums: {
       app_role: "admin" | "manager" | "staff" | "cliente"

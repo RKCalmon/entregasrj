@@ -24,8 +24,7 @@ import { appMessage } from "@/components/AppMessage";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { printThermalHtml, thermalReceiptStyles, money } from "@/lib/thermalPrint";
-import { CashCorrectionDialog } from "@/components/CashCorrectionDialog";
-import type { CorrectionTarget } from "@/lib/cash-correction-rules";
+import { reabrirVendaDireto } from "@/lib/cash-corrections.functions";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -36,7 +35,7 @@ interface Props {
   taxaServico?: boolean;
   /** true quando o cupom acabou de ser gerado por uma venda finalizada: imprimir ou emitir NFC-e já leva para uma nova venda. */
   recemFinalizada?: boolean;
-  /** Passado quando a venda pode voltar para a tela de venda: o botão "Voltar" reabre a venda com autorização. */
+  /** Passado quando a venda pode voltar para a tela de venda: o botão "Voltar" reabre a venda direto. */
   onVoltar?: () => void;
 }
 
@@ -47,6 +46,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
   const navigate = useNavigate();
   const qc = useQueryClient();
   const emitirNfceFn = useServerFn(emitirNfce);
+  const reabrirFn = useServerFn(reabrirVendaDireto);
   const receiptRef = useRef<HTMLDivElement>(null);
   const [askSegundaVia, setAskSegundaVia] = useState(false);
   const [emitindo, setEmitindo] = useState(false);
@@ -56,7 +56,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
   const [gerandoPdf, setGerandoPdf] = useState(false);
   const [compartilhando, setCompartilhando] = useState(false);
   const [whatsappError, setWhatsappError] = useState("");
-  const [reabrirTarget, setReabrirTarget] = useState<CorrectionTarget | null>(null);
+  const [reabrindo, setReabrindo] = useState(false);
   const nfceOn = !!(empresa as any)?.nfce_habilitado;
 
   const { data: venda } = useQuery({
@@ -88,6 +88,22 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
     setWhatsappOpen(false);
     setPdf(null);
     if (recemFinalizada) onClose();
+  }
+
+  // "Voltar" reabre a venda direto, sem pedir responsável ou senha: o banco reverte
+  // estoque, caixa e fiado em uma única transação e registra a auditoria.
+  async function voltar() {
+    if (!vendaId) return;
+    setReabrindo(true);
+    try {
+      await reabrirFn({ data: { vendaId } });
+      appMessage.success("A venda voltou para a tela de venda para incluir, excluir ou alterar itens. Estoque, caixa e fiado foram atualizados.");
+      onVoltar?.();
+    } catch (e: any) {
+      appMessage.error(e?.message ?? "Não foi possível voltar para a venda.");
+    } finally {
+      setReabrindo(false);
+    }
   }
 
   async function prepararWhatsApp() {
@@ -253,7 +269,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
           <div className="p-2 border-t flex flex-wrap gap-2 shrink-0">
             <Button variant="outline" onClick={onClose} className="flex-1" size="sm">Fechar</Button>
             {onVoltar && v?.status === "finalizada" && (
-              <Button variant="outline" onClick={() => setReabrirTarget({ kind: "venda", id: v.id, action: "reabrir" })} className="flex-1" size="sm"><ArrowLeft className="h-4 w-4 mr-2" />Voltar</Button>
+              <Button variant="outline" onClick={() => void voltar()} disabled={reabrindo} className="flex-1" size="sm"><ArrowLeft className="h-4 w-4 mr-2" />{reabrindo ? "Voltando..." : "Voltar"}</Button>
             )}
             <Button onClick={imprimir} className="flex-1" size="sm"><Printer className="h-4 w-4 mr-2" />Imprimir</Button>
             <Button variant="secondary" onClick={prepararWhatsApp} disabled={!v || !empresa || gerandoPdf} className="flex-1" size="sm"><MessageCircle className="h-4 w-4 mr-2" />WhatsApp</Button>
@@ -312,15 +328,6 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      {reabrirTarget && (
-        <CashCorrectionDialog
-          key={`${reabrirTarget.id}-${reabrirTarget.action}`}
-          target={reabrirTarget}
-          onClose={() => setReabrirTarget(null)}
-          onApplied={() => { setReabrirTarget(null); onVoltar?.(); }}
-        />
-      )}
     </>
   );
 }
