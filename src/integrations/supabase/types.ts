@@ -535,6 +535,7 @@ export type Database = {
           observacoes: string | null
           pode_pedir_app: boolean
           ponto_referencia: string | null
+          portal_usuario_id: string | null
           telefone: string | null
           uf: string | null
           updated_at: string
@@ -558,6 +559,7 @@ export type Database = {
           observacoes?: string | null
           pode_pedir_app?: boolean
           ponto_referencia?: string | null
+          portal_usuario_id?: string | null
           telefone?: string | null
           uf?: string | null
           updated_at?: string
@@ -581,6 +583,7 @@ export type Database = {
           observacoes?: string | null
           pode_pedir_app?: boolean
           ponto_referencia?: string | null
+          portal_usuario_id?: string | null
           telefone?: string | null
           uf?: string | null
           updated_at?: string
@@ -1883,6 +1886,7 @@ export type Database = {
         }
         Returns: string
       }
+      atualizar_meu_cadastro: { Args: { _dados: Json }; Returns: boolean }
       caixa_corrigir_autorizado: {
         Args: {
           _dados: Json
