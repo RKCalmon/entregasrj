@@ -664,7 +664,7 @@ function FazerPedido() {
 
   const NavBar = () => (
     <div className="grid grid-cols-2 gap-2">
-      <Button variant="outline" className="w-full h-20 text-base font-semibold" onClick={() => setView({ kind: "categorias" })}>
+      <Button variant="outline" className="w-full h-20 text-base font-semibold" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
         <LayoutGrid className="h-4 w-4 mr-2" /> Categorias
       </Button>
       <Button
