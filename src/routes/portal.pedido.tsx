@@ -783,7 +783,11 @@ function FazerPedido() {
   if (disponivel !== true) {
     return <div className="min-h-screen bg-background"><main className="max-w-2xl mx-auto p-4 space-y-4">
       <h1 className="text-xl font-bold">{depositoAtual.nome}</h1>
-      <AvisoEntregas depositoId={depositoAtual.id} disponivel={disponivel} />
+      <AvisoEntregas
+        depositoId={depositoAtual.id}
+        disponivel={disponivel}
+        onOk={user ? () => navigate({ to: "/portal", replace: true }) : undefined}
+      />
       {disponivel === undefined && <p className="text-sm text-muted-foreground">Consultando disponibilidade das entregas...</p>}
       {user && <Button asChild variant="outline"><Link to="/portal">Voltar ao início</Link></Button>}
     </main></div>;
