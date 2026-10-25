@@ -26,7 +26,7 @@ import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDeposit
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Entregas.net.br - Faça seu pedido" },
+      { title: "Entregas.net.br" },
       { name: "description", content: "Acesse o sistema de gestão do depósito de bebidas e lanchonete." },
     ],
   }),
