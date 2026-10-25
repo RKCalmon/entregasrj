@@ -216,7 +216,7 @@ export const sincronizarDepositosCliente = createServerFn({ method: "POST" })
       const { data, error } = await supabaseAdmin
         .from("clientes")
         .select("deposito_id, telefone, whatsapp")
-        .or(`telefone.eq.${celular},whatsapp.eq.${celular}`);
+        .or(`portal_usuario_id.eq.${context.userId},telefone.eq.${celular},whatsapp.eq.${celular}`);
       if (error) throw new Error(error.message);
       porCpf = data ?? [];
     }

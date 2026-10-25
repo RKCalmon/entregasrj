@@ -120,6 +120,13 @@
       "when": 1792932308478,
       "tag": "0016_produto_detalhes_app",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1792936012004,
+      "tag": "0017_cliente_edicao_portal",
+      "breakpoints": true
     }
   ]
 }
