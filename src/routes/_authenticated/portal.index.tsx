@@ -7,9 +7,18 @@ import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
+import { useDisponibilidadeEntregas } from "@/hooks/useDisponibilidadeEntregas";
+import { AvisoEntregas } from "@/components/AvisoEntregas";
 
 export const Route = createFileRoute("/_authenticated/portal/")({
-  head: () => ({ meta: [{ title: "Bem-vindo — Minha conta" }] }),
+  head: () => ({ meta: [
+    { title: "Minha conta — Entregas.net.br" },
+    { name: "description", content: "Acesse seus pedidos, dados e disponibilidade de entregas." },
+    { property: "og:title", content: "Minha conta — Entregas.net.br" },
+    { property: "og:description", content: "Acesse seus pedidos, dados e disponibilidade de entregas." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: PortalHome,
 });
 
@@ -17,6 +26,7 @@ function PortalHome() {
   const { user, profile } = useAuth();
   const { data: empresa } = useEmpresa();
   const { depositoId } = useDepositoAtual();
+  const { data: disponivel } = useDisponibilidadeEntregas(depositoId);
 
   const { data: clienteInfo } = useQuery({
     queryKey: ["portal-nome", user?.id, depositoId],
@@ -55,6 +65,7 @@ function PortalHome() {
 
   return (
     <div className="space-y-6">
+      <AvisoEntregas depositoId={depositoId} disponivel={disponivel} />
       <div className="text-center py-6">
         <h1 className="text-2xl font-bold">Olá, {primeiroNome}! 👋</h1>
         <p className="text-muted-foreground mt-1">Seja bem-vindo(a) ao {empresaNome}.</p>
