@@ -141,6 +141,13 @@
       "when": 1792936589721,
       "tag": "0019_autorizacao_fiado_lancamentos",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1792936783288,
+      "tag": "0020_sincronizar_cadastro_cliente_depositos",
+      "breakpoints": true
     }
   ]
 }
