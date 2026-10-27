@@ -28,6 +28,10 @@ BEGIN
    LIMIT 1;
   IF v_resp IS NULL THEN RAISE EXCEPTION 'O teste precisa de um depósito com caixa aberto e um responsável cadastrado.'; END IF;
 
+  -- Emula o usuário logado: a função exige auth.uid() e depósito ativo.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_resp, 'role', 'authenticated')::text, false);
+
+
   SELECT id, estoque_atual INTO v_prod, v_estoque
     FROM public.produtos
    WHERE deposito_id = v_dep AND estoque_atual >= 2
