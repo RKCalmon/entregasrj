@@ -284,6 +284,26 @@ function ClientesPage() {
         actions={canRegister && <Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Novo cliente</Button>}
       />
 
+      <Card className="mb-3">
+        <CardContent className="p-4 space-y-2">
+          <Label htmlFor="msg-boas-vindas">Mensagem de boas-vindas (WhatsApp)</Label>
+          <Textarea
+            id="msg-boas-vindas"
+            rows={7}
+            value={msgBoasVindas}
+            onChange={(e) => setMsgBoasVindas(e.target.value)}
+          />
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-xs text-muted-foreground">
+              Use {"{cliente}"} no texto para incluir o nome do cliente. Ela é enviada pelo botão "Boas Vindas" de cada cadastro.
+            </p>
+            <Button size="sm" variant="outline" onClick={salvarMensagem} disabled={savingMsg}>
+              {savingMsg ? "Salvando..." : "Salvar mensagem"}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
       <div className="relative mb-3 max-w-sm">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input className="pl-9" placeholder="Buscar..." value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -314,6 +334,9 @@ function ClientesPage() {
                   <TableCell className="text-right">{c.pode_comprar_fiado ? formatCurrency(Number(c.limite_fiado)) : "Não autorizado"}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
+                      <Button size="sm" variant="outline" title="Enviar mensagem de boas-vindas pelo WhatsApp" onClick={() => boasVindas(c)}>
+                        <MessageCircle className="h-4 w-4 mr-1" /> Boas Vindas
+                      </Button>
                       <Button size="icon" variant="ghost" onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
                       {isAdminOrManager && (
                         <Button size="icon" variant="ghost" title="Resetar senha para 123456" onClick={() => reset(c)}>
