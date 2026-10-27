@@ -304,25 +304,6 @@ function ClientesPage() {
         </CardContent>
       </Card>
 
-      <Card className="mb-3">
-        <CardContent className="p-4 space-y-2">
-          <Label htmlFor="msg-boas-vindas">Mensagem de boas-vindas (WhatsApp)</Label>
-          <Textarea
-            id="msg-boas-vindas"
-            rows={7}
-            value={msgBoasVindas}
-            onChange={(e) => setMsgBoasVindas(e.target.value)}
-          />
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <p className="text-xs text-muted-foreground">
-              Use {"{cliente}"} no texto para incluir o nome do cliente. Ela é enviada pelo botão "Boas Vindas" de cada cadastro.
-            </p>
-            <Button size="sm" variant="outline" onClick={salvarMensagem} disabled={savingMsg}>
-              {savingMsg ? "Salvando..." : "Salvar mensagem"}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
 
       <div className="relative mb-3 max-w-sm">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
