@@ -169,6 +169,13 @@
       "when": 1792950401769,
       "tag": "0023_reabrir_venda_direto",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1793076781277,
+      "tag": "0024_mensagem_boas_vindas",
+      "breakpoints": true
     }
   ]
 }

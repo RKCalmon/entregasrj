@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card, CardContent } from "@/components/ui/card";
-import { Plus, Pencil, Trash2, Search, KeyRound } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, KeyRound, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { useServerFn } from "@tanstack/react-start";
@@ -22,6 +22,9 @@ import { findDuplicates, type DuplicateItem } from "@/lib/duplicateCheck";
 import { useDuplicateConfirm } from "@/components/DuplicateConfirm";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { Switch } from "@/components/ui/switch";
+import { appMessage } from "@/components/AppMessage";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { MENSAGEM_BOAS_VINDAS_PADRAO, montarMensagemBoasVindas, linkWhatsAppBoasVindas } from "@/lib/boas-vindas";
 
 export const Route = createFileRoute("/_authenticated/clientes")({
   head: () => ({ meta: [
@@ -65,6 +68,47 @@ function ClientesPage() {
   const [search, setSearch] = useState("");
   const [inlineDups, setInlineDups] = useState<DuplicateItem[]>([]);
   const [enderecosExtras, setEnderecosExtras] = useState<any[]>([]);
+  const { depositoId } = useDepositoAtual();
+  const [msgBoasVindas, setMsgBoasVindas] = useState(MENSAGEM_BOAS_VINDAS_PADRAO);
+  const [savingMsg, setSavingMsg] = useState(false);
+
+  // Mensagem de boas-vindas editável por depósito
+  const { data: msgConfig } = useQuery({
+    queryKey: ["empresa_config", depositoId, "boas_vindas"],
+    enabled: !!depositoId,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("empresa_config")
+        .select("mensagem_boas_vindas")
+        .eq("deposito_id", depositoId!)
+        .maybeSingle();
+      return ((data as any)?.mensagem_boas_vindas ?? MENSAGEM_BOAS_VINDAS_PADRAO) as string;
+    },
+  });
+
+  useEffect(() => {
+    if (msgConfig !== undefined) setMsgBoasVindas(msgConfig);
+  }, [msgConfig]);
+
+  async function salvarMensagem() {
+    if (!depositoId) return;
+    setSavingMsg(true);
+    const { error } = await supabase
+      .from("empresa_config")
+      .update({ mensagem_boas_vindas: msgBoasVindas.trim() || MENSAGEM_BOAS_VINDAS_PADRAO } as any)
+      .eq("deposito_id", depositoId);
+    setSavingMsg(false);
+    if (error) return appMessage.error("Não foi possível salvar a mensagem. Tente novamente.");
+    qc.invalidateQueries({ queryKey: ["empresa_config"] });
+    appMessage.success("Mensagem de boas-vindas salva.");
+  }
+
+  function boasVindas(c: Cliente) {
+    const texto = montarMensagemBoasVindas(msgBoasVindas, c.nome);
+    const link = linkWhatsAppBoasVindas(c.whatsapp || c.telefone || "", texto);
+    if (!link) return appMessage.error(`${c.nome} não tem WhatsApp cadastrado.`);
+    window.open(link, "_blank");
+  }
 
   // Verificação automática de duplicidade enquanto digita (debounce 500ms)
   useEffect(() => {
@@ -240,6 +284,46 @@ function ClientesPage() {
         actions={canRegister && <Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Novo cliente</Button>}
       />
 
+      <Card className="mb-3">
+        <CardContent className="p-4 space-y-2">
+          <Label htmlFor="msg-boas-vindas">Mensagem de boas-vindas (WhatsApp)</Label>
+          <Textarea
+            id="msg-boas-vindas"
+            rows={7}
+            value={msgBoasVindas}
+            onChange={(e) => setMsgBoasVindas(e.target.value)}
+          />
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-xs text-muted-foreground">
+              Use {"{cliente}"} no texto para incluir o nome do cliente. Ela é enviada pelo botão "Boas Vindas" de cada cadastro.
+            </p>
+            <Button size="sm" variant="outline" onClick={salvarMensagem} disabled={savingMsg}>
+              {savingMsg ? "Salvando..." : "Salvar mensagem"}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="mb-3">
+        <CardContent className="p-4 space-y-2">
+          <Label htmlFor="msg-boas-vindas">Mensagem de boas-vindas (WhatsApp)</Label>
+          <Textarea
+            id="msg-boas-vindas"
+            rows={7}
+            value={msgBoasVindas}
+            onChange={(e) => setMsgBoasVindas(e.target.value)}
+          />
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-xs text-muted-foreground">
+              Use {"{cliente}"} no texto para incluir o nome do cliente. Ela é enviada pelo botão "Boas Vindas" de cada cadastro.
+            </p>
+            <Button size="sm" variant="outline" onClick={salvarMensagem} disabled={savingMsg}>
+              {savingMsg ? "Salvando..." : "Salvar mensagem"}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
       <div className="relative mb-3 max-w-sm">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input className="pl-9" placeholder="Buscar..." value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -270,6 +354,9 @@ function ClientesPage() {
                   <TableCell className="text-right">{c.pode_comprar_fiado ? formatCurrency(Number(c.limite_fiado)) : "Não autorizado"}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
+                      <Button size="sm" variant="outline" title="Enviar mensagem de boas-vindas pelo WhatsApp" onClick={() => boasVindas(c)}>
+                        <MessageCircle className="h-4 w-4 mr-1" /> Boas Vindas
+                      </Button>
                       <Button size="icon" variant="ghost" onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
                       {isAdminOrManager && (
                         <Button size="icon" variant="ghost" title="Resetar senha para 123456" onClick={() => reset(c)}>
