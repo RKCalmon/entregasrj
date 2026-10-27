@@ -83,6 +83,12 @@
 - [x] Botão "Trocar de Depósito" na tela inicial do app para clientes com mais de um depósito.
 - [x] Cadastro de produto: "Produto" no lugar de "Descrição"; chave "Descrição do Produto" (desmarcada) com texto e imagem exibidos no app.
 
+# Boas-vindas pelo WhatsApp
+
+- [x] Mensagem padrão editável por depósito no topo da aba Clientes, com marcador {cliente}.
+- [x] Botão "Boas Vindas" em cada cadastro abre o WhatsApp do cliente com a mensagem preenchida.
+- [x] Testes do texto padrão, substituição do nome e montagem do link.
+
 # Voltar na tela do cupom
 
 - [x] Botão "Voltar" no cupom de venda finalizada, ao lado de "Fechar" e "Imprimir".
