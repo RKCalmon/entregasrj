@@ -759,6 +759,7 @@ export type Database = {
           inscricao_estadual: string | null
           logo_url: string | null
           logradouro: string | null
+          mensagem_boas_vindas: string
           mensagem_fale_conosco: string | null
           nfce_ambiente: string
           nfce_habilitado: boolean
@@ -787,6 +788,7 @@ export type Database = {
           inscricao_estadual?: string | null
           logo_url?: string | null
           logradouro?: string | null
+          mensagem_boas_vindas?: string
           mensagem_fale_conosco?: string | null
           nfce_ambiente?: string
           nfce_habilitado?: boolean
@@ -815,6 +817,7 @@ export type Database = {
           inscricao_estadual?: string | null
           logo_url?: string | null
           logradouro?: string | null
+          mensagem_boas_vindas?: string
           mensagem_fale_conosco?: string | null
           nfce_ambiente?: string
           nfce_habilitado?: boolean
