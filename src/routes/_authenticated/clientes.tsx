@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card, CardContent } from "@/components/ui/card";
-import { Plus, Pencil, Trash2, Search, KeyRound } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, KeyRound, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { useServerFn } from "@tanstack/react-start";
@@ -22,6 +22,9 @@ import { findDuplicates, type DuplicateItem } from "@/lib/duplicateCheck";
 import { useDuplicateConfirm } from "@/components/DuplicateConfirm";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { Switch } from "@/components/ui/switch";
+import { appMessage } from "@/components/AppMessage";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { MENSAGEM_BOAS_VINDAS_PADRAO, montarMensagemBoasVindas, linkWhatsAppBoasVindas } from "@/lib/boas-vindas";
 
 export const Route = createFileRoute("/_authenticated/clientes")({
   head: () => ({ meta: [
@@ -65,6 +68,47 @@ function ClientesPage() {
   const [search, setSearch] = useState("");
   const [inlineDups, setInlineDups] = useState<DuplicateItem[]>([]);
   const [enderecosExtras, setEnderecosExtras] = useState<any[]>([]);
+  const { depositoId } = useDepositoAtual();
+  const [msgBoasVindas, setMsgBoasVindas] = useState(MENSAGEM_BOAS_VINDAS_PADRAO);
+  const [savingMsg, setSavingMsg] = useState(false);
+
+  // Mensagem de boas-vindas editável por depósito
+  const { data: msgConfig } = useQuery({
+    queryKey: ["empresa_config", depositoId, "boas_vindas"],
+    enabled: !!depositoId,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("empresa_config")
+        .select("mensagem_boas_vindas")
+        .eq("deposito_id", depositoId!)
+        .maybeSingle();
+      return ((data as any)?.mensagem_boas_vindas ?? MENSAGEM_BOAS_VINDAS_PADRAO) as string;
+    },
+  });
+
+  useEffect(() => {
+    if (msgConfig !== undefined) setMsgBoasVindas(msgConfig);
+  }, [msgConfig]);
+
+  async function salvarMensagem() {
+    if (!depositoId) return;
+    setSavingMsg(true);
+    const { error } = await supabase
+      .from("empresa_config")
+      .update({ mensagem_boas_vindas: msgBoasVindas.trim() || MENSAGEM_BOAS_VINDAS_PADRAO } as any)
+      .eq("deposito_id", depositoId);
+    setSavingMsg(false);
+    if (error) return appMessage.error("Não foi possível salvar a mensagem. Tente novamente.");
+    qc.invalidateQueries({ queryKey: ["empresa_config"] });
+    appMessage.success("Mensagem de boas-vindas salva.");
+  }
+
+  function boasVindas(c: Cliente) {
+    const texto = montarMensagemBoasVindas(msgBoasVindas, c.nome);
+    const link = linkWhatsAppBoasVindas(c.whatsapp || c.telefone || "", texto);
+    if (!link) return appMessage.error(`${c.nome} não tem WhatsApp cadastrado.`);
+    window.open(link, "_blank");
+  }
 
   // Verificação automática de duplicidade enquanto digita (debounce 500ms)
   useEffect(() => {
