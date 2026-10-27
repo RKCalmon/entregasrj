@@ -7,8 +7,7 @@ DECLARE
   v_dep uuid; v_sessao uuid; v_resp uuid; v_prod uuid; v_estoque numeric;
   v_venda uuid; v_venda2 uuid; v_erro text; v_status text; v_total numeric; v_sub numeric; v_itens int;
 BEGIN
-  -- Emula o usuário logado: a função exige auth.uid() e depósito ativo.
-  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_resp, 'role', 'authenticated')::text, false);
+
   -- fixture: depósito com caixa aberto e um responsável com perfil autorizado
   SELECT p.id, ud.deposito_id, s.id INTO v_resp, v_dep, v_sessao
     FROM public.profiles p
@@ -28,6 +27,10 @@ BEGIN
    ORDER BY s.aberto_em DESC
    LIMIT 1;
   IF v_resp IS NULL THEN RAISE EXCEPTION 'O teste precisa de um depósito com caixa aberto e um responsável cadastrado.'; END IF;
+
+  -- Emula o usuário logado: a função exige auth.uid() e depósito ativo.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_resp, 'role', 'authenticated')::text, false);
+
 
   SELECT id, estoque_atual INTO v_prod, v_estoque
     FROM public.produtos
