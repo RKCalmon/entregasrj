@@ -39,6 +39,7 @@ import { useAuth } from "@/hooks/useAuth";
 import logoEntregas from "@/assets/logo-entregas-preta-fundo-transparente.png.asset.json";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useSystemBlocked } from "@/hooks/useSystemBlocked";
+import { EntregadorNotifier } from "@/components/EntregadorNotifier";
 
 const operacaoItemsAll = [
   { title: "Painel", url: "/", icon: LayoutDashboard },
@@ -46,6 +47,7 @@ const operacaoItemsAll = [
   { title: "PDV / Balcão", url: "/pdv", icon: ShoppingCart },
   { title: "Comandas", url: "/comandas", icon: ClipboardList },
   { title: "Entregas", url: "/entregas", icon: Bike },
+  { title: "Minhas entregas", url: "/minhas-entregas", icon: Truck },
   { title: "Cortesia / Desperdício", url: "/cortesias", icon: Gift },
 ];
 const BLOCKED_URLS = ["/caixa", "/pdv", "/comandas", "/entregas"];
@@ -111,6 +113,7 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon" className="border-sidebar-border">
+      <EntregadorNotifier />
       <SidebarHeader className="border-b border-sidebar-border">
         <div className="flex items-center gap-3 px-2 py-3">
           <img

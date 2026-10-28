@@ -1,4 +1,6 @@
-import { notificarStatusEntrega } from "@/lib/push.functions";
+import { notificarStatusEntrega, notificarEntregador } from "@/lib/push.functions";
+import { prepararDestinoRastreio } from "@/lib/tracking.functions";
+import { useServerFn } from "@tanstack/react-start";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
@@ -56,6 +58,9 @@ const STATUS_COLOR: Record<string, string> = {
 };
 
 function EntregasPage() {
+  const avisarEntregador = useServerFn(notificarEntregador);
+  const avisarStatus = useServerFn(notificarStatusEntrega);
+  const prepararDestino = useServerFn(prepararDestinoRastreio);
   const qc = useQueryClient();
   const { depositoId } = useDepositoAtual();
   const navigate = Route.useNavigate();
@@ -295,7 +300,7 @@ function EntregasPage() {
 
   async function vincularEntrega(vendaId: string) {
     if (!pendingEntrega) return;
-    const { error } = await supabase.from("entregas").insert({
+    const { data: novaEntrega, error } = await supabase.from("entregas").insert({
       venda_id: vendaId,
       destinatario: pendingEntrega.destinatario,
       telefone: pendingEntrega.telefone,
@@ -308,8 +313,11 @@ function EntregasPage() {
       bairro: pendingEntrega.bairro,
       cidade: pendingEntrega.cidade,
       uf: pendingEntrega.uf,
-    } as any);
+    } as any).select("id").single();
     if (error) throw new Error(error.message);
+    if (novaEntrega) avisarEntregador({ data: { entregaId: novaEntrega.id } }).then((r) => {
+      if (r.semAcesso) appMessage.info("Este entregador ainda não tem acesso ao app. Vincule o acesso no cadastro da equipe para receber os avisos.");
+    }).catch(() => appMessage.info("A entrega foi criada, mas não foi possível enviar o aviso ao entregador."));
 
     // Se veio de um pedido do App, insere os itens e forma de pagamento automaticamente
     if (pedidoOrigemItens && pedidoOrigemItens.length > 0) {
@@ -358,12 +366,14 @@ function EntregasPage() {
     const { error } = await supabase.from("entregas").update(patch).eq("id", id);
     if (error) return toast.error(error.message);
     qc.invalidateQueries({ queryKey: ["entregas"] });
-    notificarStatusEntrega({ data: { entregaId: id } }).catch((e) => console.error("aviso push", e));
+    avisarStatus({ data: { entregaId: id } }).catch((e) => console.error("aviso push", e));
+    if (status === "em_rota") prepararDestino({ data: { entregaId: id } }).catch(() => appMessage.info("Não foi possível localizar o destino no mapa. A entrega continuará normalmente."));
   }
 
   return (
     <div>
       <PageHeader title="Entregas" description="Pedidos com endereço de entrega." actions={<>
+        <Button variant="outline" asChild><Link to="/minhas-entregas"><Truck className="h-4 w-4" />Minhas entregas</Link></Button>
         <Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Nova entrega</Button>
         <Button variant="outline" role="switch" aria-label="Fazendo entregas" aria-checked={taxaCfg?.habilitadas ?? true} disabled={!taxaCfg || salvandoDisponibilidade} onClick={alternarEntregas} className={taxaCfg?.habilitadas ? "border-success text-success" : "text-muted-foreground"}>
           <Truck className="h-4 w-4" />{taxaCfg?.habilitadas === false ? "Entregas pausadas" : "Fazendo entregas"}

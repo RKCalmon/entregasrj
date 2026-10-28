@@ -34,7 +34,7 @@ async function salvar(userId: string) {
 }
 
 /** Cartão que ativa os avisos no celular, mesmo com o app fechado. */
-export function AtivarAvisosPush() {
+export function AtivarAvisosPush({ entregador = false }: { entregador?: boolean }) {
   const { user } = useAuth();
   const [estado, setEstado] = useState<EstadoAvisos>("carregando");
   const [ativando, setAtivando] = useState(false);
@@ -93,9 +93,9 @@ export function AtivarAvisosPush() {
   if (estado === "carregando" || estado === "ativo") return null;
   return (
     <div className="rounded-lg border bg-card p-3 text-sm space-y-2">
-      <p className="flex items-center gap-2 font-semibold"><BellRing className="h-4 w-4 text-primary" />Avisos dos seus pedidos</p>
+      <p className="flex items-center gap-2 font-semibold"><BellRing className="h-4 w-4 text-primary" />{entregador ? "Avisos das suas entregas" : "Avisos dos seus pedidos"}</p>
       {estado === "pendente" && (<>
-        <p className="text-muted-foreground">Ative para receber no celular cada mudança do seu pedido, mesmo com o app fechado.</p>
+        <p className="text-muted-foreground">{entregador ? "Ative para receber um aviso quando uma entrega for atribuída a você." : "Ative para receber no celular cada mudança do seu pedido, mesmo com o app fechado."}</p>
         {falha && <p className="text-destructive" role="alert">Não foi possível ativar os avisos. Tente novamente.</p>}
         <Button size="sm" onClick={ativar} disabled={ativando}><BellRing className="h-4 w-4 mr-2" />{ativando ? "Ativando..." : "Ativar avisos"}</Button>
       </>)}

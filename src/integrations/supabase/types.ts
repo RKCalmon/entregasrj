@@ -841,6 +841,66 @@ export type Database = {
           },
         ]
       }
+      entrega_rastreios: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string | null
+          deposito_id: string
+          destino_consultado: boolean
+          destino_lat: number | null
+          destino_lng: number | null
+          entrega_id: string
+          expira_em: string
+          latitude: number | null
+          longitude: number | null
+          precisao: number | null
+          token: string
+        }
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string | null
+          deposito_id: string
+          destino_consultado?: boolean
+          destino_lat?: number | null
+          destino_lng?: number | null
+          entrega_id: string
+          expira_em?: string
+          latitude?: number | null
+          longitude?: number | null
+          precisao?: number | null
+          token?: string
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string | null
+          deposito_id?: string
+          destino_consultado?: boolean
+          destino_lat?: number | null
+          destino_lng?: number | null
+          entrega_id?: string
+          expira_em?: string
+          latitude?: number | null
+          longitude?: number | null
+          precisao?: number | null
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "entrega_rastreios_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entrega_rastreios_entrega_id_fkey"
+            columns: ["entrega_id"]
+            isOneToOne: true
+            referencedRelation: "entregas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       entregas: {
         Row: {
           bairro: string | null
@@ -1957,6 +2017,20 @@ export type Database = {
         Args: { _user_id: string }
         Returns: string
       }
+      entregador_alterar_status: {
+        Args: { _entrega: string; _status: string }
+        Returns: undefined
+      }
+      entregador_atualizar_gps: {
+        Args: {
+          _entrega: string
+          _lat: number
+          _lng: number
+          _precisao: number
+        }
+        Returns: undefined
+      }
+      entregador_da_entrega: { Args: { _entrega: string }; Returns: boolean }
       entregas_disponiveis: { Args: { _deposito_id: string }; Returns: boolean }
       exigir_deposito_ativo: {
         Args: { _deposito_id: string }
@@ -1994,6 +2068,8 @@ export type Database = {
         Args: { _deposito_id: string; _user_id: string }
         Returns: boolean
       }
+      rastreio_publico: { Args: { _token: string }; Returns: Json }
+      rastreio_topico_ativo: { Args: { _topico: string }; Returns: boolean }
       registrar_auditoria: {
         Args: {
           _acao: string
