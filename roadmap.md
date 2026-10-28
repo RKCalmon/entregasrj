@@ -1,3 +1,10 @@
+# Rastreamento de entregas
+
+- [ ] Implementar atribuição com aviso ao entregador, início/conclusão e GPS a cada 10 segundos.
+- [ ] Criar mapa público temporário, botão nos avisos do cliente e expiração ao concluir.
+- [ ] Testar isolamento, autorização, expiração, indisponibilidade e fluxo no app.
+- [ ] Validar mapa no domínio autorizado e GPS/avisos em celulares reais; depende de conexão Maps e aparelhos.
+
 # Cupom pelo WhatsApp
 
 - [x] Gerar PDF a partir do mesmo cupom térmico e incluir WhatsApp na tela do cupom.
