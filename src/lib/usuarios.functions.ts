@@ -167,9 +167,9 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
 
     if (!userId) throw new Error("Não foi possível criar o acesso deste usuário.");
 
-    const tabela = data.role === 'cliente' ? 'clientes' : 'funcionarios';
-    const vinculo = data.role === 'cliente' ? { portal_usuario_id: userId } : { user_id: userId };
-    let registros = supabaseAdmin.from(tabela).update(vinculo).eq('deposito_id', depAtual);
+    let registros = data.role === 'cliente'
+      ? supabaseAdmin.from('clientes').update({ portal_usuario_id: userId }).eq('deposito_id', depAtual)
+      : supabaseAdmin.from('funcionarios').update({ user_id: userId }).eq('deposito_id', depAtual);
     registros = cpf ? registros.eq('cpf', cpf) : registros.eq('telefone', celular);
     const { error: vinculoError } = await registros;
     if (vinculoError) throw new Error(vinculoError.message);
