@@ -1,6 +1,6 @@
 # Atualização e exclusão de cadastros
 
-- [ ] Verificar e corrigir avisos de status para clientes sem vínculo de conta, mantendo autorização e isolamento.
+- [x] Confirmar e corrigir avisos de status para clientes sem vínculo; vincular seis cadastros antigos com identidade atual, papel de cliente e depósito verificados; dez testes passaram. Recebimento em celular fechado depende de aparelho real.
 
 - [x] Corrigir telefone/WhatsApp e sincronizar dados de acesso nas edições de Clientes e Equipe; salvamento real do Cliente teste 1 conferido.
 - [x] Resolver exclusão pela conta realmente vinculada e verificar todos os erros, preservando outros depósitos. Contas com abertura de caixa são bloqueadas antes de excluir, preservando registros financeiros.
