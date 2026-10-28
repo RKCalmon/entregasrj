@@ -176,6 +176,13 @@
       "when": 1793076781277,
       "tag": "0024_mensagem_boas_vindas",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1793228613001,
+      "tag": "0025_rastreamento_gps_entregas",
+      "breakpoints": true
     }
   ]
 }
