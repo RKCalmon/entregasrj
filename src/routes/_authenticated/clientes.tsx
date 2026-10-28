@@ -15,7 +15,8 @@ import { Plus, Pencil, Trash2, Search, KeyRound, MessageCircle } from "lucide-re
 import { toast } from "sonner";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { useServerFn } from "@tanstack/react-start";
-import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto } from "@/lib/usuarios.functions";
+import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto, editarCadastroSistema } from "@/lib/usuarios.functions";
+import { atualizarTelefone } from '@/lib/cadastro-contatos.shared';
 import { useAuth } from "@/hooks/useAuth";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCurrency } from "@/lib/validators";
 import { findDuplicates, type DuplicateItem } from "@/lib/duplicateCheck";
@@ -61,6 +62,7 @@ function ClientesPage() {
   const criarAuth = useServerFn(criarUsuarioAuth);
   const resetSenha = useServerFn(resetarSenhaUsuario);
   const excluirCompleto = useServerFn(excluirUsuarioCompleto);
+  const editarCadastro = useServerFn(editarCadastroSistema);
   const dupConfirm = useDuplicateConfirm();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -223,11 +225,13 @@ function ClientesPage() {
       uf: form.uf || null,
     };
 
-    const { error } = editId
-      ? await supabase.from("clientes").update(payload).eq("id", editId)
-      : await supabase.from("clientes").insert(payload);
-
-    if (error) return toast.error(error.message);
+    try {
+      if (editId) await editarCadastro({ data: { id: editId, tabela: 'clientes', dados: payload } });
+      else {
+        const { error } = await supabase.from('clientes').insert(payload);
+        if (error) throw error;
+      }
+    } catch (error: any) { return toast.error(error.message); }
 
     // Cria conta de acesso com senha padrão 123456 (CPF ou, sem CPF, o celular)
     const acessoCelular = payload.telefone || payload.whatsapp;
@@ -372,7 +376,7 @@ function ClientesPage() {
               </div>
               <div className="col-span-6 md:col-span-4 space-y-2">
                 <Label>Telefone</Label>
-                <Input value={formatPhone(form.telefone)} onChange={(e) => setForm({ ...form, telefone: e.target.value })} />
+                <Input value={formatPhone(form.telefone)} onChange={(e) => setForm(anterior => atualizarTelefone(anterior, e.target.value))} />
               </div>
               <div className="col-span-6 md:col-span-4 space-y-2">
                 <Label>WhatsApp</Label>

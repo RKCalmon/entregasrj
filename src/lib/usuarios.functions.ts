@@ -5,6 +5,36 @@ import { emailDeIdentificador } from "./auth-login.shared";
 
 const DEFAULT_PASSWORD = "123456";
 
+export const editarCadastroSistema = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ id: z.string().uuid(), tabela: z.enum(['clientes', 'funcionarios']), dados: z.object({
+    nome: z.string().trim().min(1), cpf: z.string().regex(/^\d{11}$/).nullable(),
+    telefone: z.string().regex(/^\d{10,11}$/).nullable(), whatsapp: z.string().regex(/^\d{10,11}$/).nullable(),
+    email: z.string().nullable().optional(), cargo_id: z.string().uuid().nullable().optional(), ativo: z.boolean(),
+    cep: z.string().nullable(), logradouro: z.string().nullable(), numero: z.string().nullable(),
+    complemento: z.string().nullable(), bairro: z.string().nullable(), cidade: z.string().nullable(), uf: z.string().nullable(),
+    limite_fiado: z.number().nonnegative().optional(), pode_comprar_fiado: z.boolean().optional(),
+    observacoes: z.string().nullable().optional(), ponto_referencia: z.string().nullable().optional(), pode_pedir_app: z.boolean().optional(),
+  }).strict() }))
+  .handler(async ({ data, context }) => {
+    await assertCanRegister(context.supabase, context.userId, 'staff');
+    if (data.tabela === 'funcionarios') await assertAdminOrManager(context.supabase, context.userId);
+    const { data: anterior, error } = await context.supabase.from(data.tabela).select('*').eq('id', data.id).single();
+    if (error || !anterior) throw new Error('Cadastro não encontrado neste depósito.');
+    if (data.tabela === 'funcionarios' && !data.dados.cpf) throw new Error('CPF é obrigatório para membros da equipe.');
+    const dados = { ...data.dados };
+    if (data.tabela === 'clientes') { delete dados.cargo_id; delete dados.email; }
+    else { delete dados.limite_fiado; delete dados.pode_comprar_fiado; delete dados.observacoes; delete dados.ponto_referencia; delete dados.pode_pedir_app; }
+    if (dados.cargo_id) {
+      const { data: cargo } = await context.supabase.from('cargos').select('id').eq('id', dados.cargo_id).eq('deposito_id', anterior.deposito_id).maybeSingle();
+      if (!cargo) throw new Error('Cargo não encontrado neste depósito.');
+    }
+    const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+    const { editarCadastroEConta } = await import('./cadastro-identidade.server');
+    await editarCadastroEConta(supabaseAdmin, data.tabela, anterior, dados);
+    return { ok: true };
+  });
+
 async function assertAdminOrManager(supabase: any, userId: string) {
   const { data, error } = await supabase.rpc("is_admin_or_manager", { _user_id: userId });
   if (error) throw new Error(error.message);
@@ -136,6 +166,13 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     }
 
     if (!userId) throw new Error("Não foi possível criar o acesso deste usuário.");
+
+    let registros = data.role === 'cliente'
+      ? supabaseAdmin.from('clientes').update({ portal_usuario_id: userId }).eq('deposito_id', depAtual)
+      : supabaseAdmin.from('funcionarios').update({ user_id: userId }).eq('deposito_id', depAtual);
+    registros = cpf ? registros.eq('cpf', cpf) : registros.eq('telefone', celular);
+    const { error: vinculoError } = await registros;
+    if (vinculoError) throw new Error(vinculoError.message);
 
     // Vincula ao depósito atual (a pessoa pode pertencer a vários)
     await supabaseAdmin
@@ -298,41 +335,47 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
     const depId = depAtual as unknown as string | null;
     if (!depId) throw new Error("Depósito não identificado.");
 
-    if (data.funcionarioId) {
-      await supabaseAdmin.from("funcionarios").delete().eq("id", data.funcionarioId).eq("deposito_id", depId);
+    const tabela = data.funcionarioId ? 'funcionarios' : 'clientes';
+    const id = data.funcionarioId || data.clienteId;
+    if (!id) throw new Error('Informe o cadastro a excluir.');
+    const { data: registro, error: registroError } = await context.supabase.from(tabela).select('*').eq('id', id).eq('deposito_id', depId).single();
+    if (registroError || !registro) throw new Error('Cadastro não encontrado neste depósito.');
+    const { contaDoCadastro } = await import('./cadastro-identidade.server');
+    const userId = await contaDoCadastro(supabaseAdmin, registro, tabela === 'funcionarios');
+    if (userId === context.userId) throw new Error('Não é possível excluir seu próprio acesso.');
+    async function conferir(resultado: any) { if (resultado.error) throw new Error(resultado.error.message); }
+    if (userId) {
+      const { count, error } = await supabaseAdmin.from('caixa_sessoes').select('id', { count: 'exact', head: true }).eq('aberto_por', userId);
+      if (error) throw new Error(error.message);
+      if (count) throw new Error('Este membro tem aberturas de caixa registradas. A exclusão foi bloqueada para não apagar o histórico financeiro.');
     }
     if (data.clienteId) {
-      await supabaseAdmin.from("cliente_lancamentos").delete().eq("cliente_id", data.clienteId).eq("deposito_id", depId);
-      await supabaseAdmin.from("clientes").delete().eq("id", data.clienteId).eq("deposito_id", depId);
+      await conferir(await supabaseAdmin.from('vendas').update({ cliente_id: null }).eq('cliente_id', id).eq('deposito_id', depId));
+      await conferir(await supabaseAdmin.from('cliente_lancamentos').delete().eq('cliente_id', id).eq('deposito_id', depId));
     }
-
-    const identExclusao = (data.cpf ?? "").replace(/\D/g, "") || (data.telefone ?? "").replace(/\D/g, "");
-    if (identExclusao) {
-      const email = emailDeIdentificador(identExclusao, data.cpf ? "cpf" : "telefone");
-      const { data: list } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-      const user = list?.users.find((u) => u.email?.toLowerCase() === email);
-      if (user) {
-        await supabaseAdmin.from("usuario_depositos").delete().eq("user_id", user.id).eq("deposito_id", depId);
-        const { count } = await supabaseAdmin
-          .from("usuario_depositos")
-          .select("deposito_id", { count: "exact", head: true })
-          .eq("user_id", user.id);
-        if (!count) {
-          // Sem vínculo com nenhum outro depósito: remove a conta por completo.
-          await supabaseAdmin.from("user_roles").delete().eq("user_id", user.id);
-          await supabaseAdmin.from("profiles").delete().eq("id", user.id);
-          const { error: delErr } = await supabaseAdmin.auth.admin.deleteUser(user.id);
-          if (delErr) throw new Error(delErr.message);
-        } else {
-          const { data: restante } = await supabaseAdmin
-            .from("usuario_depositos").select("deposito_id").eq("user_id", user.id).limit(1).maybeSingle();
-          await supabaseAdmin.from("profiles")
-            .update({ deposito_id: restante!.deposito_id, deposito_ativo_id: null } as any)
-            .eq("id", user.id).eq("deposito_id", depId);
-          await supabaseAdmin.from("profiles")
-            .update({ deposito_ativo_id: null } as any)
-            .eq("id", user.id).eq("deposito_ativo_id", depId);
+    await conferir(await supabaseAdmin.from(tabela).delete().eq('id', id).eq('deposito_id', depId));
+    if (userId) {
+      const { data: clientesRestantes, error: ce } = await supabaseAdmin.from('clientes').select('deposito_id').eq('portal_usuario_id', userId);
+      const { data: equipeRestante, error: fe } = await supabaseAdmin.from('funcionarios').select('deposito_id').eq('user_id', userId);
+      if (ce || fe) throw new Error('Não foi possível conferir os demais vínculos da conta.');
+      const restanteNoDep = [...(clientesRestantes ?? []), ...(equipeRestante ?? [])].some(r => r.deposito_id === depId);
+      if (!restanteNoDep) await conferir(await supabaseAdmin.from('usuario_depositos').delete().eq('user_id', userId).eq('deposito_id', depId));
+      const { data: vinculos, error: ve } = await supabaseAdmin.from('usuario_depositos').select('deposito_id').eq('user_id', userId);
+      if (ve) throw new Error(ve.message);
+      if (!vinculos?.length && !clientesRestantes?.length && !equipeRestante?.length) {
+        // Preserve financial records, but detach the removed operator's identity.
+        for (const [table, column] of [['caixa_movimentos','created_by'], ['estoque_movimentos','created_by'], ['vendas','vendedor_id'], ['caixa_sessoes','fechado_por']]) {
+          await conferir(await supabaseAdmin.from(table as any).update({ [column]: null }).eq(column, userId));
         }
+        const { count, error: caixaError } = await supabaseAdmin.from('caixa_sessoes').select('id', { count: 'exact', head: true }).eq('aberto_por', userId);
+        if (caixaError) throw new Error(caixaError.message);
+        if (count) throw new Error('Cadastro removido, mas a conta possui aberturas de caixa vinculadas. O acesso precisa ser regularizado antes da exclusão definitiva.');
+        await conferir(await supabaseAdmin.from('push_subscriptions').delete().eq('user_id', userId));
+        await conferir(await supabaseAdmin.auth.admin.deleteUser(userId));
+      } else {
+        const restante = vinculos?.[0] ?? clientesRestantes?.[0] ?? equipeRestante?.[0];
+        if (restante) await conferir(await supabaseAdmin.from('profiles').update({ deposito_id: restante.deposito_id, deposito_ativo_id: null }).eq('id', userId).eq('deposito_id', depId));
+        await conferir(await supabaseAdmin.from('profiles').update({ deposito_ativo_id: null }).eq('id', userId).eq('deposito_ativo_id', depId));
       }
     }
 
