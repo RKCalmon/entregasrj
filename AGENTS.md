@@ -1,5 +1,7 @@
 # Architecture decisions
 
+- Resolve customer/staff access by persisted account links before mutable identifiers; edits reconcile Auth and profiles with compensating rollback, and deletion checks every error and remaining depot relationship so stale contact data cannot reserve another registration.
+
 - Generate WhatsApp receipt PDFs in the browser from frozen thermal receipt markup and shared print styles; keep documents local and use native file sharing or explicit download plus a WhatsApp conversation, because click-to-chat cannot attach files or select a recipient for Web Share.
 
 - Gate customer account navigation and new posted fiado sales by an explicit per-customer depot authorization; keep historical debts and repayments intact when authorization is revoked.

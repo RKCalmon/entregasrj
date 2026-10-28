@@ -19,10 +19,16 @@ import { findDuplicates } from "@/lib/duplicateCheck";
 import { useDuplicateConfirm } from "@/components/DuplicateConfirm";
 import { useAuth } from "@/hooks/useAuth";
 import { useServerFn } from "@tanstack/react-start";
-import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto } from "@/lib/usuarios.functions";
+import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto, editarCadastroSistema } from "@/lib/usuarios.functions";
+import { atualizarTelefone } from '@/lib/cadastro-contatos.shared';
 
 export const Route = createFileRoute("/_authenticated/equipe")({
-  head: () => ({ meta: [{ title: "Equipe — Entregas.net.br" }] }),
+  head: () => ({ meta: [{ title: "Equipe — Entregas.net.br" },
+    { name: 'description', content: 'Cadastro e contatos da equipe de cada depósito.' },
+    { property: 'og:title', content: 'Equipe — Entregas.net.br' },
+    { property: 'og:description', content: 'Gerencie os cadastros e acessos da equipe.' },
+    { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary' },
+  ] }),
   component: EquipePage,
 });
 
@@ -55,6 +61,7 @@ function EquipePage() {
   const criarAuth = useServerFn(criarUsuarioAuth);
   const resetSenha = useServerFn(resetarSenhaUsuario);
   const excluirCompleto = useServerFn(excluirUsuarioCompleto);
+  const editarCadastro = useServerFn(editarCadastroSistema);
   const dupConfirm = useDuplicateConfirm();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -147,15 +154,17 @@ function EquipePage() {
       uf: form.uf || null,
     };
 
-    const { error } = editId
-      ? await supabase.from("funcionarios").update(payload).eq("id", editId)
-      : await supabase.from("funcionarios").insert(payload);
-
-    if (error) return toast.error(error.message);
+    try {
+      if (editId) await editarCadastro({ data: { id: editId, tabela: 'funcionarios', dados: payload } });
+      else {
+        const { error } = await supabase.from('funcionarios').insert(payload);
+        if (error) throw error;
+      }
+    } catch (error: any) { return toast.error(error.message); }
 
     if (!editId) {
       try {
-        await criarAuth({ data: { cpf: payload.cpf, nome: payload.nome, role: "staff" } });
+        await criarAuth({ data: { cpf: payload.cpf, telefone: payload.telefone || undefined, nome: payload.nome, role: "staff" } });
         toast.success("Funcionário cadastrado", {
           description: "Senha inicial: 123456 — o usuário deverá trocá-la no primeiro acesso.",
           duration: 8000,
@@ -285,7 +294,7 @@ function EquipePage() {
               </div>
               <div className="col-span-6 md:col-span-4 space-y-2">
                 <Label>Telefone</Label>
-                <Input value={formatPhone(form.telefone)} onChange={(e) => setForm({ ...form, telefone: e.target.value })} />
+                <Input value={formatPhone(form.telefone)} onChange={(e) => setForm(anterior => atualizarTelefone(anterior, e.target.value))} />
               </div>
               <div className="col-span-6 md:col-span-4 space-y-2">
                 <Label>WhatsApp</Label>
