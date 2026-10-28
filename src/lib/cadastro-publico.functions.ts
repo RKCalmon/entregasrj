@@ -69,7 +69,7 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
     }
 
     // Insere cliente
-    const { error: insErr } = await supabaseAdmin.from("clientes").insert({
+    const { data: clienteCriado, error: insErr } = await supabaseAdmin.from("clientes").insert({
       deposito_id: dep.id,
       nome: data.nome,
       cpf: cpf || null,
@@ -85,7 +85,7 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       uf: data.uf || null,
       ponto_referencia: data.ponto_referencia || null,
       ativo: true,
-    } as any);
+    } as any).select('id').single();
     if (insErr) throw new Error("Não foi possível concluir o cadastro. Tente novamente.");
 
     // Conta de auth: se o cliente já existe (cadastrado em outro depósito),
@@ -135,6 +135,8 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
 
     // Vincula o usuário ao depósito escolhido (pode pertencer a vários)
     if (userId) {
+      const { error: linkError } = await supabaseAdmin.from('clientes').update({ portal_usuario_id: userId }).eq('id', clienteCriado.id).eq('deposito_id', dep.id);
+      if (linkError) throw new Error('Seu cadastro foi salvo, mas não foi possível vincular o acesso. Tente entrar novamente.');
       await supabaseAdmin
         .from("usuario_depositos")
         .upsert({ user_id: userId, deposito_id: dep.id } as any);

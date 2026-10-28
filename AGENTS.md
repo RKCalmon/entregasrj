@@ -1,6 +1,6 @@
 # Architecture decisions
 
-- Resolve customer/staff access by persisted account links before mutable identifiers; edits reconcile Auth and profiles with compensating rollback, and deletion checks every error and remaining depot relationship so stale contact data cannot reserve another registration.
+- Resolve customer/staff access by account links before mutable identifiers; reconcile edits with Auth/profile rollback and check deletion errors and remaining depots to avoid stale identities.
 
 - Generate WhatsApp receipt PDFs in the browser from frozen thermal receipt markup and shared print styles; keep documents local and use native file sharing or explicit download plus a WhatsApp conversation, because click-to-chat cannot attach files or select a recipient for Web Share.
 
@@ -27,6 +27,6 @@
 - Decide the customer app's catalog landing screen with the shared `decisaoDeAberturaDaTag` helper: a tag whose visible products sit in a single category skips the category buttons and opens its subcategories or products directly, and "Voltar" then returns to the tag list.
 
 - Propagate changes in real time via Supabase Realtime: operational tables are in the supabase_realtime publication, useRealtimeSync (mounted once in the authenticated layout) invalidates all React Query caches on any change, public screens use useRealtimeRefresh, and alert notifiers refetch on postgres_changes with a 60s polling fallback.
-- Send customer/courier alerts via the push-only worker `/push-sw.js`; verify delivery access before resolving recipients.
+- Send alerts via `/push-sw.js`; resolve missing customer links from current identifiers after delivery RLS, then verify customer role and depot membership so legacy customers receive push safely.
 - Store only the latest active-delivery GPS behind RLS; assigned couriers use authenticated RPCs, public reads require expiring opaque tokens, and Realtime sends data-free doorbells. GPS is foreground-only with a stale cutoff and best-effort wake lock.
 - Recheck push authorization on customer entry, navigation and foreground return; only hide activation after successful subscription persistence, and request browser permission only from a user gesture.

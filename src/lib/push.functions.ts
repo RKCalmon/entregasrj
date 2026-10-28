@@ -28,14 +28,18 @@ export const notificarStatusEntrega = createServerFn({ method: "POST" })
     const venda: any = Array.isArray((ent as any)?.venda) ? (ent as any).venda[0] : (ent as any)?.venda;
     if (!ent || !venda?.cliente_id || !TITULOS[ent.status]) return { enviados: 0 };
 
-    const { data: cli } = await context.supabase
-      .from("clientes").select("portal_usuario_id").eq("id", venda.cliente_id).maybeSingle();
-    if (!cli?.portal_usuario_id) return { enviados: 0 };
+    const { data: cli, error: clienteError } = await context.supabase
+      .from("clientes").select("id,deposito_id,cpf,telefone,whatsapp,portal_usuario_id").eq("id", venda.cliente_id).maybeSingle();
+    if (clienteError) throw new Error("Não foi possível localizar o cliente para enviar o aviso.");
+    if (!cli) return { enviados: 0 };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { destinatarioCliente } = await import('./push-recipient.server');
+    const destinatario = await destinatarioCliente(supabaseAdmin, cli);
+    if (!destinatario) return { enviados: 0 };
     const { data: subs } = await supabaseAdmin
       .from("push_subscriptions").select("id, endpoint, p256dh, auth")
-      .eq("user_id", cli.portal_usuario_id);
+      .eq("user_id", destinatario);
     if (!subs?.length) return { enviados: 0 };
 
     const entregador: any = Array.isArray((ent as any).entregador) ? (ent as any).entregador[0] : (ent as any).entregador;
@@ -52,7 +56,7 @@ export const notificarStatusEntrega = createServerFn({ method: "POST" })
     const vapid = {
       subject: "mailto:contato@entregas.net.br",
       publicKey: VAPID_PUBLIC_KEY,
-      privateKey: process.env.VAPID_PRIVATE_KEY!,
+      privateKey: process.env['VAPID_PRIVATE_KEY']!,
     };
     const rastreio = Array.isArray(ent.rastreio) ? ent.rastreio[0] : ent.rastreio;
     const link = ent.status === "em_rota" && rastreio?.ativo && Date.parse(rastreio.expira_em) > Date.now() ? trackingUrl(rastreio.token) : null;
