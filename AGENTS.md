@@ -1,6 +1,6 @@
 # Architecture decisions
 
-- Resolve customer/staff access by account links before mutable identifiers; reconcile edits with Auth/profile rollback and check deletion errors and remaining depots to avoid stale identities.
+- Resolve customer/staff login by current phone/WhatsApp and linked account; never provision customer roles for staff. Reconcile edits with Auth/profile rollback; check deletion errors and remaining depots.
 
 - Generate WhatsApp receipt PDFs in the browser from frozen thermal receipt markup and shared print styles; keep documents local and use native file sharing or explicit download plus a WhatsApp conversation, because click-to-chat cannot attach files or select a recipient for Web Share.
 
