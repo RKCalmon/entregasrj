@@ -14,6 +14,7 @@ self.addEventListener("push", (event) => {
       renotify: true,
       requireInteraction: true,
       vibrate: [400, 200, 400, 200, 400],
+      actions: Array.isArray(d.actions) ? d.actions : [],
       data: { url: d.url || "/portal/pedidos" },
     }),
   );
@@ -21,11 +22,13 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || "/portal/pedidos";
+  const requested = new URL((event.notification.data && event.notification.data.url) || "/portal/pedidos", self.location.origin);
+  const allowed = requested.origin === self.location.origin || requested.origin === "https://entregasrj.lovable.app";
+  const url = allowed ? requested.href : new URL("/portal/pedidos", self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) {
-        if ("focus" in c) { c.navigate(url).catch(() => {}); return c.focus(); }
+        if ("focus" in c && new URL(c.url).origin === requested.origin) { c.navigate(url).catch(() => {}); return c.focus(); }
       }
       return self.clients.openWindow(url);
     }),

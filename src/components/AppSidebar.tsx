@@ -46,6 +46,7 @@ const operacaoItemsAll = [
   { title: "PDV / Balcão", url: "/pdv", icon: ShoppingCart },
   { title: "Comandas", url: "/comandas", icon: ClipboardList },
   { title: "Entregas", url: "/entregas", icon: Bike },
+  { title: "Minhas entregas", url: "/minhas-entregas", icon: Truck },
   { title: "Cortesia / Desperdício", url: "/cortesias", icon: Gift },
 ];
 const BLOCKED_URLS = ["/caixa", "/pdv", "/comandas", "/entregas"];

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { VAPID_PUBLIC_KEY } from "./push.shared";
+import { trackingUrl } from "./tracking.shared";
 
 const TITULOS: Record<string, string> = {
   recebido: "Pedido recebido",
@@ -16,10 +17,12 @@ export const notificarStatusEntrega = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ entregaId: z.string().uuid() }))
   .handler(async ({ data, context }) => {
+    const { data: clienteRole, error: roleError } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
+    if (roleError || clienteRole) throw new Error("Você não tem permissão para enviar esse aviso.");
     // Só quem enxerga a entrega (equipe do depósito, pela RLS) pode disparar o aviso.
     const { data: ent } = await context.supabase
       .from("entregas")
-      .select("status, venda:vendas(numero, cliente_id), entregador:funcionarios(nome)")
+      .select("status, venda:vendas(numero, cliente_id), entregador:funcionarios(nome), rastreio:entrega_rastreios(token,ativo,expira_em)")
       .eq("id", data.entregaId)
       .maybeSingle();
     const venda: any = Array.isArray((ent as any)?.venda) ? (ent as any).venda[0] : (ent as any)?.venda;
@@ -51,7 +54,9 @@ export const notificarStatusEntrega = createServerFn({ method: "POST" })
       publicKey: VAPID_PUBLIC_KEY,
       privateKey: process.env.VAPID_PRIVATE_KEY!,
     };
-    const msg = JSON.stringify({ title: TITULOS[ent.status], body: corpo[ent.status], tag: `pedido-${n}`, url: "/portal/pedidos" });
+    const rastreio = Array.isArray(ent.rastreio) ? ent.rastreio[0] : ent.rastreio;
+    const link = ent.status === "em_rota" && rastreio?.ativo && Date.parse(rastreio.expira_em) > Date.now() ? trackingUrl(rastreio.token) : null;
+    const msg = JSON.stringify({ title: TITULOS[ent.status], body: corpo[ent.status], tag: `entrega-${data.entregaId}`, url: link ?? "/portal/pedidos", actions: link ? [{ action: "acompanhar", title: "Acompanhe sua entrega" }] : [] });
     let enviados = 0;
     for (const s of subs) {
       try {
@@ -70,4 +75,20 @@ export const notificarStatusEntrega = createServerFn({ method: "POST" })
       }
     }
     return { enviados };
+  });
+
+/** Assignment alerts target the employee's existing login, never a client-supplied recipient. */
+export const notificarEntregador = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ entregaId: z.string().uuid() }))
+  .handler(async ({ data, context }) => {
+    const { data: clienteRole, error: roleError } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
+    if (roleError || clienteRole) throw new Error("Você não tem permissão para enviar esse aviso.");
+    const { data: ent, error } = await context.supabase.from("entregas").select("id,status,entregador:funcionarios(user_id,ativo),venda:vendas(numero)").eq("id", data.entregaId).maybeSingle();
+    if (error || !ent) throw new Error("Entrega não encontrada neste depósito.");
+    const entregador = Array.isArray(ent.entregador) ? ent.entregador[0] : ent.entregador;
+    const venda = Array.isArray(ent.venda) ? ent.venda[0] : ent.venda;
+    if (!entregador?.user_id || !entregador.ativo) return { enviados: 0, semAcesso: true };
+    const { enviarAviso } = await import("./push-delivery.server");
+    return { ...await enviarAviso(entregador.user_id, { title: "Nova entrega para você", body: `O pedido #${venda?.numero ?? ""} foi atribuído a você.`, url: "/minhas-entregas", tag: `nova-entrega-${ent.id}` }, process.env["VAPID_PRIVATE_KEY"]), semAcesso: false };
   });
