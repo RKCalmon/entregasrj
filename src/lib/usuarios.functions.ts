@@ -168,8 +168,8 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     if (!userId) throw new Error("Não foi possível criar o acesso deste usuário.");
 
     const tabela = data.role === 'cliente' ? 'clientes' : 'funcionarios';
-    const vinculo = data.role === 'cliente' ? 'portal_usuario_id' : 'user_id';
-    let registros = supabaseAdmin.from(tabela).update({ [vinculo]: userId }).eq('deposito_id', depAtual);
+    const vinculo = data.role === 'cliente' ? { portal_usuario_id: userId } : { user_id: userId };
+    let registros = supabaseAdmin.from(tabela).update(vinculo).eq('deposito_id', depAtual);
     registros = cpf ? registros.eq('cpf', cpf) : registros.eq('telefone', celular);
     const { error: vinculoError } = await registros;
     if (vinculoError) throw new Error(vinculoError.message);
@@ -344,6 +344,11 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
     const userId = await contaDoCadastro(supabaseAdmin, registro, tabela === 'funcionarios');
     if (userId === context.userId) throw new Error('Não é possível excluir seu próprio acesso.');
     async function conferir(resultado: any) { if (resultado.error) throw new Error(resultado.error.message); }
+    if (userId) {
+      const { count, error } = await supabaseAdmin.from('caixa_sessoes').select('id', { count: 'exact', head: true }).eq('aberto_por', userId);
+      if (error) throw new Error(error.message);
+      if (count) throw new Error('Este membro tem aberturas de caixa registradas. A exclusão foi bloqueada para não apagar o histórico financeiro.');
+    }
     if (data.clienteId) {
       await conferir(await supabaseAdmin.from('vendas').update({ cliente_id: null }).eq('cliente_id', id).eq('deposito_id', depId));
       await conferir(await supabaseAdmin.from('cliente_lancamentos').delete().eq('cliente_id', id).eq('deposito_id', depId));
