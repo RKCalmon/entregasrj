@@ -39,6 +39,7 @@ import { useAuth } from "@/hooks/useAuth";
 import logoEntregas from "@/assets/logo-entregas-preta-fundo-transparente.png.asset.json";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useSystemBlocked } from "@/hooks/useSystemBlocked";
+import { EntregadorNotifier } from "@/components/EntregadorNotifier";
 
 const operacaoItemsAll = [
   { title: "Painel", url: "/", icon: LayoutDashboard },
@@ -112,6 +113,7 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon" className="border-sidebar-border">
+      <EntregadorNotifier />
       <SidebarHeader className="border-b border-sidebar-border">
         <div className="flex items-center gap-3 px-2 py-3">
           <img

@@ -19,6 +19,7 @@ import { Truck } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { BackToPortal } from "@/components/BackToPortal";
+import { TrackingButton } from "@/components/TrackingButton";
 
 export const Route = createFileRoute("/_authenticated/portal/pedidos")({
   head: () => ({ meta: [
@@ -136,7 +137,7 @@ function MeusPedidos() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const { depositoId } = useDepositoAtual();
-  const [saiuAviso, setSaiuAviso] = useState<{ numero: number; entregador: string; status: string } | null>(null);
+  const [saiuAviso, setSaiuAviso] = useState<{ numero: number; entregador: string; status: string; entregaId: string } | null>(null);
 
   const { data: pedidos = [], isLoading } = useQuery({
     queryKey: ["meus-pedidos", user?.id, depositoId],
@@ -146,7 +147,7 @@ function MeusPedidos() {
       if (!cli?.id) return [];
       const { data } = await supabase
         .from("vendas")
-        .select("id, numero, tipo, status, total, finalizada_em, created_at, forma_pagamento, itens:venda_itens(quantidade, preco_unitario, produto:produtos(descricao)), entrega:entregas(status, entregador:funcionarios(nome))")
+        .select("id, numero, tipo, status, total, finalizada_em, created_at, forma_pagamento, itens:venda_itens(quantidade, preco_unitario, produto:produtos(descricao)), entrega:entregas(id,status, entregador:funcionarios(nome))")
         .eq("cliente_id", cli.id)
         .order("created_at", { ascending: false })
         .limit(100);
@@ -174,7 +175,7 @@ function MeusPedidos() {
   useEffect(() => {
     if (!user?.id) return;
     const channel = supabase
-      .channel("portal-pedidos-rt")
+      .channel(`portal-pedidos-rt-${crypto.randomUUID()}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "entregas" },
         () => qc.invalidateQueries({ queryKey: ["meus-pedidos", user.id] }))
       .on("postgres_changes", { event: "*", schema: "public", table: "pedidos_app" },
@@ -194,7 +195,7 @@ function MeusPedidos() {
     } catch {
       mapa = {};
     }
-    let aviso: { numero: number; entregador: string; status: string } | null = null;
+    let aviso: { numero: number; entregador: string; status: string; entregaId: string } | null = null;
     for (const p of pedidos as any[]) {
       const entrega = Array.isArray(p.entrega) ? p.entrega[0] : p.entrega;
       if (!entrega?.status) continue;
@@ -206,7 +207,7 @@ function MeusPedidos() {
         const entregadorNome =
           (Array.isArray(entrega.entregador) ? entrega.entregador[0]?.nome : entrega.entregador?.nome) ||
           "nosso entregador";
-        aviso = { numero: p.numero, entregador: entregadorNome, status: entrega.status };
+        aviso = { numero: p.numero, entregador: entregadorNome, status: entrega.status, entregaId: entrega.id };
       }
     }
     localStorage.setItem(STATUS_KEY, JSON.stringify(mapa));
@@ -306,6 +307,7 @@ function MeusPedidos() {
                     </Badge>
                   </div>
                 )}
+                {entregaStatus === "em_rota" && <TrackingButton entregaId={(Array.isArray(p.entrega) ? p.entrega[0] : p.entrega).id} />}
                 <div className="text-xs text-muted-foreground capitalize">
                   {p.tipo} · {String(p.forma_pagamento ?? "—").toUpperCase()}
                 </div>
@@ -340,6 +342,7 @@ function MeusPedidos() {
           {saiuAviso && (
             <p className="text-sm">{textoAviso(saiuAviso)}</p>
           )}
+          {saiuAviso?.status === "em_rota" && <TrackingButton entregaId={saiuAviso.entregaId} />}
           <AlertDialogFooter>
             <AlertDialogAction onClick={() => setSaiuAviso(null)}>Ok</AlertDialogAction>
           </AlertDialogFooter>
