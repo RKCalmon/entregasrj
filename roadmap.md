@@ -1,9 +1,10 @@
 # Rastreamento de entregas
 
-- [ ] Implementar atribuição com aviso ao entregador, início/conclusão e GPS a cada 10 segundos.
-- [ ] Criar mapa público temporário, botão nos avisos do cliente e expiração ao concluir.
-- [ ] Testar isolamento, autorização, expiração, indisponibilidade e fluxo no app.
-- [ ] Validar mapa no domínio autorizado e GPS/avisos em celulares reais; depende de conexão Maps e aparelhos.
+- [x] Implementar atribuição com aviso ao entregador, início/conclusão e GPS a cada 10 segundos.
+- [x] Criar mapa público temporário, botão nos avisos do cliente e expiração ao concluir.
+- [x] Testar início, GPS, autenticação, posição antiga, expiração/conclusão/cancelamento em transação desfeita; nove testes unitários passaram. Tela autenticada e link expirado conferidos.
+- [ ] Validar entrega completa no app com sessão de entregador e cliente, GPS/avisos em celulares reais; sessão disponível é da equipe, sem entrega atribuída.
+- [ ] Publicar o endereço entregasrj.lovable.app solicitado e conferir o Google Maps nele; aguarda publicação, sem alteração de DNS.
 
 # Cupom pelo WhatsApp
 
