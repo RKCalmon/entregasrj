@@ -62,11 +62,13 @@ const nomesPlataforma: Record<Plataforma, string> = {
 };
 
 function InstalarPage() {
+  const [detectado, setDetectado] = useState<Plataforma | null>(null);
   const [plataforma, setPlataforma] = useState<Plataforma>("outro");
-  const [manual, setManual] = useState(false);
 
   useEffect(() => {
-    setPlataforma(detectarPlataforma());
+    const d = detectarPlataforma();
+    setDetectado(d);
+    setPlataforma(d);
   }, []);
 
   return (
@@ -81,9 +83,11 @@ function InstalarPage() {
           <h1 className="text-2xl font-bold text-foreground leading-snug">
             Instale o sistema de Entregas no seu celular
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Detectamos que você está usando: <span className="font-semibold text-foreground">{nomesPlataforma[plataforma]}</span>
-          </p>
+          {detectado && detectado !== "outro" && (
+            <p className="text-sm text-muted-foreground">
+              Detectamos que você está usando: <span className="font-semibold text-foreground">{nomesPlataforma[detectado]}</span>
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col gap-3">
@@ -103,24 +107,24 @@ function InstalarPage() {
             {plataforma === "outro" && (
               <div className="flex flex-col gap-4">
                 <p className="text-sm text-muted-foreground">
-                  Não identificamos o seu aparelho. Escolha o tipo de aparelho para ver as instruções:
+                  Escolha o tipo de aparelho para ver as instruções:
                 </p>
                 <div className="grid grid-cols-1 gap-2">
-                  <Button variant="secondary" size="lg" onClick={() => { setPlataforma("iphone"); setManual(true); }}>
+                  <Button variant="secondary" size="lg" onClick={() => setPlataforma("iphone")}>
                     <Apple className="h-5 w-5" /> iPhone / iPad
                   </Button>
-                  <Button variant="secondary" size="lg" onClick={() => { setPlataforma("android"); setManual(true); }}>
+                  <Button variant="secondary" size="lg" onClick={() => setPlataforma("android")}>
                     <Smartphone className="h-5 w-5" /> Android
                   </Button>
-                  <Button variant="secondary" size="lg" onClick={() => { setPlataforma("windows"); setManual(true); }}>
+                  <Button variant="secondary" size="lg" onClick={() => setPlataforma("windows")}>
                     <Monitor className="h-5 w-5" /> Windows
                   </Button>
                 </div>
               </div>
             )}
 
-            {manual && (
-              <Button variant="ghost" onClick={() => setManual(false)}>
+            {plataforma !== "outro" && (
+              <Button variant="ghost" onClick={() => setPlataforma("outro")}>
                 Ver instruções de outro aparelho
               </Button>
             )}
