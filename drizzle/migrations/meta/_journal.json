@@ -183,6 +183,13 @@
       "when": 1793228613001,
       "tag": "0025_rastreamento_gps_entregas",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1793228887970,
+      "tag": "0026_rastreio_acesso_restrito",
+      "breakpoints": true
     }
   ]
 }
