@@ -1,5 +1,7 @@
 # Atualização e exclusão de cadastros
 
+- [ ] Verificar e corrigir avisos de status para clientes sem vínculo de conta, mantendo autorização e isolamento.
+
 - [x] Corrigir telefone/WhatsApp e sincronizar dados de acesso nas edições de Clientes e Equipe; salvamento real do Cliente teste 1 conferido.
 - [x] Resolver exclusão pela conta realmente vinculada e verificar todos os erros, preservando outros depósitos. Contas com abertura de caixa são bloqueadas antes de excluir, preservando registros financeiros.
 - [x] Corrigir Cliente teste 1, manter Entregador teste 1 no telefone anterior e testar atualização dos contatos e vínculo de acesso.
