@@ -25,24 +25,34 @@ export const resolverLoginIdentificador = createServerFn({ method: "POST" })
 
     if (digits.length === 10 || digits.length === 11) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data: rows, error } = await supabaseAdmin
+      const [{ data: rows, error }, { data: equipe, error: equipeError }] = await Promise.all([supabaseAdmin
         .from("clientes")
         .select("cpf, telefone, whatsapp, nome, deposito_id, portal_usuario_id, depositos(nome)")
-        .or(`telefone.eq.${digits},whatsapp.eq.${digits}`);
-      if (error) throw new Error(error.message);
+        .or(`telefone.eq.${digits},whatsapp.eq.${digits}`),
+        supabaseAdmin.from('funcionarios').select('cpf,telefone,whatsapp,nome,deposito_id,user_id,depositos(nome)')
+          .eq('ativo', true).or(`telefone.eq.${digits},whatsapp.eq.${digits}`),
+      ]);
+      if (error || equipeError) throw new Error('Não foi possível consultar o cadastro. Tente novamente.');
 
       const resolvedRows = await Promise.all((rows ?? []).map(async row => {
         if (!row.portal_usuario_id) return row;
         const { data: profile } = await supabaseAdmin.from("profiles").select("email, cpf").eq("id", row.portal_usuario_id).maybeSingle();
-        const originalPhone = profile?.email.match(/^tel(\d{10,11})@gestao\.local$/)?.[1];
-        return originalPhone ? { ...row, cpf: null, telefone: originalPhone, whatsapp: originalPhone } : row;
+        return profile?.email ? { ...row, email_acesso: profile.email } : row;
       }));
-      const candidatos = mapearCandidatos(resolvedRows);
+      const equipeResolvida = await Promise.all((equipe ?? []).map(async row => {
+        let q = supabaseAdmin.from('profiles').select('email');
+        q = row.user_id ? q.eq('id', row.user_id) : q.eq('cpf', row.cpf);
+        const { data: profile, error: profileError } = await q.maybeSingle();
+        if (profileError) throw new Error('Não foi possível consultar o acesso da equipe.');
+        return profile?.email ? { ...row, email_acesso: profile.email } : row;
+      }));
+      const candidatosClientes = mapearCandidatos(resolvedRows);
+      const candidatos = mapearCandidatos([...equipeResolvida, ...resolvedRows]);
       if (candidatos.length === 0) throw new Error("Celular não encontrado.");
       // Garante que todo cliente cadastrado tenha conta de acesso — cadastros
       // antigos ou incompletos são provisionados aqui com a senha inicial 123456.
-      for (const c of candidatos) await garantirContaCliente(supabaseAdmin, c);
-      if (candidatos.length === 1) return { email: emailDeIdentificador(candidatos[0].identificador, candidatos[0].tipo) };
+      for (const c of candidatosClientes) await garantirContaCliente(supabaseAdmin, c);
+      if (candidatos.length === 1) return { email: candidatos[0].email || emailDeIdentificador(candidatos[0].identificador, candidatos[0].tipo) };
       return { candidatos };
     }
 
