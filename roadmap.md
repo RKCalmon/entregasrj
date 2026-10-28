@@ -1,3 +1,9 @@
+# Atualização e exclusão de cadastros
+
+- [ ] Corrigir telefone/WhatsApp e sincronizar dados de acesso nas edições de Clientes e Equipe.
+- [ ] Resolver exclusão pela conta realmente vinculada e verificar todos os erros, preservando outros depósitos.
+- [ ] Corrigir Cliente teste 1 e testar reutilização do telefone anterior.
+
 # Rastreamento de entregas
 
 - [x] Implementar atribuição com aviso ao entregador, início/conclusão e GPS a cada 10 segundos.
