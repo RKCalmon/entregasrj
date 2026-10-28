@@ -28,6 +28,9 @@ export const Route = createFileRoute("/auth")({
     meta: [
       { title: "Entregas.net.br" },
       { name: "description", content: "Acesse o sistema de gestão do depósito de bebidas e lanchonete." },
+      { property: 'og:title', content: 'Entregas.net.br — Acesso' },
+      { property: 'og:description', content: 'Entre com seu CPF ou telefone para acessar pedidos e entregas.' },
+      { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary' },
     ],
   }),
   component: AuthPage,
@@ -151,7 +154,7 @@ function AuthPage() {
     setCandidatos([]);
     setLoading(true);
     try {
-      await entrarComEmail(emailDeIdentificador(c.identificador, c.tipo), password);
+      await entrarComEmail(c.email || emailDeIdentificador(c.identificador, c.tipo), password);
     } finally {
       setLoading(false);
     }

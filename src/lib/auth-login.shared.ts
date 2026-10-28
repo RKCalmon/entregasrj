@@ -8,6 +8,7 @@ export type CandidatoLogin = {
   nome: string;
   deposito_id: string;
   deposito_nome: string;
+  email?: string;
 };
 
 export type RespostaLogin = {
@@ -39,16 +40,21 @@ export function mapearCandidatos(rows: Array<Record<string, unknown>>): Candidat
     const cpf = String(row.cpf ?? "").replace(/\D/g, "");
     const telefone = String(row.telefone ?? "").replace(/\D/g, "");
     const whatsapp = String(row.whatsapp ?? "").replace(/\D/g, "");
-    const tipo: TipoIdentificador = cpf ? "cpf" : "telefone";
-    const identificador = cpf || telefone || whatsapp;
-    if (!identificador || porIdent.has(`${tipo}:${identificador}`)) continue;
-    porIdent.set(`${tipo}:${identificador}`, {
+    const email = typeof row.email_acesso === 'string' ? row.email_acesso : undefined;
+    const cpfAcesso = email?.match(/^(\d{11})@gestao\.local$/)?.[1];
+    const telefoneAcesso = email?.match(/^tel(\d{10,11})@gestao\.local$/)?.[1];
+    const tipo: TipoIdentificador = cpfAcesso || (!telefoneAcesso && cpf) ? "cpf" : "telefone";
+    const identificador = cpfAcesso || telefoneAcesso || cpf || telefone || whatsapp;
+    const chave = email || `${tipo}:${identificador}`;
+    if (!identificador || porIdent.has(chave)) continue;
+    porIdent.set(chave, {
       identificador,
       tipo,
       cpf,
       nome: String(row.nome ?? ""),
       deposito_id: String(row.deposito_id ?? ""),
       deposito_nome: String((row.depositos as { nome?: string } | null)?.nome ?? ""),
+      ...(email ? { email } : {}),
     });
   }
   return [...porIdent.values()];
