@@ -1145,7 +1145,7 @@ function FazerPedido() {
                     className="w-full justify-between text-left"
                     disabled={identLoading}
                     onClick={() => {
-                      setIdentEmail(emailDeIdentificador(c.identificador, c.tipo));
+                      setIdentEmail(c.email || emailDeIdentificador(c.identificador, c.tipo));
                       setIdentStep("login");
                     }}
                   >
