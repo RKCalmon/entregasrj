@@ -1,0 +1,32 @@
+import { z } from "zod";
+
+export const GPS_INTERVAL_MS = 10_000;
+export const GPS_STALE_MS = 35_000;
+export const TRACKING_ORIGIN = "https://entregasrj.lovable.app";
+export const trackingTokenSchema = z.string().regex(/^[a-f0-9]{64}$/);
+export const gpsSchema = z.object({
+  entregaId: z.string().uuid(),
+  latitude: z.number().finite().min(-90).max(90),
+  longitude: z.number().finite().min(-180).max(180),
+  precisao: z.number().finite().min(0).max(100_000),
+});
+export function trackingUrl(token: string) {
+  return `${TRACKING_ORIGIN}/rastrear/${trackingTokenSchema.parse(token)}`;
+}
+export function gpsDisponivel(status: string, atualizado: string | null, latitude: number | null, longitude: number | null, agora = Date.now()) {
+  if (status !== "em_rota" || latitude === null || longitude === null || !atualizado) return false;
+  const idade = agora - Date.parse(atualizado);
+  return Number.isFinite(idade) && idade >= 0 && idade <= GPS_STALE_MS;
+}
+export type TrackingView = {
+  ativo: boolean;
+  status?: string;
+  numero?: number;
+  destino?: string;
+  destino_lat?: number | null;
+  destino_lng?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  atualizado_em?: string | null;
+  disponivel?: boolean;
+};
