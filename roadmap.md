@@ -1,5 +1,7 @@
 # Atualização e exclusão de cadastros
 
+- [ ] Corrigir login por telefone/WhatsApp da equipe usando a conta vinculada, sem criar conta de cliente.
+
 - [x] Confirmar e corrigir avisos de status para clientes sem vínculo; vincular seis cadastros antigos com identidade atual, papel de cliente e depósito verificados; dez testes passaram. Recebimento em celular fechado depende de aparelho real.
 
 - [x] Corrigir telefone/WhatsApp e sincronizar dados de acesso nas edições de Clientes e Equipe; salvamento real do Cliente teste 1 conferido.
