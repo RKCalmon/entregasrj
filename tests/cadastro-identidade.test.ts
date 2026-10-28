@@ -1,0 +1,32 @@
+import { expect, test } from 'bun:test';
+import { contaDoCadastro, editarCadastroEConta } from '../src/lib/cadastro-identidade.server';
+
+test('exclusão resolve o vínculo real mesmo quando o telefone foi alterado', async () => {
+  expect(await contaDoCadastro({}, { portal_usuario_id: 'conta-original', telefone: '21988875052' }, false)).toBe('conta-original');
+  expect(await contaDoCadastro({}, { user_id: 'conta-equipe', cpf: '16383586807' }, true)).toBe('conta-equipe');
+});
+
+test('edição muda o identificador antigo sem resetar a senha da conta', async () => {
+  const authUpdates: any[] = [];
+  const writes: any[] = [];
+  const admin = {
+    auth: { admin: {
+      getUserById: async () => ({ data: { user: { email: 'tel21988875050@gestao.local', user_metadata: {} } } }),
+      updateUserById: async (_id: string, data: any) => { authUpdates.push(data); return {}; },
+    } },
+    from: (table: string) => ({
+      select: () => ({ eq: () => ({ single: async () => ({ data: { nome: 'Cliente teste 1', cpf: null, email: 'tel21988875050@gestao.local' } }) }) }),
+      update: (data: any) => {
+        writes.push({ table, data });
+        const chain: any = { eq: () => chain, then: (done: any) => Promise.resolve({}).then(done) };
+        return chain;
+      },
+    }),
+  };
+  await editarCadastroEConta(admin, 'clientes', { id: 'cliente', deposito_id: 'teste', portal_usuario_id: 'conta' },
+    { nome: 'Cliente teste 1', cpf: null, telefone: '21988875052', whatsapp: '21988875052' });
+  expect(authUpdates[0].email).toBe('tel21988875052@gestao.local');
+  expect(authUpdates[0]).not.toHaveProperty('password');
+  expect(writes[0].data.email).toBe('tel21988875052@gestao.local');
+  expect(writes[1].data.portal_usuario_id).toBe('conta');
+});
