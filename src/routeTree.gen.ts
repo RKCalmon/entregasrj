@@ -34,6 +34,7 @@ import { Route as AuthenticatedSelecionarDepositoRouteImport } from './routes/_a
 import { Route as AuthenticatedTagsRouteImport } from './routes/_authenticated/tags'
 import { Route as AuthenticatedTrocarSenhaRouteImport } from './routes/_authenticated/trocar-senha'
 import { Route as PortalPedidoRouteImport } from './routes/portal.pedido'
+import { Route as RastrearTokenRouteImport } from './routes/rastrear.$token'
 import { Route as AuthenticatedPortalIndexRouteImport } from './routes/_authenticated/portal.index'
 import { Route as AuthenticatedPortalContaRouteImport } from './routes/_authenticated/portal.conta'
 import { Route as AuthenticatedPortalDadosRouteImport } from './routes/_authenticated/portal.dados'
@@ -168,6 +169,11 @@ const PortalPedidoRoute = PortalPedidoRouteImport.update({
   path: '/portal/pedido',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RastrearTokenRoute = RastrearTokenRouteImport.update({
+  id: '/rastrear/$token',
+  path: '/rastrear/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedPortalIndexRoute =
   AuthenticatedPortalIndexRouteImport.update({
     id: '/',
@@ -218,6 +224,7 @@ export interface FileRoutesByFullPath {
   '/tags': typeof AuthenticatedTagsRoute
   '/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
   '/portal/pedido': typeof PortalPedidoRoute
+  '/rastrear/$token': typeof RastrearTokenRoute
   '/portal/conta': typeof AuthenticatedPortalContaRoute
   '/portal/dados': typeof AuthenticatedPortalDadosRoute
   '/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
@@ -246,6 +253,7 @@ export interface FileRoutesByTo {
   '/tags': typeof AuthenticatedTagsRoute
   '/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
   '/portal/pedido': typeof PortalPedidoRoute
+  '/rastrear/$token': typeof RastrearTokenRoute
   '/': typeof AuthenticatedIndexRoute
   '/portal/conta': typeof AuthenticatedPortalContaRoute
   '/portal/dados': typeof AuthenticatedPortalDadosRoute
@@ -278,6 +286,7 @@ export interface FileRoutesById {
   '/_authenticated/tags': typeof AuthenticatedTagsRoute
   '/_authenticated/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
   '/portal/pedido': typeof PortalPedidoRoute
+  '/rastrear/$token': typeof RastrearTokenRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/portal/conta': typeof AuthenticatedPortalContaRoute
   '/_authenticated/portal/dados': typeof AuthenticatedPortalDadosRoute
@@ -311,6 +320,7 @@ export interface FileRouteTypes {
     | '/tags'
     | '/trocar-senha'
     | '/portal/pedido'
+    | '/rastrear/$token'
     | '/portal/conta'
     | '/portal/dados'
     | '/portal/pedidos'
@@ -339,6 +349,7 @@ export interface FileRouteTypes {
     | '/tags'
     | '/trocar-senha'
     | '/portal/pedido'
+    | '/rastrear/$token'
     | '/'
     | '/portal/conta'
     | '/portal/dados'
@@ -370,6 +381,7 @@ export interface FileRouteTypes {
     | '/_authenticated/tags'
     | '/_authenticated/trocar-senha'
     | '/portal/pedido'
+    | '/rastrear/$token'
     | '/_authenticated/'
     | '/_authenticated/portal/conta'
     | '/_authenticated/portal/dados'
@@ -382,6 +394,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   InstalarRoute: typeof InstalarRoute
   PortalPedidoRoute: typeof PortalPedidoRoute
+  RastrearTokenRoute: typeof RastrearTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -561,6 +574,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PortalPedidoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rastrear/$token': {
+      id: '/rastrear/$token'
+      path: '/rastrear/$token'
+      fullPath: '/rastrear/$token'
+      preLoaderRoute: typeof RastrearTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/portal/': {
       id: '/_authenticated/portal/'
       path: '/'
@@ -665,6 +685,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   InstalarRoute: InstalarRoute,
   PortalPedidoRoute: PortalPedidoRoute,
+  RastrearTokenRoute: RastrearTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
