@@ -1,0 +1,47 @@
+-- Transação de teste: nenhum cliente, funcionário ou pedido temporário persiste.
+BEGIN;
+DO $$
+DECLARE dep uuid; uid uuid; cargo uuid; funcionario uuid; venda uuid; entrega uuid; token text; erro text; resultado jsonb;
+BEGIN
+ SELECT p.id,p.deposito_id INTO uid,dep FROM public.profiles p WHERE NOT public.has_role(p.id,'cliente') ORDER BY p.created_at LIMIT 1;
+ IF uid IS NULL THEN RAISE EXCEPTION 'Teste exige perfil de equipe.'; END IF;
+ UPDATE public.profiles SET deposito_ativo_id=dep WHERE id=uid;
+ SELECT id INTO cargo FROM public.cargos WHERE deposito_id=dep AND lower(nome)='entregador' LIMIT 1;
+ IF cargo IS NULL THEN RAISE EXCEPTION 'Teste exige cargo Entregador.'; END IF;
+ PERFORM set_config('request.jwt.claims',json_build_object('sub',uid,'role','authenticated')::text,true);
+ INSERT INTO public.funcionarios(nome,cpf,user_id,cargo_id,deposito_id,ativo) VALUES('Teste GPS temporário', '00000000000',uid,cargo,dep,true) RETURNING id INTO funcionario;
+ INSERT INTO public.vendas(tipo,status,deposito_id) VALUES('entrega','aberta',dep) RETURNING id INTO venda;
+ INSERT INTO public.entregas(venda_id,deposito_id,entregador_id,status,logradouro,numero) VALUES(venda,dep,funcionario,'preparando','Rua de teste','1') RETURNING id INTO entrega;
+ PERFORM public.entregador_alterar_status(entrega,'em_rota');
+ IF (SELECT status FROM public.entregas WHERE id=entrega)<>'em_rota' THEN RAISE EXCEPTION 'Iniciar não alterou status.'; END IF;
+ SELECT r.token INTO token FROM public.entrega_rastreios r WHERE r.entrega_id=entrega;
+ resultado := public.rastreio_publico(token);
+ IF resultado->>'ativo'<>'true' OR resultado->>'disponivel'<>'false' THEN RAISE EXCEPTION 'Link ativo sem GPS incorreto.'; END IF;
+ PERFORM public.entregador_atualizar_gps(entrega,-22.9,-43.2,10);
+ resultado := public.rastreio_publico(token);
+ IF resultado->>'disponivel'<>'true' OR (resultado->>'latitude')::numeric<>-22.9 THEN RAISE EXCEPTION 'GPS recente não retornou.'; END IF;
+ UPDATE public.entrega_rastreios SET atualizado_em=now()-interval '40 seconds' WHERE entrega_id=entrega;
+ resultado := public.rastreio_publico(token);
+ IF resultado->>'disponivel'<>'false' OR resultado->>'latitude' IS NOT NULL THEN RAISE EXCEPTION 'GPS antigo exposto como atual.'; END IF;
+ PERFORM set_config('request.jwt.claims','{}',true);
+ erro := NULL;
+ BEGIN PERFORM public.entregador_atualizar_gps(entrega,-22,-43,10); EXCEPTION WHEN OTHERS THEN erro:=SQLERRM; END;
+ IF erro IS NULL THEN RAISE EXCEPTION 'GPS aceitou usuário não autenticado.'; END IF;
+ PERFORM set_config('request.jwt.claims',json_build_object('sub',uid,'role','authenticated')::text,true);
+ PERFORM public.entregador_alterar_status(entrega,'entregue');
+ IF (SELECT status FROM public.entregas WHERE id=entrega)<>'entregue' THEN RAISE EXCEPTION 'Concluir não mudou status.'; END IF;
+ IF public.rastreio_publico(token)->>'ativo'<>'false' THEN RAISE EXCEPTION 'Link não expirou ao concluir.'; END IF;
+ IF (SELECT latitude FROM public.entrega_rastreios WHERE entrega_id=entrega) IS NOT NULL THEN RAISE EXCEPTION 'Conclusão preservou localização.'; END IF;
+ erro:=NULL;
+ BEGIN PERFORM public.entregador_atualizar_gps(entrega,-22,-43,10); EXCEPTION WHEN OTHERS THEN erro:=SQLERRM; END;
+ IF erro IS NULL THEN RAISE EXCEPTION 'GPS aceito após conclusão.'; END IF;
+ UPDATE public.entregas SET status='preparando' WHERE id=entrega;
+ PERFORM public.entregador_alterar_status(entrega,'em_rota');
+ SELECT r.token INTO token FROM public.entrega_rastreios r WHERE r.entrega_id=entrega;
+ UPDATE public.entrega_rastreios SET expira_em=now()-interval '1 second' WHERE entrega_id=entrega;
+ IF public.rastreio_publico(token)->>'ativo'<>'false' THEN RAISE EXCEPTION 'Prazo expirado não bloqueou link.'; END IF;
+ UPDATE public.entregas SET status='cancelada' WHERE id=entrega;
+ IF public.rastreio_publico(token)->>'ativo'<>'false' THEN RAISE EXCEPTION 'Cancelamento não encerrou link.'; END IF;
+ RAISE NOTICE 'PASS: início, GPS, localização antiga, autenticação, conclusão, prazo e cancelamento';
+END $$;
+ROLLBACK;
