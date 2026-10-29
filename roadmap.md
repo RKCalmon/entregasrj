@@ -8,6 +8,8 @@
 - [x] 3 faixas de distância/taxa na aba Entregas; pedido fora da maior faixa mostra "fora da área de entrega" — configurado (TESTE: até 3 km R$ 4, até 10 km R$ 7, até 20 km R$ 9), taxa da faixa validada no app (pedido gravado com taxa R$ 4). Falta validar o aviso de fora-da-área no navegador.
 - [x] Janela "Taxa de entrega por distância": as 3 faixas lado a lado em uma única linha — validado no navegador.
 - [x] Botão "Continuar comprando": o texto excede o botão; quebrar o texto para caber dentro dele — validado no celular (390 px): texto quebra em duas linhas e não estoura mais.
-- [ ] Campo de distância das faixas: largura aumentada (w-14 → w-20) para caber 4 dígitos — medido no navegador (4 dígitos cabem).
+- [x] Campo de distância das faixas: largura aumentada (w-14 → w-20) para caber 4 dígitos — medido no navegador (4 dígitos cabem).
+- [x] Tela "Fazer pedido": ícone de carrinho + texto "ver carrinho" na linha do título, canto direito; clique abre o carrinho — validado nas duas telas (início de tags e dentro da tag) no celular, com contador de itens.
+
 
 
