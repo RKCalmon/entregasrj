@@ -3,7 +3,14 @@ import { z } from "zod";
 export const GPS_INTERVAL_MS = 10_000;
 export const GPS_STALE_MS = 35_000;
 export const TRACKING_ORIGIN = "https://entregasrj.lovable.app";
+export const APP_ORIGIN = "https://entregas.net.br";
 export const trackingTokenSchema = z.string().regex(/^[a-f0-9]{64}$/);
+
+const APP_ORIGINS = new Set([APP_ORIGIN, "https://www.entregas.net.br", TRACKING_ORIGIN]);
+export function origemAppPermitida(origin: string) {
+  if (APP_ORIGINS.has(origin)) return true;
+  return /^https:\/\/[a-z0-9-]+\.lovable\.app$/.test(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin);
+}
 export const gpsSchema = z.object({
   entregaId: z.string().uuid(),
   latitude: z.number().finite().min(-90).max(90),
