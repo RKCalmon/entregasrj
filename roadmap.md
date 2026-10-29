@@ -5,3 +5,4 @@
 - [x] Endereço da equipe em "Meus dados" — validado (Rua Dias da Cruz aparece).
 - [ ] Pedido do entregador com endereço do cadastro da equipe — código pronto; finalizar teste do envio do pedido.
 - [ ] Aba Entregas: 3 faixas de distância com taxa de entrega própria cada; pedido além da maior distância mostra "fora da área de entrega" (hoje já existe distancia_maxima_km única).
+- [ ] Carrinho do pedido persiste ao sair da tela; só limpa ao excluir item ou finalizar a compra.
