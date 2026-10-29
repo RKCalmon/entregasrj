@@ -9,7 +9,7 @@
 - [x] Janela "Taxa de entrega por distância": as 3 faixas lado a lado em uma única linha — validado no navegador.
 - [x] Botão "Continuar comprando": o texto excede o botão; quebrar o texto para caber dentro dele — validado no celular (390 px): texto quebra em duas linhas e não estoura mais.
 - [x] Campo de distância das faixas: largura aumentada (w-14 → w-20) para caber 4 dígitos — medido no navegador (4 dígitos cabem).
-- [x] Tela "Fazer pedido": ícone de carrinho + texto "ver carrinho" na linha do título, canto direito; clique abre o carrinho — validado nas duas telas (início de tags e dentro da tag) no celular, com contador de itens.
+- [x] Tela "Fazer pedido": botão "ver carrinho" na linha abaixo do título, canto direito, ícone 22 px e texto 18 px; clique abre o carrinho — validado nas duas telas no celular (nada cortado, sem rolagem lateral).
 
 
 
