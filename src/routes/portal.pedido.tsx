@@ -401,7 +401,7 @@ function FazerPedido() {
   }
 
   // Envia o pedido para pedidos_app + notificacoes (requer usuário autenticado)
-  async function enviarPedidoAutenticado(endereco: EnderecoEntrega) {
+  async function enviarPedidoAutenticado(endereco: EnderecoEntrega, taxaPreCalculada?: number) {
     const disponibilidade = await conferirDisponibilidade();
     if (!podeReceberEntregas(disponibilidade.data === true)) throw new Error(MENSAGEM_ENTREGAS_PAUSADAS);
     if (Object.keys(cart).length === 0) throw new Error("Seu carrinho está vazio.");
@@ -433,17 +433,28 @@ function FazerPedido() {
       }
     }
 
-    // Verifica distância entre depósito e o endereço escolhido
-    if (distanciaMaximaKm > 0 && enderecoDeposito?.logradouro && endereco.logradouro) {
+    // Distância entre depósito e o endereço escolhido: define a taxa (faixas) e a área atendida.
+    let taxaPedido = taxaPreCalculada ?? taxaEntrega;
+    if (enderecoDeposito?.logradouro && endereco.logradouro && (usaFaixas || distanciaMaximaKm > 0)) {
       const dist = await calcularDistanciaKm(enderecoDeposito, {
         cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
         bairro: endereco.bairro, cidade: endereco.cidade, uf: endereco.uf,
       });
-      if (dist !== null && dist > distanciaMaximaKm) {
-        setForaAreaOpen(true);
-        throw new ForaDaAreaError();
+      if (dist !== null) {
+        if (usaFaixas) {
+          const faixa = faixasEntrega.find((f) => dist <= f.km);
+          if (!faixa) {
+            setForaAreaOpen(true);
+            throw new ForaDaAreaError();
+          }
+          if (taxaPreCalculada == null) taxaPedido = faixa.taxa;
+        } else if (dist > distanciaMaximaKm) {
+          setForaAreaOpen(true);
+          throw new ForaDaAreaError();
+        }
       }
     }
+    const totalPedido = subtotal + Number(taxaPedido || 0);
 
     const itensJson = Object.values(cart).map((it) => ({
       produto_id: it.id, descricao: it.descricao, unidade: it.unidade, quantidade: it.qtd, preco: it.preco,
