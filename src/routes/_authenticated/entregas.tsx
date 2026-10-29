@@ -127,12 +127,16 @@ function EntregasPage() {
       if (!depositoId) return null;
       const { data } = await supabase
         .from("empresa_config")
-        .select("taxa_entrega_padrao, distancia_maxima_km, entregas_habilitadas")
+        .select("taxa_entrega_padrao, distancia_maxima_km, faixa_1_km, faixa_1_taxa, faixa_2_km, faixa_2_taxa, faixa_3_km, faixa_3_taxa, entregas_habilitadas")
         .eq("deposito_id", depositoId)
         .maybeSingle();
       return {
         taxa: Number((data as any)?.taxa_entrega_padrao ?? 0),
         distancia: Number((data as any)?.distancia_maxima_km ?? 0),
+        faixas: [1, 2, 3].map((i) => ({
+          km: Number((data as any)?.[`faixa_${i}_km`] ?? 0),
+          taxa: Number((data as any)?.[`faixa_${i}_taxa`] ?? 0),
+        })),
         habilitadas: data?.entregas_habilitadas ?? true,
       };
     },
@@ -152,10 +156,14 @@ function EntregasPage() {
     } finally { setSalvandoDisponibilidade(false); }
   }
   const [distanciaMax, setDistanciaMax] = useState<number>(0);
+  const [faixas, setFaixas] = useState<Array<{ km: number; taxa: number }>>([
+    { km: 0, taxa: 0 }, { km: 0, taxa: 0 }, { km: 0, taxa: 0 },
+  ]);
   useEffect(() => {
     if (taxaCfg) {
       setTaxaPadrao(taxaCfg.taxa);
       setDistanciaMax(taxaCfg.distancia);
+      setFaixas(taxaCfg.faixas);
     }
   }, [taxaCfg]);
   async function salvarTaxaPadrao(v: number) {
