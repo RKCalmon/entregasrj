@@ -42,5 +42,5 @@ export function EntregadorNotifier() {
     window.addEventListener("pointerdown", som, { once: true });
     return () => { clearInterval(timer); window.removeEventListener("pointerdown", som); void audio?.close(); };
   }, [novas]);
-  return <Dialog open={novas} onOpenChange={setNovas}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle className="flex items-center gap-2"><Truck className="h-5 w-5 text-primary" />Nova entrega para você</DialogTitle></DialogHeader><p>Você tem uma entrega para fazer.</p><Button asChild onClick={() => setNovas(false)}><Link to="/minhas-entregas">Ver minhas entregas</Link></Button><Button variant="outline" onClick={() => setNovas(false)}>Ok</Button></DialogContent></Dialog>;
+  return <Dialog open={novas} onOpenChange={setNovas}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle className="flex items-center gap-2"><Truck className="h-5 w-5 text-primary" />Nova entrega para você</DialogTitle></DialogHeader><p>Você tem uma entrega para fazer.</p><Button asChild onClick={() => setNovas(false)}><Link to="/portal/entregas">Ver minhas entregas</Link></Button><Button variant="outline" onClick={() => setNovas(false)}>Ok</Button></DialogContent></Dialog>;
 }

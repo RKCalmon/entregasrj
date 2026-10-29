@@ -63,6 +63,7 @@ function PortalLayout() {
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
+      {isEntregador && <EntregadorNotifier />}
       <header className="h-14 flex items-center justify-between border-b bg-card sticky top-0 z-10 px-3">
         <Link to="/portal" className="flex items-center gap-2 min-w-0 hover:opacity-80 transition-opacity">
           {deposito?.logo_url || empresa?.logo_url ? (
