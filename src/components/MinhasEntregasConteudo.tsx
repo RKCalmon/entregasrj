@@ -4,7 +4,7 @@
 // dentro do app sem acessar o painel da equipe.
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { listarMinhasEntregas, alterarStatusEntregador, prepararDestinoRastreio } from "@/lib/tracking.functions";
 import { notificarStatusEntrega } from "@/lib/push.functions";
 import { useEntregaGps } from "@/hooks/useEntregaGps";
