@@ -23,6 +23,10 @@ export function sep(char = "-", cols = COLS): string {
   return char.repeat(cols);
 }
 
+/** Dotted rule: printed as a real dotted line by the thermal stylesheet. */
+export const dotted = (cols = COLS) => sep(".", cols);
+
+
 export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
 
@@ -52,6 +56,8 @@ export const thermalReceiptStyles = `
   .thermal-receipt .receipt-heading { font-size: 14px; }
   .thermal-receipt .receipt-detail { font-size: 10px; }
   .thermal-receipt .receipt-section { border-top: 1px dashed var(--receipt-ink); padding-top: 4px; margin-top: 4px; }
+  .thermal-receipt .receipt-dotted { border-top: 1px dotted var(--receipt-ink); margin: 4px 0; }
+
   .thermal-receipt table { width: 100%; border-collapse: collapse; table-layout: fixed; font: inherit; }
   .thermal-receipt th { font-weight: inherit; border-bottom: 1px dashed var(--receipt-ink); }
   .thermal-receipt th:first-child, .thermal-receipt td:first-child { width: 40%; text-align: left; }
@@ -109,7 +115,9 @@ export function buildThermalLinesHtml(lines: string[], title: string, empresa?: 
   }).map((line) => {
     if (!line.trim()) return '<div class="receipt-gap"></div>';
     if (/^[-=]{3,}$/.test(line.trim())) return '<div class="receipt-section"></div>';
+    if (/^\.{3,}$/.test(line.trim())) return '<div class="receipt-dotted"></div>';
     if (/^\s{2,}\S/.test(line)) return `<p class="receipt-center">${escapeHtml(line.trim())}</p>`;
+
     const cells = line.trim().split(/\s{2,}/);
     if (cells.length > 1) return `<div class="receipt-row">${cells.map((cell) => `<span>${escapeHtml(cell)}</span>`).join("")}</div>`;
     return `<p>${escapeHtml(line.trim())}</p>`;
