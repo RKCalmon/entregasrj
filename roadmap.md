@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [ ] Oferecer Google Maps/Waze ao iniciar entrega, com destino preenchido e abertura por escolha do entregador.
 - [x] Corrigir pedido do cliente 21999891560 oculto em Meus pedidos: pedido #136 aparece na conta real com itens, status em rota e acompanhamento, inclusive após recarregar; 4 testes de pedidos e 5 de atualização passaram. Disponível na pré-visualização; publicação não solicitada.
 - [x] Corrigir abertura do acompanhamento: remover retorno repetido ao link, abrir na mesma aba, enviar apenas origem autorizada ao Google e permitir nova tentativa; 13 testes passaram, página pública sem login validada sem chamadas Google.
 - [ ] Validar mapa ao vivo no iPhone em entrega ativa: domínio principal já desmarcado e fim do redirecionamento confirmado; teste no aparelho ainda depende do responsável.
