@@ -954,12 +954,6 @@ function FazerPedido() {
             <Button size="sm" variant="ghost" className="-mt-1 block h-auto min-w-0 max-w-full truncate px-0 py-0.5 text-left text-xs text-muted-foreground" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
               {tagAtual.nome} · trocar
             </Button>
-            <div className="flex justify-center">
-              <Button size="sm" variant="ghost" className="text-lg" onClick={() => setView({ kind: "carrinho" })}>
-                <ShoppingCart className="mr-1.5" style={{ width: 22, height: 22 }} /> ver carrinho
-                {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
-              </Button>
-            </div>
           </>
         )}
 
