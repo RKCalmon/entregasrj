@@ -245,7 +245,7 @@ function FazerPedido() {
     enabled: !!user?.id,
     queryFn: async () => {
       const { data: prof } = await supabase
-        .from("profiles").select("cpf, nome").eq("id", user!.id).maybeSingle();
+        .from("profiles").select("cpf, nome").eq("id, user!.id).maybeSingle();
       if (prof?.cpf) {
         const { data: c } = await supabase
           .from("clientes")
@@ -263,6 +263,9 @@ function FazerPedido() {
           .limit(1).maybeSingle();
         if (c) return { ...(c as any), cpf: null };
       }
+      // Quem não é cliente (ex.: entregador) usa o endereço do cadastro da equipe.
+      const funcionario = await buscarFuncionarioDoUsuario(user!.id, user!.email);
+      if (funcionario?.id) return { ...(funcionario as any), id: undefined, cpf: null, pode_pedir_app: true };
       return prof ? { nome: prof.nome, cpf: prof.cpf } : null;
     },
   });
