@@ -3,6 +3,7 @@
 - [x] Exibir histórico das entregas realizadas, separado das entregas ativas; 26 entregas reais conferidas, inclusive após recarregar, sem ações de início/conclusão.
 - [x] Compartilhar identificação do entregador entre menu e início; Minhas entregas confirmado e menu fecha ao selecionar; 23 testes passaram.
 - [x] Logomarca confirmada no topo do conteúdo (posição 0); título inicial alterado para Entregas.net.br. A faixa com X não foi reproduzida: provável barra do navegador externo, que o site não pode ocultar; instalação já usa modo standalone.
+- [x] Botão "Voltar ao início" na tela Minhas entregas do app do entregador, igual às outras telas; conferido no celular do entregador — leva à inicial do app.
 
 # Sincronização imediata
 
