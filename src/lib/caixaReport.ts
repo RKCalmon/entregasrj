@@ -19,13 +19,14 @@ export type CaixaReportTotais = {
   totalDinheiroVendas: number;
   totalEmDinheiro: number;
   taxaServico: number;
+  taxaEntrega: number;
   vendasFiado: number;
   faturamentoTotal: number;
   porForma: Map<string, { count: number; total: number }>;
 };
 
 export function calcTotais(d: CaixaReportData): CaixaReportTotais {
-  let vendasMov = 0, entradas = 0, saidas = 0, taxaServico = 0, vendasFiado = 0;
+  let vendasMov = 0, entradas = 0, saidas = 0, taxaServico = 0, taxaEntrega = 0, vendasFiado = 0;
   for (const m of d.movimentos) {
     if (m.tipo === "venda") vendasMov += Number(m.valor);
     else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
@@ -43,6 +44,7 @@ export function calcTotais(d: CaixaReportData): CaixaReportTotais {
       vendasFiado += Number(v.total || 0) + taxa;
     } else {
       taxaServico += taxa;
+      taxaEntrega += Number((v as any).taxa_entrega || 0);
     }
   }
   const vendas = vendasMov;
@@ -57,7 +59,7 @@ export function calcTotais(d: CaixaReportData): CaixaReportTotais {
   const esperado = abertura + totalDinheiroVendasCalc + entradas - saidas;
   const totalDinheiroVendas = porForma.get("dinheiro")?.total ?? 0;
   const totalEmDinheiro = abertura + totalDinheiroVendas + entradas - saidas;
-  return { vendas, entradas, saidas, esperado, totalDinheiroVendas, totalEmDinheiro, taxaServico, vendasFiado, faturamentoTotal, porForma };
+  return { vendas, entradas, saidas, esperado, totalDinheiroVendas, totalEmDinheiro, taxaServico, taxaEntrega, vendasFiado, faturamentoTotal, porForma };
 }
 
 export function buildCaixaReportLines(d: CaixaReportData): string[] {
@@ -93,6 +95,8 @@ export function buildCaixaReportLines(d: CaixaReportData): string[] {
     lines.push(sep("-"));
     lines.push(row("TOTAL DE VENDAS:", money(totalVendas)));
   }
+  lines.push(row("Taxa de Serviço recebida:", money(t.taxaServico)));
+  lines.push(row("Taxa de Entrega recebida:", money(t.taxaEntrega)));
   lines.push("");
   lines.push("MOVIMENTOS DE CAIXA");
   lines.push(sep("-"));
@@ -126,7 +130,7 @@ export async function fetchCaixaReport(sessaoId: string): Promise<CaixaReportDat
   const { data: movimentos } = await supabase
     .from("caixa_movimentos").select("*").eq("sessao_id", sessaoId).order("created_at", { ascending: true });
   const { data: vendas } = await supabase
-    .from("vendas").select("id, total, forma_pagamento, status, taxa_servico")
+    .from("vendas").select("id, total, forma_pagamento, status, taxa_servico, taxa_entrega")
     .eq("sessao_caixa_id", sessaoId).eq("status", "finalizada");
   const { data: empresa } = await supabase.from("empresa_config").select("*").eq("deposito_id", sessao?.deposito_id ?? "").maybeSingle();
   let abertoPorNome: string | null = null;

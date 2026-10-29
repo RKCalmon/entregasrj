@@ -86,7 +86,7 @@ function CaixaPage() {
       if (!caixa) return [];
       const { data } = await supabase
         .from("vendas")
-        .select("id, numero, total, forma_pagamento, status, taxa_servico, tipo, finalizada_em, created_at, cliente_id, clientes(nome), entregas(status)")
+        .select("id, numero, total, forma_pagamento, status, taxa_servico, taxa_entrega, tipo, finalizada_em, created_at, cliente_id, clientes(nome), entregas(status)")
         .eq("sessao_caixa_id", caixa.id)
         .eq("status", "finalizada");
       // Entregas só contam quando status = 'entregue'
@@ -159,7 +159,7 @@ function CaixaPage() {
       else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
       else if (m.tipo === "saida" || m.tipo === "sangria") saidas += Number(m.valor);
     }
-    let taxaServico = 0, vendasFiado = 0, vendasDinheiro = 0;
+    let taxaServico = 0, taxaEntrega = 0, vendasFiado = 0, vendasDinheiro = 0;
     for (const v of vendasSessao as any[]) {
       const taxa = Number(v.taxa_servico || 0);
       const totalVenda = Number(v.total || 0) + taxa;
@@ -167,6 +167,7 @@ function CaixaPage() {
         vendasFiado += totalVenda;
       } else {
         taxaServico += taxa;
+        taxaEntrega += Number(v.taxa_entrega || 0);
         if (v.forma_pagamento === "dinheiro") vendasDinheiro += totalVenda;
       }
     }
@@ -174,7 +175,7 @@ function CaixaPage() {
     // Saldo esperado em caixa considera SOMENTE vendas em dinheiro
     // (cartão de crédito, débito e pix não entram no valor contado em caixa).
     const esperado = Number(caixa?.valor_abertura ?? 0) + vendasDinheiro + entradas - saidas;
-    return { vendas, entradas, saidas, esperado, taxaServico, vendasFiado, vendasDinheiro, faturamentoTotal };
+    return { vendas, entradas, saidas, esperado, taxaServico, taxaEntrega, vendasFiado, vendasDinheiro, faturamentoTotal };
   })();
 
   async function abrirCaixa() {
@@ -267,6 +268,8 @@ function CaixaPage() {
       lines.push(sep("-"));
       lines.push(row("TOTAL DE VENDAS:", money(totalVendas)));
     }
+    lines.push(row("Taxa de Serviço recebida:", money(resumo.taxaServico)));
+    lines.push(row("Taxa de Entrega recebida:", money(resumo.taxaEntrega)));
     lines.push("");
     lines.push("MOVIMENTOS DE CAIXA");
     lines.push(sep("-"));
@@ -315,8 +318,8 @@ function CaixaPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid lg:grid-cols-3 gap-4">
-          <Card className="lg:col-span-2">
+        <div className="grid lg:grid-cols-4 gap-4">
+          <Card className="lg:col-span-3">
             <CardHeader>
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <CardTitle className="flex items-center gap-2"><Wallet className="h-5 w-5" /> Sessão aberta</CardTitle>
@@ -329,10 +332,11 @@ function CaixaPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-7 gap-2 text-sm">
+              <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2 text-sm">
                 <Stat label="Abertura" value={fmt(Number(caixa.valor_abertura))} />
                 <Stat label="Vendas" value={fmt(resumo.vendas)} accent="text-emerald-600" />
                 <Stat label="Taxa de Serviço" value={fmt(resumo.taxaServico)} accent="text-indigo-600" />
+                <Stat label="Taxa de Entrega" value={fmt(resumo.taxaEntrega)} accent="text-cyan-600" />
                 <Stat label="Vendas Fiado" value={fmt(resumo.vendasFiado)} accent="text-amber-600" />
                 <Stat label="Faturamento Total" value={fmt(resumo.faturamentoTotal)} accent="text-blue-600" />
                 <Stat label="Suprimentos/Entradas" value={fmt(resumo.entradas)} />
