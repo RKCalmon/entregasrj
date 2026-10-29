@@ -1,7 +1,8 @@
 # Roadmap
 
 ## Em andamento
-- [ ] Corrigir abertura do acompanhamento no iPhone; verificar acesso público e configuração do mapa sem chamadas Google no ambiente de teste.
+- [x] Corrigir abertura do acompanhamento: remover retorno repetido ao link, abrir na mesma aba, enviar apenas origem autorizada ao Google e permitir nova tentativa; 13 testes passaram, página pública sem login validada sem chamadas Google.
+- [ ] Liberar mapa publicado: responsável deve desmarcar www.entregas.net.br como domínio principal em Configurações → Domínios (o link entregasrj.lovable.app recebe 302 para o domínio não autorizado); publicar alterações e validar entrega ativa no iPhone. Google Maps ao vivo não é verificável neste ambiente.
 - [x] Corrigir taxa de entrega no pedido e carrinho — 5 testes passaram; acesso atual exibe "Fora da área de entrega" na linha da taxa, sem os R$ 5 antigos.
 - [x] Histórico das entregas do entregador agrupado por data com total por dia — validado no app (9 dias, totais corretos).
 - [x] Endereço da equipe em "Meus dados" — validado (Rua Dias da Cruz aparece).
