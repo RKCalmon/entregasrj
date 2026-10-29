@@ -11,7 +11,7 @@
 
 - Derive delivery availability per depot through a narrow boolean database RPC combining its cash session and delivery setting, and enforce it on app-order inserts so stale screens cannot submit unavailable deliveries.
 
-- Apply recent-cash corrections (edit and delete of posted movements) only through single-use supervisor password authorizations and one database transaction, preserving audit history and reversing inventory/credit deltas; never mutate posted sale movements independently. The "Voltar" button on the post-finalize receipt is the exception decided by the user: it reopens the sale directly via `venda_reabrir_direto` with no supervisor authorization, still reversing stock/cash/fiado in one transaction and logging the audit.
+- Correct posted cash movements through single-use supervisor authorization and an audited transaction reversing inventory/credit; never mutate sale movements independently. Receipt "Voltar" is the exception: `venda_reabrir_direto` reopens without authorization, preserving transactional reversals and audit.
 
 - Apply the restaurant visual system through semantic tokens and shared UI primitives.
 - Resolve delivery fees with a shared distance-band evaluator for summary, address confirmation and submission; key evaluations by depot settings and address to prevent stale legacy fees.
@@ -30,3 +30,4 @@
 - Keep active GPS behind RLS, courier RPCs and expiring tokens; Realtime sends data-free doorbells. GPS is foreground-only. Open tracking in the same tab; never loop blocked maps to their alias. Load Maps only on safe authorized origins, with origin-only referrers and retry.
 - Recheck push authorization on customer entry, navigation and foreground return; only hide activation after successful subscription persistence, and request browser permission only from a user gesture.
 - Couriers use /portal and /portal/entregas, never staff screens; alerts link there. Share the profile query so menu/home agree on identity. Separate read-only completed history from active actions; scope both to authenticated courier IDs and selected depot under RLS.
+- Customer history includes open sales with items or deliveries; derive their display total from items/adjustments without financial writes, scope reads to selected depot/customer and surface errors.

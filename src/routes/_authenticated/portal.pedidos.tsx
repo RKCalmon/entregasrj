@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -137,7 +137,6 @@ function useBeep(active: boolean) {
 
 function MeusPedidos() {
   const { user } = useAuth();
-  const qc = useQueryClient();
   const { depositoId } = useDepositoAtual();
   const [saiuAviso, setSaiuAviso] = useState<{ numero: number; entregador: string; status: string; entregaId: string } | null>(null);
 
@@ -216,8 +215,8 @@ function MeusPedidos() {
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
         const opts: NotificationOptions = { body: texto, icon: "/favicon.png", tag: `pedido-${aviso.numero}` };
         navigator.serviceWorker?.getRegistration?.()
-          .then((reg) => { if (reg) return reg.showNotification(ENTREGA_LABEL[aviso!.status] ?? "Pedido", opts); new Notification(ENTREGA_LABEL[aviso!.status] ?? "Pedido", opts); })
-          .catch(() => { try { new Notification(ENTREGA_LABEL[aviso!.status] ?? "Pedido", opts); } catch {} });
+          .then((reg) => { if (reg) return reg.showNotification(ENTREGA_LABEL[aviso.status] ?? "Pedido", opts); new Notification(ENTREGA_LABEL[aviso.status] ?? "Pedido", opts); })
+          .catch(() => { try { new Notification(ENTREGA_LABEL[aviso.status] ?? "Pedido", opts); } catch {} });
       }
     }
   }, [pedidos]);
