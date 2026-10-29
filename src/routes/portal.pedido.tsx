@@ -235,6 +235,10 @@ function FazerPedido() {
   );
   const taxaEntrega = Number(dadosPublicos?.taxaEntrega ?? 0);
   const distanciaMaximaKm = Number(dadosPublicos?.distanciaMaximaKm ?? 0);
+  // Faixas de taxa por distância configuradas no depósito (Entregas → Taxa de entrega por distância).
+  const faixasEntrega: Array<{ km: number; taxa: number }> =
+    ((dadosPublicos as any)?.faixasEntrega ?? []) as Array<{ km: number; taxa: number }>;
+  const usaFaixas = faixasEntrega.length > 0;
   const enderecoDeposito = dadosPublicos?.enderecoDeposito ?? null;
   const [foraAreaOpen, setForaAreaOpen] = useState(false);
 
