@@ -11,9 +11,9 @@ import { fiadoAutorizado } from "@/lib/fiado.shared";
 
 export const Route = createFileRoute("/_authenticated/portal/")({
   head: () => ({ meta: [
-    { title: "Minha conta — Entregas.net.br" },
+    { title: "Entregas.net.br" },
     { name: "description", content: "Acesse seus pedidos, dados e disponibilidade de entregas." },
-    { property: "og:title", content: "Minha conta — Entregas.net.br" },
+    { property: "og:title", content: "Entregas.net.br" },
     { property: "og:description", content: "Acesse seus pedidos, dados e disponibilidade de entregas." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/_authenticated/portal/")({
 });
 
 function PortalHome() {
-  const { profile } = useAuth();
+  const { profile, isEntregador } = useAuth();
   const { data: empresa } = useEmpresa();
   const { depositoId, deposito, depositos } = useDepositoAtual();
   const { data: disponivel } = useDisponibilidadeEntregas(depositoId);
@@ -46,7 +46,6 @@ function PortalHome() {
     ? `https://wa.me/${whatsappEmpresa.startsWith("55") ? whatsappEmpresa : "55" + whatsappEmpresa}?text=${msg}`
     : null;
 
-  const isEntregador = (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador");
 
   const cards: Array<{ to?: string; search?: { d: string }; href?: string; label: string; desc: string; icon: any }> = [
     ...(podeApp ? [{ to: "/portal/pedido", search: deposito?.slug ? { d: deposito.slug } : undefined, label: "Fazer pedido", desc: "Monte seu pedido e envie pelo sistema.", icon: ShoppingCart }] : []),

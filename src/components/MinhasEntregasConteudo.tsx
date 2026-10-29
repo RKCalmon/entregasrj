@@ -13,8 +13,9 @@ import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { AtivarAvisosPush } from "@/components/AtivarAvisosPush";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { appMessage } from "@/components/AppMessage";
-import { Truck, MapPin, Navigation, CheckCircle2 } from "lucide-react";
+import { Truck, MapPin, Navigation, CheckCircle2, History } from "lucide-react";
 
 export function MinhasEntregasConteudo() {
   const { user } = useAuth(); const { depositoId } = useDepositoAtual();
@@ -24,7 +25,13 @@ export function MinhasEntregasConteudo() {
   const preparar = useServerFn(prepararDestinoRastreio);
   const qc = useQueryClient();
   const [ocupado, setOcupado] = useState<string | null>(null);
-  const { data = [], isLoading, error } = useQuery({ queryKey: ["minhas-entregas", user?.id, depositoId], queryFn: () => listar(), enabled: !!user && !!depositoId, refetchInterval: 15_000 });
+  const [aba, setAba] = useState("ativas");
+  const { data = [], isLoading, error } = useQuery({ queryKey: ["minhas-entregas", user?.id, depositoId, "ativas"], queryFn: () => depositoId ? listar({ data: { depositoId, historico: false } }) : Promise.resolve([]), enabled: !!user && !!depositoId, refetchInterval: 15_000 });
+  const historico = useQuery({ queryKey: ["minhas-entregas", user?.id, depositoId, "historico"], queryFn: () => depositoId ? listar({ data: { depositoId, historico: true } }) : Promise.resolve([]), enabled: !!user && !!depositoId && aba === "historico" });
+  const vendoHistorico = aba === "historico";
+  const entregasVisiveis = vendoHistorico ? historico.data ?? [] : data;
+  const carregando = vendoHistorico ? historico.isLoading : isLoading;
+  const erroLista = vendoHistorico ? historico.error : error;
   const gps = useEntregaGps(data.filter(e => e.status === "em_rota").map(e => e.id));
   async function mudar(entregaId: string, status: "em_rota" | "entregue") {
     setOcupado(entregaId);
@@ -42,19 +49,26 @@ export function MinhasEntregasConteudo() {
     <header><p className="text-sm text-primary font-semibold">Entregas.net.br</p><h1 className="text-2xl font-bold flex items-center gap-2"><Truck />Minhas entregas</h1></header>
     <AtivarAvisosPush entregador />
     {data.some(e => e.status === "em_rota") && <div className="border-l-4 border-primary pl-4 space-y-1"><p className={gps === "Localização compartilhada" ? "text-success font-semibold" : "text-warning font-semibold"}>{gps}</p><p className="text-sm text-muted-foreground">Mantenha esta tela aberta e permita a localização durante a entrega. Não bloqueie o celular.</p></div>}
-    {isLoading && <p>Carregando entregas...</p>}
-    {error && <p role="alert" className="text-destructive">Não foi possível carregar suas entregas.</p>}
-    {!isLoading && !error && data.length === 0 && <div className="py-12 text-center text-muted-foreground"><Truck className="h-10 w-10 mx-auto mb-3" /><p>Nenhuma entrega atribuída a você neste depósito.</p></div>}
-    <div className="space-y-3">{data.map(e => {
+    <Tabs value={aba} onValueChange={setAba}>
+      <TabsList className="grid grid-cols-2 w-full h-12">
+        <TabsTrigger value="ativas" className="gap-2 h-full"><Truck className="h-4 w-4" />Em andamento</TabsTrigger>
+        <TabsTrigger value="historico" className="gap-2 h-full"><History className="h-4 w-4" />Histórico</TabsTrigger>
+      </TabsList>
+    </Tabs>
+    {carregando && <p>Carregando entregas...</p>}
+    {erroLista && <p role="alert" className="text-destructive">Não foi possível carregar suas entregas.</p>}
+    {!carregando && !erroLista && entregasVisiveis.length === 0 && <div className="py-12 text-center text-muted-foreground"><Truck className="h-10 w-10 mx-auto mb-3" /><p>{vendoHistorico ? "Nenhuma entrega realizada neste depósito." : "Nenhuma entrega em andamento neste depósito."}</p></div>}
+    <div className="space-y-3">{entregasVisiveis.map(e => {
       const venda = Array.isArray(e.venda) ? e.venda[0] : e.venda;
       return <article key={e.id} className="rounded-lg border bg-card p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold text-lg">Pedido #{venda?.numero}</h2><Badge variant="outline">{e.status === "em_rota" ? "Saiu para entrega" : "Aguardando saída"}</Badge></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold text-lg">Pedido #{venda?.numero}</h2><Badge variant="outline">{vendoHistorico ? "Entregue" : e.status === "em_rota" ? "Saiu para entrega" : "Aguardando saída"}</Badge></div>
+        {vendoHistorico && e.entregue_em && <p className="text-sm text-muted-foreground">Entregue em {new Date(e.entregue_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p>}
         <p className="font-medium">{e.destinatario}</p><p className="text-sm flex gap-2"><MapPin className="h-4 w-4 shrink-0 text-primary" />{[e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, e.uf].filter(Boolean).join(", ")}</p>
         {e.referencia && <p className="text-sm text-muted-foreground">{e.referencia}</p>}
         {e.telefone && <p className="text-sm">Telefone: {e.telefone}</p>}
-        <Button className="w-full min-h-12" disabled={ocupado !== null} onClick={() => mudar(e.id, e.status === "em_rota" ? "entregue" : "em_rota")}>
+        {!vendoHistorico && <Button className="w-full min-h-12" disabled={ocupado !== null} onClick={() => mudar(e.id, e.status === "em_rota" ? "entregue" : "em_rota")}>
           {e.status === "em_rota" ? <CheckCircle2 className="h-5 w-5" /> : <Navigation className="h-5 w-5" />}{ocupado === e.id ? "Atualizando..." : e.status === "em_rota" ? "Pedido Entregue" : "Iniciar entrega"}
-        </Button>
+        </Button>}
       </article>;
     })}</div>
   </div>;

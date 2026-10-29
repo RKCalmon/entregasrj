@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { gpsSchema, trackingTokenSchema, type TrackingView } from "./tracking.shared";
+import { STATUS_ENTREGAS_ATIVAS, STATUS_HISTORICO_ENTREGAS } from "./entregador.shared";
 
 const entregaSchema = z.object({ entregaId: z.string().uuid() });
 
@@ -30,15 +31,17 @@ export const consultarRastreio = createServerFn({ method: "POST" })
 
 export const listarMinhasEntregas = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+  .inputValidator(z.object({ depositoId: z.string().uuid(), historico: z.boolean().default(false) }))
+  .handler(async ({ context, data: filtro }) => {
     const { data: funcionarios, error: erroFunc } = await context.supabase.from("funcionarios")
-      .select("id,cargos!inner(nome)").eq("user_id", context.userId).eq("ativo", true).ilike("cargos.nome", "entregador");
+      .select("id,cargos!inner(nome)").eq("user_id", context.userId).eq("deposito_id", filtro.depositoId).eq("ativo", true).ilike("cargos.nome", "entregador");
     if (erroFunc) throw new Error("Não foi possível carregar suas entregas.");
     if (!funcionarios?.length) return [];
     const { data, error } = await context.supabase.from("entregas")
-      .select("id,status,destinatario,telefone,logradouro,numero,complemento,bairro,cidade,uf,referencia,venda:vendas(numero),rastreio:entrega_rastreios(atualizado_em)")
-      .in("entregador_id", funcionarios.map(f => f.id)).in("status", ["pendente", "recebido", "preparando", "em_rota"])
-      .order("created_at", { ascending: true });
+      .select("id,status,destinatario,telefone,logradouro,numero,complemento,bairro,cidade,uf,referencia,entregue_em,created_at,venda:vendas(numero)")
+      .eq("deposito_id", filtro.depositoId)
+      .in("entregador_id", funcionarios.map(f => f.id)).in("status", filtro.historico ? STATUS_HISTORICO_ENTREGAS : STATUS_ENTREGAS_ATIVAS)
+      .order(filtro.historico ? "entregue_em" : "created_at", { ascending: !filtro.historico });
     if (error) throw new Error("Não foi possível carregar suas entregas.");
     return data ?? [];
   });

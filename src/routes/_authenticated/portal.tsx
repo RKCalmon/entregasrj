@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_authenticated/portal")({
 });
 
 function PortalLayout() {
-  const { profile } = useAuth();
+  const { profile, isEntregador } = useAuth();
   const { data: empresa } = useEmpresa();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
@@ -42,7 +42,6 @@ function PortalLayout() {
   const podeApp = clienteInfo?.pode_pedir_app ?? true;
 
 
-  const isEntregador = (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador");
 
   const items = [
     { to: "/portal", label: "Início", icon: Home, exact: true },
@@ -69,7 +68,7 @@ function PortalLayout() {
         <Link to="/portal" className="flex items-center gap-2 min-w-0 hover:opacity-80 transition-opacity">
           {deposito?.logo_url || empresa?.logo_url ? (
             <img
-              src={deposito?.logo_url || empresa?.logo_url!}
+              src={deposito?.logo_url || empresa?.logo_url || undefined}
               alt=""
               className="h-8 w-8 rounded object-contain bg-white border"
             />
