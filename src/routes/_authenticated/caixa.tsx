@@ -25,7 +25,7 @@ import { DoorOpen, DoorClosed, ArrowDownCircle, ArrowUpCircle, Wallet, Printer, 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { format } from "date-fns";
 import { useEmpresa } from "@/hooks/useEmpresa";
-import { printThermal, row, center, sep, money, COLS } from "@/lib/thermalPrint";
+import { printThermal, row, center, sep, dotted, money, COLS } from "@/lib/thermalPrint";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { ptBR } from "date-fns/locale";
 
@@ -160,22 +160,27 @@ function CaixaPage() {
       else if (m.tipo === "saida" || m.tipo === "sangria") saidas += Number(m.valor);
     }
     let taxaServico = 0, taxaEntrega = 0, vendasFiado = 0, vendasDinheiro = 0;
+    let taxaServicoCount = 0, taxaEntregaCount = 0;
+
     for (const v of vendasSessao as any[]) {
       const taxa = Number(v.taxa_servico || 0);
       const totalVenda = Number(v.total || 0) + taxa;
       if (v.forma_pagamento === "fiado") {
         vendasFiado += totalVenda;
       } else {
+        if (taxa > 0) taxaServicoCount += 1;
+        if (Number(v.taxa_entrega || 0) > 0) taxaEntregaCount += 1;
         taxaServico += taxa;
         taxaEntrega += Number(v.taxa_entrega || 0);
         if (v.forma_pagamento === "dinheiro") vendasDinheiro += totalVenda;
       }
+
     }
     const faturamentoTotal = vendas + vendasFiado;
     // Saldo esperado em caixa considera SOMENTE vendas em dinheiro
     // (cartão de crédito, débito e pix não entram no valor contado em caixa).
     const esperado = Number(caixa?.valor_abertura ?? 0) + vendasDinheiro + entradas - saidas;
-    return { vendas, entradas, saidas, esperado, taxaServico, taxaEntrega, vendasFiado, vendasDinheiro, faturamentoTotal };
+    return { vendas, entradas, saidas, esperado, taxaServico, taxaEntrega, taxaServicoCount, taxaEntregaCount, vendasFiado, vendasDinheiro, faturamentoTotal };
   })();
 
   async function abrirCaixa() {
@@ -268,8 +273,12 @@ function CaixaPage() {
       lines.push(sep("-"));
       lines.push(row("TOTAL DE VENDAS:", money(totalVendas)));
     }
-    lines.push(row("Taxa de Serviço recebida:", money(resumo.taxaServico)));
-    lines.push(row("Taxa de Entrega recebida:", money(resumo.taxaEntrega)));
+    lines.push(dotted());
+    lines.push(center("TAXAS"));
+    lines.push(dotted());
+    lines.push(row(`Taxa de Serviço recebida (${resumo.taxaServicoCount}):`, money(resumo.taxaServico)));
+    lines.push(row(`Taxa de Entrega recebida (${resumo.taxaEntregaCount}):`, money(resumo.taxaEntrega)));
+
     lines.push("");
     lines.push("MOVIMENTOS DE CAIXA");
     lines.push(sep("-"));
