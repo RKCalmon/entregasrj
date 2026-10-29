@@ -950,7 +950,7 @@ function FazerPedido() {
 
         <h1 className="text-xl font-bold truncate">Fazer pedido</h1>
         <div className="-mt-1 flex items-center justify-between gap-2">
-          <Button size="sm" variant="ghost" className="px-0 text-sm text-muted-foreground" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
+          <Button size="sm" variant="ghost" className="max-w-[45%] truncate px-0 text-xs text-muted-foreground" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
             {tagAtual.nome} · trocar
           </Button>
           <Button size="sm" variant="ghost" className="text-lg" onClick={() => setView({ kind: "carrinho" })}>
