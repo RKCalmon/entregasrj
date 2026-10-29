@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Menu, User, ShoppingBag, Wallet, LogOut, Home, ShoppingCart, Warehouse, Check } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,9 @@ function PortalLayout() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const [open, setOpen] = useState(false);
+  // Recolhe o menu imediatamente em qualquer navegação, inclusive
+  // quando a opção é acionada de outro lugar da tela.
+  useEffect(() => { setOpen(false); }, [pathname]);
   const { deposito, depositos, trocar } = useDepositoAtual();
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Entregas.net.br";
 

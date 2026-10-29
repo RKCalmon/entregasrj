@@ -76,8 +76,14 @@ export function AppSidebar() {
   const { data: empresa } = useEmpresa();
   const blocked = useSystemBlocked();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
+  const { isMobile, setOpenMobile } = useSidebar();
   const isAdmin = (profile?.roles ?? []).includes("admin");
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Entregas.net.br";
+
+  // No celular, recolhe o menu imediatamente ao escolher uma opção.
+  const fecharMenuMobile = () => {
+    if (isMobile) setOpenMobile(false);
+  };
 
   const isActive = (path: string) => (path === "/" ? pathname === "/" : pathname.startsWith(path));
 
@@ -97,6 +103,7 @@ export function AppSidebar() {
                 <Link
                   to={item.url}
                   search={item.url === "/pdv" ? { nova: true } : undefined}
+                  onClick={fecharMenuMobile}
                   className="flex items-center gap-3"
                 >
                   <item.icon className="h-[18px] w-[18px] shrink-0" />
@@ -145,7 +152,7 @@ export function AppSidebar() {
               <p className="truncate">{profile.cargo_nome ?? "Sem cargo"}</p>
             </div>
           )}
-          <Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground hover:text-foreground" onClick={handleLogout}>
+          <Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground hover:text-foreground" onClick={() => { fecharMenuMobile(); void handleLogout(); }}>
             <LogOut className="h-4 w-4" />
             {!collapsed && <span className="ml-2">Sair</span>}
           </Button>
