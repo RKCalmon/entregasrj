@@ -1,6 +1,6 @@
 # Architecture decisions
 
-- Resolve customer/staff login by current phone/WhatsApp and linked account; never provision customer roles for staff. Reconcile edits with Auth/profile rollback; check deletion errors and remaining depots.
+- Resolve customer/staff login by current phone/WhatsApp and linked account, offering several matching registrations as a choice instead of a block; never provision customer roles for staff. Reconcile edits with Auth/profile rollback; check deletion errors and remaining depots.
 
 - Generate WhatsApp receipt PDFs in the browser from frozen thermal receipt markup and shared print styles; keep documents local and use native file sharing or explicit download plus a WhatsApp conversation, because click-to-chat cannot attach files or select a recipient for Web Share.
 
@@ -16,10 +16,8 @@
 - Apply the restaurant operations visual system through semantic global tokens and shared UI primitives so all current and future screens stay consistent.
 - Initialize depot job titles with a database insert trigger so every creation path gets the same defaults without depending on another depot remaining present.
 - Enforce depot isolation in the database: RLS scopes rows to the user's active depot, uniqueness and sale numbering are per depot, and triggers reject links to rows from another depot — so no client code path can mix depots.
-- Print thermal documents through a hidden same-tab iframe, unmount the receipt dialog instantly (no exit animation) and start printing only after the new-sale screen has painted, because the browser print dialog freezes the page and Edge silent printing may never fire afterprint.
-- Print all thermal documents with shared scoped receipt styles and shared identity builders; freeze rendered sale receipts and render reports as wrapping HTML rather than padded monospace text, so every document preserves its data within the same physical paper width.
+- Print all thermal documents with shared scoped receipt styles and identity builders; render receipts frozen and reports as wrapping HTML, and print via a hidden same-tab iframe started only after the new-sale screen has painted, because the print dialog freezes the page and Edge silent printing may never fire afterprint.
 - Audit every operational table through the generic `tg_auditoria` trigger and privileged server actions through the `registrar_auditoria` RPC; the trigger skips updates that only change control fields (`updated_at`, `deposito_ativo_id`) so automatic profile writes never flood the audit log.
-- Resolve a login identifier to a choice instead of a block: when one phone number matches several registrations the caller returns the candidates and the UI asks which one is the user, because blocking here locks people out of their own accounts.
 - Derive a client's depot list from the client records matching their profile CPF plus the phone numbers of those records, and persist the links before listing, so a person registered in several depots always sees every one of them (and the distances) without re-registering.
 - Change the user's own password through the browser Supabase client (`auth.updateUser`) and let the server function only validate strength, clear `must_change_password` and audit; admin-API password updates revoke the session and throw the user back to the login screen.
 - Drive the customer app's order-entry buttons from the per-depot `tags` table (seeded by an insert trigger with the two default temperature tags): each enabled tag renders as a button and its `modo_preco` ("deposito" or "loja") decides which product price is charged, so new buttons never require code changes.
@@ -30,3 +28,4 @@
 - Send alerts via `/push-sw.js`; resolve missing customer links from current identifiers after delivery RLS, then verify customer role and depot membership so legacy customers receive push safely.
 - Store only the latest active-delivery GPS behind RLS; assigned couriers use authenticated RPCs, public reads require expiring opaque tokens, and Realtime sends data-free doorbells. GPS is foreground-only with a stale cutoff and best-effort wake lock.
 - Recheck push authorization on customer entry, navigation and foreground return; only hide activation after successful subscription persistence, and request browser permission only from a user gesture.
+- Keep couriers (cargo Entregador) inside the customer app: they land on /portal with a "Minhas entregas" item (/portal/entregas), every staff path redirects back to the app, and the staff dashboard never renders for them; courier alerts and push links must point to /portal/entregas.

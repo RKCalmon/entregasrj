@@ -138,7 +138,7 @@ function PortalLayout() {
       </header>
 
       <main className="flex-1 p-4 max-w-2xl w-full mx-auto">
-        <div className="mb-3"><AtivarAvisosPush /></div>
+        {!isEntregador && <div className="mb-3"><AtivarAvisosPush /></div>}
         <Outlet />
       </main>
     </div>
