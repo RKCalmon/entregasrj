@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
+import { buscarFuncionarioDoUsuario } from "@/lib/meu-funcionario";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCPF, formatPhone } from "@/lib/validators";
 import { BackToPortal } from "@/components/BackToPortal";
@@ -42,7 +43,17 @@ function MeusDados() {
     queryFn: () => user ? buscarClienteDoUsuario(user.id, user.email, "*", depositoId) : null,
   });
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">Carregando...</p>;
+  // Quem não é cliente (ex.: entregador) tem o cadastro na equipe.
+  const { data: funcionario, isLoading: carregandoFuncionario } = useQuery({
+    queryKey: ["meu-funcionario", user?.id, depositoId],
+    enabled: !!user?.id && !!depositoId && !isLoading && !cliente?.id,
+    queryFn: () => user ? buscarFuncionarioDoUsuario(user.id, user.email, depositoId) : null,
+  });
+
+  if (isLoading || (!cliente?.id && carregandoFuncionario)) {
+    return <p className="text-sm text-muted-foreground">Carregando...</p>;
+  }
+  if (!cliente?.id && funcionario?.id) return <DadosFuncionario f={funcionario} />;
   if (!cliente?.id) return <p className="text-sm text-muted-foreground">Cadastro não encontrado. Procure o atendente.</p>;
 
   const c: any = cliente;
@@ -129,6 +140,30 @@ function Linha({ label, value }: { label: string; value: string }) {
     <div>
       <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className="font-medium break-words">{value}</p>
+    </div>
+  );
+}
+
+/** Cadastro da equipe (ex.: entregador) no portal: somente leitura. */
+function DadosFuncionario({ f }: { f: any }) {
+  const cargo = f.cargos?.nome || "—";
+  return (
+    <div className="space-y-4">
+      <h1 className="text-xl font-bold">Meus dados</h1>
+      <BackToPortal />
+      <Card>
+        <CardHeader><CardTitle className="text-base">Informações</CardTitle></CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <Linha label="Nome" value={f.nome || "—"} />
+          <Linha label="Função" value={cargo} />
+          <Linha label="CPF" value={f.cpf ? formatCPF(f.cpf) : "—"} />
+          <Linha label="Telefone" value={f.telefone ? formatPhone(f.telefone) : "—"} />
+          <Linha label="WhatsApp" value={f.whatsapp ? formatPhone(f.whatsapp) : "—"} />
+        </CardContent>
+      </Card>
+      <p className="text-xs text-muted-foreground">
+        Para alterar seus dados, procure o gerente ou o diretor do depósito.
+      </p>
     </div>
   );
 }
