@@ -145,6 +145,10 @@ function Linha({ label, value }: { label: string; value: string }) {
 }
 
 /** Cadastro da equipe (ex.: entregador) no portal: somente leitura. */
+function enderecoFuncionario(f: any): string {
+  return [f.logradouro, f.numero, f.complemento, f.bairro, f.cidade, f.uf]
+    .filter(Boolean).join(", ");
+}
 function DadosFuncionario({ f }: { f: any }) {
   const cargo = f.cargos?.nome || "—";
   return (
@@ -159,6 +163,7 @@ function DadosFuncionario({ f }: { f: any }) {
           <Linha label="CPF" value={f.cpf ? formatCPF(f.cpf) : "—"} />
           <Linha label="Telefone" value={f.telefone ? formatPhone(f.telefone) : "—"} />
           <Linha label="WhatsApp" value={f.whatsapp ? formatPhone(f.whatsapp) : "—"} />
+          <Linha label="Endereço" value={enderecoFuncionario(f) || "—"} />
         </CardContent>
       </Card>
       <p className="text-xs text-muted-foreground">

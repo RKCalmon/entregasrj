@@ -64,6 +64,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         tags: [],
         taxaEntrega: 0,
         distanciaMaximaKm: 0,
+        faixasEntrega: [],
         enderecoDeposito: null,
       };
     }
@@ -88,7 +89,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         .order("nome"),
       supabaseAdmin
         .from("empresa_config")
-        .select("taxa_entrega_padrao, distancia_maxima_km, cep, logradouro, numero, bairro, cidade, uf")
+        .select("taxa_entrega_padrao, distancia_maxima_km, faixa_1_km, faixa_1_taxa, faixa_2_km, faixa_2_taxa, faixa_3_km, faixa_3_taxa, cep, logradouro, numero, bairro, cidade, uf")
         .eq("deposito_id", deposito.id)
         .maybeSingle(),
       supabaseAdmin
@@ -141,6 +142,11 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
       }>,
       taxaEntrega: Number(empData.taxa_entrega_padrao ?? 0),
       distanciaMaximaKm: Number(empData.distancia_maxima_km ?? 0),
+      // Faixas de taxa por distância: até faixa_1_km cobra faixa_1_taxa, etc.
+      // Distância maior que a última faixa informada fica fora da área de entrega.
+      faixasEntrega: [1, 2, 3]
+        .map((i) => ({ km: Number(empData[`faixa_${i}_km`] ?? 0), taxa: Number(empData[`faixa_${i}_taxa`] ?? 0) }))
+        .filter((f) => f.km > 0),
       enderecoDeposito: {
         cep: empData.cep ?? null,
         logradouro: empData.logradouro ?? null,

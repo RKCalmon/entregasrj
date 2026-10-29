@@ -197,6 +197,13 @@
       "when": 1793236881841,
       "tag": "0027_realtime_operational_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1793242614615,
+      "tag": "0028_faixas_taxa_entrega",
+      "breakpoints": true
     }
   ]
 }

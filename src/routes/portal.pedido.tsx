@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { buscarFuncionarioDoUsuario } from "@/lib/meu-funcionario";
 import { limparDepositoSelecionado, getDepositoSelecionado, subscribeDeposito } from "@/hooks/depositoStore";
 import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
@@ -234,6 +235,10 @@ function FazerPedido() {
   );
   const taxaEntrega = Number(dadosPublicos?.taxaEntrega ?? 0);
   const distanciaMaximaKm = Number(dadosPublicos?.distanciaMaximaKm ?? 0);
+  // Faixas de taxa por distância configuradas no depósito (Entregas → Taxa de entrega por distância).
+  const faixasEntrega: Array<{ km: number; taxa: number }> =
+    ((dadosPublicos as any)?.faixasEntrega ?? []) as Array<{ km: number; taxa: number }>;
+  const usaFaixas = faixasEntrega.length > 0;
   const enderecoDeposito = dadosPublicos?.enderecoDeposito ?? null;
   const [foraAreaOpen, setForaAreaOpen] = useState(false);
 
@@ -263,6 +268,9 @@ function FazerPedido() {
           .limit(1).maybeSingle();
         if (c) return { ...(c as any), cpf: null };
       }
+      // Quem não é cliente (ex.: entregador) usa o endereço do cadastro da equipe.
+      const funcionario = await buscarFuncionarioDoUsuario(user!.id, user!.email);
+      if (funcionario?.id) return { ...(funcionario as any), id: undefined, cpf: null, pode_pedir_app: true };
       return prof ? { nome: prof.nome, cpf: prof.cpf } : null;
     },
   });
@@ -304,6 +312,33 @@ function FazerPedido() {
     }
     return list;
   }, [clienteInfo, enderecosExtras]);
+
+  // Avalia cada endereço do diálogo: taxa da faixa correspondente ou fora da área.
+  const [avaliacoes, setAvaliacoes] = useState<Record<string, { taxa: number; fora: boolean }>>({});
+  useEffect(() => {
+    if (!addrOpen) return;
+    let ativo = true;
+    (async () => {
+      for (let idx = 0; idx < enderecosDisponiveis.length; idx++) {
+        const e = enderecosDisponiveis[idx];
+        const key = e.id ?? `principal-${idx}`;
+        if (avaliacoes[key]) continue;
+        let resultado = { taxa: taxaEntrega, fora: false };
+        if (usaFaixas && enderecoDeposito?.logradouro && e.logradouro) {
+          const dist = await calcularDistanciaKm(enderecoDeposito, {
+            cep: e.cep, logradouro: e.logradouro, numero: e.numero, bairro: e.bairro, cidade: e.cidade, uf: e.uf,
+          });
+          if (dist !== null) {
+            const faixa = faixasEntrega.find((f) => dist <= f.km);
+            resultado = faixa ? { taxa: faixa.taxa, fora: false } : { taxa: 0, fora: true };
+          }
+        }
+        if (ativo) setAvaliacoes((prev) => ({ ...prev, [key]: resultado }));
+      }
+    })();
+    return () => { ativo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addrOpen, enderecosDisponiveis]);
 
   // Distância entre o cliente e cada depósito disponível
   const { distancias, carregando: carregandoDist, usouGeolocalizacao } = useDistanciasDepositos(
@@ -393,7 +428,7 @@ function FazerPedido() {
   }
 
   // Envia o pedido para pedidos_app + notificacoes (requer usuário autenticado)
-  async function enviarPedidoAutenticado(endereco: EnderecoEntrega) {
+  async function enviarPedidoAutenticado(endereco: EnderecoEntrega, taxaPreCalculada?: number) {
     const disponibilidade = await conferirDisponibilidade();
     if (!podeReceberEntregas(disponibilidade.data === true)) throw new Error(MENSAGEM_ENTREGAS_PAUSADAS);
     if (Object.keys(cart).length === 0) throw new Error("Seu carrinho está vazio.");
@@ -425,17 +460,28 @@ function FazerPedido() {
       }
     }
 
-    // Verifica distância entre depósito e o endereço escolhido
-    if (distanciaMaximaKm > 0 && enderecoDeposito?.logradouro && endereco.logradouro) {
+    // Distância entre depósito e o endereço escolhido: define a taxa (faixas) e a área atendida.
+    let taxaPedido = taxaPreCalculada ?? taxaEntrega;
+    if (enderecoDeposito?.logradouro && endereco.logradouro && (usaFaixas || distanciaMaximaKm > 0)) {
       const dist = await calcularDistanciaKm(enderecoDeposito, {
         cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
         bairro: endereco.bairro, cidade: endereco.cidade, uf: endereco.uf,
       });
-      if (dist !== null && dist > distanciaMaximaKm) {
-        setForaAreaOpen(true);
-        throw new ForaDaAreaError();
+      if (dist !== null) {
+        if (usaFaixas) {
+          const faixa = faixasEntrega.find((f) => dist <= f.km);
+          if (!faixa) {
+            setForaAreaOpen(true);
+            throw new ForaDaAreaError();
+          }
+          if (taxaPreCalculada == null) taxaPedido = faixa.taxa;
+        } else if (dist > distanciaMaximaKm) {
+          setForaAreaOpen(true);
+          throw new ForaDaAreaError();
+        }
       }
     }
+    const totalPedido = subtotal + Number(taxaPedido || 0);
 
     const itensJson = Object.values(cart).map((it) => ({
       produto_id: it.id, descricao: it.descricao, unidade: it.unidade, quantidade: it.qtd, preco: it.preco,
@@ -445,7 +491,7 @@ function FazerPedido() {
       cliente_cep: endereco.cep, cliente_logradouro: endereco.logradouro, cliente_numero: endereco.numero,
       cliente_complemento: endereco.complemento, cliente_bairro: endereco.bairro, cliente_cidade: endereco.cidade,
       cliente_uf: endereco.uf, cliente_ponto_referencia: endereco.ponto_referencia,
-      itens: itensJson, total, taxa_entrega: Number(taxaEntrega || 0), status: "pendente",
+      itens: itensJson, total: totalPedido, taxa_entrega: Number(taxaPedido || 0), status: "pendente",
       forma_pagamento: formaPagto, troco_para: troco,
       ...(depositoAtual?.id ? { deposito_id: depositoAtual.id } : {}),
     } as any);
@@ -455,18 +501,18 @@ function FazerPedido() {
       : "";
     await supabase.from("notificacoes").insert({
       tipo: "novo_pedido_app", titulo: "Novo pedido pelo App",
-      mensagem: `${ci.nome ?? "Cliente"} enviou um pedido de ${fmt(total)} (${formaPagto.toUpperCase()}${trocoMsg}).`,
+      mensagem: `${ci.nome ?? "Cliente"} enviou um pedido de ${fmt(totalPedido)} (${formaPagto.toUpperCase()}${trocoMsg}).`,
       ...(depositoAtual?.id ? { deposito_id: depositoAtual.id } : {}),
     } as any);
   }
 
   const submittingRef = useRef(false);
   const enviarMut = useMutation({
-    mutationFn: async (endereco: EnderecoEntrega) => {
+    mutationFn: async ({ endereco, taxa }: { endereco: EnderecoEntrega; taxa?: number }) => {
       if (submittingRef.current) throw new Error("Já enviando...");
       submittingRef.current = true;
       try {
-        await enviarPedidoAutenticado(endereco);
+        await enviarPedidoAutenticado(endereco, taxa);
       } finally {
         setTimeout(() => { submittingRef.current = false; }, 1500);
       }
@@ -549,12 +595,22 @@ function FazerPedido() {
   }
 
   async function salvarNovoEnderecoEEnviar() {
-    if (!clienteId) { toast.error("Cadastro do cliente não localizado."); return; }
     const req = (v: string) => v && v.trim().length > 0;
     if (!req(novoEnd.cep) || !req(novoEnd.logradouro) || !req(novoEnd.numero) ||
         !req(novoEnd.bairro) || !req(novoEnd.cidade) || !req(novoEnd.uf) ||
         !req(novoEnd.ponto_referencia)) {
       toast.error("Preencha todos os campos do endereço, incluindo o ponto de referência.");
+      return;
+    }
+    // Quem não é cliente (ex.: entregador) envia o pedido com o endereço informado,
+    // sem salvar na lista de endereços do cliente.
+    if (!clienteId) {
+      enviarMut.mutate({ endereco: {
+        rotulo: novoEnd.rotulo || null,
+        cep: onlyDigits(novoEnd.cep), logradouro: novoEnd.logradouro, numero: novoEnd.numero,
+        complemento: novoEnd.complemento || null, bairro: novoEnd.bairro,
+        cidade: novoEnd.cidade, uf: novoEnd.uf, ponto_referencia: novoEnd.ponto_referencia,
+      } });
       return;
     }
     setSalvandoEndereco(true);
@@ -574,12 +630,12 @@ function FazerPedido() {
       if (error) throw new Error(error.message);
       await refetchEnderecos();
       const salvo = data as any;
-      enviarMut.mutate({
+      enviarMut.mutate({ endereco: {
         id: salvo.id, rotulo: salvo.rotulo,
         cep: salvo.cep, logradouro: salvo.logradouro, numero: salvo.numero,
         complemento: salvo.complemento, bairro: salvo.bairro, cidade: salvo.cidade,
         uf: salvo.uf, ponto_referencia: salvo.ponto_referencia,
-      });
+      } });
     } catch (err: any) {
       toast.error(err?.message ?? "Não foi possível salvar o endereço.");
     } finally {
@@ -1267,8 +1323,10 @@ function FazerPedido() {
                     Confirme onde deseja receber o pedido:
                   </p>
                 )}
-                {enderecosDisponiveis.map((e, idx) => (
-                  <Card key={e.id ?? `principal-${idx}`}>
+                {enderecosDisponiveis.map((e, idx) => {
+                  const key = e.id ?? `principal-${idx}`;
+                  const aval = avaliacoes[key];
+                  return <Card key={key}>
                     <CardContent className="p-3 space-y-2">
                       <div className="flex items-start gap-2">
                         <MapPin className="h-4 w-4 mt-0.5 text-primary shrink-0" />
@@ -1279,16 +1337,19 @@ function FazerPedido() {
                           {e.ponto_referencia && <p className="text-xs text-muted-foreground">Ref: {e.ponto_referencia}</p>}
                         </div>
                       </div>
+                      {usaFaixas && !aval && <p className="text-xs text-muted-foreground">Calculando taxa de entrega...</p>}
+                      {usaFaixas && aval?.fora && <p className="text-sm font-semibold text-destructive">Seu endereço está fora da área de entrega.</p>}
+                      {usaFaixas && aval && !aval.fora && <p className="text-sm">Taxa de entrega: <strong>{fmt(aval.taxa)}</strong></p>}
                       <Button
                         className="w-full"
-                        disabled={enviarMut.isPending}
-                        onClick={() => enviarMut.mutate(e)}
+                        disabled={enviarMut.isPending || (usaFaixas && (!aval || aval.fora))}
+                        onClick={() => enviarMut.mutate({ endereco: e, taxa: aval && !aval.fora ? aval.taxa : undefined })}
                       >
                         Confirmar endereço
                       </Button>
                     </CardContent>
-                  </Card>
-                ))}
+                  </Card>;
+                })}
                 <Button
                   variant="outline"
                   className="w-full"

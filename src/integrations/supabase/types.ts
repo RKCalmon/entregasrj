@@ -756,6 +756,12 @@ export type Database = {
           distancia_maxima_km: number
           email: string | null
           entregas_habilitadas: boolean
+          faixa_1_km: number | null
+          faixa_1_taxa: number | null
+          faixa_2_km: number | null
+          faixa_2_taxa: number | null
+          faixa_3_km: number | null
+          faixa_3_taxa: number | null
           inscricao_estadual: string | null
           logo_url: string | null
           logradouro: string | null
@@ -785,6 +791,12 @@ export type Database = {
           distancia_maxima_km?: number
           email?: string | null
           entregas_habilitadas?: boolean
+          faixa_1_km?: number | null
+          faixa_1_taxa?: number | null
+          faixa_2_km?: number | null
+          faixa_2_taxa?: number | null
+          faixa_3_km?: number | null
+          faixa_3_taxa?: number | null
           inscricao_estadual?: string | null
           logo_url?: string | null
           logradouro?: string | null
@@ -814,6 +826,12 @@ export type Database = {
           distancia_maxima_km?: number
           email?: string | null
           entregas_habilitadas?: boolean
+          faixa_1_km?: number | null
+          faixa_1_taxa?: number | null
+          faixa_2_km?: number | null
+          faixa_2_taxa?: number | null
+          faixa_3_km?: number | null
+          faixa_3_taxa?: number | null
           inscricao_estadual?: string | null
           logo_url?: string | null
           logradouro?: string | null

@@ -4,10 +4,12 @@ import { forwardRef, useEffect, useState } from "react";
 interface Props {
   value: number | string;
   onChange: (value: number) => void;
+  onBlur?: () => void;
   disabled?: boolean;
   placeholder?: string;
   className?: string;
   id?: string;
+  "aria-label"?: string;
 }
 
 const formatBRL = (n: number) =>
@@ -19,7 +21,7 @@ const formatBRL = (n: number) =>
  * seja imediatamente substituído pela digitação do usuário.
  */
 export const CurrencyInput = forwardRef<HTMLInputElement, Props>(function CurrencyInput(
-  { value, onChange, disabled, placeholder, className, id },
+  { value, onChange, onBlur, disabled, placeholder, className, id, ...rest },
   ref,
 ) {
   const numeric = typeof value === "number" ? value : Number(value || 0);
@@ -37,6 +39,7 @@ export const CurrencyInput = forwardRef<HTMLInputElement, Props>(function Curren
       inputMode="decimal"
       disabled={disabled}
       placeholder={placeholder ?? "R$ 0,00"}
+      {...rest}
       className={className}
       value={text}
       onFocus={(e) => e.target.select()}
@@ -49,7 +52,7 @@ export const CurrencyInput = forwardRef<HTMLInputElement, Props>(function Curren
         setText(formatBRL(n));
         onChange(n);
       }}
-      onBlur={() => setText(formatBRL(numeric || 0))}
+      onBlur={() => { setText(formatBRL(numeric || 0)); onBlur?.(); }}
     />
   );
 });
