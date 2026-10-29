@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Menu, User, ShoppingBag, Wallet, LogOut, Home, ShoppingCart, Warehouse, Check } from "lucide-react";
+import { Menu, User, ShoppingBag, Wallet, LogOut, Home, ShoppingCart, Warehouse, Check, Truck } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,6 +10,7 @@ import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useClienteContaPortal } from "@/hooks/useClienteContaPortal";
 import { fiadoAutorizado } from "@/lib/fiado.shared";
 import { AtivarAvisosPush } from "@/components/AtivarAvisosPush";
+import { EntregadorNotifier } from "@/components/EntregadorNotifier";
 
 
 export const Route = createFileRoute("/_authenticated/portal")({
@@ -41,11 +42,14 @@ function PortalLayout() {
   const podeApp = clienteInfo?.pode_pedir_app ?? true;
 
 
+  const isEntregador = (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador");
+
   const items = [
     { to: "/portal", label: "Início", icon: Home, exact: true },
     ...(podeApp ? [{ to: "/portal/pedido", search: deposito?.slug ? { d: deposito.slug } : undefined, label: "Fazer pedido", icon: ShoppingCart }] : []),
     { to: "/portal/dados", label: "Meus dados", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", icon: ShoppingBag },
+    ...(isEntregador ? [{ to: "/portal/entregas", label: "Minhas entregas", icon: Truck }] : []),
     ...(fiadoAutorizado(clienteInfo) ? [{ to: "/portal/conta", label: "Minha conta", icon: Wallet }] : []),
   ];
 
@@ -60,6 +64,7 @@ function PortalLayout() {
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
+      {isEntregador && <EntregadorNotifier />}
       <header className="h-14 flex items-center justify-between border-b bg-card sticky top-0 z-10 px-3">
         <Link to="/portal" className="flex items-center gap-2 min-w-0 hover:opacity-80 transition-opacity">
           {deposito?.logo_url || empresa?.logo_url ? (

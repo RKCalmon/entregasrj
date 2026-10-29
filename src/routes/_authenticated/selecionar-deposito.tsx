@@ -32,6 +32,11 @@ function SelecionarDeposito() {
   // Cliente cadastrado sem CPF entra com o celular (conta tel<celular>@gestao.local)
   const celular = (profile?.email ?? "").match(/^tel(\d+)@/)?.[1] ?? "";
   const isCliente = (profile?.roles ?? []).includes("cliente");
+  // Cliente e entregador voltam ao app; a equipe vai ao painel.
+  const destinoAposEscolha =
+    isCliente || (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador")
+      ? "/portal"
+      : "/";
 
   // Endereço do cliente (para medir a distância até cada depósito)
   const { data: cliente } = useQuery({
@@ -101,13 +106,13 @@ function SelecionarDeposito() {
 
   useEffect(() => {
     if (!isLoading && depositoId && depositos.length === 1) {
-      navigate({ to: "/", replace: true });
+      navigate({ to: destinoAposEscolha, replace: true });
     }
   }, [isLoading, depositoId, depositos.length, navigate]);
 
   function escolher(id: string) {
     trocar(id);
-    navigate({ to: "/", replace: true });
+    navigate({ to: destinoAposEscolha, replace: true });
   }
 
   return (
@@ -118,7 +123,7 @@ function SelecionarDeposito() {
             variant="ghost"
             size="sm"
             className="-ml-2 mb-1 text-muted-foreground"
-            onClick={() => navigate({ to: "/", replace: true })}
+            onClick={() => navigate({ to: destinoAposEscolha, replace: true })}
           >
             <ArrowLeft className="h-4 w-4 mr-2" />
             Voltar

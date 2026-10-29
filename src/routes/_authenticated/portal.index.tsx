@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Card, CardContent } from "@/components/ui/card";
-import { User, ShoppingBag, Wallet, KeyRound, MessageCircle, ShoppingCart, ArrowLeftRight } from "lucide-react";
+import { User, ShoppingBag, Wallet, KeyRound, MessageCircle, ShoppingCart, ArrowLeftRight, Truck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
@@ -46,10 +46,13 @@ function PortalHome() {
     ? `https://wa.me/${whatsappEmpresa.startsWith("55") ? whatsappEmpresa : "55" + whatsappEmpresa}?text=${msg}`
     : null;
 
+  const isEntregador = (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador");
+
   const cards: Array<{ to?: string; search?: { d: string }; href?: string; label: string; desc: string; icon: any }> = [
     ...(podeApp ? [{ to: "/portal/pedido", search: deposito?.slug ? { d: deposito.slug } : undefined, label: "Fazer pedido", desc: "Monte seu pedido e envie pelo sistema.", icon: ShoppingCart }] : []),
     { to: "/portal/dados", label: "Meus dados", desc: "Veja suas informações de cadastro.", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", desc: "Acompanhe o histórico de pedidos.", icon: ShoppingBag },
+    ...(isEntregador ? [{ to: "/portal/entregas", label: "Minhas entregas", desc: "Entregas atribuídas a você.", icon: Truck }] : []),
     ...(fiadoAutorizado(clienteInfo) ? [{ to: "/portal/conta", label: "Minha conta", desc: "Extrato de compras e pagamentos.", icon: Wallet }] : []),
     { to: "/trocar-senha", label: "Alterar a senha", desc: "Troque sua senha de acesso.", icon: KeyRound },
     ...(depositos.length > 1

@@ -36,6 +36,9 @@ function AuthenticatedLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const isCliente = (profile?.roles ?? []).includes("cliente");
+  // O entregador usa o app do cliente (com "Minhas entregas") e não
+  // tem acesso ao painel da equipe.
+  const isEntregador = (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador");
   useRealtimeSync();
   const blocked = useSystemBlocked();
   const { precisaSelecionar } = useDepositoAtual();
@@ -62,11 +65,25 @@ function AuthenticatedLayout() {
       navigate({ to: "/portal", replace: true });
       return;
     }
-    if (blocked && BLOCKED_PATHS.some((p) => location.pathname.startsWith(p))) {
+    // O entregador não tem acesso ao painel da equipe: volta ao app.
+    if (
+      isEntregador &&
+      !location.pathname.startsWith("/portal") &&
+      location.pathname !== "/trocar-senha" &&
+      location.pathname !== "/selecionar-deposito"
+    ) {
+      navigate(
+        location.pathname === "/minhas-entregas"
+          ? { to: "/portal/entregas", replace: true }
+          : { to: "/portal", replace: true },
+      );
+      return;
+    }
+    if (blocked && !isEntregador && BLOCKED_PATHS.some((p) => location.pathname.startsWith(p))) {
       toast.error("Sistema bloqueado. Acesso indisponível.");
       navigate({ to: "/", replace: true });
     }
-  }, [profile?.must_change_password, isCliente, location.pathname, navigate, blocked, precisaSelecionar]);
+  }, [profile?.must_change_password, isCliente, isEntregador, location.pathname, navigate, blocked, precisaSelecionar]);
 
   // Enquanto o perfil carrega, não renderiza o layout da equipe —
   // evita que o cliente veja a tela da equipe piscando antes da dele.
@@ -103,11 +120,34 @@ function AuthenticatedLayout() {
     );
   }
 
+  // O entregador nunca vê o layout da equipe: enquanto o redirecionamento
+  // para o app acontece, mostra "Carregando...".
+  if (isEntregador) {
+    const caminhoApp =
+      location.pathname.startsWith("/portal") ||
+      location.pathname === "/trocar-senha" ||
+      location.pathname === "/selecionar-deposito";
+    if (!caminhoApp) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-background">
+          <SystemBlockGate />
+          <p className="text-sm text-muted-foreground">Carregando...</p>
+        </div>
+      );
+    }
+    return (
+      <>
+        <SystemBlockGate />
+        <Outlet />
+      </>
+    );
+  }
+
   return (
     <SidebarProvider defaultOpen={true}>
       <SystemBlockGate />
-      {!isCliente && <NovoClienteNotifier />}
-      {!isCliente && <NovoPedidoAppNotifier />}
+      {!isCliente && !isEntregador && <NovoClienteNotifier />}
+      {!isCliente && !isEntregador && <NovoPedidoAppNotifier />}
       <div className="min-h-screen flex w-full bg-background">
         <AppSidebar />
         <div className="flex-1 flex flex-col min-w-0">

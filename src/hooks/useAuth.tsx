@@ -98,8 +98,9 @@ export function useAuth() {
   const isAdminOrManager = (profile?.roles ?? []).some((r) => r === "admin" || r === "manager");
   const isCaixa = (profile?.cargo_nome ?? "").toLowerCase() === "caixa";
   const canRegister = isAdminOrManager || isCaixa;
+  const isEntregador = (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador");
   const cpfDigits = (profile?.cpf ?? "").replace(/\D/g, "");
   const isMaster = cpfDigits === "12553244738";
 
-  return { session, user, profile, loading, isAdminOrManager, isCaixa, canRegister, isMaster, refetchProfile };
+  return { session, user, profile, loading, isAdminOrManager, isCaixa, canRegister, isMaster, isEntregador, refetchProfile };
 }

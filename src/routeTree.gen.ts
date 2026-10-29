@@ -38,6 +38,7 @@ import { Route as RastrearTokenRouteImport } from './routes/rastrear.$token'
 import { Route as AuthenticatedPortalIndexRouteImport } from './routes/_authenticated/portal.index'
 import { Route as AuthenticatedPortalContaRouteImport } from './routes/_authenticated/portal.conta'
 import { Route as AuthenticatedPortalDadosRouteImport } from './routes/_authenticated/portal.dados'
+import { Route as AuthenticatedPortalEntregasRouteImport } from './routes/_authenticated/portal.entregas'
 import { Route as AuthenticatedPortalPedidosRouteImport } from './routes/_authenticated/portal.pedidos'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
@@ -192,6 +193,12 @@ const AuthenticatedPortalDadosRoute =
     path: '/dados',
     getParentRoute: () => AuthenticatedPortalRoute,
   } as any)
+const AuthenticatedPortalEntregasRoute =
+  AuthenticatedPortalEntregasRouteImport.update({
+    id: '/entregas',
+    path: '/entregas',
+    getParentRoute: () => AuthenticatedPortalRoute,
+  } as any)
 const AuthenticatedPortalPedidosRoute =
   AuthenticatedPortalPedidosRouteImport.update({
     id: '/pedidos',
@@ -227,6 +234,7 @@ export interface FileRoutesByFullPath {
   '/rastrear/$token': typeof RastrearTokenRoute
   '/portal/conta': typeof AuthenticatedPortalContaRoute
   '/portal/dados': typeof AuthenticatedPortalDadosRoute
+  '/portal/entregas': typeof AuthenticatedPortalEntregasRoute
   '/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
   '/portal/': typeof AuthenticatedPortalIndexRoute
 }
@@ -257,6 +265,7 @@ export interface FileRoutesByTo {
   '/': typeof AuthenticatedIndexRoute
   '/portal/conta': typeof AuthenticatedPortalContaRoute
   '/portal/dados': typeof AuthenticatedPortalDadosRoute
+  '/portal/entregas': typeof AuthenticatedPortalEntregasRoute
   '/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
   '/portal': typeof AuthenticatedPortalIndexRoute
 }
@@ -290,6 +299,7 @@ export interface FileRoutesById {
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/portal/conta': typeof AuthenticatedPortalContaRoute
   '/_authenticated/portal/dados': typeof AuthenticatedPortalDadosRoute
+  '/_authenticated/portal/entregas': typeof AuthenticatedPortalEntregasRoute
   '/_authenticated/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
   '/_authenticated/portal/': typeof AuthenticatedPortalIndexRoute
 }
@@ -323,6 +333,7 @@ export interface FileRouteTypes {
     | '/rastrear/$token'
     | '/portal/conta'
     | '/portal/dados'
+    | '/portal/entregas'
     | '/portal/pedidos'
     | '/portal/'
   fileRoutesByTo: FileRoutesByTo
@@ -353,6 +364,7 @@ export interface FileRouteTypes {
     | '/'
     | '/portal/conta'
     | '/portal/dados'
+    | '/portal/entregas'
     | '/portal/pedidos'
     | '/portal'
   id:
@@ -385,6 +397,7 @@ export interface FileRouteTypes {
     | '/_authenticated/'
     | '/_authenticated/portal/conta'
     | '/_authenticated/portal/dados'
+    | '/_authenticated/portal/entregas'
     | '/_authenticated/portal/pedidos'
     | '/_authenticated/portal/'
   fileRoutesById: FileRoutesById
@@ -602,6 +615,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPortalDadosRouteImport
       parentRoute: typeof AuthenticatedPortalRoute
     }
+    '/_authenticated/portal/entregas': {
+      id: '/_authenticated/portal/entregas'
+      path: '/entregas'
+      fullPath: '/portal/entregas'
+      preLoaderRoute: typeof AuthenticatedPortalEntregasRouteImport
+      parentRoute: typeof AuthenticatedPortalRoute
+    }
     '/_authenticated/portal/pedidos': {
       id: '/_authenticated/portal/pedidos'
       path: '/pedidos'
@@ -615,6 +635,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedPortalRouteChildren {
   AuthenticatedPortalContaRoute: typeof AuthenticatedPortalContaRoute
   AuthenticatedPortalDadosRoute: typeof AuthenticatedPortalDadosRoute
+  AuthenticatedPortalEntregasRoute: typeof AuthenticatedPortalEntregasRoute
   AuthenticatedPortalPedidosRoute: typeof AuthenticatedPortalPedidosRoute
   AuthenticatedPortalIndexRoute: typeof AuthenticatedPortalIndexRoute
 }
@@ -622,6 +643,7 @@ interface AuthenticatedPortalRouteChildren {
 const AuthenticatedPortalRouteChildren: AuthenticatedPortalRouteChildren = {
   AuthenticatedPortalContaRoute: AuthenticatedPortalContaRoute,
   AuthenticatedPortalDadosRoute: AuthenticatedPortalDadosRoute,
+  AuthenticatedPortalEntregasRoute: AuthenticatedPortalEntregasRoute,
   AuthenticatedPortalPedidosRoute: AuthenticatedPortalPedidosRoute,
   AuthenticatedPortalIndexRoute: AuthenticatedPortalIndexRoute,
 }
