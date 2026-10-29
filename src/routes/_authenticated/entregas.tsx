@@ -390,7 +390,7 @@ function EntregasPage() {
               {faixas.map((f, i) => (
                 <div key={i} className="flex flex-nowrap items-center gap-1.5">
                   <Label className="text-sm whitespace-nowrap shrink-0">Até</Label>
-                  <div className="w-14 shrink-0">
+                  <div className="w-20 shrink-0">
                     <Input
                       type="number"
                       min={0}
