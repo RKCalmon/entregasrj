@@ -12,5 +12,5 @@ export function TrackingButton({ entregaId }: { entregaId: string }) {
   }, refetchInterval: 10_000 });
   if (isLoading) return <p className="text-sm text-muted-foreground">Carregando rastreamento...</p>;
   if (!data?.ativo || Date.parse(data.expira_em) <= Date.now()) return <p className="text-sm text-muted-foreground">Entrega não rastreavel</p>;
-  return <Button asChild className="min-h-11"><a href={trackingUrl(data.token)}><MapPin className="h-4 w-4" />Acompanhe sua entrega</a></Button>;
+  return <Button asChild className="min-h-11"><a href={trackingUrl(data.token, typeof window === "undefined" ? undefined : window.location.origin)}><MapPin className="h-4 w-4" />Acompanhe sua entrega</a></Button>;
 }
