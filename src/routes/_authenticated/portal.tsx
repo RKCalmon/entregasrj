@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Menu, User, ShoppingBag, Wallet, LogOut, Home, ShoppingCart, Warehouse, Check } from "lucide-react";
+import { Menu, User, ShoppingBag, Wallet, LogOut, Home, ShoppingCart, Warehouse, Check, Truck } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -41,11 +41,14 @@ function PortalLayout() {
   const podeApp = clienteInfo?.pode_pedir_app ?? true;
 
 
+  const isEntregador = (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador");
+
   const items = [
     { to: "/portal", label: "Início", icon: Home, exact: true },
     ...(podeApp ? [{ to: "/portal/pedido", search: deposito?.slug ? { d: deposito.slug } : undefined, label: "Fazer pedido", icon: ShoppingCart }] : []),
     { to: "/portal/dados", label: "Meus dados", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", icon: ShoppingBag },
+    ...(isEntregador ? [{ to: "/portal/entregas", label: "Minhas entregas", icon: Truck }] : []),
     ...(fiadoAutorizado(clienteInfo) ? [{ to: "/portal/conta", label: "Minha conta", icon: Wallet }] : []),
   ];
 
