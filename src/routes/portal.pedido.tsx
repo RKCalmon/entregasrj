@@ -918,11 +918,11 @@ function FazerPedido() {
           <Link to="/portal"><Button variant="outline" className="w-full"><ArrowLeft className="h-4 w-4 mr-2" /> Voltar ao início</Button></Link>
         ) : null}
 
-        {tagAtual === null ? (
+        {tagAtual === null && view.kind !== "carrinho" ? (
           <>
             <div className="mt-4">
               <h1 className="text-xl font-bold text-center">Fazer pedido</h1>
-              <div className="flex justify-end mt-1">
+              <div className="flex justify-center mt-1">
                 <Button size="sm" variant="ghost" className="text-lg" onClick={() => setView({ kind: "carrinho" })}>
                   <ShoppingCart className="mr-1.5" style={{ width: 22, height: 22 }} /> ver carrinho
                   {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
@@ -946,24 +946,30 @@ function FazerPedido() {
           </>
         ) : (
         <>
-        <NavBar />
+        {tagAtual && <NavBar />}
 
-        <h1 className="text-xl font-bold truncate">Fazer pedido</h1>
-        <div className="-mt-1 flex items-center justify-between gap-2">
-          <Button size="sm" variant="ghost" className="min-w-0 truncate px-0 text-xs text-muted-foreground" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
-            {tagAtual.nome} · trocar
-          </Button>
-          <Button size="sm" variant="ghost" className="shrink-0 text-lg" onClick={() => setView({ kind: "carrinho" })}>
-            <ShoppingCart className="mr-1.5" style={{ width: 22, height: 22 }} /> ver carrinho
-            {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
-          </Button>
-        </div>
+        {tagAtual && (
+          <>
+            <h1 className="text-xl font-bold truncate">Fazer pedido</h1>
+            <Button size="sm" variant="ghost" className="-mt-1 block h-auto min-w-0 max-w-full truncate px-0 py-0.5 text-left text-xs text-muted-foreground" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
+              {tagAtual.nome} · trocar
+            </Button>
+            <div className="flex justify-center">
+              <Button size="sm" variant="ghost" className="text-lg" onClick={() => setView({ kind: "carrinho" })}>
+                <ShoppingCart className="mr-1.5" style={{ width: 22, height: 22 }} /> ver carrinho
+                {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
+              </Button>
+            </div>
+          </>
+        )}
 
-        <div className="text-xs text-muted-foreground">
-          Subtotal: <strong>{fmt(subtotal)}</strong>
-          {taxaEntrega > 0 && <> · Taxa de entrega: <strong>{fmt(taxaEntrega)}</strong></>}
-          · Total: <strong>{fmt(total)}</strong>
-        </div>
+        {tagAtual && (
+          <div className="text-xs text-muted-foreground">
+            Subtotal: <strong>{fmt(subtotal)}</strong>
+            {taxaEntrega > 0 && <> · Taxa de entrega: <strong>{fmt(taxaEntrega)}</strong></>}
+            · Total: <strong>{fmt(total)}</strong>
+          </div>
+        )}
 
 
         {loadingPub && <p className="text-sm text-muted-foreground">Carregando...</p>}
