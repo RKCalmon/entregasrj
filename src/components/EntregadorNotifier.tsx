@@ -10,11 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Truck } from "lucide-react";
 
 export function EntregadorNotifier() {
-  const { user, profile } = useAuth();
+  const { user, isEntregador } = useAuth();
   const { depositoId } = useDepositoAtual();
   const listar = useServerFn(listarMinhasEntregas);
-  const habilitado = profile?.cargo_nome?.toLowerCase() === "entregador";
-  const { data = [] } = useQuery({ queryKey: ["minhas-entregas", user?.id, depositoId], queryFn: () => listar(), enabled: habilitado && !!user && !!depositoId, refetchInterval: 15_000 });
+  const habilitado = isEntregador;
+  const { data = [] } = useQuery({ queryKey: ["minhas-entregas", user?.id, depositoId, "ativas"], queryFn: () => depositoId ? listar({ data: { depositoId, historico: false } }) : Promise.resolve([]), enabled: habilitado && !!user && !!depositoId, refetchInterval: 15_000 });
   const [novas, setNovas] = useState(false);
   useEffect(() => {
     if (!habilitado || !user) return;
