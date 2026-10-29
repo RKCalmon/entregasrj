@@ -185,6 +185,20 @@ function EntregasPage() {
     else qc.invalidateQueries({ queryKey: ["entrega_config"] });
   }
 
+  /** Salva uma faixa de distância/taxa (colunas faixa_N_km / faixa_N_taxa). */
+  async function salvarFaixa(indice: number, campo: "km" | "taxa", v: number) {
+    setFaixas((prev) => prev.map((f, i) => (i === indice ? { ...f, [campo]: v || 0 } : f)));
+    const { error } = await supabase
+      .from("empresa_config")
+      .update({ [`faixa_${indice + 1}_${campo}`]: v || 0 } as any)
+      .eq("deposito_id", depositoId!);
+    if (error) toast.error(error.message);
+    else {
+      await qc.invalidateQueries({ queryKey: ["entrega_config", depositoId] });
+      await qc.invalidateQueries({ queryKey: ["entrega_config"] });
+    }
+  }
+
 
   const { data: entregas = [] } = useQuery({
     queryKey: ["entregas"],
