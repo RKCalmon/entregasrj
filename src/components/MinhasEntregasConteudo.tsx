@@ -117,7 +117,9 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
           {(["google", "waze"] as const).map(app => {
             const href = destinoNavegacao ? linkNavegacao(app, destinoNavegacao) : null;
             return href ? <Button key={app} asChild variant={app === "google" ? "default" : "outline"} className="min-h-14 text-base">
-              <a href={href} referrerPolicy="no-referrer"><Navigation />{app === "google" ? "Google Maps" : "Waze"}</a>
+              {/* O mapa abre em nova aba: a tela "Minhas entregas" continua aberta e o
+                  GPS da entrega ativa não é interrompido ao sair do app. */}
+              <a href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" onClick={() => setDestinoNavegacao(null)}><Navigation />{app === "google" ? "Google Maps" : "Waze"}</a>
             </Button> : null;
           })}
           <Button variant="ghost" onClick={() => setDestinoNavegacao(null)}>Agora não</Button>
