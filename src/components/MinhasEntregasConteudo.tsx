@@ -65,6 +65,19 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
     } catch (e) { appMessage.error(e instanceof Error ? e.message : "Não foi possível alterar a entrega."); }
     finally { setOcupado(null); }
   }
+  function cartao(e: (typeof entregasVisiveis)[number]) {
+    const venda = Array.isArray(e.venda) ? e.venda[0] : e.venda;
+    return <article key={e.id} className="rounded-lg border bg-card p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-lg">Pedido #{venda?.numero}</h3><Badge variant="outline">{vendoHistorico ? "Entregue" : e.status === "em_rota" ? "Saiu para entrega" : "Aguardando saída"}</Badge></div>
+      {vendoHistorico && e.entregue_em && <p className="text-sm text-muted-foreground">Entregue às {new Date(e.entregue_em).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p>}
+      <p className="font-medium">{e.destinatario}</p><p className="text-sm flex gap-2"><MapPin className="h-4 w-4 shrink-0 text-primary" />{[e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, e.uf].filter(Boolean).join(", ")}</p>
+      {e.referencia && <p className="text-sm text-muted-foreground">{e.referencia}</p>}
+      {e.telefone && <p className="text-sm">Telefone: {e.telefone}</p>}
+      {!vendoHistorico && <Button className="w-full min-h-12" disabled={ocupado !== null} onClick={() => mudar(e.id, e.status === "em_rota" ? "entregue" : "em_rota")}>
+        {e.status === "em_rota" ? <CheckCircle2 className="h-5 w-5" /> : <Navigation className="h-5 w-5" />}{ocupado === e.id ? "Atualizando..." : e.status === "em_rota" ? "Pedido Entregue" : "Iniciar entrega"}
+      </Button>}
+    </article>;
+  }
   return <div className="max-w-3xl mx-auto space-y-5">
     <header><p className="text-sm text-primary font-semibold">Entregas.net.br</p><h1 className="text-2xl font-bold flex items-center gap-2"><Truck />Minhas entregas</h1></header>
     {mostrarVoltar && <BackToPortal />}
