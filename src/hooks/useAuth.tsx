@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { limparDepositoSelecionado } from "@/hooks/depositoStore";
+import { useQuery } from "@tanstack/react-query";
+import { cargoEntregador } from "@/lib/entregador.shared";
 
 export interface ProfileInfo {
   id: string;
@@ -17,7 +19,6 @@ export interface ProfileInfo {
 export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<ProfileInfo | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -71,7 +72,7 @@ export function useAuth() {
       }
     }
 
-    setProfile({
+    return {
       id: uid,
       nome: prof?.nome ?? "",
       email: prof?.email ?? "",
@@ -80,27 +81,28 @@ export function useAuth() {
       cargo_nome: cargoNome,
       roles: (roles ?? []).map((r) => r.role),
       must_change_password: (prof as any)?.must_change_password ?? false,
-    });
+    } satisfies ProfileInfo;
   }, []);
 
-  useEffect(() => {
-    if (!user) {
-      setProfile(null);
-      return;
-    }
-    loadProfile(user.id);
-  }, [user, loadProfile]);
-
+  // Compartilha a mesma identidade entre layout, menu e tela inicial.
+  // Instâncias independentes não podem manter cargos divergentes.
+  const profileQuery = useQuery({
+    queryKey: ["auth-profile", user?.id],
+    queryFn: () => user ? loadProfile(user.id) : Promise.resolve(null),
+    enabled: !!user,
+    staleTime: 30_000,
+  });
+  const profile = user ? profileQuery.data ?? null : null;
   const refetchProfile = useCallback(async () => {
-    if (user) await loadProfile(user.id);
-  }, [user, loadProfile]);
+    if (user) await profileQuery.refetch();
+  }, [user, profileQuery.refetch]);
 
   const isAdminOrManager = (profile?.roles ?? []).some((r) => r === "admin" || r === "manager");
   const isCaixa = (profile?.cargo_nome ?? "").toLowerCase() === "caixa";
   const canRegister = isAdminOrManager || isCaixa;
-  const isEntregador = (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador");
+  const isEntregador = cargoEntregador(profile?.cargo_nome);
   const cpfDigits = (profile?.cpf ?? "").replace(/\D/g, "");
   const isMaster = cpfDigits === "12553244738";
 
-  return { session, user, profile, loading, isAdminOrManager, isCaixa, canRegister, isMaster, isEntregador, refetchProfile };
+  return { session, user, profile, loading: loading || (!!user && profileQuery.isPending), isAdminOrManager, isCaixa, canRegister, isMaster, isEntregador, refetchProfile };
 }
