@@ -4,7 +4,7 @@
 // dentro do app sem acessar o painel da equipe.
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { listarMinhasEntregas, alterarStatusEntregador, prepararDestinoRastreio } from "@/lib/tracking.functions";
 import { notificarStatusEntrega } from "@/lib/push.functions";
 import { useEntregaGps } from "@/hooks/useEntregaGps";
@@ -37,6 +37,20 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
   const vendoHistorico = aba === "historico";
   const entregasVisiveis = vendoHistorico ? historico.data ?? [] : data;
   const carregando = vendoHistorico ? historico.isLoading : isLoading;
+  // Histórico agrupado por dia (fuso de São Paulo), com o total de cada dia.
+  const diasHistorico = useMemo(() => {
+    if (!vendoHistorico) return [];
+    const mapa = new Map<string, { dataLabel: string; entregas: typeof entregasVisiveis }>();
+    for (const e of entregasVisiveis) {
+      const quando = e.entregue_em ? new Date(e.entregue_em) : null;
+      const chave = quando ? quando.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) : "sem-data";
+      const rotulo = quando ? quando.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" }) : "Data não informada";
+      const dia = mapa.get(chave) ?? { dataLabel: rotulo, entregas: [] };
+      dia.entregas.push(e);
+      mapa.set(chave, dia);
+    }
+    return [...mapa.values()];
+  }, [vendoHistorico, entregasVisiveis]);
   const erroLista = vendoHistorico ? historico.error : error;
   const gps = useEntregaGps(data.filter(e => e.status === "em_rota").map(e => e.id));
   async function mudar(entregaId: string, status: "em_rota" | "entregue") {
@@ -50,6 +64,19 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
       else appMessage.success("Seu pedido foi entregue. Rastreamento encerrado.");
     } catch (e) { appMessage.error(e instanceof Error ? e.message : "Não foi possível alterar a entrega."); }
     finally { setOcupado(null); }
+  }
+  function cartao(e: (typeof entregasVisiveis)[number]) {
+    const venda = Array.isArray(e.venda) ? e.venda[0] : e.venda;
+    return <article key={e.id} className="rounded-lg border bg-card p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-lg">Pedido #{venda?.numero}</h3><Badge variant="outline">{vendoHistorico ? "Entregue" : e.status === "em_rota" ? "Saiu para entrega" : "Aguardando saída"}</Badge></div>
+      {vendoHistorico && e.entregue_em && <p className="text-sm text-muted-foreground">Entregue às {new Date(e.entregue_em).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p>}
+      <p className="font-medium">{e.destinatario}</p><p className="text-sm flex gap-2"><MapPin className="h-4 w-4 shrink-0 text-primary" />{[e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, e.uf].filter(Boolean).join(", ")}</p>
+      {e.referencia && <p className="text-sm text-muted-foreground">{e.referencia}</p>}
+      {e.telefone && <p className="text-sm">Telefone: {e.telefone}</p>}
+      {!vendoHistorico && <Button className="w-full min-h-12" disabled={ocupado !== null} onClick={() => mudar(e.id, e.status === "em_rota" ? "entregue" : "em_rota")}>
+        {e.status === "em_rota" ? <CheckCircle2 className="h-5 w-5" /> : <Navigation className="h-5 w-5" />}{ocupado === e.id ? "Atualizando..." : e.status === "em_rota" ? "Pedido Entregue" : "Iniciar entrega"}
+      </Button>}
+    </article>;
   }
   return <div className="max-w-3xl mx-auto space-y-5">
     <header><p className="text-sm text-primary font-semibold">Entregas.net.br</p><h1 className="text-2xl font-bold flex items-center gap-2"><Truck />Minhas entregas</h1></header>
@@ -65,18 +92,12 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
     {carregando && <p>Carregando entregas...</p>}
     {erroLista && <p role="alert" className="text-destructive">Não foi possível carregar suas entregas.</p>}
     {!carregando && !erroLista && entregasVisiveis.length === 0 && <div className="py-12 text-center text-muted-foreground"><Truck className="h-10 w-10 mx-auto mb-3" /><p>{vendoHistorico ? "Nenhuma entrega realizada neste depósito." : "Nenhuma entrega em andamento neste depósito."}</p></div>}
-    <div className="space-y-3">{entregasVisiveis.map(e => {
-      const venda = Array.isArray(e.venda) ? e.venda[0] : e.venda;
-      return <article key={e.id} className="rounded-lg border bg-card p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold text-lg">Pedido #{venda?.numero}</h2><Badge variant="outline">{vendoHistorico ? "Entregue" : e.status === "em_rota" ? "Saiu para entrega" : "Aguardando saída"}</Badge></div>
-        {vendoHistorico && e.entregue_em && <p className="text-sm text-muted-foreground">Entregue em {new Date(e.entregue_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p>}
-        <p className="font-medium">{e.destinatario}</p><p className="text-sm flex gap-2"><MapPin className="h-4 w-4 shrink-0 text-primary" />{[e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, e.uf].filter(Boolean).join(", ")}</p>
-        {e.referencia && <p className="text-sm text-muted-foreground">{e.referencia}</p>}
-        {e.telefone && <p className="text-sm">Telefone: {e.telefone}</p>}
-        {!vendoHistorico && <Button className="w-full min-h-12" disabled={ocupado !== null} onClick={() => mudar(e.id, e.status === "em_rota" ? "entregue" : "em_rota")}>
-          {e.status === "em_rota" ? <CheckCircle2 className="h-5 w-5" /> : <Navigation className="h-5 w-5" />}{ocupado === e.id ? "Atualizando..." : e.status === "em_rota" ? "Pedido Entregue" : "Iniciar entrega"}
-        </Button>}
-      </article>;
-    })}</div>
+    {vendoHistorico ? diasHistorico.map(dia => (
+      <section key={dia.dataLabel} className="space-y-3">
+        <h2 className="text-sm font-bold uppercase tracking-wide text-primary border-b border-border pb-2">{dia.dataLabel}</h2>
+        {dia.entregas.map(e => cartao(e))}
+        <p className="text-right text-sm font-bold border-t border-dashed border-border pt-2">Total do dia: {dia.entregas.length} {dia.entregas.length === 1 ? "entrega" : "entregas"}</p>
+      </section>
+    )) : <div className="space-y-3">{entregasVisiveis.map(e => cartao(e))}</div>}
   </div>;
 }
