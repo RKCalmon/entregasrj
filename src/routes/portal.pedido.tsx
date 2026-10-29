@@ -923,8 +923,8 @@ function FazerPedido() {
             <div className="mt-4">
               <h1 className="text-xl font-bold text-center">Fazer pedido</h1>
               <div className="flex justify-end mt-1">
-                <Button size="sm" variant="ghost" className="text-base" onClick={() => setView({ kind: "carrinho" })}>
-                  <ShoppingCart className="size-5! mr-1.5" /> ver carrinho
+                <Button size="sm" variant="ghost" className="text-lg" onClick={() => setView({ kind: "carrinho" })}>
+                  <ShoppingCart className="mr-1.5" style={{ width: 22, height: 22 }} /> ver carrinho
                   {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
                 </Button>
               </div>
@@ -953,8 +953,8 @@ function FazerPedido() {
           <Button size="sm" variant="ghost" className="px-0 text-sm text-muted-foreground" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
             {tagAtual.nome} · trocar
           </Button>
-          <Button size="sm" variant="ghost" className="text-base" onClick={() => setView({ kind: "carrinho" })}>
-            <ShoppingCart className="size-5! mr-1.5" /> ver carrinho
+          <Button size="sm" variant="ghost" className="text-lg" onClick={() => setView({ kind: "carrinho" })}>
+            <ShoppingCart className="mr-1.5" style={{ width: 22, height: 22 }} /> ver carrinho
             {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
           </Button>
         </div>
