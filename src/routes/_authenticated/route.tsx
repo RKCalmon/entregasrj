@@ -120,11 +120,34 @@ function AuthenticatedLayout() {
     );
   }
 
+  // O entregador nunca vê o layout da equipe: enquanto o redirecionamento
+  // para o app acontece, mostra "Carregando...".
+  if (isEntregador) {
+    const caminhoApp =
+      location.pathname.startsWith("/portal") ||
+      location.pathname === "/trocar-senha" ||
+      location.pathname === "/selecionar-deposito";
+    if (!caminhoApp) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-background">
+          <SystemBlockGate />
+          <p className="text-sm text-muted-foreground">Carregando...</p>
+        </div>
+      );
+    }
+    return (
+      <>
+        <SystemBlockGate />
+        <Outlet />
+      </>
+    );
+  }
+
   return (
     <SidebarProvider defaultOpen={true}>
       <SystemBlockGate />
-      {!isCliente && <NovoClienteNotifier />}
-      {!isCliente && <NovoPedidoAppNotifier />}
+      {!isCliente && !isEntregador && <NovoClienteNotifier />}
+      {!isCliente && !isEntregador && <NovoPedidoAppNotifier />}
       <div className="min-h-screen flex w-full bg-background">
         <AppSidebar />
         <div className="flex-1 flex flex-col min-w-0">
