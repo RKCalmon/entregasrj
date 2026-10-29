@@ -145,6 +145,10 @@ function Linha({ label, value }: { label: string; value: string }) {
 }
 
 /** Cadastro da equipe (ex.: entregador) no portal: somente leitura. */
+function enderecoFuncionario(f: any): string {
+  return [f.logradouro, f.numero, f.complemento, f.bairro, f.cidade, f.uf]
+    .filter(Boolean).join(", ");
+}
 function DadosFuncionario({ f }: { f: any }) {
   const cargo = f.cargos?.nome || "—";
   return (
