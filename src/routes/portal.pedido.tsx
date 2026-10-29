@@ -313,6 +313,33 @@ function FazerPedido() {
     return list;
   }, [clienteInfo, enderecosExtras]);
 
+  // Avalia cada endereço do diálogo: taxa da faixa correspondente ou fora da área.
+  const [avaliacoes, setAvaliacoes] = useState<Record<string, { taxa: number; fora: boolean }>>({});
+  useEffect(() => {
+    if (!addrOpen) return;
+    let ativo = true;
+    (async () => {
+      for (let idx = 0; idx < enderecosDisponiveis.length; idx++) {
+        const e = enderecosDisponiveis[idx];
+        const key = e.id ?? `principal-${idx}`;
+        if (avaliacoes[key]) continue;
+        let resultado = { taxa: taxaEntrega, fora: false };
+        if (usaFaixas && enderecoDeposito?.logradouro && e.logradouro) {
+          const dist = await calcularDistanciaKm(enderecoDeposito, {
+            cep: e.cep, logradouro: e.logradouro, numero: e.numero, bairro: e.bairro, cidade: e.cidade, uf: e.uf,
+          });
+          if (dist !== null) {
+            const faixa = faixasEntrega.find((f) => dist <= f.km);
+            resultado = faixa ? { taxa: faixa.taxa, fora: false } : { taxa: 0, fora: true };
+          }
+        }
+        if (ativo) setAvaliacoes((prev) => ({ ...prev, [key]: resultado }));
+      }
+    })();
+    return () => { ativo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addrOpen, enderecosDisponiveis]);
+
   // Distância entre o cliente e cada depósito disponível
   const { distancias, carregando: carregandoDist, usouGeolocalizacao } = useDistanciasDepositos(
     depositosDisponiveis as any,
