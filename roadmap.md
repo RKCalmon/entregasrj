@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [ ] Corrigir taxa de entrega no pedido e carrinho, usando a faixa do endereço e exibindo fora da área sem taxa antiga.
 - [x] Histórico das entregas do entregador agrupado por data com total por dia — validado no app (9 dias, totais corretos).
 - [x] Endereço da equipe em "Meus dados" — validado (Rua Dias da Cruz aparece).
 - [x] Pedido do entregador com endereço do cadastro da equipe — validado: endereço exibido na confirmação e pedido gravado.
