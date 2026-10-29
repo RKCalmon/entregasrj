@@ -471,7 +471,7 @@ function FazerPedido() {
   }
 
   // Envia o pedido para pedidos_app + notificacoes (requer usuário autenticado)
-  async function enviarPedidoAutenticado(endereco: EnderecoEntrega, taxaPreCalculada?: number) {
+  async function enviarPedidoAutenticado(endereco: EnderecoEntrega) {
     const disponibilidade = await conferirDisponibilidade();
     if (!podeReceberEntregas(disponibilidade.data === true)) throw new Error(MENSAGEM_ENTREGAS_PAUSADAS);
     if (Object.keys(cart).length === 0) throw new Error("Seu carrinho está vazio.");
@@ -542,11 +542,11 @@ function FazerPedido() {
 
   const submittingRef = useRef(false);
   const enviarMut = useMutation({
-    mutationFn: async ({ endereco, taxa }: { endereco: EnderecoEntrega; taxa?: number }) => {
+    mutationFn: async ({ endereco }: { endereco: EnderecoEntrega }) => {
       if (submittingRef.current) throw new Error("Já enviando...");
       submittingRef.current = true;
       try {
-        await enviarPedidoAutenticado(endereco, taxa);
+        await enviarPedidoAutenticado(endereco);
       } finally {
         setTimeout(() => { submittingRef.current = false; }, 1500);
       }
