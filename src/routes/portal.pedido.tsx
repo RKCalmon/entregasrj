@@ -46,6 +46,7 @@ import {
 import { PasswordInput } from "@/components/PasswordInput";
 import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCEP } from "@/lib/validators";
 import { calcularDistanciaKm, obterLocalizacaoAtual, reverseGeocode } from "@/lib/distancia-entrega";
+import { avaliarTaxaEntrega } from "@/lib/taxa-entrega";
 import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
 
 import { buscarCEP } from "@/lib/api/brasil";
@@ -355,32 +356,32 @@ function FazerPedido() {
     return list;
   }, [clienteInfo, enderecosExtras]);
 
-  // Avalia cada endereço do diálogo: taxa da faixa correspondente ou fora da área.
-  const [avaliacoes, setAvaliacoes] = useState<Record<string, { taxa: number; fora: boolean }>>({});
-  useEffect(() => {
-    if (!addrOpen) return;
-    let ativo = true;
-    (async () => {
-      for (let idx = 0; idx < enderecosDisponiveis.length; idx++) {
-        const e = enderecosDisponiveis[idx];
-        const key = e.id ?? `principal-${idx}`;
-        if (avaliacoes[key]) continue;
-        let resultado = { taxa: taxaEntrega, fora: false };
-        if (usaFaixas && enderecoDeposito?.logradouro && e.logradouro) {
-          const dist = await calcularDistanciaKm(enderecoDeposito, {
-            cep: e.cep, logradouro: e.logradouro, numero: e.numero, bairro: e.bairro, cidade: e.cidade, uf: e.uf,
-          });
-          if (dist !== null) {
-            const faixa = faixasEntrega.find((f) => dist <= f.km);
-            resultado = faixa ? { taxa: faixa.taxa, fora: false } : { taxa: 0, fora: true };
-          }
-        }
-        if (ativo) setAvaliacoes((prev) => ({ ...prev, [key]: resultado }));
+  // Calcula antes de abrir o carrinho; mudanças de endereço/faixas não reutilizam taxas antigas.
+  const { data: avaliacoes = {}, isFetching: calculandoTaxa } = useQuery({
+    queryKey: ["portal-taxas-enderecos", depositoAtual?.id, enderecoDeposito,
+      enderecosDisponiveis, faixasEntrega, taxaEntrega, distanciaMaximaKm],
+    enabled: !!depositoAtual && enderecosDisponiveis.length > 0,
+    queryFn: async () => {
+      const resultados: Record<string, ReturnType<typeof avaliarTaxaEntrega>> = {};
+      for (const [idx, endereco] of enderecosDisponiveis.entries()) {
+        const distancia = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
+          ? await calcularDistanciaKm(enderecoDeposito, endereco) : null;
+        resultados[endereco.id ?? `principal-${idx}`] = avaliarTaxaEntrega(
+          distancia, faixasEntrega, taxaEntrega, distanciaMaximaKm,
+        );
       }
-    })();
-    return () => { ativo = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [addrOpen, enderecosDisponiveis]);
+      return resultados;
+    },
+  });
+  const primeiroEndereco = enderecosDisponiveis[0];
+  const taxaAtual = primeiroEndereco
+    ? avaliacoes[primeiroEndereco.id ?? "principal-0"]
+    : avaliarTaxaEntrega(null, faixasEntrega, taxaEntrega, distanciaMaximaKm);
+  const taxaExibida = taxaAtual?.status === "disponivel" ? taxaAtual.taxa : null;
+  const textoTaxa = taxaAtual?.fora ? "Fora da área de entrega"
+    : taxaExibida !== null ? fmt(taxaExibida)
+    : calculandoTaxa ? "Calculando..."
+    : !primeiroEndereco ? "Confirme o endereço" : "Não foi possível calcular";
 
   // Distância entre o cliente e cada depósito disponível
   const { distancias, carregando: carregandoDist, usouGeolocalizacao } = useDistanciasDepositos(
@@ -432,7 +433,7 @@ function FazerPedido() {
     () => Object.values(cart).reduce((s, i) => s + i.preco * i.qtd, 0),
     [cart],
   );
-  const total = subtotal + Number(taxaEntrega || 0);
+  const total = subtotal + (taxaExibida ?? 0);
   const totalItens = Object.values(cart).reduce((s, i) => s + i.qtd, 0);
 
   function precoDe(p: Prod) {
@@ -503,26 +504,17 @@ function FazerPedido() {
     }
 
     // Distância entre depósito e o endereço escolhido: define a taxa (faixas) e a área atendida.
-    let taxaPedido = taxaPreCalculada ?? taxaEntrega;
-    if (enderecoDeposito?.logradouro && endereco.logradouro && (usaFaixas || distanciaMaximaKm > 0)) {
-      const dist = await calcularDistanciaKm(enderecoDeposito, {
-        cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
-        bairro: endereco.bairro, cidade: endereco.cidade, uf: endereco.uf,
-      });
-      if (dist !== null) {
-        if (usaFaixas) {
-          const faixa = faixasEntrega.find((f) => dist <= f.km);
-          if (!faixa) {
-            setForaAreaOpen(true);
-            throw new ForaDaAreaError();
-          }
-          if (taxaPreCalculada == null) taxaPedido = faixa.taxa;
-        } else if (dist > distanciaMaximaKm) {
-          setForaAreaOpen(true);
-          throw new ForaDaAreaError();
-        }
-      }
+    const distancia = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
+      ? await calcularDistanciaKm(enderecoDeposito, endereco) : null;
+    const avaliacao = avaliarTaxaEntrega(distancia, faixasEntrega, taxaEntrega, distanciaMaximaKm);
+    if (avaliacao.status === "fora") {
+      setForaAreaOpen(true);
+      throw new ForaDaAreaError();
     }
+    if (avaliacao.status !== "disponivel") {
+      throw new Error("Não foi possível calcular a taxa de entrega. Confira o endereço e tente novamente.");
+    }
+    const taxaPedido = avaliacao.taxa;
     const totalPedido = subtotal + Number(taxaPedido || 0);
 
     const itensJson = Object.values(cart).map((it) => ({
@@ -960,8 +952,8 @@ function FazerPedido() {
         {tagAtual && (
           <div className="text-xs text-muted-foreground">
             Subtotal: <strong>{fmt(subtotal)}</strong>
-            {taxaEntrega > 0 && <> · Taxa de entrega: <strong>{fmt(taxaEntrega)}</strong></>}
-            · Total: <strong>{fmt(total)}</strong>
+            <> · Taxa de entrega: <strong>{textoTaxa}</strong></>
+            · Total: <strong>{taxaExibida !== null ? fmt(total) : "—"}</strong>
           </div>
         )}
 
@@ -1151,13 +1143,13 @@ function FazerPedido() {
                   <span className="text-muted-foreground">Subtotal</span>
                   <span>{fmt(subtotal)}</span>
                 </div>
-                <div className="flex items-center justify-between text-sm">
+                <div className="flex items-center justify-between gap-3 text-sm" data-testid="taxa-entrega">
                   <span className="text-muted-foreground">Taxa de entrega</span>
-                  <span>{fmt(taxaEntrega)}</span>
+                  <span className={taxaAtual?.fora ? "text-right font-semibold text-destructive" : "text-right"}>{textoTaxa}</span>
                 </div>
                 <div className="flex items-center justify-between border-t pt-2">
                   <span className="text-sm text-muted-foreground">Total do seu pedido</span>
-                  <span className="text-lg font-bold">{fmt(total)}</span>
+                  <span className="text-lg font-bold">{taxaExibida !== null ? fmt(total) : "—"}</span>
                 </div>
                 <div className="border-t pt-2 space-y-2">
                   <div>
@@ -1391,13 +1383,14 @@ function FazerPedido() {
                           {e.ponto_referencia && <p className="text-xs text-muted-foreground">Ref: {e.ponto_referencia}</p>}
                         </div>
                       </div>
-                      {usaFaixas && !aval && <p className="text-xs text-muted-foreground">Calculando taxa de entrega...</p>}
-                      {usaFaixas && aval?.fora && <p className="text-sm font-semibold text-destructive">Seu endereço está fora da área de entrega.</p>}
-                      {usaFaixas && aval && !aval.fora && <p className="text-sm">Taxa de entrega: <strong>{fmt(aval.taxa)}</strong></p>}
+                      {!aval && <p className="text-xs text-muted-foreground">Calculando taxa de entrega...</p>}
+                      {aval?.fora && <p className="text-sm font-semibold text-destructive">Seu endereço está fora da área de entrega.</p>}
+                      {aval?.status === "indisponivel" && <p className="text-sm text-destructive">Não foi possível calcular a taxa. Confira o endereço.</p>}
+                      {aval?.status === "disponivel" && <p className="text-sm">Taxa de entrega: <strong>{fmt(aval.taxa)}</strong></p>}
                       <Button
                         className="w-full"
-                        disabled={enviarMut.isPending || (usaFaixas && (!aval || aval.fora))}
-                        onClick={() => enviarMut.mutate({ endereco: e, taxa: aval && !aval.fora ? aval.taxa : undefined })}
+                        disabled={enviarMut.isPending || aval?.status !== "disponivel"}
+                        onClick={() => enviarMut.mutate({ endereco: e })}
                       >
                         Confirmar endereço
                       </Button>

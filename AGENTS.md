@@ -13,7 +13,8 @@
 
 - Apply recent-cash corrections (edit and delete of posted movements) only through single-use supervisor password authorizations and one database transaction, preserving audit history and reversing inventory/credit deltas; never mutate posted sale movements independently. The "Voltar" button on the post-finalize receipt is the exception decided by the user: it reopens the sale directly via `venda_reabrir_direto` with no supervisor authorization, still reversing stock/cash/fiado in one transaction and logging the audit.
 
-- Apply the restaurant operations visual system through semantic global tokens and shared UI primitives so all current and future screens stay consistent.
+- Apply the restaurant visual system through semantic tokens and shared UI primitives.
+- Resolve delivery fees with a shared distance-band evaluator for summary, address confirmation and submission; key evaluations by depot settings and address to prevent stale legacy fees.
 - Initialize depot job titles with a database insert trigger so every creation path gets the same defaults without depending on another depot remaining present.
 - Enforce depot isolation in the database: RLS scopes rows to the user's active depot, uniqueness and sale numbering are per depot, and triggers reject links to rows from another depot — so no client code path can mix depots.
 - Print all thermal documents with shared scoped receipt styles and identity builders; render receipts frozen and reports as wrapping HTML, and print via a hidden same-tab iframe started only after the new-sale screen has painted, because the print dialog freezes the page and Edge silent printing may never fire afterprint.
