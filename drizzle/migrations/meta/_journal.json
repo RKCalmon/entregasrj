@@ -204,6 +204,13 @@
       "when": 1793242614615,
       "tag": "0028_faixas_taxa_entrega",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1793256321020,
+      "tag": "0029_finalizar_venda_atomica",
+      "breakpoints": true
     }
   ]
 }
