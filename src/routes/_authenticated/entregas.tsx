@@ -408,7 +408,7 @@ function EntregasPage() {
             <p className="text-sm font-semibold">Taxa de entrega por distância</p>
             {faixas.map((f, i) => (
               <div key={i} className="flex flex-wrap items-center gap-2">
-                <Label className="text-sm whitespace-nowrap w-16">{i === 0 ? "Até" : i === faixas.length - 1 && !f.km ? `Até` : "Até"}</Label>
+                <Label className="text-sm whitespace-nowrap w-16">Até</Label>
                 <div className="w-24">
                   <Input
                     type="number"
@@ -427,7 +427,7 @@ function EntregasPage() {
                     value={String(f.taxa)}
                     aria-label={`Taxa da faixa ${i + 1}`}
                     onChange={(n) => setFaixas((prev) => prev.map((x, j) => (j === i ? { ...x, taxa: Number(n) || 0 } : x)))}
-                    onCommit={(n) => salvarFaixa(i, "taxa", Number(n) || 0)}
+                    onBlur={() => salvarFaixa(i, "taxa", faixas[i].taxa)}
                   />
                 </div>
               </div>
