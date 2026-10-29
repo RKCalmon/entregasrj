@@ -922,7 +922,7 @@ function FazerPedido() {
           <>
             <div className="mt-4">
               <h1 className="text-xl font-bold text-center">Fazer pedido</h1>
-              <div className="flex justify-end mt-1">
+              <div className="flex justify-center mt-1">
                 <Button size="sm" variant="ghost" className="text-lg" onClick={() => setView({ kind: "carrinho" })}>
                   <ShoppingCart className="mr-1.5" style={{ width: 22, height: 22 }} /> ver carrinho
                   {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
