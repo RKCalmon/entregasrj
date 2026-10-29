@@ -15,9 +15,15 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { appMessage } from "@/components/AppMessage";
+import { BackToPortal } from "@/components/BackToPortal";
 import { Truck, MapPin, Navigation, CheckCircle2, History } from "lucide-react";
 
-export function MinhasEntregasConteudo() {
+type Props = {
+  /** Mostra o botão "Voltar ao início" igual às outras telas do app do cliente. */
+  mostrarVoltar?: boolean;
+};
+
+export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
   const { user } = useAuth(); const { depositoId } = useDepositoAtual();
   const listar = useServerFn(listarMinhasEntregas);
   const alterar = useServerFn(alterarStatusEntregador);
@@ -47,6 +53,7 @@ export function MinhasEntregasConteudo() {
   }
   return <div className="max-w-3xl mx-auto space-y-5">
     <header><p className="text-sm text-primary font-semibold">Entregas.net.br</p><h1 className="text-2xl font-bold flex items-center gap-2"><Truck />Minhas entregas</h1></header>
+    {mostrarVoltar && <BackToPortal />}
     <AtivarAvisosPush entregador />
     {data.some(e => e.status === "em_rota") && <div className="border-l-4 border-primary pl-4 space-y-1"><p className={gps === "Localização compartilhada" ? "text-success font-semibold" : "text-warning font-semibold"}>{gps}</p><p className="text-sm text-muted-foreground">Mantenha esta tela aberta e permita a localização durante a entrega. Não bloqueie o celular.</p></div>}
     <Tabs value={aba} onValueChange={setAba}>

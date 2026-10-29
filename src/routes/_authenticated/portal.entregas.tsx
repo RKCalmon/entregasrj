@@ -15,5 +15,5 @@ export const Route = createFileRoute("/_authenticated/portal/entregas")({
 });
 
 function PortalEntregas() {
-  return <MinhasEntregasConteudo />;
+  return <MinhasEntregasConteudo mostrarVoltar />;
 }
