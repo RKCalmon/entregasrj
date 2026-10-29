@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
+import { buscarFuncionarioDoUsuario } from "@/lib/meu-funcionario";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCPF, formatPhone } from "@/lib/validators";
 import { BackToPortal } from "@/components/BackToPortal";
