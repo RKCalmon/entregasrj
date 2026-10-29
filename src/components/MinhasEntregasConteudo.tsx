@@ -51,6 +51,7 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
     }
     return [...mapa.values()];
   }, [vendoHistorico, entregasVisiveis]);
+  const erroLista = vendoHistorico ? historico.error : error;
   const gps = useEntregaGps(data.filter(e => e.status === "em_rota").map(e => e.id));
   async function mudar(entregaId: string, status: "em_rota" | "entregue") {
     setOcupado(entregaId);
