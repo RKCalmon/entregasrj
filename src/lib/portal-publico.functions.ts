@@ -64,6 +64,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         tags: [],
         taxaEntrega: 0,
         distanciaMaximaKm: 0,
+        faixasEntrega: [],
         enderecoDeposito: null,
       };
     }
