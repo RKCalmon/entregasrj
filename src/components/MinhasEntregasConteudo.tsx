@@ -37,7 +37,20 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
   const vendoHistorico = aba === "historico";
   const entregasVisiveis = vendoHistorico ? historico.data ?? [] : data;
   const carregando = vendoHistorico ? historico.isLoading : isLoading;
-  const erroLista = vendoHistorico ? historico.error : error;
+  // Histórico agrupado por dia (fuso de São Paulo), com o total de cada dia.
+  const diasHistorico = useMemo(() => {
+    if (!vendoHistorico) return [];
+    const mapa = new Map<string, { dataLabel: string; entregas: typeof entregasVisiveis }>();
+    for (const e of entregasVisiveis) {
+      const quando = e.entregue_em ? new Date(e.entregue_em) : null;
+      const chave = quando ? quando.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) : "sem-data";
+      const rotulo = quando ? quando.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" }) : "Data não informada";
+      const dia = mapa.get(chave) ?? { dataLabel: rotulo, entregas: [] };
+      dia.entregas.push(e);
+      mapa.set(chave, dia);
+    }
+    return [...mapa.values()];
+  }, [vendoHistorico, entregasVisiveis]);
   const gps = useEntregaGps(data.filter(e => e.status === "em_rota").map(e => e.id));
   async function mudar(entregaId: string, status: "em_rota" | "entregue") {
     setOcupado(entregaId);
