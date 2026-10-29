@@ -155,35 +155,15 @@ function EntregasPage() {
       await qc.invalidateQueries({ queryKey: ["disponibilidade-entregas", depositoId] });
     } finally { setSalvandoDisponibilidade(false); }
   }
-  const [distanciaMax, setDistanciaMax] = useState<number>(0);
   const [faixas, setFaixas] = useState<Array<{ km: number; taxa: number }>>([
     { km: 0, taxa: 0 }, { km: 0, taxa: 0 }, { km: 0, taxa: 0 },
   ]);
   useEffect(() => {
     if (taxaCfg) {
       setTaxaPadrao(taxaCfg.taxa);
-      setDistanciaMax(taxaCfg.distancia);
       setFaixas(taxaCfg.faixas);
     }
   }, [taxaCfg]);
-  async function salvarTaxaPadrao(v: number) {
-    setTaxaPadrao(v);
-    const { error } = await supabase
-      .from("empresa_config")
-      .update({ taxa_entrega_padrao: v } as any)
-      .eq("deposito_id", depositoId!);
-    if (error) toast.error(error.message);
-    else qc.invalidateQueries({ queryKey: ["entrega_config"] });
-  }
-  async function salvarDistanciaMax(v: number) {
-    setDistanciaMax(v);
-    const { error } = await supabase
-      .from("empresa_config")
-      .update({ distancia_maxima_km: v } as any)
-      .eq("deposito_id", depositoId!);
-    if (error) toast.error(error.message);
-    else qc.invalidateQueries({ queryKey: ["entrega_config"] });
-  }
 
   /** Salva uma faixa de distância/taxa (colunas faixa_N_km / faixa_N_taxa). */
   async function salvarFaixa(indice: number, campo: "km" | "taxa", v: number) {
@@ -437,26 +417,6 @@ function EntregasPage() {
 
             <p className="text-xs text-muted-foreground">
               O app cobra a taxa da primeira faixa em que a distância do cliente couber. Pedidos além da maior distância informada aparecem como fora da área de entrega. Deixe em branco para não usar faixas.
-            </p>
-          </div>
-          <div className="border-t pt-2 flex flex-wrap items-center gap-3">
-            <Label className="text-sm whitespace-nowrap">Taxa de entrega (padrão)</Label>
-            <div className="w-40">
-              <CurrencyInput value={String(taxaPadrao)} onChange={(n) => salvarTaxaPadrao(Number(n) || 0)} />
-            </div>
-            <Label className="text-sm whitespace-nowrap ml-2">Distância máxima (km)</Label>
-            <div className="w-32">
-              <Input
-                type="number"
-                min={0}
-                step="0.1"
-                value={distanciaMax}
-                onChange={(e) => setDistanciaMax(Number(e.target.value) || 0)}
-                onBlur={(e) => salvarDistanciaMax(Number(e.target.value) || 0)}
-              />
-            </div>
-            <p className="text-xs text-muted-foreground flex-1 min-w-[200px]">
-              Usados quando nenhuma faixa acima estiver preenchida (0 = sem limite).
             </p>
           </div>
         </CardContent>
