@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { VAPID_PUBLIC_KEY } from "@/lib/push.shared";
 import { estadoDosAvisos, type EstadoAvisos } from "@/lib/push-activation";
+import { registrarAvisos, mensagemFalhaAvisos } from "@/lib/push-registration";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction } from "@/components/ui/alert-dialog";
 
 function b64ToBytes(b64: string) {
@@ -18,19 +19,18 @@ const suportado = () =>
   typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
 async function salvar(userId: string) {
-  const reg = await navigator.serviceWorker.register("/push-sw.js");
-  await navigator.serviceWorker.ready;
-  let sub = await reg.pushManager.getSubscription();
-  if (!sub) {
-    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC_KEY) });
-  }
-  const j = sub.toJSON();
-  if (!j.endpoint || !j.keys?.p256dh || !j.keys.auth) throw new Error("Inscrição incompleta.");
-  const { error } = await supabase.from("push_subscriptions").upsert(
-    { user_id: userId, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth },
-    { onConflict: "endpoint" },
+  await registrarAvisos(
+    () => navigator.serviceWorker.register("/push-sw.js"),
+    () => navigator.serviceWorker.ready,
+    b64ToBytes(VAPID_PUBLIC_KEY),
+    async j => {
+      const { error } = await supabase.from("push_subscriptions").upsert(
+        { user_id: userId, endpoint: j.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth },
+        { onConflict: "endpoint" },
+      );
+      return error;
+    },
   );
-  if (error) throw error;
 }
 
 /** Cartão que ativa os avisos no celular, mesmo com o app fechado. */
@@ -38,7 +38,7 @@ export function AtivarAvisosPush({ entregador = false }: { entregador?: boolean 
   const { user } = useAuth();
   const [estado, setEstado] = useState<EstadoAvisos>("carregando");
   const [ativando, setAtivando] = useState(false);
-  const [falha, setFalha] = useState(false);
+  const [falha, setFalha] = useState<string | null>(null);
   const [orientacao, setOrientacao] = useState(false);
   const operacao = useRef(0);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
@@ -53,13 +53,13 @@ export function AtivarAvisosPush({ entregador = false }: { entregador?: boolean 
       const suporta = suportado();
       const permissao = suporta ? Notification.permission : "default";
       setEstado(estadoDosAvisos(suporta, permissao));
-      setFalha(false);
+      setFalha(null);
       if (!suporta || permissao !== "granted") return;
       try {
         await salvar(userId);
         if (!encerrado && id === operacao.current) setEstado(estadoDosAvisos(true, Notification.permission, true));
-      } catch {
-        if (!encerrado && id === operacao.current) { setEstado("pendente"); setFalha(true); }
+      } catch (error) {
+        if (!encerrado && id === operacao.current) { setEstado(estadoDosAvisos(true, Notification.permission)); setFalha(mensagemFalhaAvisos(error)); }
       }
     }
     const aoVoltar = () => { if (document.visibilityState === "visible") void verificar(); };
@@ -79,14 +79,14 @@ export function AtivarAvisosPush({ entregador = false }: { entregador?: boolean 
   async function ativar() {
     if (!user?.id || ativando) return;
     setAtivando(true);
-    setFalha(false);
+    setFalha(null);
     try {
       const p = await Notification.requestPermission();
       setEstado(estadoDosAvisos(true, p));
       if (p !== "granted") return;
       await salvar(user.id);
       setEstado(estadoDosAvisos(true, Notification.permission, true));
-    } catch { setEstado("pendente"); setFalha(true); }
+    } catch (error) { setEstado(estadoDosAvisos(true, Notification.permission)); setFalha(mensagemFalhaAvisos(error)); }
     finally { setAtivando(false); }
   }
 
@@ -96,7 +96,7 @@ export function AtivarAvisosPush({ entregador = false }: { entregador?: boolean 
       <p className="flex items-center gap-2 font-semibold"><BellRing className="h-4 w-4 text-primary" />{entregador ? "Avisos das suas entregas" : "Avisos dos seus pedidos"}</p>
       {estado === "pendente" && (<>
         <p className="text-muted-foreground">{entregador ? "Ative para receber um aviso quando uma entrega for atribuída a você." : "Ative para receber no celular cada mudança do seu pedido, mesmo com o app fechado."}</p>
-        {falha && <p className="text-destructive" role="alert">Não foi possível ativar os avisos. Tente novamente.</p>}
+        {falha && <p className="text-destructive" role="alert">{falha}</p>}
         <Button size="sm" onClick={ativar} disabled={ativando}><BellRing className="h-4 w-4 mr-2" />{ativando ? "Ativando..." : "Ativar avisos"}</Button>
       </>)}
       {estado === "bloqueado" && <><p className="text-muted-foreground">Os avisos estão bloqueados neste navegador.</p><Button size="sm" variant="outline" onClick={() => setOrientacao(true)}>Como autorizar</Button></>}
