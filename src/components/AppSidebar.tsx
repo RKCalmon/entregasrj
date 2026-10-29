@@ -103,6 +103,7 @@ export function AppSidebar() {
                 <Link
                   to={item.url}
                   search={item.url === "/pdv" ? { nova: true } : undefined}
+                  onClick={fecharMenuMobile}
                   className="flex items-center gap-3"
                 >
                   <item.icon className="h-[18px] w-[18px] shrink-0" />
@@ -151,7 +152,7 @@ export function AppSidebar() {
               <p className="truncate">{profile.cargo_nome ?? "Sem cargo"}</p>
             </div>
           )}
-          <Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground hover:text-foreground" onClick={handleLogout}>
+          <Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground hover:text-foreground" onClick={() => { fecharMenuMobile(); void handleLogout(); }}>
             <LogOut className="h-4 w-4" />
             {!collapsed && <span className="ml-2">Sair</span>}
           </Button>
