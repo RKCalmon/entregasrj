@@ -920,12 +920,14 @@ function FazerPedido() {
 
         {tagAtual === null ? (
           <>
-            <div className="relative mt-4">
+            <div className="mt-4">
               <h1 className="text-xl font-bold text-center">Fazer pedido</h1>
-              <Button size="sm" variant="ghost" className="absolute right-0 top-1/2 -translate-y-1/2" onClick={() => setView({ kind: "carrinho" })}>
-                <ShoppingCart className="h-4 w-4 mr-1" /> ver carrinho
-                {totalItens > 0 && <Badge className="ml-1.5 h-5 px-1.5 bg-background text-foreground">{totalItens}</Badge>}
-              </Button>
+              <div className="flex justify-end mt-1">
+                <Button size="sm" variant="ghost" className="text-lg" onClick={() => setView({ kind: "carrinho" })}>
+                  <ShoppingCart className="mr-1.5" style={{ width: 22, height: 22 }} /> ver carrinho
+                  {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
+                </Button>
+              </div>
             </div>
             <p className="text-sm text-muted-foreground text-center">O que você deseja pedir?</p>
             <div className="grid grid-cols-2 gap-2 pt-2">
@@ -946,16 +948,16 @@ function FazerPedido() {
         <>
         <NavBar />
 
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="text-xl font-bold truncate">Fazer pedido</h1>
-          <Button size="sm" variant="ghost" className="shrink-0" onClick={() => setView({ kind: "carrinho" })}>
-            <ShoppingCart className="h-4 w-4 mr-1" /> ver carrinho
-            {totalItens > 0 && <Badge className="ml-1.5 h-5 px-1.5 bg-background text-foreground">{totalItens}</Badge>}
+        <h1 className="text-xl font-bold truncate">Fazer pedido</h1>
+        <div className="-mt-1 flex items-center justify-between gap-2">
+          <Button size="sm" variant="ghost" className="min-w-0 truncate px-0 text-xs text-muted-foreground" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
+            {tagAtual.nome} · trocar
+          </Button>
+          <Button size="sm" variant="ghost" className="shrink-0 text-lg" onClick={() => setView({ kind: "carrinho" })}>
+            <ShoppingCart className="mr-1.5" style={{ width: 22, height: 22 }} /> ver carrinho
+            {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
           </Button>
         </div>
-        <Button size="sm" variant="ghost" className="-mt-1 px-0 text-xs text-muted-foreground" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
-          {tagAtual.nome} · trocar
-        </Button>
 
         <div className="text-xs text-muted-foreground">
           Subtotal: <strong>{fmt(subtotal)}</strong>
