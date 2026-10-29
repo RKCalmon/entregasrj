@@ -406,32 +406,35 @@ function EntregasPage() {
         <CardContent className="p-3 space-y-3">
           <div className="space-y-2">
             <p className="text-sm font-semibold">Taxa de entrega por distância</p>
-            {faixas.map((f, i) => (
-              <div key={i} className="flex flex-wrap items-center gap-2">
-                <Label className="text-sm whitespace-nowrap w-16">Até</Label>
-                <div className="w-24">
-                  <Input
-                    type="number"
-                    min={0}
-                    step="0.1"
-                    aria-label={`Distância da faixa ${i + 1} (km)`}
-                    value={f.km || ""}
-                    placeholder="km"
-                    onChange={(e) => setFaixas((prev) => prev.map((x, j) => (j === i ? { ...x, km: Number(e.target.value) || 0 } : x)))}
-                    onBlur={(e) => salvarFaixa(i, "km", Number(e.target.value) || 0)}
-                  />
+            <div className="grid gap-x-3 gap-y-2 sm:grid-cols-3">
+              {faixas.map((f, i) => (
+                <div key={i} className="flex flex-nowrap items-center gap-1.5">
+                  <Label className="text-sm whitespace-nowrap shrink-0">Até</Label>
+                  <div className="w-14 shrink-0">
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.1"
+                      aria-label={`Distância da faixa ${i + 1} (km)`}
+                      value={f.km || ""}
+                      placeholder="km"
+                      onChange={(e) => setFaixas((prev) => prev.map((x, j) => (j === i ? { ...x, km: Number(e.target.value) || 0 } : x)))}
+                      onBlur={(e) => salvarFaixa(i, "km", Number(e.target.value) || 0)}
+                    />
+                  </div>
+                  <span className="text-sm text-muted-foreground shrink-0">km</span>
+                  <div className="w-24 shrink-0">
+                    <CurrencyInput
+                      value={String(f.taxa)}
+                      aria-label={`Taxa da faixa ${i + 1}`}
+                      onChange={(n) => setFaixas((prev) => prev.map((x, j) => (j === i ? { ...x, taxa: Number(n) || 0 } : x)))}
+                      onBlur={() => salvarFaixa(i, "taxa", faixas[i].taxa)}
+                    />
+                  </div>
                 </div>
-                <span className="text-sm text-muted-foreground">km</span>
-                <div className="w-32">
-                  <CurrencyInput
-                    value={String(f.taxa)}
-                    aria-label={`Taxa da faixa ${i + 1}`}
-                    onChange={(n) => setFaixas((prev) => prev.map((x, j) => (j === i ? { ...x, taxa: Number(n) || 0 } : x)))}
-                    onBlur={() => salvarFaixa(i, "taxa", faixas[i].taxa)}
-                  />
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
+
             <p className="text-xs text-muted-foreground">
               O app cobra a taxa da primeira faixa em que a distância do cliente couber. Pedidos além da maior distância informada aparecem como fora da área de entrega. Deixe em branco para não usar faixas.
             </p>
