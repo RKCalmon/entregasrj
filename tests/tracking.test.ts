@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GPS_INTERVAL_MS, gpsDisponivel, gpsSchema, trackingUrl } from "../src/lib/tracking.shared";
+import { GPS_INTERVAL_MS, gpsDisponivel, gpsSchema, meusPedidosUrl, origemAppPermitida, trackingUrl } from "../src/lib/tracking.shared";
 import { trackingMapOriginAllowed } from "../src/lib/tracking-map";
 
 describe("rastreamento de entregas", () => {

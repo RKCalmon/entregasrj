@@ -17,8 +17,13 @@ export const gpsSchema = z.object({
   longitude: z.number().finite().min(-180).max(180),
   precisao: z.number().finite().min(0).max(100_000),
 });
-export function trackingUrl(token: string) {
-  return `${TRACKING_ORIGIN}/rastrear/${trackingTokenSchema.parse(token)}`;
+export function trackingUrl(token: string, de?: string) {
+  const base = `${TRACKING_ORIGIN}/rastrear/${trackingTokenSchema.parse(token)}`;
+  return de && origemAppPermitida(de) ? `${base}?de=${encodeURIComponent(de)}` : base;
+}
+/** Para onde o app leva o cliente quando o rastreamento termina. */
+export function meusPedidosUrl(de?: string) {
+  return `${de && origemAppPermitida(de) ? de : APP_ORIGIN}/portal/pedidos`;
 }
 export function gpsDisponivel(status: string, atualizado: string | null, latitude: number | null, longitude: number | null, agora = Date.now()) {
   if (status !== "em_rota" || latitude === null || longitude === null || !atualizado) return false;
