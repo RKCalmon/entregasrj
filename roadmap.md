@@ -1,3 +1,7 @@
+# Sincronização imediata
+
+- [ ] Corrigir conexão Realtime e atualização entre entregador, sistema e cliente; conferir eventos e recuperação da conexão.
+
 # Atualização e exclusão de cadastros
 
 - [x] Corrigir login por telefone/WhatsApp da equipe usando a conta vinculada, sem criar conta de cliente; oito testes passaram e Entregador teste 1 entrou pelo 21988875050, chegando à troca obrigatória de senha.
