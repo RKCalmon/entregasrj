@@ -802,7 +802,7 @@ function FazerPedido() {
 
   const NavBar = () => (
     <div className="grid grid-cols-2 gap-2">
-      <Button variant="outline" className="w-full h-20 text-base font-semibold" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
+      <Button variant="outline" className="w-full h-20 text-base font-semibold whitespace-normal leading-tight px-2" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
         <ArrowLeft className="h-4 w-4 mr-2" /> Continuar comprando
       </Button>
       <Button
@@ -1099,7 +1099,7 @@ function FazerPedido() {
         {view.kind === "carrinho" && (
           <>
             <div className="flex items-center gap-2">
-              <Button size="sm" variant="ghost" onClick={() => setView({ kind: "categorias" })}>
+              <Button size="sm" variant="ghost" className="whitespace-normal leading-tight" onClick={() => setView({ kind: "categorias" })}>
                 <ArrowLeft className="h-4 w-4 mr-1" /> Continuar comprando
               </Button>
             </div>
