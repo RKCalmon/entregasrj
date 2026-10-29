@@ -918,7 +918,7 @@ function FazerPedido() {
           <Link to="/portal"><Button variant="outline" className="w-full"><ArrowLeft className="h-4 w-4 mr-2" /> Voltar ao início</Button></Link>
         ) : null}
 
-        {tagAtual === null ? (
+        {view.kind === "carrinho" || tagAtual === null ? (
           <>
             <div className="mt-4">
               <h1 className="text-xl font-bold text-center">Fazer pedido</h1>
@@ -946,7 +946,7 @@ function FazerPedido() {
           </>
         ) : (
         <>
-        <NavBar />
+        {tagAtual && <NavBar />}
 
         <h1 className="text-xl font-bold truncate">Fazer pedido</h1>
         <div className="-mt-1 flex items-center justify-between gap-2">
