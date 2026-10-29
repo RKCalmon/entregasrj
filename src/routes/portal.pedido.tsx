@@ -924,7 +924,7 @@ function FazerPedido() {
               <h1 className="text-xl font-bold text-center">Fazer pedido</h1>
               <div className="flex justify-end mt-1">
                 <Button size="sm" variant="ghost" className="text-base" onClick={() => setView({ kind: "carrinho" })}>
-                  <ShoppingCart className="h-5 w-5 mr-1.5" /> ver carrinho
+                  <ShoppingCart className="size-5! mr-1.5" /> ver carrinho
                   {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
                 </Button>
               </div>
@@ -954,7 +954,7 @@ function FazerPedido() {
             {tagAtual.nome} · trocar
           </Button>
           <Button size="sm" variant="ghost" className="text-base" onClick={() => setView({ kind: "carrinho" })}>
-            <ShoppingCart className="h-5 w-5 mr-1.5" /> ver carrinho
+            <ShoppingCart className="size-5! mr-1.5" /> ver carrinho
             {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
           </Button>
         </div>
