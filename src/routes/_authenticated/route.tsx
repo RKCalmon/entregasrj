@@ -65,11 +65,25 @@ function AuthenticatedLayout() {
       navigate({ to: "/portal", replace: true });
       return;
     }
-    if (blocked && BLOCKED_PATHS.some((p) => location.pathname.startsWith(p))) {
+    // O entregador não tem acesso ao painel da equipe: volta ao app.
+    if (
+      isEntregador &&
+      !location.pathname.startsWith("/portal") &&
+      location.pathname !== "/trocar-senha" &&
+      location.pathname !== "/selecionar-deposito"
+    ) {
+      navigate(
+        location.pathname === "/minhas-entregas"
+          ? { to: "/portal/entregas", replace: true }
+          : { to: "/portal", replace: true },
+      );
+      return;
+    }
+    if (blocked && !isEntregador && BLOCKED_PATHS.some((p) => location.pathname.startsWith(p))) {
       toast.error("Sistema bloqueado. Acesso indisponível.");
       navigate({ to: "/", replace: true });
     }
-  }, [profile?.must_change_password, isCliente, location.pathname, navigate, blocked, precisaSelecionar]);
+  }, [profile?.must_change_password, isCliente, isEntregador, location.pathname, navigate, blocked, precisaSelecionar]);
 
   // Enquanto o perfil carrega, não renderiza o layout da equipe —
   // evita que o cliente veja a tela da equipe piscando antes da dele.
