@@ -28,6 +28,7 @@ function RastrearEntrega() {
   const valido = trackingTokenSchema.safeParse(token).success;
   const [agora, setAgora] = useState(0);
   const [mapaFalhou, setMapaFalhou] = useState(false);
+  const [tentativaMapa, setTentativaMapa] = useState(0);
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ["rastreio-publico", token], queryFn: () => consultar({ data: { token } }), enabled: valido, retry: false,
     refetchInterval: query => query.state.data?.ativo === false ? false : 10_000,
   });
@@ -48,7 +49,7 @@ function RastrearEntrega() {
         <div className="px-5 py-14 text-center space-y-3"><ShieldCheck className="h-12 w-12 mx-auto text-primary" /><h2 className="text-xl font-bold">Rastreamento encerrado</h2><p className="text-muted-foreground">Este link expirou ou a entrega já foi concluída ou cancelada.</p></div> : <>
           <div className="px-5 flex flex-wrap justify-between gap-3"><h2 className="text-lg font-bold">{data?.numero ? `Pedido #${data.numero}` : "Sua entrega"}</h2><p className={disponivel && destino ? "text-success font-semibold" : "text-warning font-semibold"}>{disponivel && destino ? "Saiu para entrega · Ao vivo" : "Entrega não rastreavel"}</p></div>
           {data?.destino && <p className="px-5 flex gap-2 text-sm"><MapPin className="h-5 w-5 shrink-0 text-primary" />{data.destino}</p>}
-          {destino && !error && !mapaFalhou ? <DeliveryMap token={token} entregador={entregador} destino={destino} onFailure={() => setMapaFalhou(true)} /> : <div className="h-[300px] flex flex-col items-center justify-center gap-3 bg-muted"><CircleAlert className="h-10 w-10 text-muted-foreground" /><p className="font-semibold">Entrega não rastreavel</p></div>}
+          {destino && !error && !mapaFalhou ? <DeliveryMap key={`${token}:${tentativaMapa}`} entregador={entregador} destino={destino} onFailure={() => setMapaFalhou(true)} /> : <div className="h-[300px] flex flex-col items-center justify-center gap-3 bg-muted"><CircleAlert className="h-10 w-10 text-muted-foreground" /><p className="font-semibold">{mapaFalhou ? "Não foi possível carregar o mapa." : "Entrega não rastreavel"}</p>{mapaFalhou && <Button variant="outline" onClick={() => { setTentativaMapa(value => value + 1); setMapaFalhou(false); void refetch(); }}>Tentar novamente</Button>}</div>}
           {destino && <div className="px-5 flex gap-5 text-sm text-muted-foreground"><span>E · Entregador</span><span>D · Destino</span></div>}
           {error && <div className="px-5"><Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button></div>}
         </>}

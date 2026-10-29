@@ -27,6 +27,6 @@
 
 - Realtime uses unique channels for existing published operational tables. Shared hooks invalidate on events/rejoins, recover on foreground/online return, and poll only while disconnected. Mount useRealtimeSync once in the authenticated layout; use useRealtimeRefresh publicly. Publish added operational tables in their migration; exclude GPS/private tables.
 - Send alerts via `/push-sw.js`; resolve missing customer links from current identifiers after delivery RLS, then verify customer role and depot membership so legacy customers receive push safely.
-- Store only the latest active-delivery GPS behind RLS; assigned couriers use authenticated RPCs, public reads require expiring opaque tokens, and Realtime sends data-free doorbells. GPS is foreground-only with a stale cutoff and best-effort wake lock.
+- Keep active GPS behind RLS, courier RPCs and expiring tokens; Realtime sends data-free doorbells. GPS is foreground-only. Open tracking in the same tab; never loop blocked maps to their alias. Load Maps only on safe authorized origins, with origin-only referrers and retry.
 - Recheck push authorization on customer entry, navigation and foreground return; only hide activation after successful subscription persistence, and request browser permission only from a user gesture.
 - Couriers use /portal and /portal/entregas, never staff screens; alerts link there. Share the profile query so menu/home agree on identity. Separate read-only completed history from active actions; scope both to authenticated courier IDs and selected depot under RLS.
