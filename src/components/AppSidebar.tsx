@@ -76,8 +76,14 @@ export function AppSidebar() {
   const { data: empresa } = useEmpresa();
   const blocked = useSystemBlocked();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
+  const { isMobile, setOpenMobile } = useSidebar();
   const isAdmin = (profile?.roles ?? []).includes("admin");
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Entregas.net.br";
+
+  // No celular, recolhe o menu imediatamente ao escolher uma opção.
+  const fecharMenuMobile = () => {
+    if (isMobile) setOpenMobile(false);
+  };
 
   const isActive = (path: string) => (path === "/" ? pathname === "/" : pathname.startsWith(path));
 
