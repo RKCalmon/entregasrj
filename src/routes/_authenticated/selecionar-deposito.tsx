@@ -106,13 +106,13 @@ function SelecionarDeposito() {
 
   useEffect(() => {
     if (!isLoading && depositoId && depositos.length === 1) {
-      navigate({ to: "/", replace: true });
+      navigate({ to: destinoAposEscolha, replace: true });
     }
   }, [isLoading, depositoId, depositos.length, navigate]);
 
   function escolher(id: string) {
     trocar(id);
-    navigate({ to: "/", replace: true });
+    navigate({ to: destinoAposEscolha, replace: true });
   }
 
   return (
@@ -123,7 +123,7 @@ function SelecionarDeposito() {
             variant="ghost"
             size="sm"
             className="-ml-2 mb-1 text-muted-foreground"
-            onClick={() => navigate({ to: "/", replace: true })}
+            onClick={() => navigate({ to: destinoAposEscolha, replace: true })}
           >
             <ArrowLeft className="h-4 w-4 mr-2" />
             Voltar
