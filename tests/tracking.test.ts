@@ -5,6 +5,10 @@ import { trackingMapOriginAllowed } from "../src/lib/tracking-map";
 describe("rastreamento de entregas", () => {
   it("envia GPS a cada 10 segundos", () => expect(GPS_INTERVAL_MS).toBe(10_000));
   it("usa o endereço escolhido para o mapa", () => expect(trackingUrl("a".repeat(64))).toBe(`https://entregasrj.lovable.app/rastrear/${"a".repeat(64)}`));
+  it("lembra de onde o cliente veio para voltar depois", () => expect(trackingUrl("a".repeat(64), "https://entregas.net.br")).toBe(`https://entregasrj.lovable.app/rastrear/${"a".repeat(64)}?de=https%3A%2F%2Fentregas.net.br`));
+  it("volta para meus pedidos no app de onde o cliente veio", () => expect(meusPedidosUrl("https://entregas.net.br")).toBe("https://entregas.net.br/portal/pedidos"));
+  it("volta para meus pedidos mesmo sem origem informada", () => expect(meusPedidosUrl()).toBe("https://entregas.net.br/portal/pedidos"));
+  it("ignora origem desconhecida no retorno", () => { expect(origemAppPermitida("https://exemplo.com")).toBe(false); expect(meusPedidosUrl("https://exemplo.com")).toBe("https://entregas.net.br/portal/pedidos"); });
   it("autoriza o mapa no endereço escolhido", () => expect(trackingMapOriginAllowed("entregasrj.lovable.app")).toBe(true));
   it("não carrega a chave gerenciada no domínio personalizado", () => expect(trackingMapOriginAllowed("www.entregas.net.br")).toBe(false));
   it("não envia o endereço com credencial de pré-visualização ao Google", () => expect(trackingMapOriginAllowed("project-devserver-secret.lovableproject.com")).toBe(false));
