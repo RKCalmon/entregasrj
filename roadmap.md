@@ -1,3 +1,9 @@
+# App do entregador
+
+- [ ] Exibir histórico das entregas realizadas, separado das entregas ativas.
+- [ ] Corrigir identificação do entregador no menu para mostrar Minhas entregas.
+- [ ] Conferir faixa acima da logomarca e ocultar quando pertencer ao app.
+
 # Sincronização imediata
 
 - [x] Corrigir conexão Realtime: remover assinatura da tabela inexistente mesas que rejeitava o canal geral, publicar tabelas operacionais faltantes e recuperar reconexões; 14 testes passaram, duas telas autenticadas atualizaram o status em 2,1 segundos, sem erros; status original restaurado.
