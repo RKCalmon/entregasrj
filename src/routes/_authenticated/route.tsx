@@ -36,6 +36,9 @@ function AuthenticatedLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const isCliente = (profile?.roles ?? []).includes("cliente");
+  // O entregador usa o app do cliente (com "Minhas entregas") e não
+  // tem acesso ao painel da equipe.
+  const isEntregador = (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador");
   useRealtimeSync();
   const blocked = useSystemBlocked();
   const { precisaSelecionar } = useDepositoAtual();
