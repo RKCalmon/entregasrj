@@ -137,7 +137,6 @@ function FazerPedido() {
   const resolver = useServerFn(resolverLoginIdentificador);
   const cadastrar = useServerFn(cadastrarClientePublico);
 
-  const [cart, setCart] = useState<Record<string, CartItem>>({});
   const [view, setView] = useState<View>({ kind: "categorias" });
   const [tagAtual, setTagAtual] = useState<{ id: string; nome: string; modo_preco: string } | null>(null);
   const [formaPagto, setFormaPagto] = useState<string>("");
@@ -206,6 +205,50 @@ function FazerPedido() {
     return depositosDisponiveis.length === 1 ? depositosDisponiveis[0] : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, selecionadoId, meusDepositosIds, dadosPublicos]);
+
+  // ============ Carrinho persistido ============
+  // Os itens continuam salvos quando o cliente sai da tela do pedido;
+  // só saem quando ele exclui o item ou finaliza a compra.
+  const cartKey = `carrinho_pedido_${depositoAtual?.id ?? depositoAlvo?.id ?? slugDeposito ?? "default"}`;
+  const [cartState, setCartState] = useState<{ key: string; items: Record<string, CartItem> }>({ key: "", items: {} });
+  const cartVazio = useRef<Record<string, CartItem>>({}).current;
+  const cart = cartState.key === cartKey ? cartState.items : cartVazio;
+
+  function setCart(updater: Record<string, CartItem> | ((c: Record<string, CartItem>) => Record<string, CartItem>)) {
+    setCartState((s) => {
+      const atual = s.key === cartKey ? s.items : {};
+      const itens = typeof updater === "function" ? updater(atual) : updater;
+      return { key: cartKey, items: itens };
+    });
+  }
+
+  // Recupera o carrinho salvo deste depósito ao abrir a tela (ou ao trocar de depósito).
+  useEffect(() => {
+    let itens: Record<string, CartItem> = {};
+    try {
+      const salvo = window.localStorage.getItem(cartKey);
+      const lido = salvo ? JSON.parse(salvo) : null;
+      if (lido && typeof lido === "object" && !Array.isArray(lido)) itens = lido as Record<string, CartItem>;
+    } catch {
+      itens = {};
+    }
+    setCartState({ key: cartKey, items: itens });
+  }, [cartKey]);
+
+  // Guarda o carrinho no aparelho para ele sobreviver à saída da tela do pedido.
+  useEffect(() => {
+    if (cartState.key !== cartKey) return;
+    try {
+      if (Object.keys(cartState.items).length > 0) {
+        window.localStorage.setItem(cartKey, JSON.stringify(cartState.items));
+      } else {
+        window.localStorage.removeItem(cartKey);
+      }
+    } catch {
+      // sem armazenamento disponível: o carrinho segue apenas nesta sessão
+    }
+  }, [cartState, cartKey]);
+
 
   useEffect(() => {
     if (loadingPub || depositoAtual || slugDeposito) return;
@@ -759,7 +802,7 @@ function FazerPedido() {
 
   const NavBar = () => (
     <div className="grid grid-cols-2 gap-2">
-      <Button variant="outline" className="w-full h-20 text-base font-semibold" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
+      <Button variant="outline" className="w-full h-20 text-base font-semibold whitespace-normal leading-tight px-2" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
         <ArrowLeft className="h-4 w-4 mr-2" /> Continuar comprando
       </Button>
       <Button
@@ -1056,7 +1099,7 @@ function FazerPedido() {
         {view.kind === "carrinho" && (
           <>
             <div className="flex items-center gap-2">
-              <Button size="sm" variant="ghost" onClick={() => setView({ kind: "categorias" })}>
+              <Button size="sm" variant="ghost" className="whitespace-normal leading-tight" onClick={() => setView({ kind: "categorias" })}>
                 <ArrowLeft className="h-4 w-4 mr-1" /> Continuar comprando
               </Button>
             </div>
