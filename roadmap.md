@@ -1,7 +1,8 @@
 # Roadmap
 
 ## Em andamento
-- [ ] Corrigir ativação de avisos: inscrição antiga de outra conta, ativação do navegador e mensagens de falha; manter isolamento das inscrições.
+- [x] Reparar ativação dos avisos: usa worker ativo, renova inscrição local em conflito com conta anterior sem alterar RLS e diferencia bloqueio do navegador de falha de gravação; 7 testes passaram e build OK.
+- [ ] Validar ativação de avisos no celular após publicação: navegador do sandbox recusa inscrição push com AbortError (permission denied); sucesso real ainda não verificado. Tela autenticada mostra orientação correta e mantém opção disponível.
 - [x] Implementar escolha Google Maps/Waze após iniciar entrega e botão para reabrir escolha em rota; links com destino completo e navegação, 3 testes passaram, build OK e histórico preservado na conta do entregador.
 - [ ] Validar abertura dos aplicativos no celular após publicação e nova entrega ativa; a entrega disponível foi concluída durante a verificação, sem alterar registros reais para testar. Navegação externa e Google Maps não verificáveis no sandbox.
 - [x] Corrigir pedido do cliente 21999891560 oculto em Meus pedidos: pedido #136 aparece na conta real com itens, status em rota e acompanhamento, inclusive após recarregar; 4 testes de pedidos e 5 de atualização passaram. Disponível na pré-visualização; publicação não solicitada.
