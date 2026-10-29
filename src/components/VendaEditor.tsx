@@ -49,6 +49,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const [busca, setBusca] = useState("");
   const [desconto, setDesconto] = useState<number>(0);
   const [taxaEntrega, setTaxaEntrega] = useState<number>(0);
+  const [finalizando, setFinalizando] = useState(false);
   const [formaPagto, setFormaPagto] = useState("dinheiro");
   const [valorRecebido, setValorRecebido] = useState<number>(0);
   const [reciboId, setReciboId] = useState<string | null>(null);
@@ -232,16 +233,18 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   }
 
   async function finalizar() {
+    if (finalizando) return;
     if (!currentVendaId) return toast.error("Adicione itens à venda");
     if (itens.length === 0) return toast.error("Adicione itens à venda");
     if (total <= 0) return toast.error("Venda com valor R$ 0,00 não pode ser finalizada");
+    setFinalizando(true);
     const { error } = await supabase.rpc("finalizar_venda", {
       _venda_id: currentVendaId,
       _forma_pagamento: formaPagto,
       _desconto: Number(desconto || 0),
       _taxa_entrega: Number(taxaEntrega || 0),
     });
-    if (error) return toast.error(error.message);
+    if (error) { setFinalizando(false); return toast.error(error.message); }
     const patch: any = {};
     if (formaPagto === "dinheiro" && valorRecebido > 0) patch.valor_recebido = valorRecebido;
     if (vendaTipo === "mesa" && taxaServico) patch.taxa_servico = Number((total * 0.1).toFixed(2));
@@ -256,6 +259,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
         .eq("tipo", "venda");
     }
     toast.success("Venda finalizada");
+    setFinalizando(false);
     setWasFinalized(true);
     setReciboId(currentVendaId);
     qc.invalidateQueries({ queryKey: ["vendas"] });
@@ -489,7 +493,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             {canEdit && (
               <>
                 <Button variant="destructive" onClick={cancelar}>Cancelar venda</Button>
-                <Button onClick={finalizar} className="flex-1"><Receipt className="h-4 w-4 mr-2" />Finalizar e imprimir</Button>
+                <Button onClick={finalizar} disabled={finalizando} className="flex-1"><Receipt className="h-4 w-4 mr-2" />{finalizando ? "Finalizando..." : "Finalizar e imprimir"}</Button>
               </>
             )}
             {vendaStatus === "finalizada" && (
