@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [ ] Corrigir abertura do acompanhamento no iPhone; verificar acesso público e configuração do mapa sem chamadas Google no ambiente de teste.
 - [x] Corrigir taxa de entrega no pedido e carrinho — 5 testes passaram; acesso atual exibe "Fora da área de entrega" na linha da taxa, sem os R$ 5 antigos.
 - [x] Histórico das entregas do entregador agrupado por data com total por dia — validado no app (9 dias, totais corretos).
 - [x] Endereço da equipe em "Meus dados" — validado (Rua Dias da Cruz aparece).
