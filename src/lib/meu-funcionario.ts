@@ -27,20 +27,15 @@ export async function buscarFuncionarioDoUsuario(
 
   const { data: prof } = await supabase
     .from("profiles")
-    .select("cpf, telefone, email_acesso, email")
+    .select("cpf, telefone, email")
     .eq("id", userId)
     .maybeSingle();
   if (!prof) return null;
 
-  const emailAcesso = (prof as any).email_acesso || userEmail || (prof as any).email || "";
-  if (emailAcesso) {
-    const porEmail = await buscar(() =>
-      supabase.from("funcionarios").select(SELECT).eq("ativo", true).eq("email_acesso", emailAcesso).limit(1));
-    if (porEmail) return porEmail;
-  }
-
+  // A conta pode ser identificada pelo e-mail sintético: tel<celular>@ ou <cpf>@gestao.local.
+  const emailConta = userEmail || (prof as any).email || "";
   const celular = (prof as any).telefone
-    || emailAcesso.match(/^tel(\d{10,11})@gestao\.local$/)?.[1]
+    || emailConta.match(/^tel(\d{10,11})@gestao\.local$/)?.[1]
     || "";
   if (celular) {
     const porTelefone = await buscar(() =>
@@ -49,9 +44,10 @@ export async function buscarFuncionarioDoUsuario(
     if (porTelefone) return porTelefone;
   }
 
-  if ((prof as any).cpf) {
+  const cpf = (prof as any).cpf || emailConta.match(/^(\d{11})@gestao\.local$/)?.[1] || "";
+  if (cpf) {
     const porCpf = await buscar(() =>
-      supabase.from("funcionarios").select(SELECT).eq("ativo", true).eq("cpf", (prof as any).cpf).limit(1));
+      supabase.from("funcionarios").select(SELECT).eq("ativo", true).eq("cpf", cpf).limit(1));
     if (porCpf) return porCpf;
   }
 
