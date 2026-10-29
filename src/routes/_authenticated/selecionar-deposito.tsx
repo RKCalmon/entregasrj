@@ -32,6 +32,11 @@ function SelecionarDeposito() {
   // Cliente cadastrado sem CPF entra com o celular (conta tel<celular>@gestao.local)
   const celular = (profile?.email ?? "").match(/^tel(\d+)@/)?.[1] ?? "";
   const isCliente = (profile?.roles ?? []).includes("cliente");
+  // Cliente e entregador voltam ao app; a equipe vai ao painel.
+  const destinoAposEscolha =
+    isCliente || (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador")
+      ? "/portal"
+      : "/";
 
   // Endereço do cliente (para medir a distância até cada depósito)
   const { data: cliente } = useQuery({
