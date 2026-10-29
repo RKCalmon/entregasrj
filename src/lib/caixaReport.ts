@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { center, money, row, sep, type ThermalEmpresa } from "./thermalPrint";
+import { center, dotted, money, row, sep, type ThermalEmpresa } from "./thermalPrint";
 import { supabase } from "@/integrations/supabase/client";
 
 export type CaixaReportData = {
@@ -20,6 +20,9 @@ export type CaixaReportTotais = {
   totalEmDinheiro: number;
   taxaServico: number;
   taxaEntrega: number;
+  taxaServicoCount: number;
+  taxaEntregaCount: number;
+
   vendasFiado: number;
   faturamentoTotal: number;
   porForma: Map<string, { count: number; total: number }>;
@@ -27,6 +30,8 @@ export type CaixaReportTotais = {
 
 export function calcTotais(d: CaixaReportData): CaixaReportTotais {
   let vendasMov = 0, entradas = 0, saidas = 0, taxaServico = 0, taxaEntrega = 0, vendasFiado = 0;
+  let taxaServicoCount = 0, taxaEntregaCount = 0;
+
   for (const m of d.movimentos) {
     if (m.tipo === "venda") vendasMov += Number(m.valor);
     else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
@@ -43,9 +48,12 @@ export function calcTotais(d: CaixaReportData): CaixaReportTotais {
     if (fp === "fiado") {
       vendasFiado += Number(v.total || 0) + taxa;
     } else {
+      if (taxa > 0) taxaServicoCount += 1;
+      if (Number((v as any).taxa_entrega || 0) > 0) taxaEntregaCount += 1;
       taxaServico += taxa;
       taxaEntrega += Number((v as any).taxa_entrega || 0);
     }
+
   }
   const vendas = vendasMov;
   const faturamentoTotal = vendas + vendasFiado;
@@ -59,7 +67,8 @@ export function calcTotais(d: CaixaReportData): CaixaReportTotais {
   const esperado = abertura + totalDinheiroVendasCalc + entradas - saidas;
   const totalDinheiroVendas = porForma.get("dinheiro")?.total ?? 0;
   const totalEmDinheiro = abertura + totalDinheiroVendas + entradas - saidas;
-  return { vendas, entradas, saidas, esperado, totalDinheiroVendas, totalEmDinheiro, taxaServico, taxaEntrega, vendasFiado, faturamentoTotal, porForma };
+  return { vendas, entradas, saidas, esperado, totalDinheiroVendas, totalEmDinheiro, taxaServico, taxaEntrega, taxaServicoCount, taxaEntregaCount, vendasFiado, faturamentoTotal, porForma };
+
 }
 
 export function buildCaixaReportLines(d: CaixaReportData): string[] {
@@ -95,8 +104,12 @@ export function buildCaixaReportLines(d: CaixaReportData): string[] {
     lines.push(sep("-"));
     lines.push(row("TOTAL DE VENDAS:", money(totalVendas)));
   }
-  lines.push(row("Taxa de Serviço recebida:", money(t.taxaServico)));
-  lines.push(row("Taxa de Entrega recebida:", money(t.taxaEntrega)));
+  lines.push(dotted());
+  lines.push(center("TAXAS"));
+  lines.push(dotted());
+  lines.push(row(`Taxa de Serviço recebida (${t.taxaServicoCount}):`, money(t.taxaServico)));
+  lines.push(row(`Taxa de Entrega recebida (${t.taxaEntregaCount}):`, money(t.taxaEntrega)));
+
   lines.push("");
   lines.push("MOVIMENTOS DE CAIXA");
   lines.push(sep("-"));
