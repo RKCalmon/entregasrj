@@ -24,8 +24,9 @@ async function salvar(userId: string) {
     () => navigator.serviceWorker.ready,
     b64ToBytes(VAPID_PUBLIC_KEY),
     async j => {
+      if (!j.endpoint || !j.keys?.p256dh || !j.keys.auth) throw new Error("Inscrição incompleta.");
       const { error } = await supabase.from("push_subscriptions").upsert(
-        { user_id: userId, endpoint: j.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth },
+        { user_id: userId, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth },
         { onConflict: "endpoint" },
       );
       return error;

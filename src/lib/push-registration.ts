@@ -10,7 +10,7 @@ export async function registrarAvisos(
   await register();
   const registration = await ready();
   let subscription = await registration.pushManager.getSubscription();
-  const criar = () => registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const criar = () => registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: new Uint8Array(key).buffer });
   if (!subscription) subscription = await criar();
   const persistir = async (sub: PushSubscription) => {
     const json = sub.toJSON();
