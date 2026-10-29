@@ -464,7 +464,7 @@ function FazerPedido() {
       cliente_cep: endereco.cep, cliente_logradouro: endereco.logradouro, cliente_numero: endereco.numero,
       cliente_complemento: endereco.complemento, cliente_bairro: endereco.bairro, cliente_cidade: endereco.cidade,
       cliente_uf: endereco.uf, cliente_ponto_referencia: endereco.ponto_referencia,
-      itens: itensJson, total, taxa_entrega: Number(taxaEntrega || 0), status: "pendente",
+      itens: itensJson, total: totalPedido, taxa_entrega: Number(taxaPedido || 0), status: "pendente",
       forma_pagamento: formaPagto, troco_para: troco,
       ...(depositoAtual?.id ? { deposito_id: depositoAtual.id } : {}),
     } as any);
@@ -474,18 +474,18 @@ function FazerPedido() {
       : "";
     await supabase.from("notificacoes").insert({
       tipo: "novo_pedido_app", titulo: "Novo pedido pelo App",
-      mensagem: `${ci.nome ?? "Cliente"} enviou um pedido de ${fmt(total)} (${formaPagto.toUpperCase()}${trocoMsg}).`,
+      mensagem: `${ci.nome ?? "Cliente"} enviou um pedido de ${fmt(totalPedido)} (${formaPagto.toUpperCase()}${trocoMsg}).`,
       ...(depositoAtual?.id ? { deposito_id: depositoAtual.id } : {}),
     } as any);
   }
 
   const submittingRef = useRef(false);
   const enviarMut = useMutation({
-    mutationFn: async (endereco: EnderecoEntrega) => {
+    mutationFn: async ({ endereco, taxa }: { endereco: EnderecoEntrega; taxa?: number }) => {
       if (submittingRef.current) throw new Error("Já enviando...");
       submittingRef.current = true;
       try {
-        await enviarPedidoAutenticado(endereco);
+        await enviarPedidoAutenticado(endereco, taxa);
       } finally {
         setTimeout(() => { submittingRef.current = false; }, 1500);
       }
