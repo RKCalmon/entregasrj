@@ -605,12 +605,12 @@ function FazerPedido() {
     // Quem não é cliente (ex.: entregador) envia o pedido com o endereço informado,
     // sem salvar na lista de endereços do cliente.
     if (!clienteId) {
-      enviarMut.mutate({
+      enviarMut.mutate({ endereco: {
         rotulo: novoEnd.rotulo || null,
         cep: onlyDigits(novoEnd.cep), logradouro: novoEnd.logradouro, numero: novoEnd.numero,
         complemento: novoEnd.complemento || null, bairro: novoEnd.bairro,
         cidade: novoEnd.cidade, uf: novoEnd.uf, ponto_referencia: novoEnd.ponto_referencia,
-      });
+      } });
       return;
     }
     setSalvandoEndereco(true);
@@ -630,12 +630,12 @@ function FazerPedido() {
       if (error) throw new Error(error.message);
       await refetchEnderecos();
       const salvo = data as any;
-      enviarMut.mutate({
+      enviarMut.mutate({ endereco: {
         id: salvo.id, rotulo: salvo.rotulo,
         cep: salvo.cep, logradouro: salvo.logradouro, numero: salvo.numero,
         complemento: salvo.complemento, bairro: salvo.bairro, cidade: salvo.cidade,
         uf: salvo.uf, ponto_referencia: salvo.ponto_referencia,
-      });
+      } });
     } catch (err: any) {
       toast.error(err?.message ?? "Não foi possível salvar o endereço.");
     } finally {
@@ -1323,8 +1323,10 @@ function FazerPedido() {
                     Confirme onde deseja receber o pedido:
                   </p>
                 )}
-                {enderecosDisponiveis.map((e, idx) => (
-                  <Card key={e.id ?? `principal-${idx}`}>
+                {enderecosDisponiveis.map((e, idx) => {
+                  const key = e.id ?? `principal-${idx}`;
+                  const aval = avaliacoes[key];
+                  return <Card key={key}>
                     <CardContent className="p-3 space-y-2">
                       <div className="flex items-start gap-2">
                         <MapPin className="h-4 w-4 mt-0.5 text-primary shrink-0" />
@@ -1335,16 +1337,19 @@ function FazerPedido() {
                           {e.ponto_referencia && <p className="text-xs text-muted-foreground">Ref: {e.ponto_referencia}</p>}
                         </div>
                       </div>
+                      {usaFaixas && !aval && <p className="text-xs text-muted-foreground">Calculando taxa de entrega...</p>}
+                      {usaFaixas && aval?.fora && <p className="text-sm font-semibold text-destructive">Seu endereço está fora da área de entrega.</p>}
+                      {usaFaixas && aval && !aval.fora && <p className="text-sm">Taxa de entrega: <strong>{fmt(aval.taxa)}</strong></p>}
                       <Button
                         className="w-full"
-                        disabled={enviarMut.isPending}
-                        onClick={() => enviarMut.mutate(e)}
+                        disabled={enviarMut.isPending || (usaFaixas && (!aval || aval.fora))}
+                        onClick={() => enviarMut.mutate({ endereco: e, taxa: aval && !aval.fora ? aval.taxa : undefined })}
                       >
                         Confirmar endereço
                       </Button>
                     </CardContent>
-                  </Card>
-                ))}
+                  </Card>;
+                })}
                 <Button
                   variant="outline"
                   className="w-full"
