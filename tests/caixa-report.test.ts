@@ -23,18 +23,19 @@ test("calcTotais soma taxa de entrega e de serviço apenas de vendas recebidas (
 
 test("resumo do caixa tem uma linha para taxa de serviço e outra para taxa de entrega", () => {
   const lines = buildCaixaReportLines(base);
-  expect(lines.some((l) => l.includes("Taxa de Serviço recebida:"))).toBe(true);
-  expect(lines.some((l) => l.includes("Taxa de Entrega recebida:"))).toBe(true);
+  expect(lines.some((l) => l.startsWith("Taxa de Serviço recebida ("))).toBe(true);
+  expect(lines.some((l) => l.startsWith("Taxa de Entrega recebida ("))).toBe(true);
 });
 
 test("bloco TAXAS vem depois do total de vendas, entre duas linhas pontilhadas", () => {
   const lines = buildCaixaReportLines(base);
-  const titulo = lines.indexOf("TAXAS".padStart(Math.floor((80 - "TAXAS".length) / 2)));
+  const titulo = lines.indexOf(" ".repeat(37) + "TAXAS");
   expect(titulo).toBeGreaterThan(-1);
   expect(lines[titulo - 1]).toBe(".".repeat(80));
   expect(lines[titulo + 1]).toBe(".".repeat(80));
   expect(lines[titulo - 2].startsWith("TOTAL DE VENDAS:")).toBe(true);
 });
+
 
 test("linhas de taxa informam quantas taxas foram cobradas", () => {
   const t = calcTotais(base);
