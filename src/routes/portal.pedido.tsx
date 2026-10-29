@@ -948,22 +948,28 @@ function FazerPedido() {
         <>
         {tagAtual && <NavBar />}
 
-        <h1 className="text-xl font-bold truncate">Fazer pedido</h1>
-        <div className="-mt-1 flex items-center justify-between gap-2">
-          <Button size="sm" variant="ghost" className="min-w-0 truncate px-0 text-xs text-muted-foreground" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
-            {tagAtual.nome} · trocar
-          </Button>
-          <Button size="sm" variant="ghost" className="shrink-0 text-lg" onClick={() => setView({ kind: "carrinho" })}>
-            <ShoppingCart className="mr-1.5" style={{ width: 22, height: 22 }} /> ver carrinho
-            {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
-          </Button>
-        </div>
+        {tagAtual && (
+          <>
+            <h1 className="text-xl font-bold truncate">Fazer pedido</h1>
+            <div className="-mt-1 relative flex items-center justify-center">
+              <Button size="sm" variant="ghost" className="absolute left-0 min-w-0 max-w-[45%] truncate px-0 text-xs text-muted-foreground" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
+                {tagAtual.nome} · trocar
+              </Button>
+              <Button size="sm" variant="ghost" className="text-lg" onClick={() => setView({ kind: "carrinho" })}>
+                <ShoppingCart className="mr-1.5" style={{ width: 22, height: 22 }} /> ver carrinho
+                {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
+              </Button>
+            </div>
+          </>
+        )}
 
-        <div className="text-xs text-muted-foreground">
-          Subtotal: <strong>{fmt(subtotal)}</strong>
-          {taxaEntrega > 0 && <> · Taxa de entrega: <strong>{fmt(taxaEntrega)}</strong></>}
-          · Total: <strong>{fmt(total)}</strong>
-        </div>
+        {tagAtual && (
+          <div className="text-xs text-muted-foreground">
+            Subtotal: <strong>{fmt(subtotal)}</strong>
+            {taxaEntrega > 0 && <> · Taxa de entrega: <strong>{fmt(taxaEntrega)}</strong></>}
+            · Total: <strong>{fmt(total)}</strong>
+          </div>
+        )}
 
 
         {loadingPub && <p className="text-sm text-muted-foreground">Carregando...</p>}
