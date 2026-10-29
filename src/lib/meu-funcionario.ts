@@ -22,7 +22,7 @@ export async function buscarFuncionarioDoUsuario(
   }
 
   const porConta = await buscar(() =>
-    supabase.from("funcionarios").select(SELECT).eq("ativo", true).eq("auth_user_id", userId).limit(1));
+    supabase.from("funcionarios").select(SELECT).eq("ativo", true).eq("user_id", userId).limit(1));
   if (porConta) return porConta;
 
   const { data: prof } = await supabase
