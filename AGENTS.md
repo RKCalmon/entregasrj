@@ -15,7 +15,7 @@
 
 - Apply the restaurant visual system through semantic tokens and shared UI primitives.
 - Resolve delivery fees with a shared distance-band evaluator for summary, address confirmation and submission; key evaluations by depot settings and address to prevent stale legacy fees.
-- Initialize depot job titles with a database insert trigger so every creation path gets the same defaults without depending on another depot remaining present.
+- Seed depot job titles with an insert trigger for defaults independent of other depots.
 - Enforce depot isolation in the database: RLS scopes rows to the user's active depot, uniqueness and sale numbering are per depot, and triggers reject links to rows from another depot — so no client code path can mix depots.
 - Print all thermal documents with shared scoped receipt styles and identity builders; render receipts frozen and reports as wrapping HTML, and print via a hidden same-tab iframe started only after the new-sale screen has painted, because the print dialog freezes the page and Edge silent printing may never fire afterprint.
 - Audit every operational table through the generic `tg_auditoria` trigger and privileged server actions through the `registrar_auditoria` RPC; the trigger skips updates that only change control fields (`updated_at`, `deposito_ativo_id`) so automatic profile writes never flood the audit log.
@@ -30,4 +30,5 @@
 - Keep active GPS behind RLS, courier RPCs and expiring tokens; Realtime sends data-free doorbells. GPS is foreground-only. Open tracking in the same tab; never loop blocked maps to their alias. Load Maps only on safe authorized origins, with origin-only referrers and retry.
 - Recheck push authorization on customer entry, navigation and foreground return; only hide activation after successful subscription persistence, and request browser permission only from a user gesture.
 - Couriers use /portal and /portal/entregas, never staff screens; alerts link there. Share the profile query so menu/home agree on identity. Separate read-only completed history from active actions; scope both to authenticated courier IDs and selected depot under RLS.
-- Customer history includes open sales with items or deliveries; derive their display total from items/adjustments without financial writes, scope reads to selected depot/customer and surface errors.
+- Customer history includes open sales with items/deliveries; compute totals without writes, scope depot/customer reads and surface errors.
+- Courier navigation uses Maps/Waze universal links from delivery addresses after starting, without new geocoding; GPS remains foreground-only.
