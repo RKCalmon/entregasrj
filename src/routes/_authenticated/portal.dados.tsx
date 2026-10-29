@@ -159,6 +159,7 @@ function DadosFuncionario({ f }: { f: any }) {
           <Linha label="CPF" value={f.cpf ? formatCPF(f.cpf) : "—"} />
           <Linha label="Telefone" value={f.telefone ? formatPhone(f.telefone) : "—"} />
           <Linha label="WhatsApp" value={f.whatsapp ? formatPhone(f.whatsapp) : "—"} />
+          <Linha label="Endereço" value={enderecoFuncionario(f) || "—"} />
         </CardContent>
       </Card>
       <p className="text-xs text-muted-foreground">

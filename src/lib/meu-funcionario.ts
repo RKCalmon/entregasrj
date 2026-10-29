@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 
-const SELECT = "id, nome, telefone, whatsapp, cpf, email, cargo_id, cargos(nome)";
+const SELECT = "id, nome, telefone, whatsapp, cpf, email, cargo_id, cargos(nome), cep, logradouro, numero, complemento, bairro, cidade, uf";
 
 /**
  * Localiza o cadastro de equipe (funcionários) do usuário logado no depósito
