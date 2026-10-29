@@ -403,25 +403,59 @@ function EntregasPage() {
       </>} />
 
       <Card className="mb-4">
-        <CardContent className="p-3 flex flex-wrap items-center gap-3">
-          <Label className="text-sm whitespace-nowrap">Taxa de entrega (padrão)</Label>
-          <div className="w-40">
-            <CurrencyInput value={String(taxaPadrao)} onChange={(n) => salvarTaxaPadrao(Number(n) || 0)} />
+        <CardContent className="p-3 space-y-3">
+          <div className="space-y-2">
+            <p className="text-sm font-semibold">Taxa de entrega por distância</p>
+            {faixas.map((f, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2">
+                <Label className="text-sm whitespace-nowrap w-16">{i === 0 ? "Até" : i === faixas.length - 1 && !f.km ? `Até` : "Até"}</Label>
+                <div className="w-24">
+                  <Input
+                    type="number"
+                    min={0}
+                    step="0.1"
+                    aria-label={`Distância da faixa ${i + 1} (km)`}
+                    value={f.km || ""}
+                    placeholder="km"
+                    onChange={(e) => setFaixas((prev) => prev.map((x, j) => (j === i ? { ...x, km: Number(e.target.value) || 0 } : x)))}
+                    onBlur={(e) => salvarFaixa(i, "km", Number(e.target.value) || 0)}
+                  />
+                </div>
+                <span className="text-sm text-muted-foreground">km</span>
+                <div className="w-32">
+                  <CurrencyInput
+                    value={String(f.taxa)}
+                    aria-label={`Taxa da faixa ${i + 1}`}
+                    onChange={(n) => setFaixas((prev) => prev.map((x, j) => (j === i ? { ...x, taxa: Number(n) || 0 } : x)))}
+                    onCommit={(n) => salvarFaixa(i, "taxa", Number(n) || 0)}
+                  />
+                </div>
+              </div>
+            ))}
+            <p className="text-xs text-muted-foreground">
+              O app cobra a taxa da primeira faixa em que a distância do cliente couber. Pedidos além da maior distância informada aparecem como fora da área de entrega. Deixe em branco para não usar faixas.
+            </p>
           </div>
-          <Label className="text-sm whitespace-nowrap ml-2">Distância máxima (km)</Label>
-          <div className="w-32">
-            <Input
-              type="number"
-              min={0}
-              step="0.1"
-              value={distanciaMax}
-              onChange={(e) => setDistanciaMax(Number(e.target.value) || 0)}
-              onBlur={(e) => salvarDistanciaMax(Number(e.target.value) || 0)}
-            />
+          <div className="border-t pt-2 flex flex-wrap items-center gap-3">
+            <Label className="text-sm whitespace-nowrap">Taxa de entrega (padrão)</Label>
+            <div className="w-40">
+              <CurrencyInput value={String(taxaPadrao)} onChange={(n) => salvarTaxaPadrao(Number(n) || 0)} />
+            </div>
+            <Label className="text-sm whitespace-nowrap ml-2">Distância máxima (km)</Label>
+            <div className="w-32">
+              <Input
+                type="number"
+                min={0}
+                step="0.1"
+                value={distanciaMax}
+                onChange={(e) => setDistanciaMax(Number(e.target.value) || 0)}
+                onBlur={(e) => salvarDistanciaMax(Number(e.target.value) || 0)}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground flex-1 min-w-[200px]">
+              Usados quando nenhuma faixa acima estiver preenchida (0 = sem limite).
+            </p>
           </div>
-          <p className="text-xs text-muted-foreground flex-1 min-w-[200px]">
-            Taxa aparece no app do cliente. Pedidos com endereço fora da distância máxima são bloqueados (0 = sem limite).
-          </p>
         </CardContent>
       </Card>
 
