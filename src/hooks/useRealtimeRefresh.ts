@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { subscribeToChanges } from "@/lib/realtime-sync";
 
 /**
  * Assina mudanças em tempo real (postgres_changes) nas tabelas informadas e
@@ -17,21 +18,8 @@ export function useRealtimeRefresh(
 
   useEffect(() => {
     const parsedKeys = JSON.parse(keysKey) as unknown[][];
-    const channel = supabase.channel(`rt-${Math.random().toString(36).slice(2)}`);
-    for (const table of tablesKey.split(",")) {
-      channel.on(
-        "postgres_changes",
-        { event: "*", schema: "public", table },
-        () => {
-          for (const key of parsedKeys) {
-            qc.invalidateQueries({ queryKey: key });
-          }
-        },
-      );
-    }
-    channel.subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return subscribeToChanges(supabase, tablesKey.split(","), () => {
+      for (const key of parsedKeys) void qc.invalidateQueries({ queryKey: key });
+    });
   }, [tablesKey, keysKey, qc]);
 }

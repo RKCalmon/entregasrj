@@ -190,6 +190,13 @@
       "when": 1793228887970,
       "tag": "0026_rastreio_acesso_restrito",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1793236881841,
+      "tag": "0027_realtime_operational_tables",
+      "breakpoints": true
     }
   ]
 }

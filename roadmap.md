@@ -1,3 +1,8 @@
+# Sincronização imediata
+
+- [x] Corrigir conexão Realtime: remover assinatura da tabela inexistente mesas que rejeitava o canal geral, publicar tabelas operacionais faltantes e recuperar reconexões; 14 testes passaram, duas telas autenticadas atualizaram o status em 2,1 segundos, sem erros; status original restaurado.
+- [ ] Conferir início/conclusão no celular do entregador e atualização no celular do cliente; depende das sessões/aparelhos reais e da publicação desta versão.
+
 # Atualização e exclusão de cadastros
 
 - [x] Corrigir login por telefone/WhatsApp da equipe usando a conta vinculada, sem criar conta de cliente; oito testes passaram e Entregador teste 1 entrou pelo 21988875050, chegando à troca obrigatória de senha.
