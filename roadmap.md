@@ -1,6 +1,7 @@
 # Sincronização imediata
 
-- [ ] Corrigir conexão Realtime e atualização entre entregador, sistema e cliente; conferir eventos e recuperação da conexão.
+- [x] Corrigir conexão Realtime: remover assinatura da tabela inexistente mesas que rejeitava o canal geral, publicar tabelas operacionais faltantes e recuperar reconexões; 14 testes passaram, duas telas autenticadas atualizaram o status em 2,1 segundos, sem erros; status original restaurado.
+- [ ] Conferir início/conclusão no celular do entregador e atualização no celular do cliente; depende das sessões/aparelhos reais e da publicação desta versão.
 
 # Atualização e exclusão de cadastros
 
