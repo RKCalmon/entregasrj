@@ -20,6 +20,8 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { BackToPortal } from "@/components/BackToPortal";
 import { TrackingButton } from "@/components/TrackingButton";
+import { pedidoVisivel, totalExibidoPedido } from "@/lib/meus-pedidos";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 
 export const Route = createFileRoute("/_authenticated/portal/pedidos")({
   head: () => ({ meta: [
@@ -139,52 +141,48 @@ function MeusPedidos() {
   const { depositoId } = useDepositoAtual();
   const [saiuAviso, setSaiuAviso] = useState<{ numero: number; entregador: string; status: string; entregaId: string } | null>(null);
 
-  const { data: pedidos = [], isLoading } = useQuery({
+  const { data: pedidos = [], isLoading, error: pedidosError } = useQuery({
     queryKey: ["meus-pedidos", user?.id, depositoId],
-    enabled: !!user?.id,
+    enabled: !!user?.id && !!depositoId,
     queryFn: async () => {
-      const cli = await buscarClienteDoUsuario(user!.id, user!.email, "id", depositoId);
+      if (!user || !depositoId) return [];
+      const cli = await buscarClienteDoUsuario(user.id, user.email, "id", depositoId);
       if (!cli?.id) return [];
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("vendas")
-        .select("id, numero, tipo, status, total, finalizada_em, created_at, forma_pagamento, itens:venda_itens(quantidade, preco_unitario, produto:produtos(descricao)), entrega:entregas(id,status, entregador:funcionarios(nome))")
+        .select("id, numero, tipo, status, total, taxa_entrega, taxa_servico, desconto, finalizada_em, created_at, forma_pagamento, itens:venda_itens(quantidade, preco_unitario, produto:produtos(descricao)), entrega:entregas(id,status, entregador:funcionarios(nome))")
         .eq("cliente_id", cli.id)
+        .eq("deposito_id", depositoId)
         .order("created_at", { ascending: false })
         .limit(100);
-      return (data ?? []).filter((v: any) => Number(v.total || 0) > 0);
+      if (error) throw error;
+      return (data ?? []).filter(pedidoVisivel);
     },
   });
 
-  const { data: pedidosApp = [] } = useQuery({
+  const { data: pedidosApp = [], isLoading: appLoading, error: appError } = useQuery({
     queryKey: ["meus-pedidos-app", user?.id, depositoId],
-    enabled: !!user?.id,
+    enabled: !!user?.id && !!depositoId,
     queryFn: async () => {
-      const cli = await buscarClienteDoUsuario(user!.id, user!.email, "id", depositoId);
+      if (!user || !depositoId) return [];
+      const cli = await buscarClienteDoUsuario(user.id, user.email, "id", depositoId);
       if (!cli?.id) return [];
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("pedidos_app")
         .select("id, created_at, total, taxa_entrega, forma_pagamento, troco_para, status, itens")
         .eq("cliente_id", cli.id)
+        .eq("deposito_id", depositoId)
         .in("status", ["pendente", "vinculado"])
         .order("created_at", { ascending: false });
+      if (error) throw error;
       return data ?? [];
     },
   });
 
-  // Realtime: entregas e pedidos_app
-  useEffect(() => {
-    if (!user?.id) return;
-    const channel = supabase
-      .channel(`portal-pedidos-rt-${crypto.randomUUID()}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "entregas" },
-        () => qc.invalidateQueries({ queryKey: ["meus-pedidos", user.id] }))
-      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos_app" },
-        () => qc.invalidateQueries({ queryKey: ["meus-pedidos-app", user.id] }))
-      .on("postgres_changes", { event: "*", schema: "public", table: "vendas" },
-        () => qc.invalidateQueries({ queryKey: ["meus-pedidos", user.id] }))
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [user?.id, qc]);
+  useRealtimeRefresh(["entregas", "pedidos_app", "vendas", "venda_itens"], [
+    ["meus-pedidos", user?.id, depositoId],
+    ["meus-pedidos-app", user?.id, depositoId],
+  ]);
 
   // Detecta qualquer alteração de status da entrega e avisa com som
   useEffect(() => {
@@ -226,19 +224,15 @@ function MeusPedidos() {
 
   useBeep(!!saiuAviso);
 
-  // IDs de vendas já ligadas a pedidos_app "vinculado" — evita mostrar o mesmo pedido duas vezes.
-  // (após a vinculação, o pedido aparece só na lista de vendas)
-  const idsVendasComPedido = new Set(
-    (pedidos as any[]).map((v) => v.id).filter(Boolean),
-  );
   const pedidosAppPendentes = (pedidosApp as any[]).filter((pa) => pa.status === "pendente");
 
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">Meus pedidos</h1>
       <BackToPortal />
-      {isLoading && <p className="text-sm text-muted-foreground">Carregando...</p>}
-      {!isLoading && pedidos.length === 0 && pedidosAppPendentes.length === 0 && (
+      {(isLoading || appLoading) && <p className="text-sm text-muted-foreground">Carregando...</p>}
+      {(pedidosError || appError) && <p role="alert" className="text-sm text-destructive">Não foi possível carregar seus pedidos. Tente novamente em instantes.</p>}
+      {!isLoading && !appLoading && !pedidosError && !appError && pedidos.length === 0 && pedidosAppPendentes.length === 0 && (
         <p className="text-sm text-muted-foreground">Você ainda não tem pedidos.</p>
       )}
       <div className="space-y-2">
@@ -297,7 +291,7 @@ function MeusPedidos() {
                         {p.status === "finalizada" ? "Pedido enviado" : p.status}
                       </Badge>
                     )}
-                    <span className="font-bold">{fmt(Number(p.total))}</span>
+                    <span className="font-bold">{fmt(totalExibidoPedido(p))}</span>
                   </div>
                 </div>
                 {entregaStatus && entregaStatus !== "pendente" && (
@@ -324,9 +318,6 @@ function MeusPedidos() {
           );
         })}
       </div>
-      {/* marcador para lint: idsVendasComPedido pode ser usado no futuro */}
-      {false && idsVendasComPedido.size > 0 && null}
-
 
       <AlertDialog open={!!saiuAviso}>
         <AlertDialogContent
