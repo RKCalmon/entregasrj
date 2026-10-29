@@ -10,6 +10,7 @@ import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useClienteContaPortal } from "@/hooks/useClienteContaPortal";
 import { fiadoAutorizado } from "@/lib/fiado.shared";
 import { AtivarAvisosPush } from "@/components/AtivarAvisosPush";
+import { EntregadorNotifier } from "@/components/EntregadorNotifier";
 
 
 export const Route = createFileRoute("/_authenticated/portal")({
