@@ -29,6 +29,9 @@ function PortalLayout() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const [open, setOpen] = useState(false);
+  // Recolhe o menu imediatamente em qualquer navegação, inclusive
+  // quando a opção é acionada de outro lugar da tela.
+  useEffect(() => { setOpen(false); }, [pathname]);
   const { deposito, depositos, trocar } = useDepositoAtual();
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Entregas.net.br";
 
