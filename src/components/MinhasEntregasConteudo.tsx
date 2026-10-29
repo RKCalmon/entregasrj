@@ -17,6 +17,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { appMessage } from "@/components/AppMessage";
 import { BackToPortal } from "@/components/BackToPortal";
 import { Truck, MapPin, Navigation, CheckCircle2, History } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { enderecoNavegacao, linkNavegacao, type DestinoEntrega } from "@/lib/navegacao-entrega";
 
 type Props = {
   /** Mostra o botão "Voltar ao início" igual às outras telas do app do cliente. */
@@ -32,6 +34,7 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
   const qc = useQueryClient();
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [aba, setAba] = useState("ativas");
+  const [destinoNavegacao, setDestinoNavegacao] = useState<DestinoEntrega | null>(null);
   const { data = [], isLoading, error } = useQuery({ queryKey: ["minhas-entregas", user?.id, depositoId, "ativas"], queryFn: () => depositoId ? listar({ data: { depositoId, historico: false } }) : Promise.resolve([]), enabled: !!user && !!depositoId, refetchInterval: 15_000 });
   const historico = useQuery({ queryKey: ["minhas-entregas", user?.id, depositoId, "historico"], queryFn: () => depositoId ? listar({ data: { depositoId, historico: true } }) : Promise.resolve([]), enabled: !!user && !!depositoId && aba === "historico" });
   const vendoHistorico = aba === "historico";
@@ -60,7 +63,11 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
       await qc.invalidateQueries({ queryKey: ["minhas-entregas"] });
       void qc.invalidateQueries({ queryKey: ["entregas"] });
       avisar({ data: { entregaId } }).catch(() => appMessage.info("O status foi atualizado, mas não foi possível enviar o aviso ao cliente."));
-      if (status === "em_rota") preparar({ data: { entregaId } }).catch(() => appMessage.info("Não foi possível localizar o destino no mapa. A entrega continuará normalmente."));
+      if (status === "em_rota") {
+        const entrega = data.find(e => e.id === entregaId);
+        if (entrega) setDestinoNavegacao(entrega);
+        preparar({ data: { entregaId } }).catch(() => appMessage.info("Não foi possível localizar o destino no mapa. A entrega continuará normalmente."));
+      }
       else appMessage.success("Seu pedido foi entregue. Rastreamento encerrado.");
     } catch (e) { appMessage.error(e instanceof Error ? e.message : "Não foi possível alterar a entrega."); }
     finally { setOcupado(null); }
@@ -76,6 +83,7 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
       {!vendoHistorico && <Button className="w-full min-h-12" disabled={ocupado !== null} onClick={() => mudar(e.id, e.status === "em_rota" ? "entregue" : "em_rota")}>
         {e.status === "em_rota" ? <CheckCircle2 className="h-5 w-5" /> : <Navigation className="h-5 w-5" />}{ocupado === e.id ? "Atualizando..." : e.status === "em_rota" ? "Pedido Entregue" : "Iniciar entrega"}
       </Button>}
+      {!vendoHistorico && e.status === "em_rota" && <Button variant="outline" className="w-full min-h-12" onClick={() => setDestinoNavegacao(e)}><Navigation />Navegar até a entrega</Button>}
     </article>;
   }
   return <div className="max-w-3xl mx-auto space-y-5">
@@ -99,5 +107,22 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
         <p className="text-right text-sm font-bold border-t border-dashed border-border pt-2">Total do dia: {dia.entregas.length} {dia.entregas.length === 1 ? "entrega" : "entregas"}</p>
       </section>
     )) : <div className="space-y-3">{entregasVisiveis.map(e => cartao(e))}</div>}
+    <Dialog open={destinoNavegacao !== null} onOpenChange={open => { if (!open) setDestinoNavegacao(null); }}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Navegar até a entrega</DialogTitle>
+          <DialogDescription>{destinoNavegacao ? enderecoNavegacao(destinoNavegacao) || "Endereço de destino não informado." : ""}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          {(["google", "waze"] as const).map(app => {
+            const href = destinoNavegacao ? linkNavegacao(app, destinoNavegacao) : null;
+            return href ? <Button key={app} asChild variant={app === "google" ? "default" : "outline"} className="min-h-14 text-base">
+              <a href={href} referrerPolicy="no-referrer"><Navigation />{app === "google" ? "Google Maps" : "Waze"}</a>
+            </Button> : null;
+          })}
+          <Button variant="ghost" onClick={() => setDestinoNavegacao(null)}>Agora não</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   </div>;
 }
