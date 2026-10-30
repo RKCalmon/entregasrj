@@ -46,6 +46,27 @@ export const listarMinhasEntregas = createServerFn({ method: "POST" })
     return data ?? [];
   });
 
+/** Visão da equipe (Master/Diretor/Gerente/Caixa): entregas concluídas do
+ * depósito com o nome do entregador e a taxa de cada venda, para o
+ * acompanhamento por entregador e por data. */
+export const listarEntregasEquipe = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ depositoId: z.string().uuid() }))
+  .handler(async ({ context, data: filtro }) => {
+    const { data: clienteRole } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
+    const { data: funcs } = await context.supabase.from("funcionarios")
+      .select("id,cargos(nome)").eq("user_id", context.userId).eq("deposito_id", filtro.depositoId).eq("ativo", true);
+    const cargos = (funcs ?? []).map(f => String((Array.isArray(f.cargos) ? f.cargos[0] : f.cargos)?.nome ?? "").toLowerCase());
+    const soEntregador = cargos.length > 0 && cargos.every(c => c.includes("entregador"));
+    if (clienteRole || soEntregador) throw new Error("Você não tem permissão para ver as entregas da equipe.");
+    const { data, error } = await context.supabase.from("entregas")
+      .select("id,status,destinatario,entregue_em,created_at,entregador:funcionarios!entregas_entregador_id_fkey(nome),venda:vendas(numero,taxa_entrega)")
+      .eq("deposito_id", filtro.depositoId).in("status", STATUS_HISTORICO_ENTREGAS)
+      .order("entregue_em", { ascending: false });
+    if (error) throw new Error("Não foi possível carregar as entregas da equipe.");
+    return data ?? [];
+  });
+
 export const alterarStatusEntregador = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(entregaSchema.extend({ status: z.enum(["em_rota", "entregue"]) }))
