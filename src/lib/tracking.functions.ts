@@ -29,21 +29,15 @@ export const consultarRastreio = createServerFn({ method: "POST" })
     return rastreio as TrackingView;
   });
 
+type MinhaEntrega = { id: string; status: string; destinatario: string | null; telefone: string | null; logradouro: string | null; numero: string | null; complemento: string | null; bairro: string | null; cidade: string | null; uf: string | null; referencia: string | null; entregue_em: string | null; created_at: string; aceite: string | null; deposito_id: string; deposito_nome: string | null; venda: { numero: number } | null };
+/** Entregas do entregador em todos os depósitos em que ele trabalha. */
 export const listarMinhasEntregas = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ depositoId: z.string().uuid(), historico: z.boolean().default(false) }))
+  .inputValidator(z.object({ historico: z.boolean().default(false) }))
   .handler(async ({ context, data: filtro }) => {
-    const { data: funcionarios, error: erroFunc } = await context.supabase.from("funcionarios")
-      .select("id,cargos!inner(nome)").eq("user_id", context.userId).eq("deposito_id", filtro.depositoId).eq("ativo", true).ilike("cargos.nome", "entregador");
-    if (erroFunc) throw new Error("Não foi possível carregar suas entregas.");
-    if (!funcionarios?.length) return [];
-    const { data, error } = await context.supabase.from("entregas")
-      .select("id,status,destinatario,telefone,logradouro,numero,complemento,bairro,cidade,uf,referencia,entregue_em,created_at,aceite,venda:vendas(numero)")
-      .eq("deposito_id", filtro.depositoId)
-      .in("entregador_id", funcionarios.map(f => f.id)).in("status", filtro.historico ? STATUS_HISTORICO_ENTREGAS : STATUS_ENTREGAS_ATIVAS)
-      .order(filtro.historico ? "entregue_em" : "created_at", { ascending: !filtro.historico });
+    const { data, error } = await context.supabase.rpc("entregador_minhas_entregas" as any, { _historico: filtro.historico });
     if (error) throw new Error("Não foi possível carregar suas entregas.");
-    return data ?? [];
+    return ((data ?? []) as unknown) as MinhaEntrega[];
   });
 
 /** Visão da equipe (Master/Diretor/Gerente/Caixa): entregas concluídas do
@@ -117,14 +111,17 @@ export const prepararDestinoRastreio = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: clienteRole, error: roleError } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
     if (roleError || clienteRole) throw new Error("Você não tem permissão para preparar este rastreamento.");
-    const { data: ent, error } = await context.supabase.from("entregas").select("id,status,logradouro,numero,bairro,cidade,uf,cep,rastreio:entrega_rastreios(destino_consultado)").eq("id", data.entregaId).maybeSingle();
+    const { data: ehEntregador } = await context.supabase.rpc("entregador_da_entrega", { _entrega: data.entregaId });
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // O entregador pode atender outro depósito além do selecionado.
+    const leitor = ehEntregador ? supabaseAdmin : context.supabase;
+    const { data: ent, error } = await leitor.from("entregas").select("id,status,logradouro,numero,bairro,cidade,uf,cep,rastreio:entrega_rastreios(destino_consultado)").eq("id", data.entregaId).maybeSingle();
     if (error || !ent || ent.status !== "em_rota") return { preparado: false };
     const rastreio = Array.isArray(ent.rastreio) ? ent.rastreio[0] : ent.rastreio;
     if (!rastreio || rastreio.destino_consultado) return { preparado: !!rastreio };
     const gatewayKey = process.env["LOVABLE_API_KEY"];
     const mapsKey = process.env["GOOGLE_MAPS_API_KEY"];
     if (!gatewayKey || !mapsKey) throw new Error("Google Maps não está conectado.");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: claimed, error: claimError } = await supabaseAdmin.from("entrega_rastreios").update({ destino_consultado: true }).eq("entrega_id", ent.id).eq("destino_consultado", false).eq("ativo", true).select("token").maybeSingle();
     if (claimError || !claimed) return { preparado: false };
     const address = [ent.logradouro, ent.numero, ent.bairro, ent.cidade, ent.uf, ent.cep, "Brasil"].filter(Boolean).join(", ");

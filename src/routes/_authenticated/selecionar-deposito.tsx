@@ -34,7 +34,9 @@ function SelecionarDeposito() {
   const isCliente = (profile?.roles ?? []).includes("cliente");
   // Cliente e entregador voltam ao app; a equipe vai ao painel.
   const destinoAposEscolha =
-    isCliente || (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador")
+    (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador") && !isCliente
+      ? "/portal/pedido"
+      : isCliente
       ? "/portal"
       : "/";
 

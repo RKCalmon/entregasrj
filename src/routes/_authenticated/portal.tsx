@@ -45,7 +45,7 @@ function PortalLayout() {
 
   const items = [
     { to: "/portal", label: "Início", icon: Home, exact: true },
-    ...(podeApp ? [{ to: "/portal/pedido", search: deposito?.slug ? { d: deposito.slug } : undefined, label: "Fazer pedido", icon: ShoppingCart }] : []),
+    ...(podeApp ? [{ to: isEntregador && !deposito ? "/selecionar-deposito" : "/portal/pedido", search: deposito?.slug ? { d: deposito.slug } : undefined, label: "Fazer pedido", icon: ShoppingCart }] : []),
     { to: "/portal/dados", label: "Meus dados", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", icon: ShoppingBag },
     ...(isEntregador ? [{ to: "/portal/entregas", label: "Minhas entregas", icon: Truck }] : []),

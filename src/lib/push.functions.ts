@@ -20,7 +20,11 @@ export const notificarStatusEntrega = createServerFn({ method: "POST" })
     const { data: clienteRole, error: roleError } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
     if (roleError || clienteRole) throw new Error("Você não tem permissão para enviar esse aviso.");
     // Só quem enxerga a entrega (equipe do depósito, pela RLS) pode disparar o aviso.
-    const { data: ent } = await context.supabase
+    const { data: ehEntregador } = await context.supabase.rpc("entregador_da_entrega", { _entrega: data.entregaId });
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // O entregador da entrega pode estar em outro depósito que não o selecionado.
+    const leitor = ehEntregador ? supabaseAdmin : context.supabase;
+    const { data: ent } = await leitor
       .from("entregas")
       .select("status, venda:vendas(numero, cliente_id), entregador:funcionarios(nome), rastreio:entrega_rastreios(token,ativo,expira_em)")
       .eq("id", data.entregaId)
@@ -28,12 +32,11 @@ export const notificarStatusEntrega = createServerFn({ method: "POST" })
     const venda: any = Array.isArray((ent as any)?.venda) ? (ent as any).venda[0] : (ent as any)?.venda;
     if (!ent || !venda?.cliente_id || !TITULOS[ent.status]) return { enviados: 0 };
 
-    const { data: cli, error: clienteError } = await context.supabase
+    const { data: cli, error: clienteError } = await leitor
       .from("clientes").select("id,deposito_id,cpf,telefone,whatsapp,portal_usuario_id").eq("id", venda.cliente_id).maybeSingle();
     if (clienteError) throw new Error("Não foi possível localizar o cliente para enviar o aviso.");
     if (!cli) return { enviados: 0 };
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { destinatarioCliente } = await import('./push-recipient.server');
     const destinatario = await destinatarioCliente(supabaseAdmin, cli);
     if (!destinatario) return { enviados: 0 };
