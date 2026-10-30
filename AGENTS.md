@@ -14,7 +14,7 @@
 - Correct posted cash movements through single-use supervisor authorization and an audited transaction reversing inventory/credit; never mutate sale movements independently. Receipt "Voltar" is the exception: `venda_reabrir_direto` reopens without authorization, preserving transactional reversals and audit.
 
 - Apply the restaurant visual system through semantic tokens and shared UI primitives.
-- Resolve delivery fees with a shared distance-band evaluator for summary, address confirmation and submission; key evaluations by depot settings and address to prevent stale legacy fees.
+- Share distance-band fees across portal and new staff deliveries, keyed by depot settings and delivery address; preserve posted-sale fees.
 - Seed depot job titles with an insert trigger for defaults independent of other depots.
 - Enforce depot isolation in the database: RLS scopes rows to the user's active depot, uniqueness and sale numbering are per depot, and triggers reject links to rows from another depot — so no client code path can mix depots.
 - Print all thermal documents with shared scoped receipt styles and identity builders; render receipts frozen and reports as wrapping HTML, and print via a hidden same-tab iframe started only after the new-sale screen has painted, because the print dialog freezes the page and Edge silent printing may never fire afterprint.
