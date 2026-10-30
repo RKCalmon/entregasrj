@@ -116,7 +116,6 @@ function EntregasPage() {
     const { error } = await supabase.from("entregas").update({ entregador_id: novoId } as any).eq("id", entregaId);
     if (error) return toast.error(error.message);
     qc.invalidateQueries({ queryKey: ["entregas"] });
-    void sincronizarTraccar({ data: { entregaId: id } }).catch(() => appMessage.info("O pedido foi atualizado. Não foi possível confirmar o comando do Traccar."));
     avisarEntregador({ data: { entregaId } }).then((r) => {
       if (r.semAcesso) appMessage.info("Este entregador ainda não tem acesso ao app. Vincule o acesso no cadastro da equipe para receber os avisos.");
     }).catch(() => appMessage.info("Não foi possível enviar o aviso ao entregador."));
@@ -401,6 +400,7 @@ function EntregasPage() {
     const { error } = await supabase.from("entregas").update(patch).eq("id", id);
     if (error) return toast.error(error.message);
     qc.invalidateQueries({ queryKey: ["entregas"] });
+    void sincronizarTraccar({ data: { entregaId: id } }).catch(() => appMessage.info("O pedido foi atualizado. Não foi possível confirmar o comando do Traccar."));
     avisarStatus({ data: { entregaId: id } }).catch((e) => console.error("aviso push", e));
     if (status === "em_rota") prepararDestino({ data: { entregaId: id } }).catch(() => appMessage.info("Não foi possível localizar o destino no mapa. A entrega continuará normalmente."));
   }
