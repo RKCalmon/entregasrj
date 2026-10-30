@@ -1,0 +1,1 @@
+- Apply the restaurant visual system through semantic tokens and shared UI primitives.
