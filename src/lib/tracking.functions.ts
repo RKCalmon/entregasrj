@@ -94,7 +94,9 @@ export const alterarStatusEntregador = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.rpc("entregador_alterar_status", { _entrega: data.entregaId, _status: data.status });
     if (error) throw new Error(error.message);
-    return { ok: true };
+    const { sincronizarTraccarUsuario } = await import("./traccar.server");
+    const traccar = await sincronizarTraccarUsuario(context.userId).catch(() => ({ estado: "falha" as const }));
+    return { ok: true, traccar };
   });
 
 export const atualizarGpsEntrega = createServerFn({ method: "POST" })
