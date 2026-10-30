@@ -2,9 +2,9 @@
 
 ## Em andamento
 - [x] Orientar geração da chave de conta de serviço do Firebase pelo formulário seguro.
-- [ ] Integrar Traccar com vínculo seguro por entregador, recebimento apenas durante entrega e retorno ao GPS anterior.
-- [ ] Oferecer no primeiro acesso link de instalação/instruções do Traccar e configuração individual.
-- [ ] Automatizar início/parada do Traccar nos botões de entrega; depende de serviço de comandos compatível com o aplicativo instalado e validação no celular.
+- [x] Preparar receptor Traccar, credencial revogável por entregador e GPS restrito à entrega ativa; configuração e retorno ao GPS anterior conferidos na conta real; 31 testes passaram. Firebase conectado e credenciais verificadas.
+- [x] Adicionar aviso no primeiro acesso, link oficial e configuração individual em Configurar Traccar; tela e geração/restauração conferidas na conta real.
+- [ ] Concluir automação no celular: envio de comandos já ligado aos botões da equipe/entregador, mas falta aplicativo nativo preparado com o mesmo Firebase e validação de recebimento/execução. Aplicativo comum das lojas não usa nosso Firebase. Publicação do receptor e teste GPS real também pendentes.
 - [x] Manter a última localização da entrega ativa e distinguir GPS antigo do ao vivo; 24 testes passaram e pedido real #150 retornou a posição antiga identificada. Transmissor permanece entre telas do portal e recupera no retorno.
 - [ ] Validar recuperação de GPS e marcador no celular em entrega ativa após publicação; navegador do sandbox não reproduz suspensão pelo celular e não carrega Maps no endereço local. GPS contínuo em segundo plano exige aplicativo nativo.
 - [x] Reparar ativação dos avisos: usa worker ativo, renova inscrição local em conflito com conta anterior sem alterar RLS e diferencia bloqueio do navegador de falha de gravação; 7 testes passaram e build OK.
