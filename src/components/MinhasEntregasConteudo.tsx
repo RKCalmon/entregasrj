@@ -27,6 +27,12 @@ type Props = {
 
 function moeda(v: number) { return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); }
 
+type EntregaEquipeRow = {
+  id: string; status: string; destinatario: string | null; entregue_em: string | null; created_at: string;
+  entregador: { nome: string } | { nome: string }[] | null;
+  venda: { numero: number; taxa_entrega: number } | { numero: number; taxa_entrega: number }[] | null;
+};
+
 export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
   const { user, isMaster, isAdminOrManager, isCaixa, isEntregador } = useAuth(); const { depositoId } = useDepositoAtual();
   // Master, Diretor, Gerente e Caixa veem o resumo de todas as entregas;
