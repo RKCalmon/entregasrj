@@ -13,7 +13,6 @@
 
 - Correct posted cash movements through single-use supervisor authorization and an audited transaction reversing inventory/credit; never mutate sale movements independently. Receipt "Voltar" is the exception: `venda_reabrir_direto` reopens without authorization, preserving transactional reversals and audit.
 
-- Apply the restaurant visual system through semantic tokens and shared UI primitives.
 - Share distance-band fees across portal and new staff deliveries, keyed by depot settings and delivery address; preserve posted-sale fees.
 - Seed depot job titles with an insert trigger for defaults independent of other depots.
 - Enforce depot isolation in the database: RLS scopes rows to the user's active depot, uniqueness and sale numbering are per depot, and triggers reject links to rows from another depot — so no client code path can mix depots.
@@ -31,5 +30,4 @@
 - Recheck push on entry/navigation/foreground; hide activation only after persistence, request permission by gesture, use ready registration and renew local subscriptions on owner conflicts without weakening RLS.
 - Couriers use /portal and /portal/entregas, never staff screens; alerts link there. Share the profile query so menu/home agree on identity. Separate read-only completed history from active actions; scope both to authenticated courier IDs and selected depot under RLS.
 - Customer history includes open sales with items/deliveries; compute totals without writes, scope depot/customer reads and surface errors.
-- Courier navigation uses Maps/Waze universal links from addresses after starting; no new geocoding, GPS foreground-only.
-- Courier acceptance: assigning `entregas.entregador_id` resets `aceite` to pendente via trigger; the courier answers only through `entregador_responder_entrega` (refusal unassigns), and staff acknowledge via `aceite_visto`. Online status uses Realtime Presence per depot room, keyed by funcionario id, never DB heartbeats (avoids audit floods).
+- Courier acceptance: assigning a courier sets `aceite` pendente (trigger); couriers answer via `entregador_responder_entrega`; staff ack via `aceite_visto`. Online = Realtime Presence per depot, no DB heartbeats (audit floods).
