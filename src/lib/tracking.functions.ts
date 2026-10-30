@@ -74,12 +74,11 @@ export const listarEntregasEmRotaEquipe = createServerFn({ method: "POST" })
   .inputValidator(z.object({ depositoId: z.string().uuid() }))
   .handler(async ({ context, data: filtro }) => {
     const { data: clienteRole } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
-    const { data: master } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "master" });
     const { data: funcs } = await context.supabase.from("funcionarios")
       .select("id,cargos(nome)").eq("user_id", context.userId).eq("deposito_id", filtro.depositoId).eq("ativo", true);
     const cargos = (funcs ?? []).map(f => String((Array.isArray(f.cargos) ? f.cargos[0] : f.cargos)?.nome ?? "").toLowerCase());
-    const equipe = cargos.some(c => !c.includes("entregador"));
-    if ((clienteRole && !master) || (!master && !equipe)) throw new Error("Você não tem permissão para acompanhar as entregas.");
+    const soEntregador = cargos.length > 0 && cargos.every(c => c.includes("entregador"));
+    if (clienteRole || soEntregador) throw new Error("Você não tem permissão para acompanhar as entregas.");
     const { data, error } = await context.supabase.from("entregas")
       .select("id,destinatario,entregador:funcionarios!entregas_entregador_id_fkey(nome),venda:vendas(numero)")
       .eq("deposito_id", filtro.depositoId).eq("status", "em_rota");
