@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [x] Orientar geração da chave de conta de serviço do Firebase pelo formulário seguro.
 - [ ] Integrar Traccar com vínculo seguro por entregador, recebimento apenas durante entrega e retorno ao GPS anterior.
 - [ ] Oferecer no primeiro acesso link de instalação/instruções do Traccar e configuração individual.
 - [ ] Automatizar início/parada do Traccar nos botões de entrega; depende de serviço de comandos compatível com o aplicativo instalado e validação no celular.
