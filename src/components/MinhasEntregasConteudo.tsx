@@ -54,7 +54,7 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
   // com a quantidade e o total de taxas de cada dia e de cada entregador.
   const entregadoresEquipe = useMemo(() => {
     if (!visaoEquipe) return [];
-    const porEntregador = new Map<string, { nome: string; dias: Map<string, { dataLabel: string; entregas: typeof equipe.data; taxas: number }> }>();
+    const porEntregador = new Map<string, { nome: string; dias: Map<string, { dataLabel: string; entregas: EntregaEquipeRow[]; taxas: number }> }>();
     for (const e of equipe.data ?? []) {
       const entregador = Array.isArray(e.entregador) ? e.entregador[0] : e.entregador;
       const nome = entregador?.nome ?? "Entregador não identificado";
