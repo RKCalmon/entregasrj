@@ -35,7 +35,7 @@ export function meusPedidosUrl(de?: string) {
 }
 export function gpsDisponivel(status: string, atualizado: string | null, latitude: number | null, longitude: number | null, agora = Date.now()) {
   if (!gpsPosicaoVisivel(status, atualizado, latitude, longitude, agora)) return false;
-  const idade = agora - Date.parse(atualizado);
+  const idade = agora - Date.parse(atualizado ?? "");
   return Number.isFinite(idade) && idade >= 0 && idade <= GPS_STALE_MS;
 }
 /** Uma posição antiga continua visível, mas não é uma posição ao vivo. */
