@@ -29,6 +29,7 @@ interface Props {
   onClose: () => void;
   onFinalized?: () => void;
   onVendaCreated?: (vendaId: string) => Promise<void> | void;
+  onVendaFinalizada?: (vendaId: string) => Promise<void> | void;
   draft?: {
     tipo: "balcao" | "mesa" | "entrega";
     sessaoCaixaId: string;
@@ -43,7 +44,7 @@ interface Props {
 
 const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreated, draft }: Props) {
+export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreated, onVendaFinalizada, draft }: Props) {
   const qc = useQueryClient();
   const creatingVendaRef = useRef<Promise<string | null> | null>(null);
   const createdVendaIdRef = useRef<string | null>(null);
@@ -282,6 +283,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
         .eq("tipo", "venda");
     }
     toast.success("Venda finalizada");
+    Promise.resolve(onVendaFinalizada?.(currentVendaId)).catch(() => {});
     setFinalizando(false);
     setWasFinalized(true);
     setReciboId(currentVendaId);

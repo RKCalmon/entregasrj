@@ -71,6 +71,7 @@ function EntregasPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [openNew, setOpenNew] = useState(false);
   const [pendingEntrega, setPendingEntrega] = useState<any>(null);
+  const entregadorPendenteRef = useRef<{ vendaId: string; entregaId: string; entregadorId: string | null } | null>(null);
   const [pedidoOrigemItens, setPedidoOrigemItens] = useState<Array<{ produto_id: string; quantidade: number; preco: number }> | null>(null);
   const [pedidoOrigemId, setPedidoOrigemId] = useState<string | null>(null);
   const [pedidoOrigemClienteId, setPedidoOrigemClienteId] = useState<string | null>(null);
@@ -318,6 +319,18 @@ function EntregasPage() {
     setClienteId(""); setEntregadorId(""); setDestinatario(""); setTelefone(""); setReferencia(""); setEndereco(emptyEndereco);
   }
 
+  async function atribuirEntregadorAposFinalizar(vendaId: string) {
+    const p = entregadorPendenteRef.current;
+    if (!p || p.vendaId !== vendaId || !p.entregadorId) return;
+    entregadorPendenteRef.current = null;
+    const { error } = await supabase.from("entregas").update({ entregador_id: p.entregadorId } as any).eq("id", p.entregaId);
+    if (error) { appMessage.info("A venda foi finalizada, mas não foi possível vincular o entregador. Selecione-o na lista de entregas."); return; }
+    avisarEntregador({ data: { entregaId: p.entregaId } }).then((r) => {
+      if (r.semAcesso) appMessage.info("Este entregador ainda não tem acesso ao app. Vincule o acesso no cadastro da equipe para receber os avisos.");
+    }).catch(() => appMessage.info("A entrega foi criada, mas não foi possível enviar o aviso ao entregador."));
+    qc.invalidateQueries({ queryKey: ["entregas"] });
+  }
+
   async function vincularEntrega(vendaId: string) {
     if (!pendingEntrega) return;
     const { data: novaEntrega, error } = await supabase.from("entregas").insert({
@@ -325,7 +338,7 @@ function EntregasPage() {
       destinatario: pendingEntrega.destinatario,
       telefone: pendingEntrega.telefone,
       referencia: pendingEntrega.referencia,
-      entregador_id: pendingEntrega.entregador_id,
+      entregador_id: null,
       cep: pendingEntrega.cep,
       logradouro: pendingEntrega.logradouro,
       numero: pendingEntrega.numero,
@@ -335,9 +348,8 @@ function EntregasPage() {
       uf: pendingEntrega.uf,
     } as any).select("id").single();
     if (error) throw new Error(error.message);
-    if (novaEntrega) avisarEntregador({ data: { entregaId: novaEntrega.id } }).then((r) => {
-      if (r.semAcesso) appMessage.info("Este entregador ainda não tem acesso ao app. Vincule o acesso no cadastro da equipe para receber os avisos.");
-    }).catch(() => appMessage.info("A entrega foi criada, mas não foi possível enviar o aviso ao entregador."));
+    // O entregador só é vinculado (e avisado) depois de "Finalizar e imprimir".
+    if (novaEntrega) entregadorPendenteRef.current = { vendaId, entregaId: novaEntrega.id, entregadorId: pendingEntrega.entregador_id };
 
     // Se veio de um pedido do App, insere os itens e forma de pagamento automaticamente
     if (pedidoOrigemItens && pedidoOrigemItens.length > 0) {
@@ -548,6 +560,7 @@ function EntregasPage() {
         open={editorOpen}
         draft={caixa && pendingEntrega && !vendaId ? { tipo: "entrega", sessaoCaixaId: caixa.id, clienteId: pendingEntrega.clienteId, enderecoEntrega: pendingEntrega, autoCreate: !!pedidoOrigemItens } : undefined}
         onVendaCreated={vincularEntrega}
+        onVendaFinalizada={atribuirEntregadorAposFinalizar}
         onClose={() => { setVendaId(null); setEditorOpen(false); setPendingEntrega(null); qc.invalidateQueries({ queryKey: ["entregas"] }); }}
       />
     </div>
