@@ -43,6 +43,31 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
   const [destinoNavegacao, setDestinoNavegacao] = useState<DestinoEntrega | null>(null);
   const { data = [], isLoading, error } = useQuery({ queryKey: ["minhas-entregas", user?.id, depositoId, "ativas"], queryFn: () => depositoId ? listar({ data: { depositoId, historico: false } }) : Promise.resolve([]), enabled: !!user && !!depositoId, refetchInterval: 15_000 });
   const historico = useQuery({ queryKey: ["minhas-entregas", user?.id, depositoId, "historico"], queryFn: () => depositoId ? listar({ data: { depositoId, historico: true } }) : Promise.resolve([]), enabled: !!user && !!depositoId && aba === "historico" });
+  const equipe = useQuery({ queryKey: ["entregas-equipe", depositoId], queryFn: () => depositoId ? listarEquipe({ data: { depositoId } }) : Promise.resolve([]), enabled: !!user && !!depositoId && visaoEquipe, refetchInterval: 15_000 });
+  // Visão da equipe: entregas concluídas agrupadas por entregador e por dia,
+  // com a quantidade e o total de taxas de cada dia e de cada entregador.
+  const entregadoresEquipe = useMemo(() => {
+    if (!visaoEquipe) return [];
+    const porEntregador = new Map<string, { nome: string; dias: Map<string, { dataLabel: string; entregas: typeof equipe.data; taxas: number }> }>();
+    for (const e of equipe.data ?? []) {
+      const entregador = Array.isArray(e.entregador) ? e.entregador[0] : e.entregador;
+      const nome = entregador?.nome ?? "Entregador não identificado";
+      const venda = Array.isArray(e.venda) ? e.venda[0] : e.venda;
+      const taxa = Number(venda?.taxa_entrega ?? 0);
+      const quando = e.entregue_em ? new Date(e.entregue_em) : null;
+      const chave = quando ? quando.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) : "sem-data";
+      const rotulo = quando ? quando.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" }) : "Data não informada";
+      const grupo = porEntregador.get(nome) ?? { nome, dias: new Map() };
+      const dia = grupo.dias.get(chave) ?? { dataLabel: rotulo, entregas: [], taxas: 0 };
+      dia.entregas.push(e); dia.taxas += taxa;
+      grupo.dias.set(chave, dia);
+      porEntregador.set(nome, grupo);
+    }
+    return [...porEntregador.values()].map(g => {
+      const dias = [...g.dias.values()];
+      return { ...g, dias, totalEntregas: dias.reduce((s, d) => s + d.entregas.length, 0), totalTaxas: dias.reduce((s, d) => s + d.taxas, 0) };
+    }).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  }, [visaoEquipe, equipe.data]);
   const vendoHistorico = aba === "historico";
   const entregasVisiveis = vendoHistorico ? historico.data ?? [] : data;
   const carregando = vendoHistorico ? historico.isLoading : isLoading;
