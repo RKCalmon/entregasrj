@@ -22,7 +22,7 @@ BEGIN
  IF resultado->>'disponivel'<>'true' OR (resultado->>'latitude')::numeric<>-22.9 THEN RAISE EXCEPTION 'GPS recente não retornou.'; END IF;
  UPDATE public.entrega_rastreios SET atualizado_em=now()-interval '40 seconds' WHERE entrega_id=entrega;
  resultado := public.rastreio_publico(token);
- IF resultado->>'disponivel'<>'false' OR resultado->>'latitude' IS NOT NULL THEN RAISE EXCEPTION 'GPS antigo exposto como atual.'; END IF;
+ IF resultado->>'disponivel'<>'false' OR (resultado->>'latitude')::numeric IS DISTINCT FROM -22.9 OR (resultado->>'longitude')::numeric IS DISTINCT FROM -43.2 THEN RAISE EXCEPTION 'Última posição deve permanecer sem ser apresentada como ao vivo.'; END IF;
  PERFORM set_config('request.jwt.claims','{}',true);
  erro := NULL;
  BEGIN PERFORM public.entregador_atualizar_gps(entrega,-22,-43,10); EXCEPTION WHEN OTHERS THEN erro:=SQLERRM; END;

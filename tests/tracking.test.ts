@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GPS_INTERVAL_MS, gpsDisponivel, gpsSchema, meusPedidosUrl, origemAppPermitida, retornoAppUrl, trackingUrl } from "../src/lib/tracking.shared";
+import { GPS_INTERVAL_MS, gpsDisponivel, gpsPosicaoVisivel, gpsSchema, meusPedidosUrl, origemAppPermitida, retornoAppUrl, trackingUrl } from "../src/lib/tracking.shared";
 import { trackingMapOriginAllowed } from "../src/lib/tracking-map";
 
 describe("rastreamento de entregas", () => {
@@ -23,6 +23,10 @@ describe("rastreamento de entregas", () => {
   it("encerra o GPS quando cancelado", () => expect(gpsDisponivel("cancelada", new Date(1000).toISOString(), -22, -43, 1000)).toBe(false));
   it("sinaliza entrega não rastreável sem posição", () => expect(gpsDisponivel("em_rota", null, null, null, 1000)).toBe(false));
   it("não mostra GPS antigo como ao vivo", () => expect(gpsDisponivel("em_rota", new Date(1000).toISOString(), -22, -43, 37_000)).toBe(false));
+  it("preserva a última posição mesmo após horas sem GPS durante a entrega", () => expect(gpsPosicaoVisivel("em_rota", new Date(1000).toISOString(), -22, -43, 7_201_000)).toBe(true));
+  it("oculta a última posição ao finalizar a entrega", () => expect(gpsPosicaoVisivel("entregue", new Date(1000).toISOString(), -22, -43, 7_201_000)).toBe(false));
+  it("oculta a última posição ao cancelar a entrega", () => expect(gpsPosicaoVisivel("cancelada", new Date(1000).toISOString(), -22, -43, 7_201_000)).toBe(false));
+  it("recusa posição ausente ou inválida", () => { expect(gpsPosicaoVisivel("em_rota", null, null, null, 1000)).toBe(false); expect(gpsPosicaoVisivel("em_rota", new Date(1000).toISOString(), 91, -43, 1000)).toBe(false); });
   it("aceita GPS recente durante entrega", () => expect(gpsDisponivel("em_rota", new Date(1000).toISOString(), -22, -43, 11_000)).toBe(true));
   it("recusa coordenadas inválidas", () => expect(gpsSchema.safeParse({ entregaId: "11111111-1111-4111-8111-111111111111", latitude: 91, longitude: -43, precisao: 10 }).success).toBe(false));
   it("recusa links previsíveis", () => expect(() => trackingUrl("1234")).toThrow());

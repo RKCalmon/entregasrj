@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { consultarRastreio } from "@/lib/tracking.functions";
 import {
   gpsDisponivel,
+  gpsPosicaoVisivel,
   meusPedidosUrl,
   retornoAppUrl,
   origemAppPermitida,
@@ -60,14 +61,16 @@ function RastrearEntrega() {
     else window.location.replace(destino);
   }, [encerrado, de, retorno, navigate]);
   const disponivel = data?.ativo && !error && !mapaFalhou && gpsDisponivel(data.status ?? "", data.atualizado_em ?? null, data.latitude ?? null, data.longitude ?? null, agora);
+  const posicaoVisivel = data?.ativo && !error && !mapaFalhou && gpsPosicaoVisivel(data.status ?? "", data.atualizado_em ?? null, data.latitude ?? null, data.longitude ?? null, agora);
   const destino = data?.destino_lat != null && data.destino_lng != null ? { lat: data.destino_lat, lng: data.destino_lng } : null;
-  const entregador = disponivel && data?.latitude != null && data.longitude != null ? { lat: data.latitude, lng: data.longitude } : null;
+  const entregador = posicaoVisivel && data?.latitude != null && data.longitude != null ? { lat: data.latitude, lng: data.longitude } : null;
   return <div className="min-h-screen bg-background text-foreground">
     <header className="border-b border-border px-5 py-5"><div className="max-w-5xl mx-auto flex items-center gap-3"><Truck className="h-8 w-8 text-primary" /><div><p className="font-bold">Entregas.net.br</p><h1 className="text-xl font-bold">Acompanhe sua entrega</h1></div></div></header>
     <main className="max-w-5xl mx-auto py-6 space-y-5">
       {isLoading && valido ? <p className="px-5 py-16 text-center">Localizando sua entrega...</p> : encerrado ?
         <p className="px-5 py-16 text-center text-muted-foreground">Voltando para seus pedidos...</p> : <>
-          <div className="px-5 flex flex-wrap justify-between gap-3"><h2 className="text-lg font-bold">{data?.numero ? `Pedido #${data.numero}` : "Sua entrega"}</h2><p className={disponivel && destino ? "text-success font-semibold" : "text-warning font-semibold"}>{disponivel && destino ? "Saiu para entrega · Ao vivo" : "Entrega não rastreavel"}</p></div>
+          <div className="px-5 flex flex-wrap justify-between gap-3"><h2 className="text-lg font-bold">{data?.numero ? `Pedido #${data.numero}` : "Sua entrega"}</h2><p className={disponivel && destino ? "text-success font-semibold" : "text-warning font-semibold"}>{disponivel && destino ? "Saiu para entrega · Ao vivo" : posicaoVisivel && destino ? "Saiu para entrega · Última localização conhecida" : "Entrega não rastreavel"}</p></div>
+          {posicaoVisivel && !disponivel && data?.atualizado_em && <p className="px-5 text-sm text-muted-foreground">Última atualização: {new Date(data.atualizado_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}. Aguardando novo sinal de GPS.</p>}
           {data?.destino && <p className="px-5 flex gap-2 text-sm"><MapPin className="h-5 w-5 shrink-0 text-primary" />{data.destino}</p>}
           {destino && !error && !mapaFalhou ? <DeliveryMap key={`${token}:${tentativaMapa}`} entregador={entregador} destino={destino} onFailure={() => setMapaFalhou(true)} /> : <div className="h-[300px] flex flex-col items-center justify-center gap-3 bg-muted"><CircleAlert className="h-10 w-10 text-muted-foreground" /><p className="font-semibold">{mapaFalhou ? "Não foi possível carregar o mapa." : "Entrega não rastreavel"}</p>{mapaFalhou && <Button variant="outline" onClick={() => { setTentativaMapa(value => value + 1); setMapaFalhou(false); void refetch(); }}>Tentar novamente</Button>}</div>}
           {destino && <div className="px-5 flex gap-5 text-sm text-muted-foreground"><span>E · Entregador</span><span>D · Destino</span></div>}

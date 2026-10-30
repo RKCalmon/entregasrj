@@ -34,9 +34,15 @@ export function meusPedidosUrl(de?: string) {
   return `${de && origemAppPermitida(de) ? de : APP_ORIGIN}/portal/pedidos`;
 }
 export function gpsDisponivel(status: string, atualizado: string | null, latitude: number | null, longitude: number | null, agora = Date.now()) {
-  if (status !== "em_rota" || latitude === null || longitude === null || !atualizado) return false;
+  if (!gpsPosicaoVisivel(status, atualizado, latitude, longitude, agora)) return false;
   const idade = agora - Date.parse(atualizado);
   return Number.isFinite(idade) && idade >= 0 && idade <= GPS_STALE_MS;
+}
+/** Uma posição antiga continua visível, mas não é uma posição ao vivo. */
+export function gpsPosicaoVisivel(status: string, atualizado: string | null, latitude: number | null, longitude: number | null, agora = Date.now()) {
+  if (status !== "em_rota" || latitude === null || longitude === null || !atualizado) return false;
+  const timestamp = Date.parse(atualizado);
+  return Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180 && Number.isFinite(timestamp) && timestamp <= agora;
 }
 export type TrackingView = {
   ativo: boolean;
