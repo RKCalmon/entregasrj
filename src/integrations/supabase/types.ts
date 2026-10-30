@@ -919,6 +919,47 @@ export type Database = {
           },
         ]
       }
+      entregador_traccar: {
+        Row: {
+          command_status: string
+          enabled: boolean
+          guide_seen: boolean
+          last_contact_at: string | null
+          notification_token: string | null
+          token_hash: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          command_status?: string
+          enabled?: boolean
+          guide_seen?: boolean
+          last_contact_at?: string | null
+          notification_token?: string | null
+          token_hash?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          command_status?: string
+          enabled?: boolean
+          guide_seen?: boolean
+          last_contact_at?: string | null
+          notification_token?: string | null
+          token_hash?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "entregador_traccar_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       entregas: {
         Row: {
           aceite: string | null
@@ -2129,6 +2170,18 @@ export type Database = {
           _valor: number
         }
         Returns: string
+      }
+      traccar_configurar: { Args: { _acao: string }; Returns: Json }
+      traccar_receber: {
+        Args: {
+          _coleta?: string
+          _hash: string
+          _lat?: number
+          _lng?: number
+          _notification?: string
+          _precisao?: number
+        }
+        Returns: boolean
       }
       venda_reabrir_direto: { Args: { _venda: string }; Returns: string }
     }
