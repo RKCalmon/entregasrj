@@ -20,6 +20,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { emitirNfce } from "@/lib/nfce.functions";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { fiadoAutorizado } from "@/lib/fiado.shared";
+import { avaliarTaxaDoEndereco } from "@/lib/taxa-entrega-endereco";
+import type { Endereco } from "@/lib/distancia-entrega";
 
 interface Props {
   vendaId: string | null;
@@ -33,6 +35,7 @@ interface Props {
     mesaNumero?: number | null;
     clienteId?: string | null;
     taxaEntrega?: number;
+    enderecoEntrega?: Endereco;
     autoCreate?: boolean;
   };
 }
@@ -93,12 +96,30 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     queryFn: async () => {
       const { data } = await supabase
         .from("clientes")
-        .select("id, nome, pode_comprar_fiado")
+        .select("id, nome, pode_comprar_fiado, cep, logradouro, numero, bairro, cidade, uf")
         .order("nome");
       return data ?? [];
     },
     staleTime: 30_000,
   });
+
+  const taxaPorEndereco = open && !vendaId && draft?.tipo === "entrega";
+  const enderecoTaxa = draftClienteId === (draft?.clienteId ?? null)
+    ? draft?.enderecoEntrega
+    : clientes.find(c => c.id === draftClienteId);
+  const { data: avaliacaoTaxa, isFetching: calculandoTaxa } = useQuery({
+    queryKey: ["venda-taxa-endereco", empresaCfg, draftClienteId, enderecoTaxa],
+    enabled: taxaPorEndereco && !!empresaCfg && !!enderecoTaxa,
+    queryFn: async () => {
+      if (!empresaCfg || !enderecoTaxa) return null;
+      return avaliarTaxaDoEndereco(empresaCfg, enderecoTaxa);
+    },
+    staleTime: 60_000,
+  });
+  const taxaPendente = taxaPorEndereco && (calculandoTaxa || avaliacaoTaxa?.status !== "disponivel");
+  const taxaAplicada = taxaPorEndereco
+    ? (avaliacaoTaxa?.status === "disponivel" ? avaliacaoTaxa.taxa : 0)
+    : taxaEntrega;
 
   async function setCliente(clienteId: string | null) {
     setDraftClienteId(clienteId);
@@ -142,12 +163,12 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       setValorRecebido(0);
       setTaxaServico(false);
       if (draft && !vendaId) setTaxaEntrega(Number(draft.taxaEntrega ?? 0));
-      if (draft && !vendaId && draft.autoCreate) {
-        // cria a venda imediatamente para pedidos vindos do app (itens serão inseridos por onVendaCreated)
-        void ensureVendaId();
-      }
     }
   }, [vendaId, open, draft?.tipo, draft?.sessaoCaixaId, draft?.mesaNumero, draft?.clienteId, draft?.taxaEntrega, draft?.autoCreate]);
+
+  useEffect(() => {
+    if (open && !vendaId && draft?.autoCreate && !taxaPendente) void ensureVendaId();
+  }, [open, vendaId, draft?.autoCreate, taxaPendente]);
 
 
   const filtrados = useMemo(() => {
@@ -160,13 +181,14 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   const itens = (venda as any)?.itens ?? [];
   const subtotal = itens.reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
-  const total = subtotal - Number(desconto || 0) + Number(taxaEntrega || 0);
+  const total = subtotal - Number(desconto || 0) + Number(taxaAplicada || 0);
   const vendaStatus = (venda as any)?.status ?? (open && (draft || createdVendaId) ? "aberta" : undefined);
   const vendaTipo = (venda as any)?.tipo ?? draft?.tipo;
   const canEdit = vendaStatus === "aberta";
   const canEditPagamento = canEdit || (vendaStatus === "finalizada" && vendaTipo === "entrega");
 
   async function ensureVendaId() {
+    if (taxaPendente) { toast.error(avaliacaoTaxa?.fora ? "Fora da área de entrega" : "Aguarde o cálculo da taxa ou confira o endereço do cliente."); return null; }
     const activeVendaId = vendaId ?? createdVendaIdRef.current ?? createdVendaId;
     if (activeVendaId) return activeVendaId;
     if (!draft) return null;
@@ -179,7 +201,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
         vendedor_id: u.user?.id,
         cliente_id: draftClienteId || null,
       };
-      if (draft.taxaEntrega && draft.taxaEntrega > 0) payload.taxa_entrega = draft.taxaEntrega;
+      if (draft.tipo === "entrega") payload.taxa_entrega = taxaAplicada;
       if (draft.mesaNumero) payload.mesa_numero = draft.mesaNumero;
       const { data, error } = await supabase.from("vendas").insert(payload).select("id").single();
       if (error || !data) {
@@ -234,6 +256,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   async function finalizar() {
     if (finalizando) return;
+    if (taxaPendente) return toast.error(avaliacaoTaxa?.fora ? "Fora da área de entrega" : "Confira o endereço para calcular a taxa de entrega.");
     if (!currentVendaId) return toast.error("Adicione itens à venda");
     if (itens.length === 0) return toast.error("Adicione itens à venda");
     if (total <= 0) return toast.error("Venda com valor R$ 0,00 não pode ser finalizada");
@@ -242,7 +265,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       _venda_id: currentVendaId,
       _forma_pagamento: formaPagto,
       _desconto: Number(desconto || 0),
-      _taxa_entrega: Number(taxaEntrega || 0),
+      _taxa_entrega: Number(taxaAplicada || 0),
     });
     if (error) { setFinalizando(false); return toast.error(error.message); }
     const patch: any = {};
@@ -432,7 +455,11 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             {vendaTipo === "entrega" && (
               <div>
                 <Label>Taxa entrega</Label>
-                <CurrencyInput value={taxaEntrega} onChange={setTaxaEntrega} disabled={!canEdit} />
+                {taxaPorEndereco ? (
+                  <Input aria-label="Taxa entrega" readOnly value={avaliacaoTaxa?.fora ? "Fora da área de entrega" : calculandoTaxa ? "Calculando..." : avaliacaoTaxa?.status === "disponivel" ? fmt(taxaAplicada) : "Confira o endereço do cliente"} />
+                ) : (
+                  <CurrencyInput value={taxaEntrega} onChange={setTaxaEntrega} disabled={!canEdit} />
+                )}
               </div>
             )}
             <div>
@@ -493,7 +520,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             {canEdit && (
               <>
                 <Button variant="destructive" onClick={cancelar}>Cancelar venda</Button>
-                <Button onClick={finalizar} disabled={finalizando} className="flex-1"><Receipt className="h-4 w-4 mr-2" />{finalizando ? "Finalizando..." : "Finalizar e imprimir"}</Button>
+                <Button onClick={finalizar} disabled={finalizando || taxaPendente} className="flex-1"><Receipt className="h-4 w-4 mr-2" />{finalizando ? "Finalizando..." : "Finalizar e imprimir"}</Button>
               </>
             )}
             {vendaStatus === "finalizada" && (
