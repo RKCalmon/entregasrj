@@ -16,6 +16,7 @@ import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Truck, AlertCircle } from "lucide-react";
+import { useEntregadoresOnline } from "@/hooks/useEntregadoresOnline";
 import { VendaEditor } from "@/components/VendaEditor";
 import { ClienteCombobox } from "@/components/ClienteCombobox";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
@@ -97,6 +98,25 @@ function EntregasPage() {
       return data ?? [];
     },
   });
+
+  const online = useEntregadoresOnline(depositoId);
+  const itemEntregador = (f: any) => (
+    <SelectItem key={f.id} value={f.id}>
+      <span className="flex items-center gap-2">
+        <span aria-label={online.has(f.id) ? "online" : "off-line"} className={`inline-block h-2.5 w-2.5 rounded-full ${online.has(f.id) ? "bg-success" : "bg-destructive"}`} />
+        {f.nome}
+      </span>
+    </SelectItem>
+  );
+
+  async function trocarEntregador(entregaId: string, novoId: string) {
+    const { error } = await supabase.from("entregas").update({ entregador_id: novoId } as any).eq("id", entregaId);
+    if (error) return toast.error(error.message);
+    qc.invalidateQueries({ queryKey: ["entregas"] });
+    avisarEntregador({ data: { entregaId } }).then((r) => {
+      if (r.semAcesso) appMessage.info("Este entregador ainda não tem acesso ao app. Vincule o acesso no cadastro da equipe para receber os avisos.");
+    }).catch(() => appMessage.info("Não foi possível enviar o aviso ao entregador."));
+  }
 
   const { data: clientes = [] } = useQuery({
     queryKey: ["clientes_basico"],
@@ -448,6 +468,16 @@ function EntregasPage() {
                 </div>
                 <Badge variant="outline">{format(new Date(e.created_at), "dd/MM HH:mm")}</Badge>
                 <Badge className={STATUS_COLOR[e.status] ?? ""}>{fmt(Number(e.venda?.total ?? 0))}</Badge>
+                {!["entregue", "cancelada"].includes(e.status) && (
+                  <div className="flex items-center gap-2">
+                    <Select value={e.entregador_id ?? ""} onValueChange={(v) => trocarEntregador(e.id, v)}>
+                      <SelectTrigger className="w-48 h-8" aria-label="Entregador"><SelectValue placeholder="Selecionar entregador" /></SelectTrigger>
+                      <SelectContent>{(entregadores as any[]).map(itemEntregador)}</SelectContent>
+                    </Select>
+                    {e.aceite === "pendente" && <Badge variant="outline">Aguardando aceite</Badge>}
+                    {e.aceite === "aceito" && <Badge variant="outline" className="border-success text-success">Aceita</Badge>}
+                  </div>
+                )}
                 <Select value={e.status} onValueChange={(v) => mudaStatus(e.id, v)}>
                   <SelectTrigger className="w-56 h-8"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -503,7 +533,7 @@ function EntregasPage() {
                 <SelectContent>
                   {(entregadores as any[]).length === 0 ? (
                     <div className="px-2 py-1.5 text-sm text-muted-foreground">Nenhum entregador cadastrado</div>
-                  ) : (entregadores as any[]).map((f) => <SelectItem key={f.id} value={f.id}>{f.nome}</SelectItem>)}
+                  ) : (entregadores as any[]).map(itemEntregador)}
                 </SelectContent>
               </Select>
             </div>

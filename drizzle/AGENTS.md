@@ -1,0 +1,1 @@
+- Seed depot job titles with an insert trigger for defaults independent of other depots.

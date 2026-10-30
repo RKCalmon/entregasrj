@@ -13,9 +13,7 @@
 
 - Correct posted cash movements through single-use supervisor authorization and an audited transaction reversing inventory/credit; never mutate sale movements independently. Receipt "Voltar" is the exception: `venda_reabrir_direto` reopens without authorization, preserving transactional reversals and audit.
 
-- Apply the restaurant visual system through semantic tokens and shared UI primitives.
 - Share distance-band fees across portal and new staff deliveries, keyed by depot settings and delivery address; preserve posted-sale fees.
-- Seed depot job titles with an insert trigger for defaults independent of other depots.
 - Enforce depot isolation in the database: RLS scopes rows to the user's active depot, uniqueness and sale numbering are per depot, and triggers reject links to rows from another depot — so no client code path can mix depots.
 - Print all thermal documents with shared scoped receipt styles and identity builders; render receipts frozen and reports as wrapping HTML, and print via a hidden same-tab iframe started only after the new-sale screen has painted, because the print dialog freezes the page and Edge silent printing may never fire afterprint.
 - Audit every operational table through the generic `tg_auditoria` trigger and privileged server actions through the `registrar_auditoria` RPC; the trigger skips updates that only change control fields (`updated_at`, `deposito_ativo_id`) so automatic profile writes never flood the audit log.
@@ -25,10 +23,11 @@
 - Link products to tags through the `produto_tags` join table (many-to-many, depot-checked, ON DELETE CASCADE); the legacy `produtos.tag_id` column is deprecated read-only. Derive all catalog levels from the linked tags through the shared product filter so categories and subcategories cannot expose unrelated products.
 - Decide the customer app's catalog landing screen with the shared `decisaoDeAberturaDaTag` helper: a tag whose visible products sit in a single category skips the category buttons and opens its subcategories or products directly, and "Voltar" then returns to the tag list.
 
-- Realtime uses unique channels for existing published operational tables. Shared hooks invalidate on events/rejoins, recover on foreground/online return, and poll only while disconnected. Mount useRealtimeSync once in the authenticated layout; use useRealtimeRefresh publicly. Publish added operational tables in their migration; exclude GPS/private tables.
+- Realtime uses unique channels for existing published operational tables. Shared hooks invalidate on events/rejoins and poll only while disconnected. Mount useRealtimeSync once in the authenticated layout; use useRealtimeRefresh publicly. Publish added operational tables in their migration; exclude GPS/private tables.
 - Send alerts via `/push-sw.js`; resolve missing customer links from current identifiers after delivery RLS, then verify customer role and depot membership so legacy customers receive push safely.
-- GPS uses RLS, courier RPCs, expiring tokens and data-free Realtime. GPS is foreground-only. Customer tracking stays in-tab; staff tracking preserves the authenticated origin and allowlisted return to deliveries. Never transfer credentials or loop blocked map aliases; load Maps on safe origins with origin-only referrers and retry.
+- GPS uses RLS, courier RPCs, expiring tokens and data-free Realtime. GPS is foreground-only; courier navigation uses Maps/Waze links. Customer tracking stays in-tab; staff tracking preserves the authenticated origin and allowlisted return to deliveries. Never transfer credentials or loop blocked map aliases; load Maps on safe origins with origin-only referrers and retry.
 - Recheck push on entry/navigation/foreground; hide activation only after persistence, request permission by gesture, use ready registration and renew local subscriptions on owner conflicts without weakening RLS.
 - Couriers use /portal and /portal/entregas, never staff screens; alerts link there. Share the profile query so menu/home agree on identity. Separate read-only completed history from active actions; scope both to authenticated courier IDs and selected depot under RLS.
-- Customer history includes open sales with items/deliveries; compute totals without writes, scope depot/customer reads and surface errors.
-- Courier navigation uses Maps/Waze universal links from addresses after starting; no new geocoding, GPS foreground-only.
+- Customer history includes open sales; compute totals without writes; scope reads; surface errors.
+- Subdirectories have their own AGENTS.md; read it before changing files there.
+- Courier acceptance: assigning a courier sets `aceite` pendente (trigger); couriers answer via `entregador_responder_entrega`; staff ack via `aceite_visto`. Online = Realtime Presence per depot, no DB heartbeats (audit floods).

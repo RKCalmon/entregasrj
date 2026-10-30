@@ -38,7 +38,7 @@ export const listarMinhasEntregas = createServerFn({ method: "POST" })
     if (erroFunc) throw new Error("Não foi possível carregar suas entregas.");
     if (!funcionarios?.length) return [];
     const { data, error } = await context.supabase.from("entregas")
-      .select("id,status,destinatario,telefone,logradouro,numero,complemento,bairro,cidade,uf,referencia,entregue_em,created_at,venda:vendas(numero)")
+      .select("id,status,destinatario,telefone,logradouro,numero,complemento,bairro,cidade,uf,referencia,entregue_em,created_at,aceite,venda:vendas(numero)")
       .eq("deposito_id", filtro.depositoId)
       .in("entregador_id", funcionarios.map(f => f.id)).in("status", filtro.historico ? STATUS_HISTORICO_ENTREGAS : STATUS_ENTREGAS_ATIVAS)
       .order(filtro.historico ? "entregue_em" : "created_at", { ascending: !filtro.historico });
@@ -149,4 +149,39 @@ export const prepararDestinoRastreio = createServerFn({ method: "POST" })
     const { error: saveError } = await supabaseAdmin.from("entrega_rastreios").update({ destino_lat: coord.lat, destino_lng: coord.lng }).eq("entrega_id", ent.id).eq("token", claimed.token).eq("ativo", true);
     if (saveError) throw new Error("Não foi possível salvar o destino do rastreamento.");
     return { preparado: true };
+  });
+/** O entregador aceita ou recusa a entrega para a qual foi selecionado. */
+export const responderEntregaEntregador = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(entregaSchema.extend({ aceita: z.boolean() }))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.rpc("entregador_responder_entrega", { _entrega: data.entregaId, _aceita: data.aceita });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+/** Itens e valores do pedido, para o entregador consultar antes de aceitar. */
+export const verPedidoEntregador = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(entregaSchema)
+  .handler(async ({ data, context }) => {
+    const { data: permitido, error: permErr } = await context.supabase.rpc("entregador_da_entrega", { _entrega: data.entregaId });
+    if (permErr || !permitido) throw new Error("Você não é o entregador desta entrega.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: ent, error } = await supabaseAdmin.from("entregas")
+      .select("venda_id,venda:vendas(numero,total,taxa_entrega,forma_pagamento,valor_recebido,observacoes)")
+      .eq("id", data.entregaId).maybeSingle();
+    if (error || !ent) throw new Error("Pedido não encontrado.");
+    const { data: itens } = await supabaseAdmin.from("venda_itens")
+      .select("quantidade,preco_unitario,subtotal,produto:produtos(descricao)").eq("venda_id", ent.venda_id);
+    const venda = Array.isArray(ent.venda) ? ent.venda[0] : ent.venda;
+    return {
+      numero: venda?.numero ?? null, total: Number(venda?.total ?? 0), taxa: Number(venda?.taxa_entrega ?? 0),
+      formaPagamento: venda?.forma_pagamento ?? null, valorRecebido: venda?.valor_recebido != null ? Number(venda.valor_recebido) : null,
+      observacoes: venda?.observacoes ?? null,
+      itens: (itens ?? []).map(i => {
+        const p = Array.isArray(i.produto) ? i.produto[0] : i.produto;
+        return { descricao: p?.descricao ?? "Produto", quantidade: Number(i.quantidade), subtotal: Number(i.subtotal ?? Number(i.quantidade) * Number(i.preco_unitario)) };
+      }),
+    };
   });
