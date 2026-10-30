@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [ ] Manter a última localização visível durante a entrega, distinguir GPS antigo do ao vivo e recuperar atualizações ao retornar ao app; GPS contínuo em segundo plano depende de aplicativo nativo.
 - [x] Reparar ativação dos avisos: usa worker ativo, renova inscrição local em conflito com conta anterior sem alterar RLS e diferencia bloqueio do navegador de falha de gravação; 7 testes passaram e build OK.
 - [ ] Validar ativação de avisos no celular após publicação: navegador do sandbox recusa inscrição push com AbortError (permission denied); sucesso real ainda não verificado. Tela autenticada mostra orientação correta e mantém opção disponível.
 - [x] Implementar escolha Google Maps/Waze após iniciar entrega e botão para reabrir escolha em rota; links com destino completo e navegação, 3 testes passaram, build OK e histórico preservado na conta do entregador.
