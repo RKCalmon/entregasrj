@@ -117,6 +117,37 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
       {!vendoHistorico && e.status === "em_rota" && <Button variant="outline" className="w-full min-h-12" onClick={() => setDestinoNavegacao(e)}><Navigation />Navegar até a entrega</Button>}
     </article>;
   }
+  if (visaoEquipe) return <div className="max-w-3xl mx-auto space-y-5">
+    <header><p className="text-sm text-primary font-semibold">Entregas.net.br</p><h1 className="text-2xl font-bold flex items-center gap-2"><Truck />Minhas entregas</h1></header>
+    {equipe.isLoading && <p>Carregando entregas...</p>}
+    {equipe.error && <p role="alert" className="text-destructive">Não foi possível carregar as entregas da equipe.</p>}
+    {!equipe.isLoading && !equipe.error && entregadoresEquipe.length === 0 && <div className="py-12 text-center text-muted-foreground"><Truck className="h-10 w-10 mx-auto mb-3" /><p>Nenhuma entrega realizada neste depósito.</p></div>}
+    {entregadoresEquipe.map(g => (
+      <section key={g.nome} className="space-y-3 rounded-lg border bg-card p-4">
+        <h2 className="text-lg font-bold flex items-center gap-2"><Navigation className="h-5 w-5 text-primary" />{g.nome}</h2>
+        {g.dias.map(dia => (
+          <div key={dia.dataLabel} className="space-y-2">
+            <h3 className="text-sm font-bold uppercase tracking-wide text-primary border-b border-border pb-1">{dia.dataLabel}</h3>
+            <ul className="space-y-1">
+              {dia.entregas.map(e => {
+                const venda = Array.isArray(e.venda) ? e.venda[0] : e.venda;
+                return <li key={e.id} className="flex items-center justify-between gap-2 text-sm">
+                  <span>Pedido #{venda?.numero} — {e.destinatario}</span>
+                  <span className="font-medium">{moeda(Number(venda?.taxa_entrega ?? 0))}</span>
+                </li>;
+              })}
+            </ul>
+            <p className="text-right text-sm font-bold border-t border-dashed border-border pt-1">
+              Total do dia: {dia.entregas.length} {dia.entregas.length === 1 ? "entrega" : "entregas"} — Taxas: {moeda(dia.taxas)}
+            </p>
+          </div>
+        ))}
+        <p className="text-right font-bold border-t border-border pt-2">
+          Total de {g.nome}: {g.totalEntregas} {g.totalEntregas === 1 ? "entrega" : "entregas"} — Taxas: {moeda(g.totalTaxas)}
+        </p>
+      </section>
+    ))}
+  </div>;
   return <div className="max-w-3xl mx-auto space-y-5">
     <header><p className="text-sm text-primary font-semibold">Entregas.net.br</p><h1 className="text-2xl font-bold flex items-center gap-2"><Truck />Minhas entregas</h1></header>
     {mostrarVoltar && <BackToPortal />}
