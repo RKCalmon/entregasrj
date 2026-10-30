@@ -8,7 +8,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(d.title || "Entregas.net.br", {
       body: d.body || "Seu pedido foi atualizado.",
-      icon: "/favicon.png",
+      icon: d.icon || "/favicon.png",
       badge: "/favicon.png",
       tag: d.tag,
       renotify: true,

@@ -1,6 +1,6 @@
 import { VAPID_PUBLIC_KEY } from "./push.shared";
 
-export async function enviarAviso(userId: string, mensagem: { title: string; body: string; url: string; tag: string; actions?: { action: string; title: string }[] }, privateKey: string | undefined) {
+export async function enviarAviso(userId: string, mensagem: { title: string; body: string; url: string; tag: string; icon?: string; actions?: { action: string; title: string }[] }, privateKey: string | undefined) {
   if (!privateKey) throw new Error("Os avisos do celular não estão configurados.");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { buildPushPayload } = await import("@block65/webcrypto-web-push");

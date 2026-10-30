@@ -218,6 +218,13 @@
       "when": 1793376810448,
       "tag": "0030_aceite_entregador",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1793377391372,
+      "tag": "0031_aceite_entregador_multideposito",
+      "breakpoints": true
     }
   ]
 }

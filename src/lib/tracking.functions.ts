@@ -160,18 +160,53 @@ export const responderEntregaEntregador = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+async function entregadorFuncionarios(userId: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data } = await supabaseAdmin.from("funcionarios")
+    .select("id,deposito_id,cargos!inner(nome)").eq("user_id", userId).eq("ativo", true).ilike("cargos.nome", "entregador");
+  return { supabaseAdmin, funcs: data ?? [] };
+}
+
+/** Entregas aguardando o aceite do entregador em TODOS os depósitos dele,
+ * com o nome e a logomarca do depósito que enviou o aviso. */
+export const listarAceitesPendentesEntregador = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin, funcs } = await entregadorFuncionarios(context.userId);
+    if (!funcs.length) return { funcionarios: [] as { id: string; depositoId: string }[], pendentes: [] };
+    const { data, error } = await supabaseAdmin.from("entregas")
+      .select("id,deposito_id,destinatario,logradouro,numero,complemento,bairro,cidade,venda:vendas(numero)")
+      .in("entregador_id", funcs.map(f => f.id)).eq("aceite", "pendente").in("status", STATUS_ENTREGAS_ATIVAS)
+      .order("created_at", { ascending: true });
+    if (error) throw new Error("Não foi possível carregar os avisos de entrega.");
+    const depIds = [...new Set((data ?? []).map(e => e.deposito_id))];
+    const [{ data: cfgs }, { data: deps }] = depIds.length
+      ? await Promise.all([
+          supabaseAdmin.from("empresa_config").select("deposito_id,nome_fantasia,logo_url").in("deposito_id", depIds),
+          supabaseAdmin.from("depositos").select("id,nome").in("id", depIds),
+        ])
+      : [{ data: [] }, { data: [] }];
+    return {
+      funcionarios: funcs.map(f => ({ id: f.id, depositoId: f.deposito_id })),
+      pendentes: (data ?? []).map(e => {
+        const cfg = (cfgs ?? []).find(c => c.deposito_id === e.deposito_id);
+        const dep = (deps ?? []).find(d => d.id === e.deposito_id);
+        const venda = Array.isArray(e.venda) ? e.venda[0] : e.venda;
+        return { ...e, numero: venda?.numero ?? null, depositoNome: cfg?.nome_fantasia?.trim() || dep?.nome || "Depósito", depositoLogo: cfg?.logo_url ?? null };
+      }),
+    };
+  });
+
 /** Itens e valores do pedido, para o entregador consultar antes de aceitar. */
 export const verPedidoEntregador = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(entregaSchema)
   .handler(async ({ data, context }) => {
-    const { data: permitido, error: permErr } = await context.supabase.rpc("entregador_da_entrega", { _entrega: data.entregaId });
-    if (permErr || !permitido) throw new Error("Você não é o entregador desta entrega.");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin, funcs } = await entregadorFuncionarios(context.userId);
     const { data: ent, error } = await supabaseAdmin.from("entregas")
-      .select("venda_id,venda:vendas(numero,total,taxa_entrega,forma_pagamento,valor_recebido,observacoes)")
+      .select("venda_id,entregador_id,venda:vendas(numero,total,taxa_entrega,forma_pagamento,valor_recebido,observacoes)")
       .eq("id", data.entregaId).maybeSingle();
-    if (error || !ent) throw new Error("Pedido não encontrado.");
+    if (error || !ent || !funcs.some(f => f.id === ent.entregador_id)) throw new Error("Você não é o entregador desta entrega.");
     const { data: itens } = await supabaseAdmin.from("venda_itens")
       .select("quantidade,preco_unitario,subtotal,produto:produtos(descricao)").eq("venda_id", ent.venda_id);
     const venda = Array.isArray(ent.venda) ? ent.venda[0] : ent.venda;

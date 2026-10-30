@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { listarMinhasEntregas, responderEntregaEntregador, verPedidoEntregador } from "@/lib/tracking.functions";
+import { listarAceitesPendentesEntregador, responderEntregaEntregador, verPedidoEntregador } from "@/lib/tracking.functions";
 import { useAuth } from "@/hooks/useAuth";
-import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useAnunciarEntregadorOnline } from "@/hooks/useEntregadoresOnline";
-import { supabase } from "@/integrations/supabase/client";
 import { appMessage } from "@/components/AppMessage";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -17,25 +15,15 @@ const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", curr
  * para a qual foi selecionado (SIM / NÃO / VER PEDIDO). */
 export function EntregadorNotifier() {
   const { user, isEntregador } = useAuth();
-  const { depositoId } = useDepositoAtual();
   const qc = useQueryClient();
-  const listar = useServerFn(listarMinhasEntregas);
+  const listar = useServerFn(listarAceitesPendentesEntregador);
   const responder = useServerFn(responderEntregaEntregador);
   const verPedido = useServerFn(verPedidoEntregador);
-  const habilitado = isEntregador && !!user && !!depositoId;
-
-  const { data: meusIds = [] } = useQuery({
-    queryKey: ["meus-funcionario-ids", user?.id, depositoId],
-    enabled: habilitado,
-    queryFn: async () => {
-      const { data } = await supabase.from("funcionarios").select("id").eq("user_id", user!.id).eq("deposito_id", depositoId!).eq("ativo", true);
-      return (data ?? []).map(f => f.id);
-    },
-  });
-  useAnunciarEntregadorOnline(habilitado ? depositoId : null, meusIds);
-
-  const { data = [] } = useQuery({ queryKey: ["minhas-entregas", user?.id, depositoId, "ativas"], queryFn: () => depositoId ? listar({ data: { depositoId, historico: false } }) : Promise.resolve([]), enabled: habilitado, refetchInterval: 15_000 });
-  const pendente = data.find(e => e.aceite === "pendente") ?? null;
+  const habilitado = isEntregador && !!user;
+  // Avisos de TODOS os depósitos em que a pessoa é entregador.
+  const { data } = useQuery({ queryKey: ["aceites-pendentes-entregador", user?.id], queryFn: () => listar(), enabled: habilitado, refetchInterval: 10_000 });
+  useAnunciarEntregadorOnline(data?.funcionarios ?? []);
+  const pendente = data?.pendentes[0] ?? null;
   const [mostrarPedido, setMostrarPedido] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   useEffect(() => { setMostrarPedido(false); }, [pendente?.id]);
@@ -69,19 +57,24 @@ export function EntregadorNotifier() {
     setOcupado(true);
     try {
       await responder({ data: { entregaId: pendente.id, aceita } });
-      await qc.invalidateQueries({ queryKey: ["minhas-entregas"] });
+      await qc.invalidateQueries({ queryKey: ["aceites-pendentes-entregador"] }); void qc.invalidateQueries({ queryKey: ["minhas-entregas"] });
     } catch (e) {
       appMessage.error(e instanceof Error ? e.message : "Não foi possível responder à entrega.");
-      await qc.invalidateQueries({ queryKey: ["minhas-entregas"] });
+      await qc.invalidateQueries({ queryKey: ["aceites-pendentes-entregador"] }); void qc.invalidateQueries({ queryKey: ["minhas-entregas"] });
     } finally { setOcupado(false); }
   }
 
-  const venda = pendente ? (Array.isArray(pendente.venda) ? pendente.venda[0] : pendente.venda) : null;
   return <Dialog open={!!pendente} onOpenChange={() => { /* precisa responder */ }}>
     <DialogContent className="max-w-sm max-h-[90vh] overflow-y-auto" onInteractOutside={e => e.preventDefault()} onEscapeKeyDown={e => e.preventDefault()}>
+      {pendente && <div className="flex flex-col items-center gap-2 pt-2">
+        {pendente.depositoLogo
+          ? <img src={pendente.depositoLogo} alt={`Logomarca ${pendente.depositoNome}`} className="h-20 w-20 rounded-lg bg-white object-contain border" />
+          : null}
+        <p className="font-bold text-center">{pendente.depositoNome}</p>
+      </div>}
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2"><Truck className="h-5 w-5 text-primary" />Nova entrega para você</DialogTitle>
-        <DialogDescription>Você foi selecionado para a entrega do pedido #{venda?.numero ?? ""}. Aceita fazer esta entrega?</DialogDescription>
+        <DialogDescription>Você foi selecionado para a entrega do pedido #{pendente?.numero ?? ""}. Aceita fazer esta entrega?</DialogDescription>
       </DialogHeader>
       {pendente && <div className="text-sm space-y-1">
         <p className="font-medium">{pendente.destinatario}</p>

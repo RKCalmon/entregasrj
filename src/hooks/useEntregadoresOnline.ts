@@ -5,18 +5,25 @@ import { supabase } from "@/integrations/supabase/client";
 
 const sala = (depositoId: string) => `entregadores-online-${depositoId}`;
 
-/** Mantém o entregador marcado como online enquanto o app estiver aberto. */
-export function useAnunciarEntregadorOnline(depositoId: string | null | undefined, funcionarioIds: string[]) {
-  const chave = funcionarioIds.slice().sort().join(",");
+/** Mantém o entregador marcado como online, em cada depósito dele, enquanto o app estiver aberto. */
+export function useAnunciarEntregadorOnline(funcionarios: { id: string; depositoId: string }[]) {
+  const chave = funcionarios.map(f => `${f.depositoId}:${f.id}`).sort().join(",");
   useEffect(() => {
-    if (!depositoId || !chave) return;
-    const ids = chave.split(",");
-    const channel = supabase.channel(sala(depositoId), { config: { presence: { key: ids[0] } } });
-    channel.subscribe(async (status) => {
-      if (status === "SUBSCRIBED") await channel.track({ ids, em: new Date().toISOString() });
+    if (!chave) return;
+    const porDeposito = new Map<string, string[]>();
+    for (const par of chave.split(",")) {
+      const [dep, id] = par.split(":");
+      porDeposito.set(dep, [...(porDeposito.get(dep) ?? []), id]);
+    }
+    const canais = [...porDeposito].map(([dep, ids]) => {
+      const channel = supabase.channel(sala(dep), { config: { presence: { key: ids[0] } } });
+      channel.subscribe(async (status) => {
+        if (status === "SUBSCRIBED") await channel.track({ ids, em: new Date().toISOString() });
+      });
+      return channel;
     });
-    return () => { void supabase.removeChannel(channel); };
-  }, [depositoId, chave]);
+    return () => { for (const c of canais) void supabase.removeChannel(c); };
+  }, [chave]);
 }
 
 /** Lista os ids dos entregadores com o app aberto agora. */
