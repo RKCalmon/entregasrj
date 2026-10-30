@@ -15,7 +15,8 @@ export const configurarTraccar = createServerFn({ method: "POST" }).middleware([
     if (data.acao === "desativar") {
       const { data: ehEntregador, error } = await context.supabase.rpc("traccar_configurar", { _acao: "guia" });
       if (error || !ehEntregador) throw new Error("Acesso exclusivo do entregador.");
-      // Physical stop is manual when the native client is not command-compatible.
+      const { sincronizarTraccarUsuario } = await import("./traccar.server");
+      await sincronizarTraccarUsuario(context.userId, true).catch(() => undefined);
     }
     const { data: resultado, error } = await context.supabase.rpc("traccar_configurar", { _acao: data.acao });
     if (error) throw new Error(error.message);

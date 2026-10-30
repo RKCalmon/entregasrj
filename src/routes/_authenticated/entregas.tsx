@@ -1,5 +1,6 @@
 import { notificarStatusEntrega, notificarEntregador } from "@/lib/push.functions";
 import { prepararDestinoRastreio } from "@/lib/tracking.functions";
+import { sincronizarTraccarEntrega } from "@/lib/traccar.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -62,6 +63,7 @@ function EntregasPage() {
   const avisarEntregador = useServerFn(notificarEntregador);
   const avisarStatus = useServerFn(notificarStatusEntrega);
   const prepararDestino = useServerFn(prepararDestinoRastreio);
+  const sincronizarTraccar = useServerFn(sincronizarTraccarEntrega);
   const qc = useQueryClient();
   const { depositoId } = useDepositoAtual();
   const navigate = Route.useNavigate();
@@ -114,6 +116,7 @@ function EntregasPage() {
     const { error } = await supabase.from("entregas").update({ entregador_id: novoId } as any).eq("id", entregaId);
     if (error) return toast.error(error.message);
     qc.invalidateQueries({ queryKey: ["entregas"] });
+    void sincronizarTraccar({ data: { entregaId: id } }).catch(() => appMessage.info("O pedido foi atualizado. Não foi possível confirmar o comando do Traccar."));
     avisarEntregador({ data: { entregaId } }).then((r) => {
       if (r.semAcesso) appMessage.info("Este entregador ainda não tem acesso ao app. Vincule o acesso no cadastro da equipe para receber os avisos.");
     }).catch(() => appMessage.info("Não foi possível enviar o aviso ao entregador."));

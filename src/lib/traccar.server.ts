@@ -1,7 +1,7 @@
 import { comandoTraccar } from "./traccar.shared";
 
 /** Called only after courier ownership or staff delivery access is verified. */
-export async function sincronizarTraccarUsuario(userId: string) {
+export async function sincronizarTraccarUsuario(userId: string, forcarParada = false) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: dispositivo, error } = await supabaseAdmin.from("entregador_traccar").select("enabled,notification_token").eq("user_id", userId).maybeSingle();
   if (error) return { estado: "falha" as const };
@@ -11,7 +11,7 @@ export async function sincronizarTraccarUsuario(userId: string) {
   if (roleError || funcError || cliente || !funcs?.length) return { estado: "falha" as const };
   const { count, error: countError } = await supabaseAdmin.from("entregas").select("id", { count: "exact", head: true }).in("entregador_id", funcs.map(f => f.id)).eq("status", "em_rota");
   if (countError) return { estado: "falha" as const };
-  const comando = comandoTraccar(count ?? 0);
+  const comando = forcarParada ? "positionStop" : comandoTraccar(count ?? 0);
   const key = process.env["FIREBASE_MESSAGING_API_KEY"];
   const gatewayKey = process.env["LOVABLE_API_KEY"];
   let estado: "enviado" | "aguardando_celular" | "nao_configurado" | "falha" = "nao_configurado";
@@ -33,6 +33,7 @@ export async function sincronizarTraccarUsuario(userId: string) {
     } catch { estado = "falha"; }
   }
   await supabaseAdmin.from("entregador_traccar").update({ command_status: `${comando}:${estado}`, updated_at: new Date().toISOString() }).eq("user_id", userId);
-  await supabaseAdmin.rpc("registrar_auditoria", { _deposito_id: funcs[0].deposito_id, _user_id: userId, _acao: "update", _entidade: "entregador_traccar", _descricao: `Comando GPS ${comando}: ${estado}`, _registro_id: userId });
+  const primeiro = funcs[0];
+  if (primeiro) await supabaseAdmin.rpc("registrar_auditoria", { _deposito_id: primeiro.deposito_id, _user_id: userId, _acao: "update", _entidade: "entregador_traccar", _descricao: `Comando GPS ${comando}: ${estado}`, _registro_id: userId });
   return { estado, comando };
 }
