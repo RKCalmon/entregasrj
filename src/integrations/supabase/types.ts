@@ -2061,6 +2061,10 @@ export type Database = {
         Returns: undefined
       }
       entregador_da_entrega: { Args: { _entrega: string }; Returns: boolean }
+      entregador_minhas_entregas: {
+        Args: { _historico: boolean }
+        Returns: Json
+      }
       entregador_responder_entrega: {
         Args: { _aceita: boolean; _entrega: string }
         Returns: undefined
