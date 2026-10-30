@@ -1,3 +1,4 @@
+import { AceiteEntregaNotifier } from "@/components/AceiteEntregaNotifier";
 import { createFileRoute, Outlet, redirect, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -148,6 +149,7 @@ function AuthenticatedLayout() {
       <SystemBlockGate />
       {!isCliente && !isEntregador && <NovoClienteNotifier />}
       {!isCliente && !isEntregador && <NovoPedidoAppNotifier />}
+      {!isCliente && !isEntregador && <AceiteEntregaNotifier />}
       <div className="min-h-screen flex w-full bg-background">
         <AppSidebar />
         <div className="flex-1 flex flex-col min-w-0">
