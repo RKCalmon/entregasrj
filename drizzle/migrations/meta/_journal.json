@@ -232,6 +232,13 @@
       "when": 1793398763976,
       "tag": "0032_entregador_entregas_todos_depositos",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1793400189586,
+      "tag": "0033_preservar_ultima_posicao_entrega_ativa",
+      "breakpoints": true
     }
   ]
 }

@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { listarMinhasEntregas, listarEntregasEquipe, listarEntregasEmRotaEquipe, alterarStatusEntregador, prepararDestinoRastreio } from "@/lib/tracking.functions";
 import { notificarStatusEntrega } from "@/lib/push.functions";
-import { useEntregaGps } from "@/hooks/useEntregaGps";
+import { useEntregadorGpsEstado } from "@/components/EntregadorGpsProvider";
 import { useAuth } from "@/hooks/useAuth";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { AtivarAvisosPush } from "@/components/AtivarAvisosPush";
@@ -95,7 +95,7 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
     return [...mapa.values()];
   }, [vendoHistorico, entregasVisiveis]);
   const erroLista = vendoHistorico ? historico.error : error;
-  const gps = useEntregaGps(data.filter(e => e.status === "em_rota").map(e => e.id));
+  const gps = useEntregadorGpsEstado();
   async function mudar(entregaId: string, status: "em_rota" | "entregue") {
     setOcupado(entregaId);
     try {
@@ -200,8 +200,8 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
           {(["google", "waze"] as const).map(app => {
             const href = destinoNavegacao ? linkNavegacao(app, destinoNavegacao) : null;
             return href ? <Button key={app} asChild variant={app === "google" ? "default" : "outline"} className="min-h-14 text-base">
-              {/* O mapa abre em nova aba: a tela "Minhas entregas" continua aberta e o
-                  GPS da entrega ativa não é interrompido ao sair do app. */}
+              {/* Abrir navegação não desmonta o portal; o navegador pode suspender
+                  o GPS em segundo plano. A última posição permanece no mapa. */}
               <a href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" onClick={() => setDestinoNavegacao(null)}><Navigation />{app === "google" ? "Google Maps" : "Waze"}</a>
             </Button> : null;
           })}
