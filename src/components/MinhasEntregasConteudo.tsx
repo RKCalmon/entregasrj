@@ -5,7 +5,7 @@
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { listarMinhasEntregas, listarEntregasEquipe, alterarStatusEntregador, prepararDestinoRastreio } from "@/lib/tracking.functions";
+import { listarMinhasEntregas, listarEntregasEquipe, listarEntregasEmRotaEquipe, alterarStatusEntregador, prepararDestinoRastreio } from "@/lib/tracking.functions";
 import { notificarStatusEntrega } from "@/lib/push.functions";
 import { useEntregaGps } from "@/hooks/useEntregaGps";
 import { useAuth } from "@/hooks/useAuth";
@@ -18,6 +18,7 @@ import { appMessage } from "@/components/AppMessage";
 import { BackToPortal } from "@/components/BackToPortal";
 import { Truck, MapPin, Navigation, CheckCircle2, History } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { trackingUrl } from "@/lib/tracking.shared";
 import { enderecoNavegacao, linkNavegacao, type DestinoEntrega } from "@/lib/navegacao-entrega";
 
 type Props = {
@@ -40,6 +41,7 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
   const visaoEquipe = (isMaster || isAdminOrManager || isCaixa) && !isEntregador;
   const listar = useServerFn(listarMinhasEntregas);
   const listarEquipe = useServerFn(listarEntregasEquipe);
+  const listarEmRota = useServerFn(listarEntregasEmRotaEquipe);
   const alterar = useServerFn(alterarStatusEntregador);
   const avisar = useServerFn(notificarStatusEntrega);
   const preparar = useServerFn(prepararDestinoRastreio);
@@ -50,6 +52,7 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
   const { data = [], isLoading, error } = useQuery({ queryKey: ["minhas-entregas", user?.id, depositoId, "ativas"], queryFn: () => depositoId ? listar({ data: { depositoId, historico: false } }) : Promise.resolve([]), enabled: !!user && !!depositoId, refetchInterval: 15_000 });
   const historico = useQuery({ queryKey: ["minhas-entregas", user?.id, depositoId, "historico"], queryFn: () => depositoId ? listar({ data: { depositoId, historico: true } }) : Promise.resolve([]), enabled: !!user && !!depositoId && aba === "historico" });
   const equipe = useQuery({ queryKey: ["entregas-equipe", depositoId], queryFn: () => depositoId ? listarEquipe({ data: { depositoId } }) : Promise.resolve([]), enabled: !!user && !!depositoId && visaoEquipe, refetchInterval: 15_000 });
+  const emRota = useQuery({ queryKey: ["entregas-em-rota-equipe", depositoId], queryFn: () => depositoId ? listarEmRota({ data: { depositoId } }) : Promise.resolve([]), enabled: !!user && !!depositoId && visaoEquipe, refetchInterval: 15_000 });
   // Visão da equipe: entregas concluídas agrupadas por entregador e por dia,
   // com a quantidade e o total de taxas de cada dia e de cada entregador.
   const entregadoresEquipe = useMemo(() => {
@@ -125,6 +128,18 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
   }
   if (visaoEquipe) return <div className="max-w-3xl mx-auto space-y-5">
     <header><p className="text-sm text-primary font-semibold">Entregas.net.br</p><h1 className="text-2xl font-bold flex items-center gap-2"><Truck />Minhas entregas</h1></header>
+    {(emRota.data?.length ?? 0) > 0 && <section className="space-y-2 rounded-lg border border-primary bg-card p-4">
+      <h2 className="text-lg font-bold flex items-center gap-2"><Truck className="h-5 w-5 text-primary" />Entregas em andamento</h2>
+      <p className="text-sm text-muted-foreground">Clique no nome do entregador para ver a localização dele no mapa.</p>
+      <ul className="space-y-2">
+        {emRota.data!.map(e => <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          {e.token
+            ? <a href={trackingUrl(e.token)} target="_blank" rel="noopener noreferrer" className="font-bold text-primary underline flex items-center gap-1"><MapPin className="h-4 w-4" />{e.entregador}</a>
+            : <span className="font-bold">{e.entregador} <span className="font-normal text-muted-foreground">(localização indisponível)</span></span>}
+          <span>Pedido #{e.numero} — {e.destinatario}</span>
+        </li>)}
+      </ul>
+    </section>}
     {equipe.isLoading && <p>Carregando entregas...</p>}
     {equipe.error && <p role="alert" className="text-destructive">Não foi possível carregar as entregas da equipe.</p>}
     {!equipe.isLoading && !equipe.error && entregadoresEquipe.length === 0 && <div className="py-12 text-center text-muted-foreground"><Truck className="h-10 w-10 mx-auto mb-3" /><p>Nenhuma entrega realizada neste depósito.</p></div>}

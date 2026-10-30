@@ -67,6 +67,33 @@ export const listarEntregasEquipe = createServerFn({ method: "POST" })
     return data ?? [];
   });
 
+/** Entregas em rota do depósito com o link de rastreamento ativo, para a
+ * equipe acompanhar o entregador no mapa. */
+export const listarEntregasEmRotaEquipe = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ depositoId: z.string().uuid() }))
+  .handler(async ({ context, data: filtro }) => {
+    const { data: clienteRole } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
+    const { data: funcs } = await context.supabase.from("funcionarios")
+      .select("id,cargos(nome)").eq("user_id", context.userId).eq("deposito_id", filtro.depositoId).eq("ativo", true);
+    const cargos = (funcs ?? []).map(f => String((Array.isArray(f.cargos) ? f.cargos[0] : f.cargos)?.nome ?? "").toLowerCase());
+    const soEntregador = cargos.length > 0 && cargos.every(c => c.includes("entregador"));
+    if (clienteRole || soEntregador) throw new Error("Você não tem permissão para acompanhar as entregas.");
+    const { data, error } = await context.supabase.from("entregas")
+      .select("id,destinatario,entregador:funcionarios!entregas_entregador_id_fkey(nome),venda:vendas(numero)")
+      .eq("deposito_id", filtro.depositoId).eq("status", "em_rota");
+    if (error) throw new Error("Não foi possível carregar as entregas em andamento.");
+    if (!data?.length) return [];
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: rastreios } = await supabaseAdmin.from("entrega_rastreios").select("entrega_id,token").in("entrega_id", data.map(e => e.id)).eq("ativo", true);
+    const tokens = new Map((rastreios ?? []).map(r => [r.entrega_id, r.token as string]));
+    return data.map(e => {
+      const ent = Array.isArray(e.entregador) ? e.entregador[0] : e.entregador;
+      const venda = Array.isArray(e.venda) ? e.venda[0] : e.venda;
+      return { id: e.id, destinatario: e.destinatario, entregador: ent?.nome ?? "Entregador", numero: venda?.numero ?? null, token: tokens.get(e.id) ?? null };
+    });
+  });
+
 export const alterarStatusEntregador = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(entregaSchema.extend({ status: z.enum(["em_rota", "entregue"]) }))
