@@ -132,9 +132,9 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
       <h2 className="text-lg font-bold flex items-center gap-2"><Truck className="h-5 w-5 text-primary" />Entregas em andamento</h2>
       <p className="text-sm text-muted-foreground">Clique no nome do entregador para ver a localização dele no mapa.</p>
       <ul className="space-y-2">
-        {emRota.data!.map(e => <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        {(emRota.data ?? []).map(e => <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
           {e.token
-            ? <a href={trackingUrl(e.token)} target="_blank" rel="noopener noreferrer" className="font-bold text-primary underline flex items-center gap-1"><MapPin className="h-4 w-4" />{e.entregador}</a>
+            ? <a href={trackingUrl(e.token, typeof window !== "undefined" ? window.location.origin : undefined, "/minhas-entregas")} target="_blank" rel="noopener noreferrer" className="font-bold text-primary underline flex items-center gap-1"><MapPin className="h-4 w-4" />{e.entregador}</a>
             : <span className="font-bold">{e.entregador} <span className="font-normal text-muted-foreground">(localização indisponível)</span></span>}
           <span>Pedido #{e.numero} — {e.destinatario}</span>
         </li>)}

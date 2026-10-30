@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GPS_INTERVAL_MS, gpsDisponivel, gpsSchema, meusPedidosUrl, origemAppPermitida, trackingUrl } from "../src/lib/tracking.shared";
+import { GPS_INTERVAL_MS, gpsDisponivel, gpsSchema, meusPedidosUrl, origemAppPermitida, retornoAppUrl, trackingUrl } from "../src/lib/tracking.shared";
 import { trackingMapOriginAllowed } from "../src/lib/tracking-map";
 
 describe("rastreamento de entregas", () => {
@@ -8,6 +8,12 @@ describe("rastreamento de entregas", () => {
   it("lembra de onde o cliente veio para voltar depois", () => expect(trackingUrl("a".repeat(64), "https://entregas.net.br")).toBe(`https://entregasrj.lovable.app/rastrear/${"a".repeat(64)}?de=https%3A%2F%2Fentregas.net.br`));
   it("volta para meus pedidos no app de onde o cliente veio", () => expect(meusPedidosUrl("https://entregas.net.br")).toBe("https://entregas.net.br/portal/pedidos"));
   it("volta para meus pedidos mesmo sem origem informada", () => expect(meusPedidosUrl()).toBe("https://entregas.net.br/portal/pedidos"));
+  it("o mapa da equipe preserva a origem e o retorno para minhas entregas", () => {
+    const link = new URL(trackingUrl("a".repeat(64), "https://www.entregas.net.br", "/minhas-entregas"));
+    expect(retornoAppUrl(link.searchParams.get("de") ?? undefined, link.searchParams.get("retorno") ?? undefined)).toBe("https://www.entregas.net.br/minhas-entregas");
+  });
+  it("mantém a sessão na origem de pré-visualização ao retornar", () => expect(retornoAppUrl("http://localhost:8080", "/minhas-entregas")).toBe("http://localhost:8080/minhas-entregas"));
+  it("não aceita um destino de retorno arbitrário", () => expect(retornoAppUrl("https://exemplo.com", "//exemplo.com")).toBe("https://entregas.net.br/"));
   it("ignora origem desconhecida no retorno", () => { expect(origemAppPermitida("https://exemplo.com")).toBe(false); expect(meusPedidosUrl("https://exemplo.com")).toBe("https://entregas.net.br/portal/pedidos"); });
   it("autoriza o mapa no endereço escolhido", () => expect(trackingMapOriginAllowed("entregasrj.lovable.app")).toBe(true));
   it("não carrega a chave gerenciada no domínio personalizado", () => expect(trackingMapOriginAllowed("www.entregas.net.br")).toBe(false));

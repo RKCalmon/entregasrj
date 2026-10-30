@@ -4,9 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { consultarRastreio } from "@/lib/tracking.functions";
 import {
-  APP_ORIGIN,
   gpsDisponivel,
   meusPedidosUrl,
+  retornoAppUrl,
   origemAppPermitida,
   trackingTokenSchema,
 } from "@/lib/tracking.shared";
@@ -27,13 +27,14 @@ export const Route = createFileRoute("/rastrear/$token")({
   ] }),
   validateSearch: (search: Record<string, unknown>) => ({
     de: typeof search.de === "string" && origemAppPermitida(search.de) ? search.de : undefined,
+    retorno: search.retorno === "/minhas-entregas" ? "/minhas-entregas" as const : undefined,
   }),
   component: RastrearEntrega,
 });
 
 function RastrearEntrega() {
   const { token } = Route.useParams();
-  const { de } = Route.useSearch();
+  const { de, retorno } = Route.useSearch();
   const navigate = useNavigate();
   const consultar = useServerFn(consultarRastreio);
   const valido = trackingTokenSchema.safeParse(token).success;
@@ -54,10 +55,10 @@ function RastrearEntrega() {
   const encerrado = !valido || data?.ativo === false;
   useEffect(() => {
     if (!encerrado) return;
-    const destino = meusPedidosUrl(de);
-    if (destino.startsWith(`${window.location.origin}/`)) navigate({ to: "/portal/pedidos", replace: true });
+    const destino = retorno ? retornoAppUrl(de, retorno) : meusPedidosUrl(de);
+    if (destino.startsWith(`${window.location.origin}/`)) navigate({ to: retorno ?? "/portal/pedidos", replace: true });
     else window.location.replace(destino);
-  }, [encerrado, de, navigate]);
+  }, [encerrado, de, retorno, navigate]);
   const disponivel = data?.ativo && !error && !mapaFalhou && gpsDisponivel(data.status ?? "", data.atualizado_em ?? null, data.latitude ?? null, data.longitude ?? null, agora);
   const destino = data?.destino_lat != null && data.destino_lng != null ? { lat: data.destino_lat, lng: data.destino_lng } : null;
   const entregador = disponivel && data?.latitude != null && data.longitude != null ? { lat: data.latitude, lng: data.longitude } : null;
@@ -72,7 +73,7 @@ function RastrearEntrega() {
           {destino && <div className="px-5 flex gap-5 text-sm text-muted-foreground"><span>E · Entregador</span><span>D · Destino</span></div>}
           {error && <div className="px-5"><Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button></div>}
         </>}
-      <footer className="px-5 pt-5 border-t border-border"><Button asChild variant="outline" className="min-h-12 w-full sm:w-auto"><a href={`${de ?? APP_ORIGIN}/`}>Voltar ao App Entregas.net.br</a></Button></footer>
+      <footer className="px-5 pt-5 border-t border-border"><Button asChild variant="outline" className="min-h-12 w-full sm:w-auto"><a href={retornoAppUrl(de, retorno)}>Voltar ao App Entregas.net.br</a></Button></footer>
     </main>
   </div>;
 }
