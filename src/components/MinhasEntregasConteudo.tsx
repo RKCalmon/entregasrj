@@ -5,7 +5,7 @@
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { listarMinhasEntregas, alterarStatusEntregador, prepararDestinoRastreio } from "@/lib/tracking.functions";
+import { listarMinhasEntregas, listarEntregasEquipe, alterarStatusEntregador, prepararDestinoRastreio } from "@/lib/tracking.functions";
 import { notificarStatusEntrega } from "@/lib/push.functions";
 import { useEntregaGps } from "@/hooks/useEntregaGps";
 import { useAuth } from "@/hooks/useAuth";
@@ -25,9 +25,15 @@ type Props = {
   mostrarVoltar?: boolean;
 };
 
+function moeda(v: number) { return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); }
+
 export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
-  const { user } = useAuth(); const { depositoId } = useDepositoAtual();
+  const { user, isMaster, isAdminOrManager, isCaixa, isEntregador } = useAuth(); const { depositoId } = useDepositoAtual();
+  // Master, Diretor, Gerente e Caixa veem o resumo de todas as entregas;
+  // o entregador continua vendo apenas as dele.
+  const visaoEquipe = (isMaster || isAdminOrManager || isCaixa) && !isEntregador;
   const listar = useServerFn(listarMinhasEntregas);
+  const listarEquipe = useServerFn(listarEntregasEquipe);
   const alterar = useServerFn(alterarStatusEntregador);
   const avisar = useServerFn(notificarStatusEntrega);
   const preparar = useServerFn(prepararDestinoRastreio);
