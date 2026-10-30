@@ -12,6 +12,7 @@ import { fiadoAutorizado } from "@/lib/fiado.shared";
 import { AtivarAvisosPush } from "@/components/AtivarAvisosPush";
 import { EntregadorNotifier } from "@/components/EntregadorNotifier";
 import { EntregadorGpsProvider } from "@/components/EntregadorGpsProvider";
+import { TraccarWelcome } from "@/components/TraccarWelcome";
 
 
 export const Route = createFileRoute("/_authenticated/portal")({
@@ -50,6 +51,7 @@ function PortalLayout() {
     { to: "/portal/dados", label: "Meus dados", icon: User },
     { to: "/portal/pedidos", label: "Meus pedidos", icon: ShoppingBag },
     ...(isEntregador ? [{ to: "/portal/entregas", label: "Minhas entregas", icon: Truck }] : []),
+    ...(isEntregador ? [{ to: "/portal/traccar", label: "Configurar Traccar", icon: MapPin }] : []),
     ...(fiadoAutorizado(clienteInfo) ? [{ to: "/portal/conta", label: "Minha conta", icon: Wallet }] : []),
   ];
 
@@ -65,6 +67,7 @@ function PortalLayout() {
   const conteudo = (
     <div className="min-h-screen flex flex-col bg-background">
       {isEntregador && <EntregadorNotifier />}
+      {isEntregador && <TraccarWelcome />}
       <header className="h-14 flex items-center justify-between border-b bg-card sticky top-0 z-10 px-3">
         <Link to="/portal" className="flex items-center gap-2 min-w-0 hover:opacity-80 transition-opacity">
           {deposito?.logo_url || empresa?.logo_url ? (

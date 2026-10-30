@@ -40,6 +40,7 @@ import { Route as AuthenticatedPortalContaRouteImport } from './routes/_authenti
 import { Route as AuthenticatedPortalDadosRouteImport } from './routes/_authenticated/portal.dados'
 import { Route as AuthenticatedPortalEntregasRouteImport } from './routes/_authenticated/portal.entregas'
 import { Route as AuthenticatedPortalPedidosRouteImport } from './routes/_authenticated/portal.pedidos'
+import { Route as ApiPublicTraccarRouteImport } from './routes/api/public/traccar'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
@@ -205,6 +206,11 @@ const AuthenticatedPortalPedidosRoute =
     path: '/pedidos',
     getParentRoute: () => AuthenticatedPortalRoute,
   } as any)
+const ApiPublicTraccarRoute = ApiPublicTraccarRouteImport.update({
+  id: '/api/public/traccar',
+  path: '/api/public/traccar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -236,6 +242,7 @@ export interface FileRoutesByFullPath {
   '/portal/dados': typeof AuthenticatedPortalDadosRoute
   '/portal/entregas': typeof AuthenticatedPortalEntregasRoute
   '/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
+  '/api/public/traccar': typeof ApiPublicTraccarRoute
   '/portal/': typeof AuthenticatedPortalIndexRoute
 }
 export interface FileRoutesByTo {
@@ -267,6 +274,7 @@ export interface FileRoutesByTo {
   '/portal/dados': typeof AuthenticatedPortalDadosRoute
   '/portal/entregas': typeof AuthenticatedPortalEntregasRoute
   '/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
+  '/api/public/traccar': typeof ApiPublicTraccarRoute
   '/portal': typeof AuthenticatedPortalIndexRoute
 }
 export interface FileRoutesById {
@@ -301,6 +309,7 @@ export interface FileRoutesById {
   '/_authenticated/portal/dados': typeof AuthenticatedPortalDadosRoute
   '/_authenticated/portal/entregas': typeof AuthenticatedPortalEntregasRoute
   '/_authenticated/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
+  '/api/public/traccar': typeof ApiPublicTraccarRoute
   '/_authenticated/portal/': typeof AuthenticatedPortalIndexRoute
 }
 export interface FileRouteTypes {
@@ -335,6 +344,7 @@ export interface FileRouteTypes {
     | '/portal/dados'
     | '/portal/entregas'
     | '/portal/pedidos'
+    | '/api/public/traccar'
     | '/portal/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -366,6 +376,7 @@ export interface FileRouteTypes {
     | '/portal/dados'
     | '/portal/entregas'
     | '/portal/pedidos'
+    | '/api/public/traccar'
     | '/portal'
   id:
     | '__root__'
@@ -399,6 +410,7 @@ export interface FileRouteTypes {
     | '/_authenticated/portal/dados'
     | '/_authenticated/portal/entregas'
     | '/_authenticated/portal/pedidos'
+    | '/api/public/traccar'
     | '/_authenticated/portal/'
   fileRoutesById: FileRoutesById
 }
@@ -408,6 +420,7 @@ export interface RootRouteChildren {
   InstalarRoute: typeof InstalarRoute
   PortalPedidoRoute: typeof PortalPedidoRoute
   RastrearTokenRoute: typeof RastrearTokenRoute
+  ApiPublicTraccarRoute: typeof ApiPublicTraccarRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -629,6 +642,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPortalPedidosRouteImport
       parentRoute: typeof AuthenticatedPortalRoute
     }
+    '/api/public/traccar': {
+      id: '/api/public/traccar'
+      path: '/api/public/traccar'
+      fullPath: '/api/public/traccar'
+      preLoaderRoute: typeof ApiPublicTraccarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -708,6 +728,7 @@ const rootRouteChildren: RootRouteChildren = {
   InstalarRoute: InstalarRoute,
   PortalPedidoRoute: PortalPedidoRoute,
   RastrearTokenRoute: RastrearTokenRoute,
+  ApiPublicTraccarRoute: ApiPublicTraccarRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
