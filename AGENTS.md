@@ -32,3 +32,4 @@
 - Couriers use /portal and /portal/entregas, never staff screens; alerts link there. Share the profile query so menu/home agree on identity. Separate read-only completed history from active actions; scope both to authenticated courier IDs and selected depot under RLS.
 - Customer history includes open sales with items/deliveries; compute totals without writes, scope depot/customer reads and surface errors.
 - Courier navigation uses Maps/Waze universal links from addresses after starting; no new geocoding, GPS foreground-only.
+- Courier acceptance: assigning `entregas.entregador_id` resets `aceite` to pendente via trigger; the courier answers only through `entregador_responder_entrega` (refusal unassigns), and staff acknowledge via `aceite_visto`. Online status uses Realtime Presence per depot room, keyed by funcionario id, never DB heartbeats (avoids audit floods).
