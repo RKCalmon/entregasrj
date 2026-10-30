@@ -23,7 +23,7 @@ export interface DepositoInfo {
 }
 
 export function useDepositoAtual() {
-  const { user } = useAuth();
+  const { user, isEntregador } = useAuth();
   const qc = useQueryClient();
   const selecionado = useSyncExternalStore(subscribeDeposito, getDepositoSelecionado, () => null);
   const sincronizar = useServerFn(sincronizarDepositosCliente);
@@ -97,7 +97,8 @@ export function useDepositoAtual() {
     if (!depositos.length) return;
     const valido = selecionado && depositos.some((d) => d.id === selecionado);
     // Só escolhe automaticamente quando o usuário pertence a um único depósito.
-    if (!valido && depositos.length === 1) {
+    // O entregador recebe avisos de todos os depósitos: não precisa escolher.
+    if (!valido && (depositos.length === 1 || isEntregador)) {
       const first = depositos[0].id;
       setSelecionadoGlobal(first);
       persistir(first);
@@ -107,7 +108,7 @@ export function useDepositoAtual() {
       setSelecionadoGlobal(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-sdeps
-  }, [depositos, selecionado, user?.id]);
+  }, [depositos, selecionado, user?.id, isEntregador]);
 
   async function trocar(id: string) {
     setSelecionadoGlobal(id);
@@ -118,7 +119,7 @@ export function useDepositoAtual() {
 
   const atual =
     depositos.find((d) => d.id === selecionado) ??
-    (depositos.length === 1 ? depositos[0] : null);
+    (depositos.length === 1 || isEntregador ? depositos[0] ?? null : null);
 
   return {
     depositoId: (atual?.id as string | undefined) ?? null,
