@@ -17,9 +17,17 @@ export const gpsSchema = z.object({
   longitude: z.number().finite().min(-180).max(180),
   precisao: z.number().finite().min(0).max(100_000),
 });
-export function trackingUrl(token: string, de?: string) {
+export function trackingUrl(token: string, de?: string, retorno?: "/minhas-entregas") {
   const base = `${TRACKING_ORIGIN}/rastrear/${trackingTokenSchema.parse(token)}`;
-  return de && origemAppPermitida(de) ? `${base}?de=${encodeURIComponent(de)}` : base;
+  const search = new URLSearchParams();
+  if (de && origemAppPermitida(de)) search.set("de", de);
+  if (retorno === "/minhas-entregas") search.set("retorno", retorno);
+  return search.size ? `${base}?${search}` : base;
+}
+/** Preserva a origem autenticada e aceita apenas a tela de retorno da equipe. */
+export function retornoAppUrl(de?: string, retorno?: string) {
+  const origem = de && origemAppPermitida(de) ? de : APP_ORIGIN;
+  return `${origem}${retorno === "/minhas-entregas" ? retorno : "/"}`;
 }
 /** Para onde o app leva o cliente quando o rastreamento termina. */
 export function meusPedidosUrl(de?: string) {
