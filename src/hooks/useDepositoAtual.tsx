@@ -97,8 +97,8 @@ export function useDepositoAtual() {
     if (!depositos.length) return;
     const valido = selecionado && depositos.some((d) => d.id === selecionado);
     // Só escolhe automaticamente quando o usuário pertence a um único depósito.
-    // O entregador recebe avisos de todos os depósitos: não precisa escolher.
-    if (!valido && (depositos.length === 1 || isEntregador)) {
+    // O entregador não fica vinculado a um depósito: só escolhe ao fazer pedido.
+    if (!valido && depositos.length === 1) {
       const first = depositos[0].id;
       setSelecionadoGlobal(first);
       persistir(first);
@@ -119,7 +119,7 @@ export function useDepositoAtual() {
 
   const atual =
     depositos.find((d) => d.id === selecionado) ??
-    (depositos.length === 1 || isEntregador ? depositos[0] ?? null : null);
+    (depositos.length === 1 ? depositos[0] ?? null : null);
 
   return {
     depositoId: (atual?.id as string | undefined) ?? null,
@@ -127,6 +127,6 @@ export function useDepositoAtual() {
     depositos,
     trocar,
     isLoading,
-    precisaSelecionar: !isLoading && depositos.length > 1 && !atual,
+    precisaSelecionar: !isLoading && depositos.length > 1 && !atual && !isEntregador,
   };
 }

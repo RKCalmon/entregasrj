@@ -49,8 +49,8 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [aba, setAba] = useState("ativas");
   const [destinoNavegacao, setDestinoNavegacao] = useState<DestinoEntrega | null>(null);
-  const { data = [], isLoading, error } = useQuery({ queryKey: ["minhas-entregas", user?.id, depositoId, "ativas"], queryFn: () => depositoId ? listar({ data: { depositoId, historico: false } }) : Promise.resolve([]), enabled: !!user && !!depositoId, refetchInterval: 15_000 });
-  const historico = useQuery({ queryKey: ["minhas-entregas", user?.id, depositoId, "historico"], queryFn: () => depositoId ? listar({ data: { depositoId, historico: true } }) : Promise.resolve([]), enabled: !!user && !!depositoId && aba === "historico" });
+  const { data = [], isLoading, error } = useQuery({ queryKey: ["minhas-entregas", user?.id, "ativas"], queryFn: () => listar({ data: { historico: false } }), enabled: !!user && !visaoEquipe, refetchInterval: 15_000 });
+  const historico = useQuery({ queryKey: ["minhas-entregas", user?.id, "historico"], queryFn: () => listar({ data: { historico: true } }), enabled: !!user && !visaoEquipe && aba === "historico" });
   const equipe = useQuery({ queryKey: ["entregas-equipe", depositoId], queryFn: () => depositoId ? listarEquipe({ data: { depositoId } }) : Promise.resolve([]), enabled: !!user && !!depositoId && visaoEquipe, refetchInterval: 15_000 });
   const emRota = useQuery({ queryKey: ["entregas-em-rota-equipe", depositoId], queryFn: () => depositoId ? listarEmRota({ data: { depositoId } }) : Promise.resolve([]), enabled: !!user && !!depositoId && visaoEquipe, refetchInterval: 15_000 });
   // Visão da equipe: entregas concluídas agrupadas por entregador e por dia,
@@ -115,7 +115,7 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
   function cartao(e: (typeof entregasVisiveis)[number]) {
     const venda = Array.isArray(e.venda) ? e.venda[0] : e.venda;
     return <article key={e.id} className="rounded-lg border bg-card p-4 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-lg">Pedido #{venda?.numero}</h3><Badge variant="outline">{vendoHistorico ? "Entregue" : e.aceite === "pendente" ? "Aguardando sua resposta" : e.status === "em_rota" ? "Saiu para entrega" : "Aguardando saída"}</Badge></div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-lg">Pedido #{venda?.numero}{e.deposito_nome && <span className="font-normal text-muted-foreground"> — {e.deposito_nome}</span>}</h3><Badge variant="outline">{vendoHistorico ? "Entregue" : e.aceite === "pendente" ? "Aguardando sua resposta" : e.status === "em_rota" ? "Saiu para entrega" : "Aguardando saída"}</Badge></div>
       {vendoHistorico && e.entregue_em && <p className="text-sm text-muted-foreground">Entregue às {new Date(e.entregue_em).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p>}
       <p className="font-medium">{e.destinatario}</p><p className="text-sm flex gap-2"><MapPin className="h-4 w-4 shrink-0 text-primary" />{[e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, e.uf].filter(Boolean).join(", ")}</p>
       {e.referencia && <p className="text-sm text-muted-foreground">{e.referencia}</p>}
