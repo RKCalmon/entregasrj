@@ -141,7 +141,6 @@ function EntregasPage() {
       };
     },
   });
-  const [taxaPadrao, setTaxaPadrao] = useState<number>(0);
   const [salvandoDisponibilidade, setSalvandoDisponibilidade] = useState(false);
   async function alternarEntregas() {
     if (!depositoId || !taxaCfg || salvandoDisponibilidade) return;
@@ -160,7 +159,6 @@ function EntregasPage() {
   ]);
   useEffect(() => {
     if (taxaCfg) {
-      setTaxaPadrao(taxaCfg.taxa);
       setFaixas(taxaCfg.faixas);
     }
   }, [taxaCfg]);
@@ -518,7 +516,7 @@ function EntregasPage() {
       <VendaEditor
         vendaId={vendaId}
         open={editorOpen}
-        draft={caixa && pendingEntrega && !vendaId ? { tipo: "entrega", sessaoCaixaId: caixa.id, clienteId: pendingEntrega.clienteId, taxaEntrega: taxaPadrao, autoCreate: !!pedidoOrigemItens } : undefined}
+        draft={caixa && pendingEntrega && !vendaId ? { tipo: "entrega", sessaoCaixaId: caixa.id, clienteId: pendingEntrega.clienteId, enderecoEntrega: pendingEntrega, autoCreate: !!pedidoOrigemItens } : undefined}
         onVendaCreated={vincularEntrega}
         onClose={() => { setVendaId(null); setEditorOpen(false); setPendingEntrega(null); qc.invalidateQueries({ queryKey: ["entregas"] }); }}
       />
