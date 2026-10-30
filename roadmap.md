@@ -1,6 +1,9 @@
 # Roadmap
 
 ## Em andamento
+- [ ] Integrar Traccar com vínculo seguro por entregador, recebimento apenas durante entrega e retorno ao GPS anterior.
+- [ ] Oferecer no primeiro acesso link de instalação/instruções do Traccar e configuração individual.
+- [ ] Automatizar início/parada do Traccar nos botões de entrega; depende de serviço de comandos compatível com o aplicativo instalado e validação no celular.
 - [x] Manter a última localização da entrega ativa e distinguir GPS antigo do ao vivo; 24 testes passaram e pedido real #150 retornou a posição antiga identificada. Transmissor permanece entre telas do portal e recupera no retorno.
 - [ ] Validar recuperação de GPS e marcador no celular em entrega ativa após publicação; navegador do sandbox não reproduz suspensão pelo celular e não carrega Maps no endereço local. GPS contínuo em segundo plano exige aplicativo nativo.
 - [x] Reparar ativação dos avisos: usa worker ativo, renova inscrição local em conflito com conta anterior sem alterar RLS e diferencia bloqueio do navegador de falha de gravação; 7 testes passaram e build OK.
