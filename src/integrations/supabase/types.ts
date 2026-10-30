@@ -921,6 +921,10 @@ export type Database = {
       }
       entregas: {
         Row: {
+          aceite: string | null
+          aceite_entregador_nome: string | null
+          aceite_respondido_em: string | null
+          aceite_visto: boolean
           bairro: string | null
           cep: string | null
           cidade: string | null
@@ -942,6 +946,10 @@ export type Database = {
           venda_id: string
         }
         Insert: {
+          aceite?: string | null
+          aceite_entregador_nome?: string | null
+          aceite_respondido_em?: string | null
+          aceite_visto?: boolean
           bairro?: string | null
           cep?: string | null
           cidade?: string | null
@@ -963,6 +971,10 @@ export type Database = {
           venda_id: string
         }
         Update: {
+          aceite?: string | null
+          aceite_entregador_nome?: string | null
+          aceite_respondido_em?: string | null
+          aceite_visto?: boolean
           bairro?: string | null
           cep?: string | null
           cidade?: string | null
@@ -2049,6 +2061,10 @@ export type Database = {
         Returns: undefined
       }
       entregador_da_entrega: { Args: { _entrega: string }; Returns: boolean }
+      entregador_responder_entrega: {
+        Args: { _aceita: boolean; _entrega: string }
+        Returns: undefined
+      }
       entregas_disponiveis: { Args: { _deposito_id: string }; Returns: boolean }
       exigir_deposito_ativo: {
         Args: { _deposito_id: string }
