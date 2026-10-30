@@ -11,6 +11,7 @@ import { useClienteContaPortal } from "@/hooks/useClienteContaPortal";
 import { fiadoAutorizado } from "@/lib/fiado.shared";
 import { AtivarAvisosPush } from "@/components/AtivarAvisosPush";
 import { EntregadorNotifier } from "@/components/EntregadorNotifier";
+import { EntregadorGpsProvider } from "@/components/EntregadorGpsProvider";
 
 
 export const Route = createFileRoute("/_authenticated/portal")({
@@ -61,7 +62,7 @@ function PortalLayout() {
   const isActive = (to: string, exact?: boolean) =>
     exact ? pathname === to : pathname === to || pathname.startsWith(to + "/");
 
-  return (
+  const conteudo = (
     <div className="min-h-screen flex flex-col bg-background">
       {isEntregador && <EntregadorNotifier />}
       <header className="h-14 flex items-center justify-between border-b bg-card sticky top-0 z-10 px-3">
@@ -142,4 +143,5 @@ function PortalLayout() {
       </main>
     </div>
   );
+  return isEntregador ? <EntregadorGpsProvider>{conteudo}</EntregadorGpsProvider> : conteudo;
 }
