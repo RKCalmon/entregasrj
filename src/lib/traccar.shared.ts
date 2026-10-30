@@ -5,8 +5,8 @@ export const TRACCAR_INSTALL = "https://www.traccar.org/client/";
 export const traccarIdSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const traccarPositionSchema = z.object({
   id: traccarIdSchema,
-  lat: z.coerce.number().finite().min(-90).max(90),
-  lon: z.coerce.number().finite().min(-180).max(180),
+  lat: z.preprocess(value => value === "" ? undefined : value, z.coerce.number().finite().min(-90).max(90)),
+  lon: z.preprocess(value => value === "" ? undefined : value, z.coerce.number().finite().min(-180).max(180)),
   accuracy: z.coerce.number().finite().min(0).max(100_000).default(0),
   timestamp: z.coerce.number().finite().positive(),
 });

@@ -12,5 +12,6 @@ describe("Traccar nas entregas", () => {
     expect(traccarPositionSchema.safeParse({id:"a".repeat(64),lat:"-22.9",lon:"-43.2",timestamp:"1793394300"}).success).toBe(true);
     expect(traccarPositionSchema.safeParse({id:"1234",lat:"-22.9",lon:"-43.2",timestamp:"1793394300"}).success).toBe(false);
     expect(traccarPositionSchema.safeParse({id:"a".repeat(64),lat:"91",lon:"-43.2",timestamp:"1793394300"}).success).toBe(false);
+    expect(traccarPositionSchema.safeParse({id:"a".repeat(64),lat:"",lon:"-43.2",timestamp:"1793394300"}).success).toBe(false);
   });
 });

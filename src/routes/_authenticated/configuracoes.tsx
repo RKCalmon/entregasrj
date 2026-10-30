@@ -52,6 +52,13 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
+  head: () => ({ meta: [
+    { title: "Configurações — Entregas.net.br" },
+    { name: "description", content: "Dados e configurações do depósito no Entregas.net.br." },
+    { property: "og:title", content: "Configurações — Entregas.net.br" },
+    { property: "og:description", content: "Gerencie dados e configurações do seu depósito." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+  ] }),
   component: ConfiguracoesPage,
 });
 
