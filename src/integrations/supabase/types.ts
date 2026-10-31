@@ -859,6 +859,56 @@ export type Database = {
           },
         ]
       }
+      entrega_avisos_config: {
+        Row: {
+          id: boolean
+          url: string
+        }
+        Insert: {
+          id?: boolean
+          url: string
+        }
+        Update: {
+          id?: boolean
+          url?: string
+        }
+        Relationships: []
+      }
+      entrega_avisos_pendentes: {
+        Row: {
+          entrega_id: string
+          entregador_id: string
+          geracao: string
+          proximo_em: string
+          requisicao_expira: string | null
+          requisicao_hash: string | null
+        }
+        Insert: {
+          entrega_id: string
+          entregador_id: string
+          geracao?: string
+          proximo_em?: string
+          requisicao_expira?: string | null
+          requisicao_hash?: string | null
+        }
+        Update: {
+          entrega_id?: string
+          entregador_id?: string
+          geracao?: string
+          proximo_em?: string
+          requisicao_expira?: string | null
+          requisicao_hash?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "entrega_avisos_pendentes_entrega_id_fkey"
+            columns: ["entrega_id"]
+            isOneToOne: true
+            referencedRelation: "entregas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       entrega_rastreios: {
         Row: {
           ativo: boolean
@@ -2088,6 +2138,11 @@ export type Database = {
         Args: { _user_id: string }
         Returns: string
       }
+      entrega_aviso_consumir: {
+        Args: { _entrega: string; _geracao: string; _hash: string }
+        Returns: boolean
+      }
+      entrega_avisos_tick: { Args: never; Returns: undefined }
       entregador_alterar_status: {
         Args: { _entrega: string; _status: string }
         Returns: undefined

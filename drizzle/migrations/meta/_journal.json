@@ -253,6 +253,13 @@
       "when": 1793402976651,
       "tag": "0035_traccar_auditoria_entregador_multideposito",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1793407871801,
+      "tag": "0036_avisos_aceite_fila",
+      "breakpoints": true
     }
   ]
 }
