@@ -41,6 +41,7 @@ import { Route as AuthenticatedPortalDadosRouteImport } from './routes/_authenti
 import { Route as AuthenticatedPortalEntregasRouteImport } from './routes/_authenticated/portal.entregas'
 import { Route as AuthenticatedPortalPedidosRouteImport } from './routes/_authenticated/portal.pedidos'
 import { Route as AuthenticatedPortalTraccarRouteImport } from './routes/_authenticated/portal.traccar'
+import { Route as ApiPublicAvisosEntregaRouteImport } from './routes/api/public/avisos-entrega'
 import { Route as ApiPublicTraccarRouteImport } from './routes/api/public/traccar'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
@@ -213,6 +214,11 @@ const AuthenticatedPortalTraccarRoute =
     path: '/traccar',
     getParentRoute: () => AuthenticatedPortalRoute,
   } as any)
+const ApiPublicAvisosEntregaRoute = ApiPublicAvisosEntregaRouteImport.update({
+  id: '/api/public/avisos-entrega',
+  path: '/api/public/avisos-entrega',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicTraccarRoute = ApiPublicTraccarRouteImport.update({
   id: '/api/public/traccar',
   path: '/api/public/traccar',
@@ -250,6 +256,7 @@ export interface FileRoutesByFullPath {
   '/portal/entregas': typeof AuthenticatedPortalEntregasRoute
   '/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
   '/portal/traccar': typeof AuthenticatedPortalTraccarRoute
+  '/api/public/avisos-entrega': typeof ApiPublicAvisosEntregaRoute
   '/api/public/traccar': typeof ApiPublicTraccarRoute
   '/portal/': typeof AuthenticatedPortalIndexRoute
 }
@@ -283,6 +290,7 @@ export interface FileRoutesByTo {
   '/portal/entregas': typeof AuthenticatedPortalEntregasRoute
   '/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
   '/portal/traccar': typeof AuthenticatedPortalTraccarRoute
+  '/api/public/avisos-entrega': typeof ApiPublicAvisosEntregaRoute
   '/api/public/traccar': typeof ApiPublicTraccarRoute
   '/portal': typeof AuthenticatedPortalIndexRoute
 }
@@ -319,6 +327,7 @@ export interface FileRoutesById {
   '/_authenticated/portal/entregas': typeof AuthenticatedPortalEntregasRoute
   '/_authenticated/portal/pedidos': typeof AuthenticatedPortalPedidosRoute
   '/_authenticated/portal/traccar': typeof AuthenticatedPortalTraccarRoute
+  '/api/public/avisos-entrega': typeof ApiPublicAvisosEntregaRoute
   '/api/public/traccar': typeof ApiPublicTraccarRoute
   '/_authenticated/portal/': typeof AuthenticatedPortalIndexRoute
 }
@@ -355,6 +364,7 @@ export interface FileRouteTypes {
     | '/portal/entregas'
     | '/portal/pedidos'
     | '/portal/traccar'
+    | '/api/public/avisos-entrega'
     | '/api/public/traccar'
     | '/portal/'
   fileRoutesByTo: FileRoutesByTo
@@ -388,6 +398,7 @@ export interface FileRouteTypes {
     | '/portal/entregas'
     | '/portal/pedidos'
     | '/portal/traccar'
+    | '/api/public/avisos-entrega'
     | '/api/public/traccar'
     | '/portal'
   id:
@@ -423,6 +434,7 @@ export interface FileRouteTypes {
     | '/_authenticated/portal/entregas'
     | '/_authenticated/portal/pedidos'
     | '/_authenticated/portal/traccar'
+    | '/api/public/avisos-entrega'
     | '/api/public/traccar'
     | '/_authenticated/portal/'
   fileRoutesById: FileRoutesById
@@ -433,6 +445,7 @@ export interface RootRouteChildren {
   InstalarRoute: typeof InstalarRoute
   PortalPedidoRoute: typeof PortalPedidoRoute
   RastrearTokenRoute: typeof RastrearTokenRoute
+  ApiPublicAvisosEntregaRoute: typeof ApiPublicAvisosEntregaRoute
   ApiPublicTraccarRoute: typeof ApiPublicTraccarRoute
 }
 
@@ -662,6 +675,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPortalTraccarRouteImport
       parentRoute: typeof AuthenticatedPortalRoute
     }
+    '/api/public/avisos-entrega': {
+      id: '/api/public/avisos-entrega'
+      path: '/api/public/avisos-entrega'
+      fullPath: '/api/public/avisos-entrega'
+      preLoaderRoute: typeof ApiPublicAvisosEntregaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/traccar': {
       id: '/api/public/traccar'
       path: '/api/public/traccar'
@@ -750,6 +770,7 @@ const rootRouteChildren: RootRouteChildren = {
   InstalarRoute: InstalarRoute,
   PortalPedidoRoute: PortalPedidoRoute,
   RastrearTokenRoute: RastrearTokenRoute,
+  ApiPublicAvisosEntregaRoute: ApiPublicAvisosEntregaRoute,
   ApiPublicTraccarRoute: ApiPublicTraccarRoute,
 }
 export const routeTree = rootRouteImport
