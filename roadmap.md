@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [ ] Reenviar avisos de entrega a cada 30 segundos enquanto aguarda aceite, com parada ao responder e sem depender do navegador aberto.
 - [x] Orientar geração da chave de conta de serviço do Firebase pelo formulário seguro.
 - [x] Preparar receptor Traccar, credencial revogável por entregador e GPS restrito à entrega ativa; configuração e retorno ao GPS anterior conferidos na conta real; 31 testes passaram. Firebase conectado e credenciais verificadas.
 - [x] Adicionar aviso no primeiro acesso, link oficial e configuração individual em Configurar Traccar; tela e geração/restauração conferidas na conta real.
