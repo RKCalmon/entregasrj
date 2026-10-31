@@ -99,8 +99,7 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
   async function mudar(entregaId: string, status: "em_rota" | "entregue") {
     setOcupado(entregaId);
     try {
-      const resultado = await alterar({ data: { entregaId, status } });
-      if (resultado.traccar.estado !== "enviado" && resultado.traccar.estado !== "desativado") appMessage.info(status === "em_rota" ? "Entrega iniciada. Abra o Traccar e toque em Iniciar; o comando automático não foi confirmado." : "Entrega finalizada. Se não houver outra entrega em andamento, toque em Parar no Traccar.");
+      await alterar({ data: { entregaId, status } });
       await qc.invalidateQueries({ queryKey: ["minhas-entregas"] });
       void qc.invalidateQueries({ queryKey: ["entregas"] });
       avisar({ data: { entregaId } }).catch(() => appMessage.info("O status foi atualizado, mas não foi possível enviar o aviso ao cliente."));
