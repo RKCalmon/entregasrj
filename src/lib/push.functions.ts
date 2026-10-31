@@ -91,12 +91,13 @@ export const notificarEntregador = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: clienteRole, error: roleError } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
     if (roleError || clienteRole) throw new Error("Você não tem permissão para enviar esse aviso.");
-    const { data: ent, error } = await context.supabase.from("entregas").select("id,status,deposito_id,entregador:funcionarios(user_id,ativo),venda:vendas(numero)").eq("id", data.entregaId).maybeSingle();
+    const { data: ent, error } = await context.supabase.from("entregas").select("id,status,aceite,deposito_id,entregador:funcionarios(user_id,ativo),venda:vendas(numero,status)").eq("id", data.entregaId).maybeSingle();
     if (error || !ent) throw new Error("Entrega não encontrada neste depósito.");
     const entregador = Array.isArray(ent.entregador) ? ent.entregador[0] : ent.entregador;
     const venda = Array.isArray(ent.venda) ? ent.venda[0] : ent.venda;
+    if (ent.aceite !== 'pendente' || !['recebido', 'preparando'].includes(ent.status) || venda?.status !== 'finalizada') return { enviados: 0, semAcesso: false };
     if (!entregador?.user_id || !entregador.ativo) return { enviados: 0, semAcesso: true };
     const { enviarAviso } = await import("./push-delivery.server");
     const { data: cfg } = await context.supabase.from("empresa_config").select("nome_fantasia,logo_url").eq("deposito_id", ent.deposito_id).maybeSingle();
-    return { ...await enviarAviso(entregador.user_id, { title: `${cfg?.nome_fantasia?.trim() || "Nova entrega"} — nova entrega para você`, body: `O pedido #${venda?.numero ?? ""} foi atribuído a você. Aceita fazer a entrega?`, icon: cfg?.logo_url ?? undefined, url: "/portal/entregas", tag: `nova-entrega-${ent.id}` }, process.env["VAPID_PRIVATE_KEY"]), semAcesso: false };
+    return { ...await enviarAviso(entregador.user_id, { title: `${cfg?.nome_fantasia?.trim() || "Nova entrega"} — nova entrega para você`, body: `O pedido #${venda?.numero ?? ""} foi atribuído a você. Aceita fazer a entrega?`, icon: cfg?.logo_url ?? undefined, url: "/portal/entregas", tag: `nova-entrega-${ent.id}`, ttl: 30 }, process.env["VAPID_PRIVATE_KEY"]), semAcesso: false };
   });

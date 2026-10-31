@@ -1,6 +1,6 @@
 import { VAPID_PUBLIC_KEY } from "./push.shared";
 
-export async function enviarAviso(userId: string, mensagem: { title: string; body: string; url: string; tag: string; icon?: string; actions?: { action: string; title: string }[] }, privateKey: string | undefined) {
+export async function enviarAviso(userId: string, mensagem: { title: string; body: string; url: string; tag: string; icon?: string; ttl?: number; actions?: { action: string; title: string }[] }, privateKey: string | undefined) {
   if (!privateKey) throw new Error("Os avisos do celular não estão configurados.");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { buildPushPayload } = await import("@block65/webcrypto-web-push");
@@ -10,7 +10,7 @@ export async function enviarAviso(userId: string, mensagem: { title: string; bod
   for (const s of subs ?? []) {
     try {
       const payload = await buildPushPayload(
-        { data: JSON.stringify(mensagem), options: { ttl: 3600, urgency: "high" } },
+        { data: JSON.stringify(mensagem), options: { ttl: mensagem.ttl ?? 3600, urgency: "high" } },
         { endpoint: s.endpoint, expirationTime: null, keys: { p256dh: s.p256dh, auth: s.auth } },
         { subject: "mailto:contato@entregas.net.br", publicKey: VAPID_PUBLIC_KEY, privateKey },
       );
