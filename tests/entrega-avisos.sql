@@ -11,7 +11,7 @@ BEGIN
  LIMIT 1;
  IF entrega IS NULL THEN RAISE EXCEPTION 'No finalized delivery and subscribed courier available to verify reminders'; END IF;
  UPDATE public.entregas SET entregador_id=NULL WHERE id=entrega;
- UPDATE public.entregas SET entregador_id=courier,status='recebido',aceite='pendente' WHERE id=entrega;
+ UPDATE public.entregas SET entregador_id=courier,status='pendente',aceite='pendente' WHERE id=entrega;
  SELECT geracao INTO generation FROM public.entrega_avisos_pendentes WHERE entrega_id=entrega;
  IF generation IS NULL THEN RAISE EXCEPTION 'Pending acceptance was not enqueued'; END IF;
  IF NOT EXISTS(SELECT 1 FROM cron.job WHERE jobname='entrega-avisos-aceite' AND schedule='30 seconds') THEN RAISE EXCEPTION '30-second schedule missing'; END IF;
