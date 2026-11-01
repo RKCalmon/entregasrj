@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [ ] Diagnosticar e restaurar comandos automáticos do Traccar ao iniciar/finalizar, mantendo avisos manuais removidos.
 - [x] Corrigir filtro que excluía status Pendente (pedido 152): envio imediato e três funções da fila incluem o status inicial. 18 testes passaram e teste transacional confirmou inclusão/parada sem alterar dados reais; recebimento no celular depende de publicação e validação.
 - [x] Implementar reenvio de avisos a cada 30 segundos, sem depender do navegador; fila privada para ao responder/trocar entregador/cancelar, agenda para sem pendências. 17 testes passaram, testes transacionais com entrega real confirmaram fila/parada e chamada sem autorização retornou 401.
 - [ ] Publicar e validar avisos repetidos no celular em segundo plano; publicação não solicitada e som/banner são controlados pelo celular.
