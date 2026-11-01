@@ -26,8 +26,10 @@ export async function sincronizarTraccarUsuario(userId: string, forcarParada = f
       estado = response.ok ? "enviado" : "falha";
       if (!response.ok) {
         // Never log provider bodies: they can include a registration token.
-        console.error("Comando Traccar recusado", response.status);
         const body = await response.text();
+        let detalhe: { error?: { status?: string; details?: { errorCode?: string }[] }; type?: string } = {};
+        try { detalhe = JSON.parse(body); } catch { /* Never log untrusted provider text or device tokens. */ }
+        console.error("Comando Traccar recusado", response.status, detalhe.type ?? detalhe.error?.status ?? "erro_provedor", detalhe.error?.details?.map(d => d.errorCode).filter(Boolean).join(',') ?? '');
         if (body.includes("UNREGISTERED")) await supabaseAdmin.from("entregador_traccar").update({ notification_token: null }).eq("user_id", userId);
       }
     } catch { estado = "falha"; }
