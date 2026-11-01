@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { VAPID_PUBLIC_KEY } from "./push.shared";
 import { trackingUrl } from "./tracking.shared";
+import { STATUS_AGUARDANDO_ENTREGA } from './entrega-avisos.shared';
 
 const TITULOS: Record<string, string> = {
   recebido: "Pedido recebido",
@@ -95,7 +96,7 @@ export const notificarEntregador = createServerFn({ method: "POST" })
     if (error || !ent) throw new Error("Entrega não encontrada neste depósito.");
     const entregador = Array.isArray(ent.entregador) ? ent.entregador[0] : ent.entregador;
     const venda = Array.isArray(ent.venda) ? ent.venda[0] : ent.venda;
-    if (ent.aceite !== 'pendente' || !['recebido', 'preparando'].includes(ent.status) || venda?.status !== 'finalizada') return { enviados: 0, semAcesso: false };
+    if (ent.aceite !== 'pendente' || !STATUS_AGUARDANDO_ENTREGA.includes(ent.status) || venda?.status !== 'finalizada') return { enviados: 0, semAcesso: false };
     if (!entregador?.user_id || !entregador.ativo) return { enviados: 0, semAcesso: true };
     const { enviarAviso } = await import("./push-delivery.server");
     const { data: cfg } = await context.supabase.from("empresa_config").select("nome_fantasia,logo_url").eq("deposito_id", ent.deposito_id).maybeSingle();

@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [ ] Corrigir avisos ausentes para entregas no status Pendente; conferir envio imediato e fila repetida, sem alterar aceite ou venda.
 - [x] Implementar reenvio de avisos a cada 30 segundos, sem depender do navegador; fila privada para ao responder/trocar entregador/cancelar, agenda para sem pendências. 17 testes passaram, testes transacionais com entrega real confirmaram fila/parada e chamada sem autorização retornou 401.
 - [ ] Publicar e validar avisos repetidos no celular em segundo plano; publicação não solicitada e som/banner são controlados pelo celular.
 - [x] Orientar geração da chave de conta de serviço do Firebase pelo formulário seguro.
