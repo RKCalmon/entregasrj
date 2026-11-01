@@ -260,6 +260,13 @@
       "when": 1793407871801,
       "tag": "0036_avisos_aceite_fila",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1793547682164,
+      "tag": "0037_avisos_entrega_status_pendente",
+      "breakpoints": true
     }
   ]
 }
