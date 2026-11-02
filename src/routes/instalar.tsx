@@ -34,7 +34,17 @@ export const Route = createFileRoute("/instalar")({
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://entregas.net.br/instalar" },
+      {
+        property: "og:image",
+        content:
+          "https://entregas.net.br/__l5e/assets-v1/eff215c5-7e8c-454f-a57d-0836d81e4636/og-logo-entregas.jpg",
+      },
       { name: "twitter:card", content: "summary" },
+      {
+        name: "twitter:image",
+        content:
+          "https://entregas.net.br/__l5e/assets-v1/eff215c5-7e8c-454f-a57d-0836d81e4636/og-logo-entregas.jpg",
+      },
     ],
     links: [{ rel: "canonical", href: "https://entregas.net.br/instalar" }],
   }),
