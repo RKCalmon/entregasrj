@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [x] Corrigir remoção do produto 0201: retirado do catálogo na conta real; cinco itens de vendas e cinco movimentos preservados. 14 testes passaram; tela e build OK conferidos.
 - [x] Preparar ferramentas Android: Flutter 3.41.9/Dart 3.11.5, Java 17 e SDK Android instalados diretamente, contornando falha de personalidade do Nix.
 - [x] Receber google-services.json e gerar APK Android de teste com pacote br.net.entregas.rastreador e Firebase entregas-a310e; arquivo Entregas-Traccar-Android-teste.apk disponível em Files. Compilação debug concluída; arquivo, projeto Firebase, permissões de GPS em segundo plano e assinatura verificados. Não é uma versão de produção; instalação/execução no aparelho ainda não verificadas.
 - [ ] Validar APK no Android e preparar versão assinada de produção; comandos de início/parada e GPS com tela bloqueada só podem ser confirmados no aparelho após publicar o receptor. APK usa SDK Traccar 1.0.12, Android 36, Kotlin 2.2.20 e dependências compatíveis com Dart 3.11.5; ajuste local de managed_configurations adiciona plugin Kotlin e análise de uso não utilizada foi removida.
