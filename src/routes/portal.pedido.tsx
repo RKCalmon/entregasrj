@@ -1631,7 +1631,7 @@ function FazerPedido() {
           <DialogHeader>
             <DialogTitle>Pedido enviado!</DialogTitle>
           </DialogHeader>
-          <p className="text-sm">O depósito já recebeu o seu pedido e vai preparar a entrega.</p>
+          <p className="text-sm">Seu pedido foi recebido.</p>
           <DialogFooter>
             <Button onClick={() => setPedidoEnviadoOpen(false)}>OK</Button>
           </DialogFooter>
