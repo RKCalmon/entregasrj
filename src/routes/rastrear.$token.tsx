@@ -57,7 +57,7 @@ function RastrearEntrega() {
   useEffect(() => {
     if (!encerrado) return;
     const destino = retorno ? retornoAppUrl(de, retorno) : meusPedidosUrl(de);
-    if (destino.startsWith(`${window.location.origin}/`)) navigate({ to: retorno ?? "/portal/pedidos", replace: true });
+    if (!de || destino.startsWith(`${window.location.origin}/`)) navigate({ to: retorno ?? "/portal/pedidos", replace: true });
     else window.location.replace(destino);
   }, [encerrado, de, retorno, navigate]);
   // Mesmo endereço do app: volta pela navegação interna, mantendo a sessão (inclusive na prévia).
