@@ -3,8 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 /**
  * Localiza o cadastro de cliente do usuário logado.
  * Com CPF no perfil, busca por CPF; sem CPF, busca pelo celular da conta
- * (email sintético tel<celular>@gestao.local). Quando o depósito ativo é
- * informado, restringe ao cadastro daquele depósito.
+ * (email sintético tel<celular>@gestao.local). Quando o estabelecimento ativo é
+ * informado, restringe ao cadastro daquele estabelecimento.
  */
 export async function buscarClienteDoUsuario(
   userId: string,

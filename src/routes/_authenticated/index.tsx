@@ -11,7 +11,7 @@ export const Route = createFileRoute("/_authenticated/")({
       { title: "Painel — Entregas.net.br" },
       { name: "description", content: "Visão geral do negócio em tempo real." },
       { property: "og:title", content: "Painel — Entregas.net.br" },
-      { property: "og:description", content: "Visão geral das operações do depósito no Entregas.net.br." },
+      { property: "og:description", content: "Visão geral das operações do estabelecimento no Entregas.net.br." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

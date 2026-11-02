@@ -20,14 +20,14 @@ export const editarCadastroSistema = createServerFn({ method: 'POST' })
     await assertCanRegister(context.supabase, context.userId, 'staff');
     if (data.tabela === 'funcionarios') await assertAdminOrManager(context.supabase, context.userId);
     const { data: anterior, error } = await context.supabase.from(data.tabela).select('*').eq('id', data.id).single();
-    if (error || !anterior) throw new Error('Cadastro não encontrado neste depósito.');
+    if (error || !anterior) throw new Error('Cadastro não encontrado neste estabelecimento.');
     if (data.tabela === 'funcionarios' && !data.dados.cpf) throw new Error('CPF é obrigatório para membros da equipe.');
     const dados = { ...data.dados };
     if (data.tabela === 'clientes') { delete dados.cargo_id; delete dados.email; }
     else { delete dados.limite_fiado; delete dados.pode_comprar_fiado; delete dados.observacoes; delete dados.ponto_referencia; delete dados.pode_pedir_app; }
     if (dados.cargo_id) {
       const { data: cargo } = await context.supabase.from('cargos').select('id').eq('id', dados.cargo_id).eq('deposito_id', anterior.deposito_id).maybeSingle();
-      if (!cargo) throw new Error('Cargo não encontrado neste depósito.');
+      if (!cargo) throw new Error('Cargo não encontrado neste estabelecimento.');
     }
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const { editarCadastroEConta } = await import('./cadastro-identidade.server');
@@ -119,16 +119,16 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
       throw new Error("Informe o celular do cliente (DDD + número) para criar o acesso.");
     }
 
-    // O novo usuário nasce no mesmo depósito de quem o cadastrou
+    // O novo usuário nasce no mesmo estabelecimento de quem o cadastrou
     const { data: depAtual } = await context.supabase.rpc("deposito_ativo", {
       _user_id: context.userId,
     });
-    if (!depAtual) throw new Error("Selecione um depósito antes de cadastrar.");
+    if (!depAtual) throw new Error("Selecione um estabelecimento antes de cadastrar.");
 
     const identificador = cpf || celular;
     const email = emailDeIdentificador(identificador, cpf ? "cpf" : "telefone");
 
-    // Se a pessoa já tem conta (cadastrada em outro depósito), reaproveita o acesso
+    // Se a pessoa já tem conta (cadastrada em outro estabelecimento), reaproveita o acesso
     let userId: string | null = null;
     if (cpf) {
       const { data: existente } = await supabaseAdmin
@@ -174,7 +174,7 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     const { error: vinculoError } = await registros;
     if (vinculoError) throw new Error(vinculoError.message);
 
-    // Vincula ao depósito atual (a pessoa pode pertencer a vários)
+    // Vincula ao estabelecimento atual (a pessoa pode pertencer a vários)
     await supabaseAdmin
       .from("usuario_depositos")
       .upsert({ user_id: userId, deposito_id: depAtual } as any);
@@ -198,7 +198,7 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
  * Reseta a senha do usuário para a padrão 123456 e força troca no próximo login.
  * O cliente tem sempre a mesma senha no sistema todo: o reset alcança todas as
  * contas ligadas à mesma pessoa (pelo CPF e pelos celulares dos cadastros dela
- * em qualquer depósito).
+ * em qualquer estabelecimento).
  */
 export const resetarSenhaUsuario = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -215,7 +215,7 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
     if (!cpf && celular.length < 10) throw new Error("Informe o CPF ou o celular do usuário.");
 
     // Reúne todos os identificadores da pessoa: o CPF/celular informado mais
-    // os CPFs e celulares de todos os cadastros dela em qualquer depósito.
+    // os CPFs e celulares de todos os cadastros dela em qualquer estabelecimento.
     const cpfs = new Set<string>();
     const celulares = new Set<string>();
     if (cpf) cpfs.add(cpf);
@@ -266,7 +266,7 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
 
     const { data: depAtual } = await context.supabase.rpc("deposito_atual_usuario");
     await auditar(supabaseAdmin, (depAtual as unknown as string | null) ?? null, context.userId,
-      "reset_senha", "acesso", `Senha do usuário ${cpf ? `de CPF ${cpf}` : `de celular ${celular}`} resetada para a senha inicial em todos os depósitos.`, usuarios[0].id);
+      "reset_senha", "acesso", `Senha do usuário ${cpf ? `de CPF ${cpf}` : `de celular ${celular}`} resetada para a senha inicial em todos os estabelecimentos.`, usuarios[0].id);
 
     return { ok: true, contas: usuarios.length };
   });
@@ -330,16 +330,16 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
     await assertAdminOrManager(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // Só age no depósito ativo de quem está excluindo — os outros depósitos não são afetados.
+    // Só age no estabelecimento ativo de quem está excluindo — os outros estabelecimentos não são afetados.
     const { data: depAtual } = await context.supabase.rpc("deposito_atual_usuario");
     const depId = depAtual as unknown as string | null;
-    if (!depId) throw new Error("Depósito não identificado.");
+    if (!depId) throw new Error("Estabelecimento não identificado.");
 
     const tabela = data.funcionarioId ? 'funcionarios' : 'clientes';
     const id = data.funcionarioId || data.clienteId;
     if (!id) throw new Error('Informe o cadastro a excluir.');
     const { data: registro, error: registroError } = await context.supabase.from(tabela).select('*').eq('id', id).eq('deposito_id', depId).single();
-    if (registroError || !registro) throw new Error('Cadastro não encontrado neste depósito.');
+    if (registroError || !registro) throw new Error('Cadastro não encontrado neste estabelecimento.');
     const { contaDoCadastro } = await import('./cadastro-identidade.server');
     const userId = await contaDoCadastro(supabaseAdmin, registro, tabela === 'funcionarios');
     if (userId === context.userId) throw new Error('Não é possível excluir seu próprio acesso.');
@@ -381,7 +381,7 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
 
     const alvo = data.funcionarioId ? "funcionário" : data.clienteId ? "cliente" : "usuário";
     await auditar(supabaseAdmin, depId, context.userId, "exclusao_usuario", "profiles",
-      `Cadastro de ${alvo}${data.cpf ? ` (CPF ${data.cpf})` : ""} excluído deste depósito.`,
+      `Cadastro de ${alvo}${data.cpf ? ` (CPF ${data.cpf})` : ""} excluído deste estabelecimento.`,
       data.funcionarioId ?? data.clienteId ?? null, { cpf: data.cpf ?? null });
 
     return { ok: true };

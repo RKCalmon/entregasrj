@@ -1,6 +1,6 @@
 const LS_KEY = "deposito_atual_id";
 
-/* Store global do depósito selecionado, compartilhado por toda a aplicação. */
+/* Store global do estabelecimento selecionado, compartilhado por toda a aplicação. */
 let selecionadoAtual: string | null =
   typeof window !== "undefined" ? window.localStorage.getItem(LS_KEY) : null;
 
@@ -25,7 +25,7 @@ export function setDepositoSelecionado(id: string | null) {
   listeners.forEach((l) => l());
 }
 
-/** Limpa o depósito escolhido (usado ao entrar/sair do sistema). */
+/** Limpa o estabelecimento escolhido (usado ao entrar/sair do sistema). */
 export function limparDepositoSelecionado() {
   setDepositoSelecionado(null);
 }

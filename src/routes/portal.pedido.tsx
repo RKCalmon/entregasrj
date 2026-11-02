@@ -80,16 +80,16 @@ export const Route = createFileRoute("/portal/pedido")({
   }),
   head: () => ({ meta: [
     { title: "Fazer pedido — Entregas.net.br" },
-    { name: "description", content: "Escolha uma tag e os produtos do depósito para seu pedido de entrega." },
+    { name: "description", content: "Escolha uma tag e os produtos do estabelecimento para seu pedido de entrega." },
     { property: "og:title", content: "Fazer pedido — Entregas.net.br" },
-    { property: "og:description", content: "Bebidas e lanches do depósito, organizados por tags e categorias." },
+    { property: "og:description", content: "Bebidas e lanches do estabelecimento, organizados por tags e categorias." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),
   component: FazerPedidoRota,
 });
 
-// Wrapper da rota /portal/pedido: resolve o depósito pela busca (?d=slug).
+// Wrapper da rota /portal/pedido: resolve o estabelecimento pela busca (?d=slug).
 // A mesma tela atende também ao link público /pedidos/$slug (ver pedidos.$slug.tsx).
 function FazerPedidoRota() {
   const { d } = Route.useSearch();
@@ -142,9 +142,9 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  // Depósito pela rota do link público (/pedidos/$slug) ou pela busca (?d=slug).
+  // Estabelecimento pela rota do link público (/pedidos/$slug) ou pela busca (?d=slug).
   const slugDeposito = slugRota ?? null;
-  // Ao trocar de depósito, preserva o endereço atual: no link público fica /pedidos/$slug.
+  // Ao trocar de estabelecimento, preserva o endereço atual: no link público fica /pedidos/$slug.
   function escolherDeposito(slug: string) {
     if (pathname.startsWith("/pedidos/")) {
       navigate({ to: "/pedidos/$slug", params: { slug }, replace: true });
@@ -157,7 +157,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
   const cadastrar = useServerFn(cadastrarClientePublico);
   const identificarCelular = useServerFn(identificarCelularPedido);
   const enviarConvidado = useServerFn(enviarPedidoConvidado);
-  // Pedido pelo link do depósito sem login: cliente identificado só pelo celular.
+  // Pedido pelo link do estabelecimento sem login: cliente identificado só pelo celular.
   const [convidado, setConvidado] = useState<{ celular: string; cliente: any } | null>(null);
   const [convidadoOpcoes, setConvidadoOpcoes] = useState<any[]>([]);
 
@@ -202,7 +202,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
   const todosDepositos: Array<{ id: string; nome: string; slug: string; logo_url?: string | null }> =
     (dadosPublicos as any)?.depositos ?? [];
 
-  // Depósitos em que o cliente logado está cadastrado
+  // Estabelecimentos em que o cliente logado está cadastrado
   const { data: meusDepositosIds } = useQuery({
     queryKey: ["portal-meus-depositos", user?.id],
     enabled: !!user?.id,
@@ -219,7 +219,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
     ? todosDepositos.filter((d) => (meusDepositosIds ?? []).includes(d.id))
     : todosDepositos;
 
-  // Depósito já escolhido no login: entra direto nele, sem tela de escolha.
+  // Estabelecimento já escolhido no login: entra direto nele, sem tela de escolha.
   const selecionadoId = useSyncExternalStore(subscribeDeposito, getDepositoSelecionado, () => null);
   const depositoAlvo = useMemo(() => {
     if (user && !meusDepositosIds) return null;
@@ -246,7 +246,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
     });
   }
 
-  // Recupera o carrinho salvo deste depósito ao abrir a tela (ou ao trocar de depósito).
+  // Recupera o carrinho salvo deste estabelecimento ao abrir a tela (ou ao trocar de estabelecimento).
   useEffect(() => {
     let itens: Record<string, CartItem> = {};
     try {
@@ -297,7 +297,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
   );
   const taxaEntrega = Number(dadosPublicos?.taxaEntrega ?? 0);
   const distanciaMaximaKm = Number(dadosPublicos?.distanciaMaximaKm ?? 0);
-  // Faixas de taxa por distância configuradas no depósito (Entregas → Taxa de entrega por distância).
+  // Faixas de taxa por distância configuradas no estabelecimento (Entregas → Taxa de entrega por distância).
   const faixasEntrega: Array<{ km: number; taxa: number }> =
     ((dadosPublicos as any)?.faixasEntrega ?? []) as Array<{ km: number; taxa: number }>;
   const usaFaixas = faixasEntrega.length > 0;
@@ -403,7 +403,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
     : calculandoTaxa ? "Calculando..."
     : !primeiroEndereco ? "Confirme o endereço" : "Não foi possível calcular";
 
-  // Distância entre o cliente e cada depósito disponível
+  // Distância entre o cliente e cada estabelecimento disponível
   const { distancias, carregando: carregandoDist, usouGeolocalizacao } = useDistanciasDepositos(
     depositosDisponiveis as any,
     enderecosDisponiveis[0]
@@ -547,7 +547,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
       }
     }
 
-    // Distância entre depósito e o endereço escolhido: define a taxa (faixas) e a área atendida.
+    // Distância entre estabelecimento e o endereço escolhido: define a taxa (faixas) e a área atendida.
     const distancia = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
       ? await calcularDistanciaKm(enderecoDeposito, endereco) : null;
     const avaliacao = avaliarTaxaEntrega(distancia, faixasEntrega, taxaEntrega, distanciaMaximaKm);
@@ -801,7 +801,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
 
   function escolherConvidado(celular: string, cliente: any) {
     if (cliente.pode_pedir_app === false) {
-      toast.error("A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o depósito.");
+      toast.error("A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o estabelecimento.");
       return;
     }
     setConvidado({ celular, cliente });
@@ -894,7 +894,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
       <div className="max-w-2xl mx-auto p-4 space-y-3">
         <Link to="/portal"><Button variant="outline" className="w-full"><ArrowLeft className="h-4 w-4 mr-2" /> Voltar</Button></Link>
         <Card><CardContent className="p-6 text-center text-sm text-muted-foreground">
-          A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o depósito para liberar.
+          A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o estabelecimento para liberar.
         </CardContent></Card>
       </div>
     );
@@ -930,7 +930,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
       <div className="min-h-screen bg-background">
         <main className="max-w-2xl mx-auto p-4 space-y-3">
           {user && <AtivarAvisosPush />}
-          <h1 className="text-xl font-bold text-center mt-4">Escolha o depósito</h1>
+          <h1 className="text-xl font-bold text-center mt-4">Escolha o estabelecimento</h1>
           <p className="text-sm text-muted-foreground text-center">
             Selecione onde você deseja fazer o seu pedido.
           </p>
@@ -953,7 +953,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
                 {d.logo_url ? (
                   <img
                     src={d.logo_url}
-                    alt={`Logomarca do depósito ${d.nome}`}
+                    alt={`Logomarca do estabelecimento ${d.nome}`}
                     className="h-14 w-14 rounded object-contain bg-white border shrink-0"
                     loading="lazy"
                   />
@@ -975,8 +975,8 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
             {depositosDisponiveis.length === 0 && (
               <p className="text-sm text-center text-muted-foreground">
                 {user
-                  ? "Você ainda não está cadastrado em nenhum depósito."
-                  : "Nenhum depósito disponível no momento."}
+                  ? "Você ainda não está cadastrado em nenhum estabelecimento."
+                  : "Nenhum estabelecimento disponível no momento."}
               </p>
             )}
           </div>

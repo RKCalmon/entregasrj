@@ -1,11 +1,11 @@
-// Presença dos entregadores: o app do entregador entra numa sala por depósito
+// Presença dos entregadores: o app do entregador entra numa sala por estabelecimento
 // (chave = id do cadastro na equipe) e a tela de Entregas lê quem está nela.
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 const sala = (depositoId: string) => `entregadores-online-${depositoId}`;
 
-/** Mantém o entregador marcado como online, em cada depósito dele, enquanto o app estiver aberto. */
+/** Mantém o entregador marcado como online, em cada estabelecimento dele, enquanto o app estiver aberto. */
 export function useAnunciarEntregadorOnline(funcionarios: { id: string; depositoId: string }[]) {
   const chave = funcionarios.map(f => `${f.depositoId}:${f.id}`).sort().join(",");
   useEffect(() => {

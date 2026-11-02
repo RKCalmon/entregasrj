@@ -25,7 +25,7 @@ import { removerProdutoPreservandoHistorico } from "@/lib/produto-remocao";
 export const Route = createFileRoute("/_authenticated/produtos")({
   head: () => ({ meta: [
     { title: "Produtos — Entregas.net.br" },
-    { name: "description", content: "Cadastro de produtos, tags, categorias, preços e estoque do depósito." },
+    { name: "description", content: "Cadastro de produtos, tags, categorias, preços e estoque do estabelecimento." },
     { property: "og:title", content: "Produtos — Entregas.net.br" },
     { property: "og:description", content: "Gerencie os produtos e seus vínculos com as tags do catálogo." },
     { property: "og:type", content: "website" },
@@ -256,7 +256,7 @@ function ProdutosPage() {
     const { error: errDel } = await supabase.from("produto_tags").delete().eq("produto_id", produtoId);
     if (errDel) return toast.error(errDel.message);
     if (form.tag_ids.length > 0) {
-      if (!depositoId) return toast.error("Selecione um depósito");
+      if (!depositoId) return toast.error("Selecione um estabelecimento");
       const { error: errTags } = await supabase
         .from("produto_tags")
         .insert(form.tag_ids.map((tag_id) => ({ produto_id: produtoId, tag_id, deposito_id: depositoId })));
@@ -285,7 +285,7 @@ function ProdutosPage() {
   }
 
   async function importarArquivo(file: File) {
-    if (!depositoId) return toast.error("Selecione um depósito");
+    if (!depositoId) return toast.error("Selecione um estabelecimento");
     setImportando(true);
     try {
       const itens = await lerPlanilha(file);
@@ -371,7 +371,7 @@ function ProdutosPage() {
                 <TableHead>Categoria</TableHead>
                 <TableHead>Tags</TableHead>
                 <TableHead className="text-right">Custo</TableHead>
-                <TableHead className="text-right">Venda Depósito</TableHead>
+                <TableHead className="text-right">Venda Estabelecimento</TableHead>
                 <TableHead className="text-right">Venda Loja</TableHead>
                 <TableHead className="text-right">Estoque</TableHead>
                 <TableHead className="text-right">Ações</TableHead>
@@ -551,7 +551,7 @@ function ProdutosPage() {
               <CurrencyInput value={form.preco_custo} onChange={(n) => setForm({ ...form, preco_custo: String(n) })} />
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">
-              <Label>Preço depósito</Label>
+              <Label>Preço estabelecimento</Label>
               <CurrencyInput value={form.preco_venda} onChange={(n) => setForm({ ...form, preco_venda: String(n) })} />
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">
@@ -586,7 +586,7 @@ function ProdutosPage() {
             </div>
             <div className="col-span-12 grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-muted-foreground">
               <div>
-                Margem Depósito:{" "}
+                Margem Estabelecimento:{" "}
                 <strong className={margemDep >= 0 ? "text-success" : "text-destructive"}>
                   {formatCurrency(margemDep)} ({margemDepPct.toFixed(1)}%)
                 </strong>

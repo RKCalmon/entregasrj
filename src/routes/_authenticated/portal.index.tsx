@@ -55,7 +55,7 @@ function PortalHome() {
     ...(fiadoAutorizado(clienteInfo) ? [{ to: "/portal/conta", label: "Minha conta", desc: "Extrato de compras e pagamentos.", icon: Wallet }] : []),
     { to: "/trocar-senha", label: "Alterar a senha", desc: "Troque sua senha de acesso.", icon: KeyRound },
     ...(depositos.length > 1
-      ? [{ to: "/selecionar-deposito", label: "Trocar de Depósito", desc: "Escolha outro depósito para fazer seu pedido.", icon: ArrowLeftRight }]
+      ? [{ to: "/selecionar-deposito", label: "Trocar de Estabelecimento", desc: "Escolha outro estabelecimento para fazer seu pedido.", icon: ArrowLeftRight }]
       : []),
   ];
 

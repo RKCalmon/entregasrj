@@ -30,7 +30,7 @@ import { MENSAGEM_BOAS_VINDAS_PADRAO, montarMensagemBoasVindas, linkWhatsAppBoas
 export const Route = createFileRoute("/_authenticated/clientes")({
   head: () => ({ meta: [
     { title: "Clientes — Entregas.net.br" },
-    { name: "description", content: "Cadastro de clientes e autorização de compras fiado por depósito." },
+    { name: "description", content: "Cadastro de clientes e autorização de compras fiado por estabelecimento." },
     { property: "og:title", content: "Clientes — Entregas.net.br" },
     { property: "og:description", content: "Gerencie cadastros e autorizações de conta corrente." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
@@ -74,7 +74,7 @@ function ClientesPage() {
   const [msgBoasVindas, setMsgBoasVindas] = useState(MENSAGEM_BOAS_VINDAS_PADRAO);
   const [savingMsg, setSavingMsg] = useState(false);
 
-  // Mensagem de boas-vindas editável por depósito
+  // Mensagem de boas-vindas editável por estabelecimento
   const { data: msgConfig } = useQuery({
     queryKey: ["empresa_config", depositoId, "boas_vindas"],
     enabled: !!depositoId,

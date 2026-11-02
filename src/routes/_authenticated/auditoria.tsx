@@ -41,9 +41,9 @@ const ENTIDADE_LABELS: Record<string, string> = {
   estoque_movimentos: "Movimento de estoque",
   nfce_notas: "NFC-e",
   empresa_config: "Configurações da empresa",
-  depositos: "Depósito",
+  depositos: "Estabelecimento",
   profiles: "Usuário",
-  usuario_depositos: "Vínculo com depósito",
+  usuario_depositos: "Vínculo com estabelecimento",
   user_roles: "Permissão de usuário",
   acesso: "Acesso / Senha",
 };

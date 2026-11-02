@@ -14,7 +14,7 @@ export function NovoClienteNotifier() {
   const [current, setCurrent] = useState<Notif | null>(null);
   const [queue, setQueue] = useState<Notif[]>([]);
   const seen = useRef(new Set<string>());
-  // O aviso só aparece para o depósito que o cliente escolheu no cadastro.
+  // O aviso só aparece para o estabelecimento que o cliente escolheu no cadastro.
   const { depositoId } = useDepositoAtual();
 
   useEffect(() => {

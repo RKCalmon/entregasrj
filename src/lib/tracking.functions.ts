@@ -30,7 +30,7 @@ export const consultarRastreio = createServerFn({ method: "POST" })
   });
 
 type MinhaEntrega = { id: string; status: string; destinatario: string | null; telefone: string | null; logradouro: string | null; numero: string | null; complemento: string | null; bairro: string | null; cidade: string | null; uf: string | null; referencia: string | null; entregue_em: string | null; created_at: string; aceite: string | null; deposito_id: string; deposito_nome: string | null; venda: { numero: number } | null };
-/** Entregas do entregador em todos os depósitos em que ele trabalha. */
+/** Entregas do entregador em todos os estabelecimentos em que ele trabalha. */
 export const listarMinhasEntregas = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ historico: z.boolean().default(false) }))
@@ -41,7 +41,7 @@ export const listarMinhasEntregas = createServerFn({ method: "POST" })
   });
 
 /** Visão da equipe (Master/Diretor/Gerente/Caixa): entregas concluídas do
- * depósito com o nome do entregador e a taxa de cada venda, para o
+ * estabelecimento com o nome do entregador e a taxa de cada venda, para o
  * acompanhamento por entregador e por data. */
 export const listarEntregasEquipe = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -61,7 +61,7 @@ export const listarEntregasEquipe = createServerFn({ method: "POST" })
     return data ?? [];
   });
 
-/** Entregas em rota do depósito com o link de rastreamento ativo, para a
+/** Entregas em rota do estabelecimento com o link de rastreamento ativo, para a
  * equipe acompanhar o entregador no mapa. */
 export const listarEntregasEmRotaEquipe = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -115,7 +115,7 @@ export const prepararDestinoRastreio = createServerFn({ method: "POST" })
     if (roleError || clienteRole) throw new Error("Você não tem permissão para preparar este rastreamento.");
     const { data: ehEntregador } = await context.supabase.rpc("entregador_da_entrega", { _entrega: data.entregaId });
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    // O entregador pode atender outro depósito além do selecionado.
+    // O entregador pode atender outro estabelecimento além do selecionado.
     const leitor = ehEntregador ? supabaseAdmin : context.supabase;
     const { data: ent, error } = await leitor.from("entregas").select("id,status,logradouro,numero,bairro,cidade,uf,cep,rastreio:entrega_rastreios(destino_consultado)").eq("id", data.entregaId).maybeSingle();
     if (error || !ent || ent.status !== "em_rota") return { preparado: false };
@@ -166,8 +166,8 @@ async function entregadorFuncionarios(userId: string) {
   return { supabaseAdmin, funcs: data ?? [] };
 }
 
-/** Entregas aguardando o aceite do entregador em TODOS os depósitos dele,
- * com o nome e a logomarca do depósito que enviou o aviso. */
+/** Entregas aguardando o aceite do entregador em TODOS os estabelecimentos dele,
+ * com o nome e a logomarca do estabelecimento que enviou o aviso. */
 export const listarAceitesPendentesEntregador = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -191,7 +191,7 @@ export const listarAceitesPendentesEntregador = createServerFn({ method: "POST" 
         const cfg = (cfgs ?? []).find(c => c.deposito_id === e.deposito_id);
         const dep = (deps ?? []).find(d => d.id === e.deposito_id);
         const venda = Array.isArray(e.venda) ? e.venda[0] : e.venda;
-        return { ...e, numero: venda?.numero ?? null, depositoNome: cfg?.nome_fantasia?.trim() || dep?.nome || "Depósito", depositoLogo: cfg?.logo_url ?? null };
+        return { ...e, numero: venda?.numero ?? null, depositoNome: cfg?.nome_fantasia?.trim() || dep?.nome || "Estabelecimento", depositoLogo: cfg?.logo_url ?? null };
       }),
     };
   });

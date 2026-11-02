@@ -384,10 +384,10 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                             variant="outline"
                             disabled={!canEdit}
                             onClick={() => addItem(p, "deposito")}
-                            title="Adicionar com preço de depósito"
+                            title="Adicionar com preço de estabelecimento"
                             className="h-8 flex flex-col leading-tight py-1 px-2"
                           >
-                            <span className="text-[10px] uppercase text-muted-foreground">Depósito</span>
+                            <span className="text-[10px] uppercase text-muted-foreground">Estabelecimento</span>
                             <span className="text-xs font-semibold">{fmt(Number(p.preco_venda))}</span>
                           </Button>
                           <Button

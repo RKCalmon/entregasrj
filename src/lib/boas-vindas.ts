@@ -1,6 +1,6 @@
 /**
  * Mensagem de boas-vindas enviada pelo WhatsApp ao cliente cadastrado.
- * O texto padrão é editável por depósito (empresa_config.mensagem_boas_vindas)
+ * O texto padrão é editável por estabelecimento (empresa_config.mensagem_boas_vindas)
  * e o marcador {cliente} é substituído pelo nome do cliente no envio.
  */
 export const MENSAGEM_BOAS_VINDAS_PADRAO = `Olá {cliente},

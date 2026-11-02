@@ -24,7 +24,7 @@ import { atualizarTelefone } from '@/lib/cadastro-contatos.shared';
 
 export const Route = createFileRoute("/_authenticated/equipe")({
   head: () => ({ meta: [{ title: "Equipe — Entregas.net.br" },
-    { name: 'description', content: 'Cadastro e contatos da equipe de cada depósito.' },
+    { name: 'description', content: 'Cadastro e contatos da equipe de cada estabelecimento.' },
     { property: 'og:title', content: 'Equipe — Entregas.net.br' },
     { property: 'og:description', content: 'Gerencie os cadastros e acessos da equipe.' },
     { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary' },

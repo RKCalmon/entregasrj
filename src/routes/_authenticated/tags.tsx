@@ -111,7 +111,7 @@ function TagsPage() {
               {tags.map((t) => (
                 <TableRow key={t.id}>
                   <TableCell className="font-medium">{t.nome}</TableCell>
-                  <TableCell>{t.modo_preco === "loja" ? "Venda Loja" : "Venda Depósito"}</TableCell>
+                  <TableCell>{t.modo_preco === "loja" ? "Venda Loja" : "Venda Estabelecimento"}</TableCell>
                   <TableCell>
                     <Button
                       size="sm"
@@ -149,7 +149,7 @@ function TagsPage() {
               <Select value={modoPreco} onValueChange={(v) => setModoPreco(v as "deposito" | "loja")}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="deposito">Venda Depósito</SelectItem>
+                  <SelectItem value="deposito">Venda Estabelecimento</SelectItem>
                   <SelectItem value="loja">Venda Loja</SelectItem>
                 </SelectContent>
               </Select>

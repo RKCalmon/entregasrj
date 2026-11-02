@@ -235,7 +235,7 @@ function MeusPedidos() {
         <p className="text-sm text-muted-foreground">Você ainda não tem pedidos.</p>
       )}
       <div className="space-y-2">
-        {/* Pedidos enviados pelo app ainda aguardando o depósito */}
+        {/* Pedidos enviados pelo app ainda aguardando o estabelecimento */}
         {pedidosAppPendentes.map((p: any) => (
           <Card key={`app-${p.id}`}>
             <CardContent className="p-4 space-y-2">

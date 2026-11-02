@@ -32,9 +32,9 @@ import { ptBR } from "date-fns/locale";
 export const Route = createFileRoute("/_authenticated/caixa")({
   head: () => ({ meta: [
     { title: "Caixa — Entregas.net.br" },
-    { name: "description", content: "Controle do caixa do depósito, movimentos e relatórios de fechamento." },
+    { name: "description", content: "Controle do caixa do estabelecimento, movimentos e relatórios de fechamento." },
     { property: "og:title", content: "Caixa — Entregas.net.br" },
-    { property: "og:description", content: "Controle do caixa do depósito, movimentos e relatórios de fechamento." },
+    { property: "og:description", content: "Controle do caixa do estabelecimento, movimentos e relatórios de fechamento." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),

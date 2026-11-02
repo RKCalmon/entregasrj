@@ -78,7 +78,7 @@ function MeusDados() {
       const resultado = await salvar({ data: form });
       await qc.invalidateQueries();
       setForm(null);
-      appMessage.success(resultado.alterado ? "Seus dados foram atualizados em todos os depósitos onde você está cadastrado, e todos foram avisados." : "Nenhum dado foi alterado.");
+      appMessage.success(resultado.alterado ? "Seus dados foram atualizados em todos os estabelecimentos onde você está cadastrado, e todos foram avisados." : "Nenhum dado foi alterado.");
     } catch (error) {
       appMessage.error(error instanceof Error ? error.message : "Não foi possível salvar seus dados. Tente novamente.");
     } finally {
@@ -167,7 +167,7 @@ function DadosFuncionario({ f }: { f: any }) {
         </CardContent>
       </Card>
       <p className="text-xs text-muted-foreground">
-        Para alterar seus dados, procure o gerente ou o diretor do depósito.
+        Para alterar seus dados, procure o gerente ou o diretor do estabelecimento.
       </p>
     </div>
   );

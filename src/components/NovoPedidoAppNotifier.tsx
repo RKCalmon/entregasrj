@@ -80,7 +80,7 @@ export function NovoPedidoAppNotifier() {
   const navigate = useNavigate();
   const [current, setCurrent] = useState<Pedido | null>(null);
   const [queue, setQueue] = useState<Pedido[]>([]);
-  // O aviso só aparece para o depósito que recebeu o pedido.
+  // O aviso só aparece para o estabelecimento que recebeu o pedido.
   const { depositoId } = useDepositoAtual();
 
   useEffect(() => {

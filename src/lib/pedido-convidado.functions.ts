@@ -2,10 +2,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 /**
- * Pedido pelo link do depósito (entregas.net.br/pedidos/<slug>), sem login.
+ * Pedido pelo link do estabelecimento (entregas.net.br/pedidos/<slug>), sem login.
  * O cliente é identificado apenas pelo celular (decisão do responsável):
- * localizado no depósito do link → confirma endereço e envia; não localizado →
- * cadastra-se no depósito e o pedido é enviado. Preços e taxa são conferidos aqui.
+ * localizado no estabelecimento do link → confirma endereço e envia; não localizado →
+ * cadastra-se no estabelecimento e o pedido é enviado. Preços e taxa são conferidos aqui.
  */
 
 const celularSchema = z.string().regex(/^\d{10,11}$/, "Informe um celular válido (DDD + número).");
@@ -13,7 +13,7 @@ const celularSchema = z.string().regex(/^\d{10,11}$/, "Informe um celular válid
 async function depositoDoSlug(supabaseAdmin: any, slug: string) {
   const { data } = await supabaseAdmin
     .from("depositos").select("id, slug").eq("slug", slug).eq("ativo", true).maybeSingle();
-  if (!data) throw new Error("Depósito não encontrado. Confira o link recebido.");
+  if (!data) throw new Error("Estabelecimento não encontrado. Confira o link recebido.");
   return data as { id: string; slug: string };
 }
 
@@ -85,13 +85,13 @@ export const enviarPedidoConvidado = createServerFn({ method: "POST" })
       .find((c) => c.id === data.cliente_id);
     if (!cliente) throw new Error("Cadastro não encontrado para este celular.");
     if (cliente.pode_pedir_app === false) {
-      throw new Error("A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o depósito.");
+      throw new Error("A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o estabelecimento.");
     }
 
     const { data: disponivel } = await supabaseAdmin.rpc("entregas_disponiveis", { _deposito_id: dep.id });
-    if (disponivel !== true) throw new Error("No momento o depósito não está recebendo pedidos de entrega.");
+    if (disponivel !== true) throw new Error("No momento o estabelecimento não está recebendo pedidos de entrega.");
 
-    // Preço de cada item deve ser o preço de depósito ou de loja do produto.
+    // Preço de cada item deve ser o preço de estabelecimento ou de loja do produto.
     const { data: prods } = await supabaseAdmin
       .from("produtos")
       .select("id, descricao, unidade, preco_venda, preco_loja")

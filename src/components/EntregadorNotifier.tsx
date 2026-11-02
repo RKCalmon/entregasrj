@@ -20,7 +20,7 @@ export function EntregadorNotifier() {
   const responder = useServerFn(responderEntregaEntregador);
   const verPedido = useServerFn(verPedidoEntregador);
   const habilitado = isEntregador && !!user;
-  // Avisos de TODOS os depósitos em que a pessoa é entregador.
+  // Avisos de TODOS os estabelecimentos em que a pessoa é entregador.
   const { data } = useQuery({ queryKey: ["aceites-pendentes-entregador", user?.id], queryFn: () => listar(), enabled: habilitado, refetchInterval: 10_000 });
   useAnunciarEntregadorOnline(data?.funcionarios ?? []);
   const pendente = data?.pendentes[0] ?? null;

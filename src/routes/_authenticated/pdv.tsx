@@ -24,9 +24,9 @@ export const Route = createFileRoute("/_authenticated/pdv")({
   validateSearch: (search) => pdvSearchSchema.parse(search),
   head: () => ({ meta: [
     { title: "PDV — Entregas.net.br" },
-    { name: "description", content: "Vendas de balcão e cupons do depósito no Entregas.net.br." },
+    { name: "description", content: "Vendas de balcão e cupons do estabelecimento no Entregas.net.br." },
     { property: "og:title", content: "PDV — Entregas.net.br" },
-    { property: "og:description", content: "Vendas de balcão e cupons do depósito no Entregas.net.br." },
+    { property: "og:description", content: "Vendas de balcão e cupons do estabelecimento no Entregas.net.br." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),

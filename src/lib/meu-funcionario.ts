@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 const SELECT = "id, nome, telefone, whatsapp, cpf, email, cargo_id, cargos(nome), cep, logradouro, numero, complemento, bairro, cidade, uf";
 
 /**
- * Localiza o cadastro de equipe (funcionários) do usuário logado no depósito
+ * Localiza o cadastro de equipe (funcionários) do usuário logado no estabelecimento
  * ativo. Usado por telas do portal quando a pessoa não é cliente — ex.: o
  * entregador em "Meus dados". Busca pelo vínculo da conta e, sem ele, pelos
  * identificadores atuais do perfil (e-mail de acesso, celular ou CPF).
