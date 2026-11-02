@@ -33,6 +33,7 @@ import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authentic
 import { Route as AuthenticatedSelecionarDepositoRouteImport } from './routes/_authenticated/selecionar-deposito'
 import { Route as AuthenticatedTagsRouteImport } from './routes/_authenticated/tags'
 import { Route as AuthenticatedTrocarSenhaRouteImport } from './routes/_authenticated/trocar-senha'
+import { Route as PedidosSlugRouteImport } from './routes/pedidos.$slug'
 import { Route as PortalPedidoRouteImport } from './routes/portal.pedido'
 import { Route as RastrearTokenRouteImport } from './routes/rastrear.$token'
 import { Route as AuthenticatedPortalIndexRouteImport } from './routes/_authenticated/portal.index'
@@ -168,6 +169,11 @@ const AuthenticatedTrocarSenhaRoute =
     path: '/trocar-senha',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const PedidosSlugRoute = PedidosSlugRouteImport.update({
+  id: '/pedidos/$slug',
+  path: '/pedidos/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PortalPedidoRoute = PortalPedidoRouteImport.update({
   id: '/portal/pedido',
   path: '/portal/pedido',
@@ -249,6 +255,7 @@ export interface FileRoutesByFullPath {
   '/selecionar-deposito': typeof AuthenticatedSelecionarDepositoRoute
   '/tags': typeof AuthenticatedTagsRoute
   '/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
+  '/pedidos/$slug': typeof PedidosSlugRoute
   '/portal/pedido': typeof PortalPedidoRoute
   '/rastrear/$token': typeof RastrearTokenRoute
   '/portal/conta': typeof AuthenticatedPortalContaRoute
@@ -282,6 +289,7 @@ export interface FileRoutesByTo {
   '/selecionar-deposito': typeof AuthenticatedSelecionarDepositoRoute
   '/tags': typeof AuthenticatedTagsRoute
   '/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
+  '/pedidos/$slug': typeof PedidosSlugRoute
   '/portal/pedido': typeof PortalPedidoRoute
   '/rastrear/$token': typeof RastrearTokenRoute
   '/': typeof AuthenticatedIndexRoute
@@ -319,6 +327,7 @@ export interface FileRoutesById {
   '/_authenticated/selecionar-deposito': typeof AuthenticatedSelecionarDepositoRoute
   '/_authenticated/tags': typeof AuthenticatedTagsRoute
   '/_authenticated/trocar-senha': typeof AuthenticatedTrocarSenhaRoute
+  '/pedidos/$slug': typeof PedidosSlugRoute
   '/portal/pedido': typeof PortalPedidoRoute
   '/rastrear/$token': typeof RastrearTokenRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
@@ -357,6 +366,7 @@ export interface FileRouteTypes {
     | '/selecionar-deposito'
     | '/tags'
     | '/trocar-senha'
+    | '/pedidos/$slug'
     | '/portal/pedido'
     | '/rastrear/$token'
     | '/portal/conta'
@@ -390,6 +400,7 @@ export interface FileRouteTypes {
     | '/selecionar-deposito'
     | '/tags'
     | '/trocar-senha'
+    | '/pedidos/$slug'
     | '/portal/pedido'
     | '/rastrear/$token'
     | '/'
@@ -426,6 +437,7 @@ export interface FileRouteTypes {
     | '/_authenticated/selecionar-deposito'
     | '/_authenticated/tags'
     | '/_authenticated/trocar-senha'
+    | '/pedidos/$slug'
     | '/portal/pedido'
     | '/rastrear/$token'
     | '/_authenticated/'
@@ -443,6 +455,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   InstalarRoute: typeof InstalarRoute
+  PedidosSlugRoute: typeof PedidosSlugRoute
   PortalPedidoRoute: typeof PortalPedidoRoute
   RastrearTokenRoute: typeof RastrearTokenRoute
   ApiPublicAvisosEntregaRoute: typeof ApiPublicAvisosEntregaRoute
@@ -619,6 +632,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTrocarSenhaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/pedidos/$slug': {
+      id: '/pedidos/$slug'
+      path: '/pedidos/$slug'
+      fullPath: '/pedidos/$slug'
+      preLoaderRoute: typeof PedidosSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/portal/pedido': {
       id: '/portal/pedido'
       path: '/portal/pedido'
@@ -768,6 +788,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   InstalarRoute: InstalarRoute,
+  PedidosSlugRoute: PedidosSlugRoute,
   PortalPedidoRoute: PortalPedidoRoute,
   RastrearTokenRoute: RastrearTokenRoute,
   ApiPublicAvisosEntregaRoute: ApiPublicAvisosEntregaRoute,

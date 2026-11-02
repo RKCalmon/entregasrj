@@ -476,7 +476,7 @@ function DepositosTab() {
                 <div key={d.id} className="flex items-center justify-between gap-3 rounded-md border p-3">
                   <div className="min-w-0">
                     <p className="font-medium truncate">{configuredName}</p>
-                    <p className="text-xs text-muted-foreground truncate">/portal/pedido?d={d.slug}</p>
+                    <p className="text-xs text-muted-foreground truncate">www.entregas.net.br/pedidos/{d.slug}</p>
                   </div>
                   <div className="flex items-center gap-3">
                     <div className="flex items-center gap-2 mr-2">
