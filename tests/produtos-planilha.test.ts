@@ -4,7 +4,7 @@ import { linhasParaProdutos, numeroPlanilha } from "../src/lib/produtos-planilha
 describe("planilha de produtos", () => {
   it("lê as colunas pelo nome e deixa o código vazio para ser gerado", () => {
     const r = linhasParaProdutos([
-      ["Código", "Descrição", "Categoria", "Tags", "Custo", "Venda Depósito", "Venda Loja", "Estoque"],
+      ["Código", "Descrição", "Categoria", "Tags", "Custo", "Venda Estabelecimento", "Venda Loja", "Estoque"],
       ["", "Cerveja", "Bebidas", "Gelada; Sem gelo", 3, "R$ 5,50", 7, 24],
       ["", "", "", "", "", "", "", ""],
     ]);
