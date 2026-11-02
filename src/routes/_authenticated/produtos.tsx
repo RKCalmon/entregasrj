@@ -20,6 +20,7 @@ import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useAuth } from "@/hooks/useAuth";
 import { FileSpreadsheet, FileUp } from "lucide-react";
 import { gerarFormulario, lerPlanilha } from "@/lib/produtos-planilha";
+import { removerProdutoPreservandoHistorico } from "@/lib/produto-remocao";
 
 export const Route = createFileRoute("/_authenticated/produtos")({
   head: () => ({ meta: [
@@ -78,6 +79,7 @@ function ProdutosPage() {
   const podeImportar = isAdminOrManager || isMaster;
   const [formOpen, setFormOpen] = useState(false);
   const [importando, setImportando] = useState(false);
+  const [removendoId, setRemovendoId] = useState<string | null>(null);
 
   const { data: produtos = [], isLoading } = useQuery({
     queryKey: ["produtos"],
@@ -143,7 +145,7 @@ function ProdutosPage() {
   const tagNome = new Map((tags as Array<{ id: string; nome: string }>).map((t) => [t.id, t.nome]));
 
   const filtered = produtos.filter((p) =>
-    [p.descricao, p.codigo ?? "", p.categorias?.nome ?? ""].some((v) => v.toLowerCase().includes(search.toLowerCase())),
+    p.ativo && [p.descricao, p.codigo ?? "", p.categorias?.nome ?? ""].some((v) => v.toLowerCase().includes(search.toLowerCase())),
   );
 
   function startNew() { setEditId(null); setForm({ ...empty }); setOpen(true); }
@@ -299,11 +301,25 @@ function ProdutosPage() {
   }
 
   async function remove(p: Produto) {
-    if (!confirm(`Excluir ${p.descricao}?`)) return;
-    const { error } = await supabase.from("produtos").delete().eq("id", p.id);
-    if (error) return toast.error(error.message);
-    toast.success("Removido");
-    qc.invalidateQueries({ queryKey: ["produtos"] });
+    if (!depositoId || removendoId) return;
+    if (!confirm(`Remover ${p.codigo ?? ""} — ${p.descricao}? Se houver vendas ou movimentações, o produto ficará inativo para preservar o histórico.`)) return;
+    setRemovendoId(p.id);
+    try {
+      const resultado = await removerProdutoPreservandoHistorico({
+        excluir: () => supabase.from("produtos").delete().eq("id", p.id).eq("deposito_id", depositoId).select("id").single(),
+        inativar: () => supabase.from("produtos")
+          .update({ ativo: false, mostrar_app: false, mostrar_cardapio: false })
+          .eq("id", p.id).eq("deposito_id", depositoId).select("id").single(),
+      });
+      toast.success(resultado === "inativado" ? "Produto retirado do catálogo. Histórico de vendas preservado." : "Produto excluído");
+      for (const key of ["produtos", "produto-tags", "portal-pedido-publico"]) {
+        void qc.invalidateQueries({ queryKey: [key] });
+      }
+    } catch {
+      toast.error("Não foi possível remover o produto. Tente novamente ou verifique sua permissão.");
+    } finally {
+      setRemovendoId(null);
+    }
   }
 
   const custo = Number(form.preco_custo) || 0;
@@ -391,7 +407,7 @@ function ProdutosPage() {
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
                         <Button size="icon" variant="ghost" onClick={() => startEdit(p)}><Pencil className="h-4 w-4" /></Button>
-                        <Button size="icon" variant="ghost" onClick={() => remove(p)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                        <Button size="icon" variant="ghost" aria-label={`Remover produto ${p.codigo ?? p.descricao}`} title="Remover produto" disabled={removendoId !== null} onClick={() => remove(p)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                       </div>
                     </TableCell>
                   </TableRow>
