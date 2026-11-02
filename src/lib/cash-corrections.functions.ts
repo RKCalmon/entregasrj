@@ -5,7 +5,7 @@ import { correctionTargetSchema, saleCorrectionSchema, movementCorrectionSchema 
 
 async function operatorDepot(client: any, userId: string) {
   const { data: depositoId, error } = await client.rpc("deposito_ativo", { _user_id: userId });
-  if (error || !depositoId) throw new Error("Selecione um depósito antes de continuar.");
+  if (error || !depositoId) throw new Error("Selecione um estabelecimento antes de continuar.");
   const { data: responsaveis, error: listError } = await client.rpc("caixa_responsaveis", { _deposito_id: depositoId });
   if (listError) throw new Error("Não foi possível consultar os responsáveis.");
   return { depositoId: depositoId as string, responsaveis: (responsaveis ?? []) as Array<{ id: string; nome: string; cargo: string }> };
@@ -17,7 +17,7 @@ export const authorizeCashCorrection = createServerFn({ method: "POST" }).middle
   .inputValidator(correctionTargetSchema.extend({ responsavelId: z.string().uuid(), senha: z.string().min(1).max(256) }))
   .handler(async ({ data, context }) => {
     const { depositoId, responsaveis } = await operatorDepot(context.supabase, context.userId);
-    if (!responsaveis.some((r) => r.id === data.responsavelId)) throw new Error("O responsável não tem permissão neste depósito.");
+    if (!responsaveis.some((r) => r.id === data.responsavelId)) throw new Error("O responsável não tem permissão neste estabelecimento.");
     // Verify the supervisor through Auth, on a separate non-persistent client. Never replace the operator session.
     const { data: profile } = await context.supabase.from("profiles").select("email").eq("id", data.responsavelId).maybeSingle();
     if (!profile?.email) throw new Error("O responsável não possui acesso cadastrado.");
@@ -36,7 +36,7 @@ export const authorizeCashCorrection = createServerFn({ method: "POST" }).middle
     await authClient.auth.signOut({ scope: "local" });
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: version, error: versionError } = await supabaseAdmin.rpc("caixa_registro_versao", { _tipo: data.kind, _id: data.id, _deposito_id: depositoId });
-    if (versionError || !version) throw new Error("Registro não encontrado neste depósito.");
+    if (versionError || !version) throw new Error("Registro não encontrado neste estabelecimento.");
     const token = crypto.randomUUID() + crypto.randomUUID();
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
     const tokenHash = Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, "0")).join("");
@@ -45,16 +45,16 @@ export const authorizeCashCorrection = createServerFn({ method: "POST" }).middle
     const table = data.kind === "venda" ? "vendas" : "caixa_movimentos";
     const selection = data.kind === "venda" ? "*, itens:venda_itens(*)" : "*";
     const { data: registro, error: readError } = await context.supabase.from(table).select(selection).eq("id", data.id).eq("deposito_id", depositoId).maybeSingle();
-    if (readError || !registro) throw new Error("Registro não encontrado neste depósito.");
+    if (readError || !registro) throw new Error("Registro não encontrado neste estabelecimento.");
     return { token, registro: registro as any };
   });
 // "Voltar" no cupom reabre a venda direto, sem autorização do responsável (decisão do usuário):
-// a função no banco só exige depósito ativo, caixa aberto, sem NFC-e ativa e sem entrega concluída.
+// a função no banco só exige estabelecimento ativo, caixa aberto, sem NFC-e ativa e sem entrega concluída.
 export const reabrirVendaDireto = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(z.object({ vendaId: z.string().uuid() }))
   .handler(async ({ data, context }) => {
     const { data: depositoId, error } = await context.supabase.rpc("deposito_ativo", { _user_id: context.userId });
-    if (error || !depositoId) throw new Error("Selecione um depósito antes de continuar.");
+    if (error || !depositoId) throw new Error("Selecione um estabelecimento antes de continuar.");
     const { error: rpcError } = await context.supabase.rpc("venda_reabrir_direto", { _venda: data.vendaId });
     // As mensagens da função são sempre em português e seguras para exibir.
     if (rpcError) throw new Error(rpcError.message);
@@ -69,7 +69,7 @@ export const applyCashCorrection = createServerFn({ method: "POST" }).middleware
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.rpc("caixa_corrigir_autorizado", { _token_hash: tokenHash, _operador_id: context.userId, _deposito_id: depositoId, _dados: data.dados, _motivo: data.motivo });
     if (error) {
-      const safe = /autoriz|depósito|registro|responsável|motivo|Venda|venda|caixa|Produto|produto|Cliente|cliente|Forma|forma|Quantidade|quantidade|Valores|valores|Movimento|movimento|Recebimento|recebimento|fiado|NFC-e/.test(error.message);
+      const safe = /autoriz|estabelecimento|registro|responsável|motivo|Venda|venda|caixa|Produto|produto|Cliente|cliente|Forma|forma|Quantidade|quantidade|Valores|valores|Movimento|movimento|Recebimento|recebimento|fiado|NFC-e/.test(error.message);
       throw new Error(safe ? error.message : "Não foi possível aplicar a correção. Nenhum registro foi alterado.");
     }
     try {

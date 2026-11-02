@@ -13,7 +13,7 @@ export interface DepositoComEndereco {
 }
 
 /**
- * Calcula a distância (km) entre o endereço do cliente e cada depósito.
+ * Calcula a distância (km) entre o endereço do cliente e cada estabelecimento.
  * Se o cliente ainda não tem endereço cadastrado (cadastro direto pelo site),
  * usa a geolocalização atual do navegador como origem.
  */

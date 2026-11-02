@@ -30,7 +30,7 @@ export function emailDeIdentificador(identificador: string, tipo: TipoIdentifica
 /**
  * Agrupa os cadastros de um mesmo celular por identificador de acesso
  * (CPF quando informado, celular quando o cliente não tem CPF).
- * Um cliente cadastrado em mais de um depósito aparece uma única vez; quando o
+ * Um cliente cadastrado em mais de um estabelecimento aparece uma única vez; quando o
  * celular pertence a pessoas diferentes, todas viram opções de escolha — o
  * acesso nunca é bloqueado por isso.
  */

@@ -20,10 +20,10 @@ export const notificarStatusEntrega = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: clienteRole, error: roleError } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
     if (roleError || clienteRole) throw new Error("Você não tem permissão para enviar esse aviso.");
-    // Só quem enxerga a entrega (equipe do depósito, pela RLS) pode disparar o aviso.
+    // Só quem enxerga a entrega (equipe do estabelecimento, pela RLS) pode disparar o aviso.
     const { data: ehEntregador } = await context.supabase.rpc("entregador_da_entrega", { _entrega: data.entregaId });
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    // O entregador da entrega pode estar em outro depósito que não o selecionado.
+    // O entregador da entrega pode estar em outro estabelecimento que não o selecionado.
     const leitor = ehEntregador ? supabaseAdmin : context.supabase;
     const { data: ent } = await leitor
       .from("entregas")
@@ -93,7 +93,7 @@ export const notificarEntregador = createServerFn({ method: "POST" })
     const { data: clienteRole, error: roleError } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
     if (roleError || clienteRole) throw new Error("Você não tem permissão para enviar esse aviso.");
     const { data: ent, error } = await context.supabase.from("entregas").select("id,status,aceite,deposito_id,entregador:funcionarios(user_id,ativo),venda:vendas(numero,status)").eq("id", data.entregaId).maybeSingle();
-    if (error || !ent) throw new Error("Entrega não encontrada neste depósito.");
+    if (error || !ent) throw new Error("Entrega não encontrada neste estabelecimento.");
     const entregador = Array.isArray(ent.entregador) ? ent.entregador[0] : ent.entregador;
     const venda = Array.isArray(ent.venda) ? ent.venda[0] : ent.venda;
     if (ent.aceite !== 'pendente' || !STATUS_AGUARDANDO_ENTREGA.includes(ent.status) || venda?.status !== 'finalizada') return { enviados: 0, semAcesso: false };

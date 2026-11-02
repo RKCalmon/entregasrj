@@ -1,4 +1,4 @@
-export const COLUNAS_PLANILHA = ["Código", "Descrição", "Categoria", "Tags", "Custo", "Venda Depósito", "Venda Loja", "Estoque"] as const;
+export const COLUNAS_PLANILHA = ["Código", "Descrição", "Categoria", "Tags", "Custo", "Venda Estabelecimento", "Venda Loja", "Estoque"] as const;
 
 export interface LinhaProduto {
   codigo: string; descricao: string; categoria: string; tags: string;

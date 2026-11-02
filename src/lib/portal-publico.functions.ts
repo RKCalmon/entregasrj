@@ -4,8 +4,8 @@ import { z } from "zod";
 /**
  * Dados públicos usados na tela "Fazer pedido" quando o cliente ainda
  * não está autenticado (ex.: recebeu um link direto para /portal/pedido).
- * Multi-depósito: recebe o slug do depósito. Sem slug, se houver mais de um
- * depósito ativo, retorna apenas a lista para o cliente escolher.
+ * Multi-estabelecimento: recebe o slug do estabelecimento. Sem slug, se houver mais de um
+ * estabelecimento ativo, retorna apenas a lista para o cliente escolher.
  */
 export const listarPortalPedidoDados = createServerFn({ method: "GET" })
   .inputValidator(
@@ -21,7 +21,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
       .order("nome");
     const base = (depositosAtivos ?? []) as Array<{ id: string; nome: string; slug: string }>;
 
-    // Nome fantasia + logomarca + endereço de cada depósito
+    // Nome fantasia + logomarca + endereço de cada estabelecimento
     const { data: configs } = await supabaseAdmin
       .from("empresa_config")
       .select("deposito_id, nome_fantasia, logo_url, slogan, cep, logradouro, numero, bairro, cidade, uf")

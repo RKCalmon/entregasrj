@@ -35,8 +35,8 @@ export const emitirNfce = createServerFn({ method: "POST" })
     if (venda.status !== "finalizada") return { ok: false, mensagem: "A venda precisa estar finalizada." };
 
     const { data: cfg } = await sb.from("empresa_config").select("*").eq("deposito_id", venda.deposito_id).maybeSingle();
-    if (!cfg?.nfce_habilitado) return { ok: false, mensagem: "A emissão de NFC-e não está habilitada neste depósito." };
-    if (!digits(cfg.cnpj)) return { ok: false, mensagem: "Cadastre o CNPJ do depósito em Configurações." };
+    if (!cfg?.nfce_habilitado) return { ok: false, mensagem: "A emissão de NFC-e não está habilitada neste estabelecimento." };
+    if (!digits(cfg.cnpj)) return { ok: false, mensagem: "Cadastre o CNPJ do estabelecimento em Configurações." };
 
     const semNcm = (venda.itens ?? []).filter((i: any) => digits(i.produto?.ncm).length !== 8);
     if (semNcm.length) {

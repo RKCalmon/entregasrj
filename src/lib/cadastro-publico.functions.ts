@@ -42,7 +42,7 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       throw new Error("Informe um celular (DDD + número) para o seu acesso.");
     }
 
-    // Resolve o depósito do cadastro (cada depósito tem seus próprios clientes)
+    // Resolve o estabelecimento do cadastro (cada estabelecimento tem seus próprios clientes)
     const { data: ativos } = await supabaseAdmin
       .from("depositos")
       .select("id, slug")
@@ -53,9 +53,9 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       : lista.length === 1
         ? lista[0]
         : null;
-    if (!dep) throw new Error("Selecione o depósito para concluir o cadastro.");
+    if (!dep) throw new Error("Selecione o estabelecimento para concluir o cadastro.");
 
-    // Verifica duplicidade por CPF dentro do depósito (somente quando há CPF)
+    // Verifica duplicidade por CPF dentro do estabelecimento (somente quando há CPF)
     if (cpf) {
       const { data: existente } = await supabaseAdmin
         .from("clientes")
@@ -64,7 +64,7 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
         .eq("deposito_id", dep.id)
         .maybeSingle();
       if (existente) {
-        throw new Error("Você já está cadastrado neste depósito. Faça login com o seu CPF e a sua senha.");
+        throw new Error("Você já está cadastrado neste estabelecimento. Faça login com o seu CPF e a sua senha.");
       }
     }
 
@@ -88,8 +88,8 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
     } as any).select('id').single();
     if (insErr) throw new Error("Não foi possível concluir o cadastro. Tente novamente.");
 
-    // Conta de auth: se o cliente já existe (cadastrado em outro depósito),
-    // mantemos a senha atual dele e apenas o vinculamos ao novo depósito.
+    // Conta de auth: se o cliente já existe (cadastrado em outro estabelecimento),
+    // mantemos a senha atual dele e apenas o vinculamos ao novo estabelecimento.
     const identificador = cpf || celular;
     const tipo = cpf ? "cpf" as const : "telefone" as const;
     const email = emailDeIdentificador(identificador, tipo);
@@ -133,7 +133,7 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       }
     }
 
-    // Vincula o usuário ao depósito escolhido (pode pertencer a vários)
+    // Vincula o usuário ao estabelecimento escolhido (pode pertencer a vários)
     if (userId) {
       const { error: linkError } = await supabaseAdmin.from('clientes').update({ portal_usuario_id: userId }).eq('id', clienteCriado.id).eq('deposito_id', dep.id);
       if (linkError) throw new Error('Seu cadastro foi salvo, mas não foi possível vincular o acesso. Tente entrar novamente.');

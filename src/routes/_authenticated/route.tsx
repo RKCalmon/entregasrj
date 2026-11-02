@@ -197,7 +197,7 @@ function DepositoBadge() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56 bg-popover z-50">
-        <DropdownMenuLabel>Trocar depósito</DropdownMenuLabel>
+        <DropdownMenuLabel>Trocar estabelecimento</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {depositos.map((d) => (
           <DropdownMenuItem key={d.id} onClick={() => escolher(d.id)} className="gap-2">

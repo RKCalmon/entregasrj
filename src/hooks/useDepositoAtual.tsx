@@ -33,7 +33,7 @@ export function useDepositoAtual() {
     enabled: !!user?.id,
     staleTime: 30_000,
     queryFn: async () => {
-      // Cliente em mais de um depósito: garante o vínculo de cada cadastro dele
+      // Cliente em mais de um estabelecimento: garante o vínculo de cada cadastro dele
       // antes de listar, para que a lista venha completa já na primeira entrada.
       try {
         await sincronizar({});
@@ -51,7 +51,7 @@ export function useDepositoAtual() {
 
       if (!lista.length) return lista;
 
-      // Nome fantasia + logomarca + endereço vêm da configuração da empresa de cada depósito
+      // Nome fantasia + logomarca + endereço vêm da configuração da empresa de cada estabelecimento
       const { data: configs } = await supabase
         .from("empresa_config")
         .select("deposito_id, nome_fantasia, logo_url, cep, logradouro, numero, bairro, cidade, uf")
@@ -81,7 +81,7 @@ export function useDepositoAtual() {
   const persistidoRef = useRef<string | null>(null);
 
   /**
-   * Persiste o depósito ativo no perfil — é ele que o RLS usa para isolar os dados.
+   * Persiste o estabelecimento ativo no perfil — é ele que o RLS usa para isolar os dados.
    * Depois de gravar, revalida as consultas para que os dados apareçam
    * imediatamente, sem precisar atualizar a página.
    */
@@ -96,8 +96,8 @@ export function useDepositoAtual() {
   useEffect(() => {
     if (!depositos.length) return;
     const valido = selecionado && depositos.some((d) => d.id === selecionado);
-    // Só escolhe automaticamente quando o usuário pertence a um único depósito.
-    // O entregador não fica vinculado a um depósito: só escolhe ao fazer pedido.
+    // Só escolhe automaticamente quando o usuário pertence a um único estabelecimento.
+    // O entregador não fica vinculado a um estabelecimento: só escolhe ao fazer pedido.
     if (!valido && depositos.length === 1) {
       const first = depositos[0].id;
       setSelecionadoGlobal(first);

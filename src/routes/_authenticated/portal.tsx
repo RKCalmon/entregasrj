@@ -108,7 +108,7 @@ function PortalLayout() {
               {depositos.length > 1 && (
                 <div className="mt-4 border-t pt-3">
                   <p className="px-3 pb-2 text-xs font-medium text-muted-foreground">
-                    Trocar de depósito
+                    Trocar de estabelecimento
                   </p>
                   {depositos.map((d) => (
                     <button

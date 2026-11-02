@@ -3,7 +3,7 @@ import { appMessage } from "@/components/AppMessage";
 import { MENSAGEM_ENTREGAS_PAUSADAS } from "@/lib/disponibilidade-entregas";
 
 /**
- * Depósitos cujo aviso de "entregas pausadas" já foi mostrado nesta sessão do app.
+ * Estabelecimentos cujo aviso de "entregas pausadas" já foi mostrado nesta sessão do app.
  * Fica fora do componente para que trocar de tela (ex.: "Ok" volta ao início)
  * não mostre a mesma janela outra vez; volta a avisar só depois que as entregas reabrirem.
  */

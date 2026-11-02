@@ -29,9 +29,9 @@ import { appMessage } from "@/components/AppMessage";
 export const Route = createFileRoute("/_authenticated/entregas")({
   head: () => ({ meta: [
     { title: "Entregas — Entregas.net.br" },
-    { name: "description", content: "Gerencie pedidos e a disponibilidade de entregas do depósito." },
+    { name: "description", content: "Gerencie pedidos e a disponibilidade de entregas do estabelecimento." },
     { property: "og:title", content: "Entregas — Entregas.net.br" },
-    { property: "og:description", content: "Gerencie pedidos e a disponibilidade de entregas do depósito." },
+    { property: "og:description", content: "Gerencie pedidos e a disponibilidade de entregas do estabelecimento." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),

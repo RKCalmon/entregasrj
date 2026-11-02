@@ -54,9 +54,9 @@ import {
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   head: () => ({ meta: [
     { title: "Configurações — Entregas.net.br" },
-    { name: "description", content: "Dados e configurações do depósito no Entregas.net.br." },
+    { name: "description", content: "Dados e configurações do estabelecimento no Entregas.net.br." },
     { property: "og:title", content: "Configurações — Entregas.net.br" },
-    { property: "og:description", content: "Gerencie dados e configurações do seu depósito." },
+    { property: "og:description", content: "Gerencie dados e configurações do seu estabelecimento." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   component: ConfiguracoesPage,
@@ -241,7 +241,7 @@ function ConfiguracoesPage() {
               </div>
               <div className="space-y-2">
                 <Label>Slogan (subtítulo da tela de login)</Label>
-                <Input value={slogan} onChange={(e) => setSlogan(e.target.value)} placeholder="Depósito de Bebidas & Lanchonete" />
+                <Input value={slogan} onChange={(e) => setSlogan(e.target.value)} placeholder="Estabelecimento de Bebidas & Lanchonete" />
                 <p className="text-xs text-muted-foreground">Aparece abaixo do nome na tela inicial de acesso.</p>
               </div>
             </CardContent>
@@ -264,7 +264,7 @@ function ConfiguracoesPage() {
               <Label>Mensagem enviada quando o cliente clica em "Fale conosco" no portal</Label>
               <Textarea rows={3} value={mensagemFaleConosco} onChange={(e) => setMensagemFaleConosco(e.target.value)} placeholder="Olá {nome}, estou precisando de ajuda, favor me retornar assim que possível" />
               <p className="text-xs text-muted-foreground">
-                Use <code className="px-1 rounded bg-muted">{"{nome}"}</code> para inserir automaticamente o nome fantasia do depósito.
+                Use <code className="px-1 rounded bg-muted">{"{nome}"}</code> para inserir automaticamente o nome fantasia do estabelecimento.
               </p>
             </CardContent>
           </Card>
@@ -359,7 +359,7 @@ function DepositosTab() {
 
   const criarMut = useMutation({
     mutationFn: async () => {
-      if (nome.trim().length < 2) throw new Error("Informe o nome do depósito.");
+      if (nome.trim().length < 2) throw new Error("Informe o nome do estabelecimento.");
       const s = (slug || nome)
         .toLowerCase()
         .normalize("NFD")
@@ -381,18 +381,18 @@ function DepositosTab() {
     },
     onSuccess: () => {
       toast.success(
-        dirNome ? "Depósito criado. Senha inicial do Diretor: 123456" : "Depósito criado.",
+        dirNome ? "Estabelecimento criado. Senha inicial do Diretor: 123456" : "Estabelecimento criado.",
       );
       setNome(""); setSlug(""); setDirNome(""); setDirCpf("");
       qc.invalidateQueries({ queryKey: ["admin_depositos"] });
       qc.invalidateQueries({ queryKey: ["meus_depositos"] });
     },
-    onError: (e: any) => toast.error(e?.message ?? "Erro ao criar depósito"),
+    onError: (e: any) => toast.error(e?.message ?? "Erro ao criar estabelecimento"),
   });
 
   const editarMut = useMutation({
     mutationFn: async () => {
-      if (editNome.trim().length < 2) throw new Error("Informe o nome do depósito.");
+      if (editNome.trim().length < 2) throw new Error("Informe o nome do estabelecimento.");
       if (editSlug.trim().length < 2) throw new Error("Informe o slug.");
       return editar({
         data: {
@@ -403,18 +403,18 @@ function DepositosTab() {
       });
     },
     onSuccess: () => {
-      toast.success("Depósito atualizado.");
+      toast.success("Estabelecimento atualizado.");
       setEditingDep(null);
       qc.invalidateQueries({ queryKey: ["admin_depositos"] });
       qc.invalidateQueries({ queryKey: ["meus_depositos"] });
     },
-    onError: (e: any) => toast.error(e?.message ?? "Erro ao editar depósito"),
+    onError: (e: any) => toast.error(e?.message ?? "Erro ao editar estabelecimento"),
   });
 
   const excluirMut = useMutation({
     mutationFn: (id: string) => excluir({ data: { id } }),
     onSuccess: () => {
-      toast.success("Depósito e todos os dados vinculados foram excluídos.");
+      toast.success("Estabelecimento e todos os dados vinculados foram excluídos.");
       setDeletingId(null);
       qc.invalidateQueries();
     },
@@ -439,10 +439,10 @@ function DepositosTab() {
   return (
     <>
       <Card>
-        <CardHeader><CardTitle>Novo depósito</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Novo estabelecimento</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="space-y-2"><Label>Nome do depósito</Label><Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Depósito 20" /></div>
+            <div className="space-y-2"><Label>Nome do estabelecimento</Label><Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Estabelecimento 20" /></div>
             <div className="space-y-2"><Label>Slug (URL pública)</Label><Input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="deposito-20" /></div>
           </div>
           <div className="pt-2 border-t space-y-3">
@@ -456,19 +456,19 @@ function DepositosTab() {
           </div>
           <div className="flex justify-end">
             <Button onClick={() => criarMut.mutate()} disabled={criarMut.isPending}>
-              {criarMut.isPending ? "Criando..." : "Criar depósito"}
+              {criarMut.isPending ? "Criando..." : "Criar estabelecimento"}
             </Button>
           </div>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Depósitos cadastrados</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Estabelecimentos cadastrados</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           {isLoading ? (
             <p className="text-sm text-muted-foreground">Carregando...</p>
           ) : depositos.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nenhum depósito cadastrado.</p>
+            <p className="text-sm text-muted-foreground">Nenhum estabelecimento cadastrado.</p>
           ) : (
             depositos.map((d: any) => {
               const configuredName = d.nome;
@@ -486,10 +486,10 @@ function DepositosTab() {
                         onCheckedChange={(v) => statusMut.mutate({ id: d.id, ativo: v })}
                       />
                     </div>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Editar ${configuredName}`} title="Editar depósito" onClick={() => startEdit(d)}>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Editar ${configuredName}`} title="Editar estabelecimento" onClick={() => startEdit(d)}>
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" aria-label={`Excluir ${configuredName}`} title="Excluir depósito" onClick={() => setDeletingId(d.id)}>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" aria-label={`Excluir ${configuredName}`} title="Excluir estabelecimento" onClick={() => setDeletingId(d.id)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
@@ -502,10 +502,10 @@ function DepositosTab() {
 
       <Dialog open={!!editingDep} onOpenChange={(o) => !o && setEditingDep(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Editar Depósito</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Editar Estabelecimento</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>Nome do depósito (Sistema)</Label>
+              <Label>Nome do estabelecimento (Sistema)</Label>
               <Input value={editNome} onChange={(e) => setEditNome(e.target.value)} />
             </div>
             <div className="space-y-2">
@@ -525,9 +525,9 @@ function DepositosTab() {
       <AlertDialog open={!!deletingId} onOpenChange={(o) => !o && setDeletingId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir depósito?</AlertDialogTitle>
+            <AlertDialogTitle>Excluir estabelecimento?</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta ação não pode ser desfeita. Todos os clientes, produtos, equipe, vendas e demais dados deste depósito serão excluídos permanentemente.
+              Esta ação não pode ser desfeita. Todos os clientes, produtos, equipe, vendas e demais dados deste estabelecimento serão excluídos permanentemente.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

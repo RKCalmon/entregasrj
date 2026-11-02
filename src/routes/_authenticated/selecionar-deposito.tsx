@@ -40,7 +40,7 @@ function SelecionarDeposito() {
       ? "/portal"
       : "/";
 
-  // Endereço do cliente (para medir a distância até cada depósito)
+  // Endereço do cliente (para medir a distância até cada estabelecimento)
   const { data: cliente } = useQuery({
     queryKey: ["cliente-endereco-selecao", cpf, celular],
     enabled: !!cpf || !!celular,
@@ -67,14 +67,14 @@ function SelecionarDeposito() {
       }
     : null;
 
-  // Só clientes têm distância; a equipe entra direto no depósito.
+  // Só clientes têm distância; a equipe entra direto no estabelecimento.
   // Sem endereço cadastrado, o próprio navegador do cliente fornece a localização.
   const { distancias, carregando: carregandoDist } = useDistanciasDepositos(
     cliente !== undefined ? (depositos as any) : [],
     enderecoCliente,
   );
 
-  // Disponibilidade de entregas de cada depósito (caixa aberto + flag do depósito).
+  // Disponibilidade de entregas de cada estabelecimento (caixa aberto + flag do estabelecimento).
   const chavesDepositos = depositos.map((d) => d.id).sort().join(",");
   const { data: disponibilidade } = useQuery({
     queryKey: ["disponibilidade-entregas-lista", chavesDepositos],
@@ -95,7 +95,7 @@ function SelecionarDeposito() {
     },
   });
 
-  // Lista ordenada do depósito mais próximo para o mais distante.
+  // Lista ordenada do estabelecimento mais próximo para o mais distante.
   const depositosOrdenados = useMemo(
     () =>
       [...depositos].sort(
@@ -142,11 +142,11 @@ function SelecionarDeposito() {
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground">Carregando depósitos...</p>
+        <p className="text-sm text-muted-foreground">Carregando estabelecimentos...</p>
       ) : depositos.length === 0 ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            Nenhum depósito vinculado ao seu usuário. Fale com o Master do sistema.
+            Nenhum estabelecimento vinculado ao seu usuário. Fale com o Master do sistema.
           </CardContent>
         </Card>
       ) : (
@@ -155,7 +155,7 @@ function SelecionarDeposito() {
             <Button
               key={d.id}
               variant="outline"
-              aria-label={`Selecionar depósito ${d.nome}`}
+              aria-label={`Selecionar estabelecimento ${d.nome}`}
               onClick={() => escolher(d.id)}
               className="h-auto min-h-24 w-full justify-start whitespace-normal p-5 text-left bg-card/80"
             >
@@ -163,7 +163,7 @@ function SelecionarDeposito() {
                   {d.logo_url ? (
                     <img
                       src={d.logo_url}
-                      alt={`Logomarca do depósito ${d.nome}`}
+                      alt={`Logomarca do estabelecimento ${d.nome}`}
                       className="h-12 w-12 rounded-md object-contain bg-foreground border border-border"
                     />
                   ) : (

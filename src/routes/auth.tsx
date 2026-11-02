@@ -27,7 +27,7 @@ export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { title: "Entregas.net.br" },
-      { name: "description", content: "Acesse o sistema de gestão do depósito de bebidas e lanchonete." },
+      { name: "description", content: "Acesse o sistema de gestão de Entregas de bebidas e lanchonete." },
       { property: 'og:title', content: 'Entregas.net.br — Acesso' },
       { property: 'og:description', content: 'Entre com seu CPF ou telefone para acessar pedidos e entregas.' },
       { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary' },
@@ -65,7 +65,7 @@ function AuthPage() {
   const dadosPublicos = useServerFn(listarPortalPedidoDados);
   const depListRef = useRef<HTMLDivElement>(null);
 
-  // Slug do depósito informado no link (?d=slug) — o cadastro vai para ele
+  // Slug do estabelecimento informado no link (?d=slug) — o cadastro vai para ele
   useEffect(() => {
     if (typeof window === "undefined") return;
     const s = new URLSearchParams(window.location.search).get("d") ?? "";
@@ -89,7 +89,7 @@ function AuthPage() {
   }, []);
 
 
-  // Nome / logomarca / slogan do depósito informado no link (?d=slug)
+  // Nome / logomarca / slogan do estabelecimento informado no link (?d=slug)
   useEffect(() => {
     const slug =
       typeof window !== "undefined"
@@ -167,9 +167,9 @@ function AuthPage() {
       return appMessage.error("Informe um celular (DDD + número) para o seu acesso.");
     }
     if (!linkSlug && depositos.length > 1 && !depSlug) {
-      // Mantém o cadastro aberto com os dados digitados e leva o cliente até a lista de depósitos.
+      // Mantém o cadastro aberto com os dados digitados e leva o cliente até a lista de estabelecimentos.
       depListRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      return appMessage.error("Selecione o depósito onde deseja se cadastrar.");
+      return appMessage.error("Selecione o estabelecimento onde deseja se cadastrar.");
     }
     setSavingCad(true);
     try {
@@ -211,7 +211,7 @@ function AuthPage() {
     complemento: cad.complemento, bairro: cad.bairro, cidade: cad.cidade, uf: cad.uf,
   };
 
-  // Distância do cliente até cada depósito: usa o endereço digitado no
+  // Distância do cliente até cada estabelecimento: usa o endereço digitado no
   // cadastro; enquanto ele não preenche, usa a localização atual do navegador.
   const enderecoCadastro =
     cad.logradouro || cad.cep
@@ -308,17 +308,17 @@ function AuthPage() {
           <div className="space-y-4">
             {linkSlug ? (
               <div className="space-y-2">
-                <Label>Depósito</Label>
+                <Label>Estabelecimento</Label>
                 <div className="rounded-md border bg-muted/40 px-3 py-2 text-sm">
                   {depositos.find((d) => d.slug === linkSlug)?.nome ?? marca?.nome ?? linkSlug}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Você está se cadastrando pelo link deste depósito.
+                  Você está se cadastrando pelo link deste estabelecimento.
                 </p>
               </div>
             ) : depositos.length > 1 ? (
               <div className="space-y-2" ref={depListRef}>
-                <Label>Depósito *</Label>
+                <Label>Estabelecimento *</Label>
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                   {depositosOrdenados.map((d) => (
                     <button
@@ -334,7 +334,7 @@ function AuthPage() {
                       {d.logo_url ? (
                         <img
                           src={d.logo_url}
-                          alt={`Logomarca do depósito ${d.nome}`}
+                          alt={`Logomarca do estabelecimento ${d.nome}`}
                           className="h-9 w-9 rounded object-contain border border-border"
                         />
                       ) : null}
@@ -353,7 +353,7 @@ function AuthPage() {
                   ))}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Depósitos ordenados do mais próximo para o mais distante.
+                  Estabelecimentos ordenados do mais próximo para o mais distante.
                 </p>
               </div>
             ) : null}
@@ -450,7 +450,7 @@ function AuthPage() {
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
             Este celular está cadastrado em mais de um nome. Escolha o seu para continuar e,
-            em seguida, o depósito que você deseja acessar.
+            em seguida, o estabelecimento que você deseja acessar.
           </p>
           <div className="space-y-2">
             {candidatos.map((c) => (

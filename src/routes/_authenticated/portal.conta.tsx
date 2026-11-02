@@ -58,7 +58,7 @@ function MinhaConta() {
   const linhasRev = [...linhas].reverse();
 
   if (isLoading) return <p className="text-sm text-muted-foreground">Carregando...</p>;
-  if (!data?.autorizado) return <div className="space-y-4"><BackToPortal /><p className="text-sm text-muted-foreground">Conta corrente não autorizada neste depósito.</p></div>;
+  if (!data?.autorizado) return <div className="space-y-4"><BackToPortal /><p className="text-sm text-muted-foreground">Conta corrente não autorizada neste estabelecimento.</p></div>;
 
   return (
     <div className="space-y-4">

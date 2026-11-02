@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { exigirMaster, SENHA_INICIAL_DIRETOR } from "@/lib/depositos.server";
 
-/** Lista todos os depósitos (somente Master). */
+/** Lista todos os estabelecimentos (somente Master). */
 export const listarDepositos = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -28,7 +28,7 @@ export const listarDepositos = createServerFn({ method: "GET" })
     }));
   });
 
-/** Cria um depósito e, opcionalmente, o Diretor inicial (senha 123456). */
+/** Cria um estabelecimento e, opcionalmente, o Diretor inicial (senha 123456). */
 export const criarDeposito = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
@@ -52,7 +52,7 @@ export const criarDeposito = createServerFn({ method: "POST" })
       .select("id")
       .eq("slug", data.slug)
       .maybeSingle();
-    if (dup) throw new Error("Já existe um depósito com esse slug.");
+    if (dup) throw new Error("Já existe um estabelecimento com esse slug.");
 
     const { data: novo, error } = await supabaseAdmin
       .from("depositos")
@@ -60,15 +60,15 @@ export const criarDeposito = createServerFn({ method: "POST" })
       .select("id")
       .single();
     if (error) throw new Error(error.message);
-    if (!novo?.id) throw new Error("Não foi possível identificar o depósito criado.");
+    if (!novo?.id) throw new Error("Não foi possível identificar o estabelecimento criado.");
     const depositoId = novo.id as string;
 
-    // Config inicial da empresa para o novo depósito
+    // Config inicial da empresa para o novo estabelecimento
     await supabaseAdmin
       .from("empresa_config")
       .insert({ deposito_id: depositoId, nome_fantasia: data.nome } as any);
 
-    // Vincula o Master ao novo depósito
+    // Vincula o Master ao novo estabelecimento
     await supabaseAdmin
       .from("usuario_depositos")
       .upsert({ user_id: context.userId, deposito_id: depositoId } as any);
@@ -115,7 +115,7 @@ export const criarDeposito = createServerFn({ method: "POST" })
     return { id: depositoId, diretorUserId };
   });
 
-/** Edita um depósito (somente Master). */
+/** Edita um estabelecimento (somente Master). */
 export const editarDeposito = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
@@ -135,7 +135,7 @@ export const editarDeposito = createServerFn({ method: "POST" })
       .eq("slug", data.slug)
       .neq("id", data.id)
       .maybeSingle();
-    if (dup) throw new Error("Já existe um depósito com esse slug.");
+    if (dup) throw new Error("Já existe um estabelecimento com esse slug.");
 
     const { error } = await supabaseAdmin
       .from("depositos")
@@ -149,7 +149,7 @@ export const editarDeposito = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Exclui um depósito (somente Master). */
+/** Exclui um estabelecimento (somente Master). */
 export const excluirDeposito = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ id: z.string().uuid() }))
@@ -157,16 +157,16 @@ export const excluirDeposito = createServerFn({ method: "POST" })
     await exigirMaster(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { count } = await supabaseAdmin.from("depositos").select("id", { count: "exact", head: true });
-    if ((count ?? 0) <= 1) throw new Error("Não é possível excluir o único depósito do sistema.");
+    if ((count ?? 0) <= 1) throw new Error("Não é possível excluir o único estabelecimento do sistema.");
     const { error } = await supabaseAdmin
       .from("depositos")
       .delete()
       .eq("id", data.id);
-    if (error) throw new Error("Não foi possível excluir o depósito.");
+    if (error) throw new Error("Não foi possível excluir o estabelecimento.");
     return { ok: true };
   });
 
-/** Ativa/desativa um depósito. */
+/** Ativa/desativa um estabelecimento. */
 export const alterarStatusDeposito = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ id: z.string().uuid(), ativo: z.boolean() }))
@@ -182,9 +182,9 @@ export const alterarStatusDeposito = createServerFn({ method: "POST" })
   });
 
 /**
- * Vincula o usuário a todos os depósitos onde ele aparece como cliente — pelo
+ * Vincula o usuário a todos os estabelecimentos onde ele aparece como cliente — pelo
  * mesmo CPF ou pelo mesmo celular/WhatsApp de um cadastro dele — e devolve os
- * ids. Assim quem é cliente em mais de um depósito vê a lista completa ao entrar,
+ * ids. Assim quem é cliente em mais de um estabelecimento vê a lista completa ao entrar,
  * sem precisar se cadastrar de novo em cada unidade.
  */
 export const sincronizarDepositosCliente = createServerFn({ method: "POST" })
@@ -223,8 +223,8 @@ export const sincronizarDepositosCliente = createServerFn({ method: "POST" })
 
     const ids = new Set<string>((porCpf ?? []).map((r: any) => String(r.deposito_id)));
 
-    // Um mesmo cliente pode usar celulares diferentes em depósitos diferentes:
-    // reunimos os números dos cadastros dele e procuramos os demais depósitos.
+    // Um mesmo cliente pode usar celulares diferentes em estabelecimentos diferentes:
+    // reunimos os números dos cadastros dele e procuramos os demais estabelecimentos.
     const celulares = new Set<string>();
     for (const r of porCpf ?? []) {
       for (const valor of [r.telefone, r.whatsapp]) {

@@ -142,7 +142,7 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
     </section>}
     {equipe.isLoading && <p>Carregando entregas...</p>}
     {equipe.error && <p role="alert" className="text-destructive">Não foi possível carregar as entregas da equipe.</p>}
-    {!equipe.isLoading && !equipe.error && entregadoresEquipe.length === 0 && <div className="py-12 text-center text-muted-foreground"><Truck className="h-10 w-10 mx-auto mb-3" /><p>Nenhuma entrega realizada neste depósito.</p></div>}
+    {!equipe.isLoading && !equipe.error && entregadoresEquipe.length === 0 && <div className="py-12 text-center text-muted-foreground"><Truck className="h-10 w-10 mx-auto mb-3" /><p>Nenhuma entrega realizada neste estabelecimento.</p></div>}
     {entregadoresEquipe.map(g => (
       <section key={g.nome} className="space-y-3 rounded-lg border bg-card p-4">
         <h2 className="text-lg font-bold flex items-center gap-2"><Navigation className="h-5 w-5 text-primary" />{g.nome}</h2>
@@ -182,7 +182,7 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
     </Tabs>
     {carregando && <p>Carregando entregas...</p>}
     {erroLista && <p role="alert" className="text-destructive">Não foi possível carregar suas entregas.</p>}
-    {!carregando && !erroLista && entregasVisiveis.length === 0 && <div className="py-12 text-center text-muted-foreground"><Truck className="h-10 w-10 mx-auto mb-3" /><p>{vendoHistorico ? "Nenhuma entrega realizada neste depósito." : "Nenhuma entrega em andamento neste depósito."}</p></div>}
+    {!carregando && !erroLista && entregasVisiveis.length === 0 && <div className="py-12 text-center text-muted-foreground"><Truck className="h-10 w-10 mx-auto mb-3" /><p>{vendoHistorico ? "Nenhuma entrega realizada neste estabelecimento." : "Nenhuma entrega em andamento neste estabelecimento."}</p></div>}
     {vendoHistorico ? diasHistorico.map(dia => (
       <section key={dia.dataLabel} className="space-y-3">
         <h2 className="text-sm font-bold uppercase tracking-wide text-primary border-b border-border pb-2">{dia.dataLabel}</h2>

@@ -55,7 +55,7 @@ export function NfceTab({ depositoId, empresa }: { depositoId: string | null; em
       <Card>
         <CardHeader>
           <CardTitle>Emissão de NFC-e</CardTitle>
-          <CardDescription>Módulo opcional. Quando ativado, aparece o botão "Emitir NFC-e" nas vendas finalizadas deste depósito.</CardDescription>
+          <CardDescription>Módulo opcional. Quando ativado, aparece o botão "Emitir NFC-e" nas vendas finalizadas deste estabelecimento.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center gap-3">
