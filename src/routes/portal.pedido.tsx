@@ -138,10 +138,12 @@ const emptyCadastro = {
   ponto_referencia: "", ...emptyEndereco,
 };
 
-function FazerPedido() {
+export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
-  const { d: slugDeposito } = Route.useSearch();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // Depósito pela rota do link público (/pedidos/$slug) ou pela busca (?d=slug).
+  const slugDeposito = slugRota ?? null;
   const carregarDados = useServerFn(listarPortalPedidoDados);
   const resolver = useServerFn(resolverLoginIdentificador);
   const cadastrar = useServerFn(cadastrarClientePublico);
