@@ -947,7 +947,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
               <button
                 key={d.id}
                 type="button"
-                onClick={() => navigate({ to: "/portal/pedido", search: { d: d.slug } })}
+                onClick={() => escolherDeposito(d.slug)}
                 className="flex items-center gap-3 rounded-lg border bg-card p-3 text-left hover:border-primary transition-colors"
               >
                 {d.logo_url ? (
