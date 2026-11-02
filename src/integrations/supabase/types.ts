@@ -2202,6 +2202,10 @@ export type Database = {
         Args: { _deposito_id: string; _user_id: string }
         Returns: boolean
       }
+      produtos_importar: {
+        Args: { _deposito_id: string; _itens: Json }
+        Returns: Json
+      }
       rastreio_publico: { Args: { _token: string }; Returns: Json }
       rastreio_topico_ativo: { Args: { _topico: string }; Returns: boolean }
       registrar_auditoria: {
