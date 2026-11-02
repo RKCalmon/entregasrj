@@ -479,7 +479,7 @@ function FazerPedido() {
 
   // Envia o pedido para pedidos_app + notificacoes (requer usuário autenticado)
   async function enviarPedidoAutenticado(endereco: EnderecoEntrega, convidadoForcado?: { celular: string; cliente: any } | null) {
-    const conv = convidadoForcado ?? (!user ? convidado : null);
+    const conv = convidadoForcado ?? convidado;
     const disponibilidade = await conferirDisponibilidade();
     if (!podeReceberEntregas(disponibilidade.data === true)) throw new Error(MENSAGEM_ENTREGAS_PAUSADAS);
     if (Object.keys(cart).length === 0) throw new Error("Seu carrinho está vazio.");
