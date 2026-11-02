@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 // Conteúdo compartilhado da tela "Minhas entregas" do entregador.
 // Usado pela rota da equipe (/minhas-entregas) e pelo app do cliente
 // (/portal/entregas), para que o entregador acompanhe as entregas de
@@ -18,7 +19,6 @@ import { appMessage } from "@/components/AppMessage";
 import { BackToPortal } from "@/components/BackToPortal";
 import { Truck, MapPin, Navigation, CheckCircle2, History } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { trackingUrl } from "@/lib/tracking.shared";
 import { enderecoNavegacao, linkNavegacao, type DestinoEntrega } from "@/lib/navegacao-entrega";
 
 type Props = {
@@ -134,7 +134,7 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
       <ul className="space-y-2">
         {(emRota.data ?? []).map(e => <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
           {e.token
-            ? <a href={trackingUrl(e.token, typeof window !== "undefined" ? window.location.origin : undefined, "/minhas-entregas")} target="_blank" rel="noopener noreferrer" className="font-bold text-primary underline flex items-center gap-1"><MapPin className="h-4 w-4" />{e.entregador}</a>
+            ? <Link to="/rastrear/$token" params={{ token: e.token }} search={{ retorno: "/minhas-entregas" }} className="font-bold text-primary underline flex items-center gap-1"><MapPin className="h-4 w-4" />{e.entregador}</Link>
             : <span className="font-bold">{e.entregador} <span className="font-normal text-muted-foreground">(localização indisponível)</span></span>}
           <span>Pedido #{e.numero} — {e.destinatario}</span>
         </li>)}
