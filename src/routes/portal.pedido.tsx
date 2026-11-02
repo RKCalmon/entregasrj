@@ -715,10 +715,10 @@ function FazerPedido() {
     }
   }
 
-  function onClickFazerPedido() {
-    if (!validarAntesDeEnviar()) return;
-    if (user) { abrirConfirmacaoEndereco(); return; }
-    // anônimo: abrir fluxo de identificação
+  // Pedido pelo link: o telefone é informado ao abrir o carrinho, antes da forma de pagamento.
+  const linkSemTelefone = !user && !!depositoAtual?.slug && !convidado;
+
+  function abrirIdentificacao() {
     setIdentStep("phone");
     setIdentTelefone("");
     setIdentSenha("");
@@ -726,6 +726,17 @@ function FazerPedido() {
     setCad({ ...emptyCadastro });
     setConvidadoOpcoes([]);
     setIdentOpen(true);
+  }
+
+  function abrirCarrinho() {
+    setView({ kind: "carrinho" });
+    if (linkSemTelefone) abrirIdentificacao();
+  }
+
+  function onClickFazerPedido() {
+    if (!validarAntesDeEnviar()) return;
+    if (!user && !convidado) { abrirIdentificacao(); return; }
+    abrirConfirmacaoEndereco();
   }
 
   async function onSubmitTelefone() {
@@ -782,7 +793,8 @@ function FazerPedido() {
     }
     setConvidado({ celular, cliente });
     setIdentOpen(false);
-    abrirConfirmacaoEndereco();
+    // Telefone confirmado: segue no carrinho para escolher a forma de pagamento.
+    if (view.kind !== "carrinho") setView({ kind: "carrinho" });
   }
 
   async function onSubmitLogin() {
@@ -828,8 +840,8 @@ function FazerPedido() {
           deposito_slug: depositoAtual?.slug ?? undefined,
         },
       });
-      // Pedido pelo link: após o cadastro o pedido segue direto para o depósito,
-      // com o endereço informado no cadastro.
+      // Pedido pelo link: o cadastro acontece antes da forma de pagamento;
+      // após cadastrar, o cliente volta ao carrinho para escolhê-la e confirmar o endereço.
       if (depositoAtual?.slug) {
         const celular = onlyDigits(cad.telefone).length >= 10 ? onlyDigits(cad.telefone) : onlyDigits(cad.whatsapp);
         const ident = await identificarCelular({ data: { slug: depositoAtual.slug, celular } });
@@ -837,16 +849,8 @@ function FazerPedido() {
         if (!novo) throw new Error("Cadastro feito, mas não foi possível localizar. Tente novamente.");
         setConvidado({ celular, cliente: novo });
         toast.success("Cadastro realizado!");
-        if (novo.logradouro) {
-          setIdentOpen(false);
-          enviarMut.mutate({ endereco: {
-            cep: novo.cep, logradouro: novo.logradouro, numero: novo.numero, complemento: novo.complemento,
-            bairro: novo.bairro, cidade: novo.cidade, uf: novo.uf, ponto_referencia: novo.ponto_referencia,
-          }, convidado: { celular, cliente: novo } });
-        } else {
-          setIdentOpen(false);
-          abrirConfirmacaoEndereco();
-        }
+        setIdentOpen(false);
+        if (view.kind !== "carrinho") setView({ kind: "carrinho" });
         return;
       }
       // login automático com senha padrão
@@ -891,7 +895,7 @@ function FazerPedido() {
       <Button
         variant={totalItens > 0 ? "default" : "outline"}
         className="w-full h-20 text-base font-semibold"
-        onClick={() => setView({ kind: "carrinho" })}
+        onClick={abrirCarrinho}
       >
         <ShoppingCart className="h-4 w-4 mr-2" />
         Carrinho
@@ -1006,7 +1010,7 @@ function FazerPedido() {
             <div className="mt-4">
               <h1 className="text-xl font-bold text-center">Fazer pedido</h1>
               <div className="flex justify-center mt-1">
-                <Button size="sm" variant="ghost" className="text-lg" onClick={() => setView({ kind: "carrinho" })}>
+                <Button size="sm" variant="ghost" className="text-lg" onClick={abrirCarrinho}>
                   <ShoppingCart className="mr-1.5" style={{ width: 22, height: 22 }} /> ver carrinho
                   {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
                 </Button>
