@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [ ] Concluir ferramentas para o instalador Android: Flutter 3.41.9/Dart 3.11.5 e Java 17 instalados e versões conferidas. SDK Android 37 tentou instalar, mas o ambiente recusou a preparação de ferramentas com `cannot set 32-bit personality: Invalid argument`; precisa de ambiente Android compatível. Nenhum APK gerado; permanece pendente google-services.json do aplicativo Android correspondente ao Firebase conectado.
 - [ ] Preparar instalador Android do Traccar compatível: requisitos oficiais verificados; bloqueado pelo google-services.json de um aplicativo Android do Firebase entregas-a310e com pacote br.net.entregas.rastreador. O conector fornece envio FCM, não o arquivo Android. Após recebê-lo, compilar, assinar e validar no aparelho antes de disponibilizar; nenhum APK foi gerado.
 - [ ] Restaurar comandos Traccar: chamada autenticada na conta real reproduziu Firebase 403 PERMISSION_DENIED / SENDER_ID_MISMATCH. Comandos continuam conectados aos botões; bloqueio exige Firebase correspondente ao aplicativo instalado ou aplicativo preparado com o Firebase conectado. Não reintroduzir avisos manuais.
 - [x] Corrigir filtro que excluía status Pendente (pedido 152): envio imediato e três funções da fila incluem o status inicial. 18 testes passaram e teste transacional confirmou inclusão/parada sem alterar dados reais; recebimento no celular depende de publicação e validação.
