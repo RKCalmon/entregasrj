@@ -17,6 +17,9 @@ import { toast } from "sonner";
 import { formatCurrency } from "@/lib/validators";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { useAuth } from "@/hooks/useAuth";
+import { FileSpreadsheet, FileUp } from "lucide-react";
+import { gerarFormulario, lerPlanilha } from "@/lib/produtos-planilha";
 
 export const Route = createFileRoute("/_authenticated/produtos")({
   head: () => ({ meta: [
@@ -71,6 +74,10 @@ function ProdutosPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty });
   const [search, setSearch] = useState("");
+  const { isAdminOrManager, isMaster } = useAuth();
+  const podeImportar = isAdminOrManager || isMaster;
+  const [formOpen, setFormOpen] = useState(false);
+  const [importando, setImportando] = useState(false);
 
   const { data: produtos = [], isLoading } = useQuery({
     queryKey: ["produtos"],
@@ -260,6 +267,37 @@ function ProdutosPage() {
     qc.invalidateQueries({ queryKey: ["portal-pedido-publico"] });
   }
 
+  async function baixarFormulario(comEstoque: boolean) {
+    setFormOpen(false);
+    try {
+      const linhas = comEstoque ? produtos.filter((p) => p.ativo).map((p) => ({
+        codigo: p.codigo ?? "", descricao: p.descricao, categoria: p.categorias?.nome ?? "",
+        tags: (tagsPorProduto.get(p.id) ?? []).map((id) => tagNome.get(id) ?? "").filter(Boolean).join("; "),
+        custo: Number(p.preco_custo), venda_deposito: Number(p.preco_venda), venda_loja: Number(p.preco_loja ?? 0), estoque: Number(p.estoque_atual),
+      })) : [];
+      await gerarFormulario({
+        linhas, categorias: categorias.map((c) => c.nome), tags: tags.map((t) => t.nome),
+        nomeArquivo: comEstoque ? "produtos-estoque-atual.xlsx" : "produtos-formulario.xlsx",
+      });
+    } catch (e) { toast.error((e as Error).message || "Não foi possível gerar o formulário"); }
+  }
+
+  async function importarArquivo(file: File) {
+    if (!depositoId) return toast.error("Selecione um depósito");
+    setImportando(true);
+    try {
+      const itens = await lerPlanilha(file);
+      if (itens.length === 0) throw new Error("A planilha não tem produtos.");
+      if (!confirm(`Todos os produtos cadastrados serão substituídos pelos ${itens.length} produtos da planilha. Continuar?`)) return;
+      const { data, error } = await (supabase as any).rpc("produtos_importar", { _deposito_id: depositoId, _itens: itens });
+      if (error) throw error;
+      const r = data as { incluidos: number; atualizados: number; excluidos: number; inativados: number };
+      toast.success(`Importação concluída: ${r.incluidos + r.atualizados} produtos na lista${r.inativados ? `; ${r.inativados} antigos com vendas ficaram inativos` : ""}.`);
+      ["produtos", "produto-tags", "portal-pedido-publico"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+    } catch (e) { toast.error((e as Error).message || "Falha na importação"); }
+    finally { setImportando(false); }
+  }
+
   async function remove(p: Produto) {
     if (!confirm(`Excluir ${p.descricao}?`)) return;
     const { error } = await supabase.from("produtos").delete().eq("id", p.id);
@@ -279,8 +317,28 @@ function ProdutosPage() {
       <PageHeader
         title="Produtos"
         description="Cadastro de produtos com preço de custo, venda e controle de estoque."
-        actions={<Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Novo produto</Button>}
+        actions={<div className="flex flex-wrap gap-2">
+          <Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Novo produto</Button>
+          {podeImportar && <Button variant="outline" disabled={importando} asChild>
+            <label className="cursor-pointer"><FileUp className="h-4 w-4 mr-1" />{importando ? "Importando..." : "Importar lista"}
+              <input type="file" accept=".xlsx,.xls" className="hidden" disabled={importando}
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importarArquivo(f); }} />
+            </label>
+          </Button>}
+          <Button variant="outline" onClick={() => setFormOpen(true)}><FileSpreadsheet className="h-4 w-4 mr-1" /> Gerar Formulário</Button>
+        </div>}
       />
+
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Gerar Formulário</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">Deseja o formulário com o estoque atual ou vazio?</p>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => void baixarFormulario(false)}>Vazio</Button>
+            <Button onClick={() => void baixarFormulario(true)}>Com estoque atual</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <div className="relative mb-3 max-w-sm">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />

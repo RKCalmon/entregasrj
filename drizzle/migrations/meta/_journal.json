@@ -267,6 +267,13 @@
       "when": 1793547682164,
       "tag": "0037_avisos_entrega_status_pendente",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1793648297664,
+      "tag": "0038_produtos_importar_lista",
+      "breakpoints": true
     }
   ]
 }
