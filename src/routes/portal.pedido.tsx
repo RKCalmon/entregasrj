@@ -597,7 +597,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
       }
     },
     onSuccess: () => {
-      toast.success("Pedido enviado! O depósito foi avisado.");
+      toast.success("Pedido enviado!");
       setCart({});
       setFormaPagto("");
       setTrocoPara("");

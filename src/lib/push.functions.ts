@@ -49,7 +49,7 @@ export const notificarStatusEntrega = createServerFn({ method: "POST" })
     const entregador: any = Array.isArray((ent as any).entregador) ? (ent as any).entregador[0] : (ent as any).entregador;
     const n = venda.numero;
     const corpo: Record<string, string> = {
-      recebido: `Seu pedido #${n} foi recebido pelo depósito.`,
+      recebido: `Seu pedido #${n} foi recebido.`,
       preparando: `Seu pedido #${n} está sendo preparado.`,
       em_rota: `Seu pedido #${n} saiu para a entrega${entregador?.nome ? ` com ${entregador.nome}` : ""}.`,
       entregue: `Seu pedido #${n} foi entregue. Obrigado!`,

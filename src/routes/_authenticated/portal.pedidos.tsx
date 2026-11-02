@@ -58,7 +58,7 @@ const STATUS_KEY = "portal-status-entrega-avisados";
 
 function textoAviso(a: { numero: number; entregador: string; status: string }) {
   switch (a.status) {
-    case "recebido": return `Seu pedido #${a.numero} foi recebido pelo depósito.`;
+    case "recebido": return `Seu pedido #${a.numero} foi recebido.`;
     case "preparando": return `Seu pedido #${a.numero} está sendo preparado.`;
     case "em_rota": return `Seu pedido #${a.numero} saiu para a entrega e será entregue por ${a.entregador}.`;
     case "entregue": return `Seu pedido #${a.numero} foi entregue. Obrigado!`;
