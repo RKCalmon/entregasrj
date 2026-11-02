@@ -1247,43 +1247,56 @@ function FazerPedido() {
                   <span className="text-lg font-bold">{taxaExibida !== null ? fmt(total) : "—"}</span>
                 </div>
                 <div className="border-t pt-2 space-y-2">
-                  <div>
-                    <Label className="text-xs">Forma de pagamento *</Label>
-                    <div className="mt-1 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Forma de pagamento">
-                      {formasPagamento.map((forma) => (
-                        <Button
-                          key={forma.value}
-                          type="button"
-                          variant={formaPagto === forma.value ? "default" : "outline"}
-                          className="h-11"
-                          role="radio"
-                          aria-checked={formaPagto === forma.value}
-                          onClick={() => escolherFormaPagamento(forma.value)}
-                        >
-                          {forma.label}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                  {formaPagto === "dinheiro" && (
-                    <div>
-                      <Label className="text-xs">Troco para * (informe R$ 0,00 se não precisar)</Label>
-                      <CurrencyInput value={trocoPara} onChange={(v) => setTrocoPara(String(v))} />
-                    </div>
+                  {linkSemTelefone ? (
+                    <>
+                      <p className="text-xs text-muted-foreground text-center">
+                        Antes de escolher a forma de pagamento, informe seu celular para identificarmos você.
+                      </p>
+                      <Button className="w-full" onClick={abrirIdentificacao}>Informar meu celular</Button>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <Label className="text-xs">Forma de pagamento *</Label>
+                        <div className="mt-1 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Forma de pagamento">
+                          {formasPagamento.map((forma) => (
+                            <Button
+                              key={forma.value}
+                              type="button"
+                              variant={formaPagto === forma.value ? "default" : "outline"}
+                              className="h-11"
+                              role="radio"
+                              aria-checked={formaPagto === forma.value}
+                              onClick={() => escolherFormaPagamento(forma.value)}
+                            >
+                              {forma.label}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                      {formaPagto === "dinheiro" && (
+                        <div>
+                          <Label className="text-xs">Troco para * (informe R$ 0,00 se não precisar)</Label>
+                          <CurrencyInput value={trocoPara} onChange={(v) => setTrocoPara(String(v))} />
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
-                <Button
-                  className="w-full"
-                  onClick={onClickFazerPedido}
-                  disabled={
-                    totalItens === 0 ||
-                    enviarMut.isPending ||
-                    !formaPagto ||
-                    (formaPagto === "dinheiro" && trocoPara === "")
-                  }
-                >
-                  <Send className="h-4 w-4 mr-2" /> {enviarMut.isPending ? "Enviando..." : "Fazer o pedido"}
-                </Button>
+                {!linkSemTelefone && (
+                  <Button
+                    className="w-full"
+                    onClick={onClickFazerPedido}
+                    disabled={
+                      totalItens === 0 ||
+                      enviarMut.isPending ||
+                      !formaPagto ||
+                      (formaPagto === "dinheiro" && trocoPara === "")
+                    }
+                  >
+                    <Send className="h-4 w-4 mr-2" /> {enviarMut.isPending ? "Enviando..." : "Fazer o pedido"}
+                  </Button>
+                )}
               </CardContent>
             </Card>
           </>
