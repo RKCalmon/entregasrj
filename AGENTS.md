@@ -25,9 +25,9 @@
 
 - Realtime uses unique channels for existing published operational tables. Shared hooks invalidate on events/rejoins and poll only while disconnected. Mount useRealtimeSync once in the authenticated layout; use useRealtimeRefresh publicly. Publish added operational tables in their migration; exclude GPS/private tables.
 - Send alerts via `/push-sw.js`; resolve missing customer links from current identifiers after delivery RLS, then verify customer role and depot membership so legacy customers receive push safely.
-- GPS uses RLS/RPCs, tokens and data-free Realtime. One portal provider survives navigation/resumes on foreground; background GPS is not guaranteed. Retain active positions marked stale; revoke at completion/cancellation. Maps/Waze open externally; customers stay in-tab; staff preserve origin/allowlisted return. No credential transfer; Maps uses safe origins/origin-only referrers.
+- GPS uses RLS/RPCs, tokens and data-free Realtime. One portal provider survives navigation/resumes on foreground; background GPS is not guaranteed. Retain active positions marked stale; revoke at completion/cancellation. Maps/Waze open externally; customers and staff open the live map in-tab via router navigation so the session survives. No credential transfer; Maps uses safe origins/referrers.
 - Recheck push on entry/navigation/foreground; hide activation only after persistence, request permission by gesture, use ready registration and renew local subscriptions on owner conflicts without weakening RLS.
 - Couriers use /portal and /portal/entregas, never staff screens; alerts link there. Share the profile query. Separate read-only completed history from active actions; list both across all depots via the `entregador_minhas_entregas` RPC; couriers pick a depot only to order.
-- Customer history includes open sales; compute totals without writes; scope reads; surface errors.
+- Customer history includes open sales; totals without writes; scoped reads; surface errors.
 - Subdirectories have their own AGENTS.md; read it before changing files there.
 - Courier acceptance: assigning a courier sets `aceite` pendente (trigger); couriers answer via `entregador_responder_entrega`; staff ack via `aceite_visto`. Online = Realtime Presence per depot, no DB heartbeats (audit floods).

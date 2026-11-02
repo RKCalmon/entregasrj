@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -57,9 +57,12 @@ function RastrearEntrega() {
   useEffect(() => {
     if (!encerrado) return;
     const destino = retorno ? retornoAppUrl(de, retorno) : meusPedidosUrl(de);
-    if (destino.startsWith(`${window.location.origin}/`)) navigate({ to: retorno ?? "/portal/pedidos", replace: true });
+    if ((retorno && !de) || destino.startsWith(`${window.location.origin}/`)) navigate({ to: retorno ?? "/portal/pedidos", replace: true });
     else window.location.replace(destino);
   }, [encerrado, de, retorno, navigate]);
+  // Mesmo endereço do app: volta pela navegação interna, mantendo a sessão (inclusive na prévia).
+  const [voltarInterno, setVoltarInterno] = useState(Boolean(retorno && !de));
+  useEffect(() => { setVoltarInterno(Boolean(retorno && !de) || retornoAppUrl(de, retorno).startsWith(`${window.location.origin}/`)); }, [de, retorno]);
   const disponivel = data?.ativo && !error && !mapaFalhou && gpsDisponivel(data.status ?? "", data.atualizado_em ?? null, data.latitude ?? null, data.longitude ?? null, agora);
   const posicaoVisivel = data?.ativo && !error && !mapaFalhou && gpsPosicaoVisivel(data.status ?? "", data.atualizado_em ?? null, data.latitude ?? null, data.longitude ?? null, agora);
   const destino = data?.destino_lat != null && data.destino_lng != null ? { lat: data.destino_lat, lng: data.destino_lng } : null;
@@ -76,7 +79,7 @@ function RastrearEntrega() {
           {destino && <div className="px-5 flex gap-5 text-sm text-muted-foreground"><span>E · Entregador</span><span>D · Destino</span></div>}
           {error && <div className="px-5"><Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button></div>}
         </>}
-      <footer className="px-5 pt-5 border-t border-border"><Button asChild variant="outline" className="min-h-12 w-full sm:w-auto"><a href={retornoAppUrl(de, retorno)}>Voltar ao App Entregas.net.br</a></Button></footer>
+      <footer className="px-5 pt-5 border-t border-border"><Button asChild variant="outline" className="min-h-12 w-full sm:w-auto">{voltarInterno ? <Link to={retorno ?? "/"} replace>Voltar ao App Entregas.net.br</Link> : <a href={retornoAppUrl(de, retorno)}>Voltar ao App Entregas.net.br</a>}</Button></footer>
     </main>
   </div>;
 }
