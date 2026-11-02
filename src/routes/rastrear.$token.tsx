@@ -57,12 +57,12 @@ function RastrearEntrega() {
   useEffect(() => {
     if (!encerrado) return;
     const destino = retorno ? retornoAppUrl(de, retorno) : meusPedidosUrl(de);
-    if (!de || destino.startsWith(`${window.location.origin}/`)) navigate({ to: retorno ?? "/portal/pedidos", replace: true });
+    if ((retorno && !de) || destino.startsWith(`${window.location.origin}/`)) navigate({ to: retorno ?? "/portal/pedidos", replace: true });
     else window.location.replace(destino);
   }, [encerrado, de, retorno, navigate]);
   // Mesmo endereço do app: volta pela navegação interna, mantendo a sessão (inclusive na prévia).
-  const [voltarInterno, setVoltarInterno] = useState(!de);
-  useEffect(() => { setVoltarInterno(!de || retornoAppUrl(de, retorno).startsWith(`${window.location.origin}/`)); }, [de, retorno]);
+  const [voltarInterno, setVoltarInterno] = useState(Boolean(retorno && !de));
+  useEffect(() => { setVoltarInterno(Boolean(retorno && !de) || retornoAppUrl(de, retorno).startsWith(`${window.location.origin}/`)); }, [de, retorno]);
   const disponivel = data?.ativo && !error && !mapaFalhou && gpsDisponivel(data.status ?? "", data.atualizado_em ?? null, data.latitude ?? null, data.longitude ?? null, agora);
   const posicaoVisivel = data?.ativo && !error && !mapaFalhou && gpsPosicaoVisivel(data.status ?? "", data.atualizado_em ?? null, data.latitude ?? null, data.longitude ?? null, agora);
   const destino = data?.destino_lat != null && data.destino_lng != null ? { lat: data.destino_lat, lng: data.destino_lng } : null;
