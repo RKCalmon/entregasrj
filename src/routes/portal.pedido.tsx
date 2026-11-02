@@ -189,7 +189,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
   // 1) Dados públicos para catálogo (funciona logado ou não)
   const { data: dadosPublicos, isLoading: loadingPub } = useQuery({
     queryKey: ["portal-pedido-publico", slugDeposito ?? null],
-    queryFn: () => carregarDados({ data: { slug: slugDeposito } }),
+    queryFn: () => carregarDados({ data: { slug: slugDeposito ?? undefined } }),
   });
   const depositoAtual = (dadosPublicos as any)?.deposito ?? null;
   const { data: disponivel, refetch: conferirDisponibilidade } = useDisponibilidadeEntregas(depositoAtual?.id);
