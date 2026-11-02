@@ -197,7 +197,7 @@ function ConfiguracoesPage() {
           <TabsTrigger value="mensagens">Mensagens</TabsTrigger>
           <TabsTrigger value="bloqueio">Bloqueio do sistema</TabsTrigger>
           {isSuperAdmin && <TabsTrigger value="nfce">NFC-e</TabsTrigger>}
-          {isSuperAdmin && <TabsTrigger value="depositos">Depósitos</TabsTrigger>}
+          {isSuperAdmin && <TabsTrigger value="depositos">Clientes</TabsTrigger>}
         </TabsList>
 
         {isSuperAdmin && (
