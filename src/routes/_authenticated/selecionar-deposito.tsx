@@ -12,10 +12,10 @@ import { MapPin, Warehouse, ArrowLeft, AlertTriangle } from "lucide-react";
 export const Route = createFileRoute("/_authenticated/selecionar-deposito")({
   head: () => ({
     meta: [
-      { title: "Selecionar depósito — Entregas.net.br" },
-      { name: "description", content: "Escolha o depósito que você deseja acessar." },
-      { property: "og:title", content: "Selecionar depósito" },
-      { property: "og:description", content: "Escolha o depósito que você deseja acessar." },
+      { title: "Selecionar estabelecimento — Entregas.net.br" },
+      { name: "description", content: "Escolha o estabelecimento que você deseja acessar." },
+      { property: "og:title", content: "Selecionar estabelecimento" },
+      { property: "og:description", content: "Escolha o estabelecimento que você deseja acessar." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
