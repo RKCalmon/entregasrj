@@ -12,10 +12,10 @@ import { MapPin, Warehouse, ArrowLeft, AlertTriangle } from "lucide-react";
 export const Route = createFileRoute("/_authenticated/selecionar-deposito")({
   head: () => ({
     meta: [
-      { title: "Selecionar depósito — Entregas.net.br" },
-      { name: "description", content: "Escolha o depósito que você deseja acessar." },
-      { property: "og:title", content: "Selecionar depósito" },
-      { property: "og:description", content: "Escolha o depósito que você deseja acessar." },
+      { title: "Selecionar estabelecimento — Entregas.net.br" },
+      { name: "description", content: "Escolha o estabelecimento que você deseja acessar." },
+      { property: "og:title", content: "Selecionar estabelecimento" },
+      { property: "og:description", content: "Escolha o estabelecimento que você deseja acessar." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -135,9 +135,9 @@ function SelecionarDeposito() {
           <span className="h-2 w-2 rounded-full bg-success animate-pulse" />
           Sistema online
         </div>
-        <h1 className="text-3xl text-foreground">Selecione o depósito</h1>
+        <h1 className="text-3xl text-foreground">Selecione o estabelecimento</h1>
         <p className="text-sm text-muted-foreground">
-          Você tem acesso a mais de um depósito. Escolha em qual deseja trabalhar.
+          Você tem acesso a mais de um estabelecimento. Escolha em qual deseja acessar.
         </p>
       </div>
 
