@@ -144,6 +144,14 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // Depósito pela rota do link público (/pedidos/$slug) ou pela busca (?d=slug).
   const slugDeposito = slugRota ?? null;
+  // Ao trocar de depósito, preserva o endereço atual: no link público fica /pedidos/$slug.
+  function escolherDeposito(slug: string) {
+    if (pathname.startsWith("/pedidos/")) {
+      navigate({ to: "/pedidos/$slug", params: { slug }, replace: true });
+    } else {
+      navigate({ to: "/portal/pedido", search: { d: slug }, replace: true });
+    }
+  }
   const carregarDados = useServerFn(listarPortalPedidoDados);
   const resolver = useServerFn(resolverLoginIdentificador);
   const cadastrar = useServerFn(cadastrarClientePublico);
