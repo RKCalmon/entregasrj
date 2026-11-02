@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useRouterState, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -86,8 +86,15 @@ export const Route = createFileRoute("/portal/pedido")({
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),
-  component: FazerPedido,
+  component: FazerPedidoRota,
 });
+
+// Wrapper da rota /portal/pedido: resolve o depósito pela busca (?d=slug).
+// A mesma tela atende também ao link público /pedidos/$slug (ver pedidos.$slug.tsx).
+function FazerPedidoRota() {
+  const { d } = Route.useSearch();
+  return <FazerPedido slugRota={d} />;
+}
 
 const fmt = (n: number) =>
   Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
