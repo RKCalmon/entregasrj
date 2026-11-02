@@ -16,6 +16,7 @@ import { MENSAGEM_ENTREGAS_PAUSADAS, podeReceberEntregas } from "@/lib/disponibi
 import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
 import { emailDeIdentificador } from "@/lib/auth-login.shared";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
+import { identificarCelularPedido, enviarPedidoConvidado } from "@/lib/pedido-convidado.functions";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -137,6 +138,11 @@ function FazerPedido() {
   const carregarDados = useServerFn(listarPortalPedidoDados);
   const resolver = useServerFn(resolverLoginIdentificador);
   const cadastrar = useServerFn(cadastrarClientePublico);
+  const identificarCelular = useServerFn(identificarCelularPedido);
+  const enviarConvidado = useServerFn(enviarPedidoConvidado);
+  // Pedido pelo link do depósito sem login: cliente identificado só pelo celular.
+  const [convidado, setConvidado] = useState<{ celular: string; cliente: any } | null>(null);
+  const [convidadoOpcoes, setConvidadoOpcoes] = useState<any[]>([]);
 
   const [view, setView] = useState<View>({ kind: "categorias" });
   const [tagAtual, setTagAtual] = useState<{ id: string; nome: string; modo_preco: string } | null>(null);
@@ -320,7 +326,7 @@ function FazerPedido() {
 
   // 3) Endereços adicionais do cliente
   const clienteId = (clienteInfo as any)?.id as string | undefined;
-  const { data: enderecosExtras = [], refetch: refetchEnderecos } = useQuery({
+  const { data: enderecosExtrasLogado = [], refetch: refetchEnderecos } = useQuery({
     queryKey: ["portal-enderecos", clienteId],
     enabled: !!clienteId,
     queryFn: async () => {
@@ -336,7 +342,8 @@ function FazerPedido() {
 
   const enderecosDisponiveis: EnderecoEntrega[] = useMemo(() => {
     const list: EnderecoEntrega[] = [];
-    const ci: any = clienteInfo;
+    const ci: any = !user && convidado ? convidado.cliente : clienteInfo;
+    const enderecosExtras: any[] = !user && convidado ? (convidado.cliente.enderecos ?? []) : enderecosExtrasLogado;
     if (ci?.logradouro) {
       list.push({
         rotulo: "Endereço principal",
@@ -354,7 +361,7 @@ function FazerPedido() {
       });
     }
     return list;
-  }, [clienteInfo, enderecosExtras]);
+  }, [clienteInfo, enderecosExtrasLogado, convidado, user]);
 
   // Calcula antes de abrir o carrinho; mudanças de endereço/faixas não reutilizam taxas antigas.
   const { data: avaliacoes = {}, isFetching: calculandoTaxa } = useQuery({
@@ -479,6 +486,29 @@ function FazerPedido() {
     const troco = formaPagto === "dinheiro" ? Number(trocoPara.replace(",", ".")) || 0 : 0;
     if (formaPagto === "dinheiro" && trocoPara === "") throw new Error("Informe o valor para troco (pode ser R$ 0,00).");
 
+    if (!user && convidado && depositoAtual?.slug) {
+      const distanciaC = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
+        ? await calcularDistanciaKm(enderecoDeposito, endereco) : null;
+      const avalC = avaliarTaxaEntrega(distanciaC, faixasEntrega, taxaEntrega, distanciaMaximaKm);
+      if (avalC.status === "fora") { setForaAreaOpen(true); throw new ForaDaAreaError(); }
+      if (avalC.status !== "disponivel") {
+        throw new Error("Não foi possível calcular a taxa de entrega. Confira o endereço e tente novamente.");
+      }
+      await enviarConvidado({ data: {
+        slug: depositoAtual.slug, celular: convidado.celular, cliente_id: convidado.cliente.id,
+        endereco: {
+          cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
+          complemento: endereco.complemento, bairro: endereco.bairro, cidade: endereco.cidade,
+          uf: endereco.uf, ponto_referencia: endereco.ponto_referencia,
+        },
+        itens: Object.values(cart).map((it) => ({ produto_id: it.id, quantidade: it.qtd, preco: it.preco })),
+        taxa_entrega: Number(avalC.taxa || 0),
+        forma_pagamento: formaPagto as "dinheiro" | "pix" | "debito" | "credito",
+        troco_para: troco,
+      } });
+      return;
+    }
+
     // Precisa recarregar clienteInfo se acabou de logar
     const { data: { user: uNow } } = await supabase.auth.getUser();
     if (!uNow) throw new Error("Sessão não encontrada.");
@@ -541,6 +571,7 @@ function FazerPedido() {
   }
 
   const submittingRef = useRef(false);
+  const [pedidoEnviadoOpen, setPedidoEnviadoOpen] = useState(false);
   const enviarMut = useMutation({
     mutationFn: async ({ endereco }: { endereco: EnderecoEntrega }) => {
       if (submittingRef.current) throw new Error("Já enviando...");
@@ -558,6 +589,12 @@ function FazerPedido() {
       setTrocoPara("");
       setTagAtual(null);
       setAddrOpen(false);
+      setIdentOpen(false);
+      if (!user) {
+        setView({ kind: "categorias" });
+        setPedidoEnviadoOpen(true);
+        return;
+      }
       navigate({ to: "/portal/pedidos" });
     },
 
@@ -638,7 +675,7 @@ function FazerPedido() {
     }
     // Quem não é cliente (ex.: entregador) envia o pedido com o endereço informado,
     // sem salvar na lista de endereços do cliente.
-    if (!clienteId) {
+    if (!clienteId || !user) {
       enviarMut.mutate({ endereco: {
         rotulo: novoEnd.rotulo || null,
         cep: onlyDigits(novoEnd.cep), logradouro: novoEnd.logradouro, numero: novoEnd.numero,
@@ -686,6 +723,7 @@ function FazerPedido() {
     setIdentSenha("");
     setIdentEmail("");
     setCad({ ...emptyCadastro });
+    setConvidadoOpcoes([]);
     setIdentOpen(true);
   }
 
@@ -696,6 +734,27 @@ function FazerPedido() {
       return;
     }
     setIdentLoading(true);
+    if (depositoAtual?.slug) {
+      try {
+        const res = await identificarCelular({ data: { slug: depositoAtual.slug, celular: digits } });
+        if (!res.encontrado) {
+          setCad({ ...emptyCadastro, telefone: digits, whatsapp: digits });
+          setIdentStep("cadastro");
+          return;
+        }
+        if (res.clientes.length > 1) {
+          setConvidadoOpcoes(res.clientes);
+          setIdentStep("escolher");
+          return;
+        }
+        escolherConvidado(digits, res.clientes[0]);
+      } catch (err: any) {
+        toast.error(err?.message ?? "Não foi possível verificar o celular.");
+      } finally {
+        setIdentLoading(false);
+      }
+      return;
+    }
     try {
       const res = await resolver({ data: { identificador: digits } });
       if (!res.email && res.candidatos && res.candidatos.length > 1) {
@@ -713,6 +772,16 @@ function FazerPedido() {
     } finally {
       setIdentLoading(false);
     }
+  }
+
+  function escolherConvidado(celular: string, cliente: any) {
+    if (cliente.pode_pedir_app === false) {
+      toast.error("A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o depósito.");
+      return;
+    }
+    setConvidado({ celular, cliente });
+    setIdentOpen(false);
+    abrirConfirmacaoEndereco();
   }
 
   async function onSubmitLogin() {
@@ -758,6 +827,27 @@ function FazerPedido() {
           deposito_slug: depositoAtual?.slug ?? undefined,
         },
       });
+      // Pedido pelo link: após o cadastro o pedido segue direto para o depósito,
+      // com o endereço informado no cadastro.
+      if (depositoAtual?.slug) {
+        const celular = onlyDigits(cad.telefone).length >= 10 ? onlyDigits(cad.telefone) : onlyDigits(cad.whatsapp);
+        const ident = await identificarCelular({ data: { slug: depositoAtual.slug, celular } });
+        const novo = ident.encontrado ? ident.clientes.find((c: any) => c.id === res?.cliente_id) ?? ident.clientes[ident.clientes.length - 1] : null;
+        if (!novo) throw new Error("Cadastro feito, mas não foi possível localizar. Tente novamente.");
+        setConvidado({ celular, cliente: novo });
+        toast.success("Cadastro realizado!");
+        if (novo.logradouro) {
+          setIdentOpen(false);
+          enviarMut.mutate({ endereco: {
+            cep: novo.cep, logradouro: novo.logradouro, numero: novo.numero, complemento: novo.complemento,
+            bairro: novo.bairro, cidade: novo.cidade, uf: novo.uf, ponto_referencia: novo.ponto_referencia,
+          } });
+        } else {
+          setIdentOpen(false);
+          abrirConfirmacaoEndereco();
+        }
+        return;
+      }
       // login automático com senha padrão
       const email = res?.identificador
         ? emailDeIdentificador(res.identificador, res.tipo)
@@ -1239,7 +1329,19 @@ function FazerPedido() {
                 Este celular está cadastrado em mais de um nome. Escolha o seu para continuar.
               </p>
               <div className="space-y-2">
-                {identCandidatos.map((c) => (
+                {convidadoOpcoes.map((c) => (
+                  <Button
+                    key={c.id}
+                    type="button"
+                    variant="outline"
+                    className="w-full justify-start text-left"
+                    disabled={identLoading}
+                    onClick={() => escolherConvidado(onlyDigits(identTelefone), c)}
+                  >
+                    <span className="font-semibold">{c.nome || "Cliente"}</span>
+                  </Button>
+                ))}
+                {convidadoOpcoes.length === 0 && identCandidatos.map((c) => (
                   <Button
                     key={c.identificador}
                     type="button"
@@ -1503,6 +1605,18 @@ function FazerPedido() {
               </DialogFooter>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={pedidoEnviadoOpen} onOpenChange={setPedidoEnviadoOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Pedido enviado!</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm">O depósito já recebeu o seu pedido e vai preparar a entrega.</p>
+          <DialogFooter>
+            <Button onClick={() => setPedidoEnviadoOpen(false)}>OK</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

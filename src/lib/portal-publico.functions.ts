@@ -49,7 +49,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
 
     const slug = data?.slug;
     const deposito = slug
-      ? depositos.find((d) => d.slug === slug) ?? null
+      ? depositos.find((d) => d.slug === slug) ?? depositos.find((d) => d.slug === `deposito-${slug}`) ?? null
       : depositos.length === 1
         ? depositos[0]
         : null;

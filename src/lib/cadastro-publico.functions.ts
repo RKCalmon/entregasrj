@@ -156,5 +156,5 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       mensagem: `${data.nome} acabou de se cadastrar pelo portal.`,
     } as any);
 
-    return { ok: true, novaConta, deposito: dep.slug, identificador, tipo };
+    return { ok: true, novaConta, deposito: dep.slug, identificador, tipo, cliente_id: clienteCriado.id as string };
   });
