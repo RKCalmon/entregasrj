@@ -478,7 +478,8 @@ function FazerPedido() {
   }
 
   // Envia o pedido para pedidos_app + notificacoes (requer usuário autenticado)
-  async function enviarPedidoAutenticado(endereco: EnderecoEntrega) {
+  async function enviarPedidoAutenticado(endereco: EnderecoEntrega, convidadoForcado?: { celular: string; cliente: any } | null) {
+    const conv = convidadoForcado ?? (!user ? convidado : null);
     const disponibilidade = await conferirDisponibilidade();
     if (!podeReceberEntregas(disponibilidade.data === true)) throw new Error(MENSAGEM_ENTREGAS_PAUSADAS);
     if (Object.keys(cart).length === 0) throw new Error("Seu carrinho está vazio.");
@@ -486,7 +487,7 @@ function FazerPedido() {
     const troco = formaPagto === "dinheiro" ? Number(trocoPara.replace(",", ".")) || 0 : 0;
     if (formaPagto === "dinheiro" && trocoPara === "") throw new Error("Informe o valor para troco (pode ser R$ 0,00).");
 
-    if (!user && convidado && depositoAtual?.slug) {
+    if (conv && depositoAtual?.slug) {
       const distanciaC = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
         ? await calcularDistanciaKm(enderecoDeposito, endereco) : null;
       const avalC = avaliarTaxaEntrega(distanciaC, faixasEntrega, taxaEntrega, distanciaMaximaKm);
@@ -495,7 +496,7 @@ function FazerPedido() {
         throw new Error("Não foi possível calcular a taxa de entrega. Confira o endereço e tente novamente.");
       }
       await enviarConvidado({ data: {
-        slug: depositoAtual.slug, celular: convidado.celular, cliente_id: convidado.cliente.id,
+        slug: depositoAtual.slug, celular: conv.celular, cliente_id: conv.cliente.id,
         endereco: {
           cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
           complemento: endereco.complemento, bairro: endereco.bairro, cidade: endereco.cidade,
@@ -573,11 +574,11 @@ function FazerPedido() {
   const submittingRef = useRef(false);
   const [pedidoEnviadoOpen, setPedidoEnviadoOpen] = useState(false);
   const enviarMut = useMutation({
-    mutationFn: async ({ endereco }: { endereco: EnderecoEntrega }) => {
+    mutationFn: async ({ endereco, convidado: convForcado }: { endereco: EnderecoEntrega; convidado?: { celular: string; cliente: any } | null }) => {
       if (submittingRef.current) throw new Error("Já enviando...");
       submittingRef.current = true;
       try {
-        await enviarPedidoAutenticado(endereco);
+        await enviarPedidoAutenticado(endereco, convForcado);
       } finally {
         setTimeout(() => { submittingRef.current = false; }, 1500);
       }
@@ -841,7 +842,7 @@ function FazerPedido() {
           enviarMut.mutate({ endereco: {
             cep: novo.cep, logradouro: novo.logradouro, numero: novo.numero, complemento: novo.complemento,
             bairro: novo.bairro, cidade: novo.cidade, uf: novo.uf, ponto_referencia: novo.ponto_referencia,
-          } });
+          }, convidado: { celular, cliente: novo } });
         } else {
           setIdentOpen(false);
           abrirConfirmacaoEndereco();
