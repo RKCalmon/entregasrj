@@ -27,7 +27,7 @@ export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { title: "Entregas.net.br" },
-      { name: "description", content: "Acesse o sistema de gestão de Entregas de bebidas e lanchonete." },
+      { name: "description", content: "Acesse o sistema de gestão de Entregas" },
       { property: 'og:title', content: 'Entregas.net.br — Acesso' },
       { property: 'og:description', content: 'Entre com seu CPF ou telefone para acessar pedidos e entregas.' },
       { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary' },
