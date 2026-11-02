@@ -134,7 +134,7 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
       <ul className="space-y-2">
         {(emRota.data ?? []).map(e => <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
           {e.token
-            ? <Link to="/rastrear/$token" params={{ token: e.token }} search={{ retorno: "/minhas-entregas" }} className="font-bold text-primary underline flex items-center gap-1"><MapPin className="h-4 w-4" />{e.entregador}</Link>
+            ? <Link to="/rastrear/$token" params={{ token: e.token }} search={{ de: undefined, retorno: "/minhas-entregas" }} className="font-bold text-primary underline flex items-center gap-1"><MapPin className="h-4 w-4" />{e.entregador}</Link>
             : <span className="font-bold">{e.entregador} <span className="font-normal text-muted-foreground">(localização indisponível)</span></span>}
           <span>Pedido #{e.numero} — {e.destinatario}</span>
         </li>)}
