@@ -277,11 +277,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
   useEffect(() => {
     if (loadingPub || depositoAtual || slugDeposito) return;
     if (depositoAlvo) {
-      navigate({
-        to: "/portal/pedido",
-        search: { d: depositoAlvo.slug },
-        replace: true,
-      });
+      escolherDeposito(depositoAlvo.slug);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadingPub, depositoAtual, slugDeposito, depositoAlvo, navigate]);
