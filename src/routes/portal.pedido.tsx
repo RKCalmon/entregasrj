@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useRouterState, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -86,8 +86,15 @@ export const Route = createFileRoute("/portal/pedido")({
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),
-  component: FazerPedido,
+  component: FazerPedidoRota,
 });
+
+// Wrapper da rota /portal/pedido: resolve o depósito pela busca (?d=slug).
+// A mesma tela atende também ao link público /pedidos/$slug (ver pedidos.$slug.tsx).
+function FazerPedidoRota() {
+  const { d } = Route.useSearch();
+  return <FazerPedido slugRota={d} />;
+}
 
 const fmt = (n: number) =>
   Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -131,10 +138,20 @@ const emptyCadastro = {
   ponto_referencia: "", ...emptyEndereco,
 };
 
-function FazerPedido() {
+export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
-  const { d: slugDeposito } = Route.useSearch();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // Depósito pela rota do link público (/pedidos/$slug) ou pela busca (?d=slug).
+  const slugDeposito = slugRota ?? null;
+  // Ao trocar de depósito, preserva o endereço atual: no link público fica /pedidos/$slug.
+  function escolherDeposito(slug: string) {
+    if (pathname.startsWith("/pedidos/")) {
+      navigate({ to: "/pedidos/$slug", params: { slug }, replace: true });
+    } else {
+      navigate({ to: "/portal/pedido", search: { d: slug }, replace: true });
+    }
+  }
   const carregarDados = useServerFn(listarPortalPedidoDados);
   const resolver = useServerFn(resolverLoginIdentificador);
   const cadastrar = useServerFn(cadastrarClientePublico);
@@ -172,7 +189,7 @@ function FazerPedido() {
   // 1) Dados públicos para catálogo (funciona logado ou não)
   const { data: dadosPublicos, isLoading: loadingPub } = useQuery({
     queryKey: ["portal-pedido-publico", slugDeposito ?? null],
-    queryFn: () => carregarDados({ data: { slug: slugDeposito } }),
+    queryFn: () => carregarDados({ data: { slug: slugDeposito ?? undefined } }),
   });
   const depositoAtual = (dadosPublicos as any)?.deposito ?? null;
   const { data: disponivel, refetch: conferirDisponibilidade } = useDisponibilidadeEntregas(depositoAtual?.id);
@@ -260,11 +277,7 @@ function FazerPedido() {
   useEffect(() => {
     if (loadingPub || depositoAtual || slugDeposito) return;
     if (depositoAlvo) {
-      navigate({
-        to: "/portal/pedido",
-        search: { d: depositoAlvo.slug },
-        replace: true,
-      });
+      escolherDeposito(depositoAlvo.slug);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadingPub, depositoAtual, slugDeposito, depositoAlvo, navigate]);
@@ -934,7 +947,7 @@ function FazerPedido() {
               <button
                 key={d.id}
                 type="button"
-                onClick={() => navigate({ to: "/portal/pedido", search: { d: d.slug } })}
+                onClick={() => escolherDeposito(d.slug)}
                 className="flex items-center gap-3 rounded-lg border bg-card p-3 text-left hover:border-primary transition-colors"
               >
                 {d.logo_url ? (
