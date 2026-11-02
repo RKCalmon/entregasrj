@@ -1,10 +1,11 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { FazerPedido } from "./portal.pedido";
 
-// Link que o depósito envia aos clientes: entregas.net.br/pedidos/<depósito>
+// Link que o depósito envia aos clientes: www.entregas.net.br/pedidos/<depósito>.
+// A tela de pedido abre direto nesta URL, sem redirecionar — o endereço na barra
+// permanece /pedidos/<depósito> para o cliente copiar e reenviar.
 export const Route = createFileRoute("/pedidos/$slug")({
-  beforeLoad: ({ params }) => {
-    throw redirect({ to: "/portal/pedido", search: { d: params.slug.toLowerCase() }, replace: true });
-  },
+  component: PedidoPorLink,
   head: () => ({ meta: [
     { title: "Fazer pedido — Entregas.net.br" },
     { name: "description", content: "Faça seu pedido de entrega direto no depósito, só com o seu celular." },
@@ -14,3 +15,8 @@ export const Route = createFileRoute("/pedidos/$slug")({
     { name: "twitter:card", content: "summary" },
   ] }),
 });
+
+function PedidoPorLink() {
+  const { slug } = Route.useParams();
+  return <FazerPedido slugRota={slug.toLowerCase()} />;
+}
