@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Em andamento
-- [ ] Preparar instalador Android do Traccar compatível com o Firebase conectado; obter configuração pública do aplicativo Android e validar comandos no aparelho antes de disponibilizar aos entregadores.
+- [ ] Preparar instalador Android do Traccar compatível: requisitos oficiais verificados; bloqueado pelo google-services.json de um aplicativo Android do Firebase entregas-a310e com pacote br.net.entregas.rastreador. O conector fornece envio FCM, não o arquivo Android. Após recebê-lo, compilar, assinar e validar no aparelho antes de disponibilizar; nenhum APK foi gerado.
 - [ ] Restaurar comandos Traccar: chamada autenticada na conta real reproduziu Firebase 403 PERMISSION_DENIED / SENDER_ID_MISMATCH. Comandos continuam conectados aos botões; bloqueio exige Firebase correspondente ao aplicativo instalado ou aplicativo preparado com o Firebase conectado. Não reintroduzir avisos manuais.
 - [x] Corrigir filtro que excluía status Pendente (pedido 152): envio imediato e três funções da fila incluem o status inicial. 18 testes passaram e teste transacional confirmou inclusão/parada sem alterar dados reais; recebimento no celular depende de publicação e validação.
 - [x] Implementar reenvio de avisos a cada 30 segundos, sem depender do navegador; fila privada para ao responder/trocar entregador/cancelar, agenda para sem pendências. 17 testes passaram, testes transacionais com entrega real confirmaram fila/parada e chamada sem autorização retornou 401.
