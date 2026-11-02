@@ -28,6 +28,6 @@
 - GPS uses RLS/RPCs, tokens and data-free Realtime. One portal provider survives navigation/resumes on foreground; background GPS is not guaranteed. Retain active positions marked stale; revoke at completion/cancellation. Maps/Waze open externally; customers and staff open the live map in-tab via router navigation so the session survives. No credential transfer; Maps uses safe origins/origin-only referrers.
 - Recheck push on entry/navigation/foreground; hide activation only after persistence, request permission by gesture, use ready registration and renew local subscriptions on owner conflicts without weakening RLS.
 - Couriers use /portal and /portal/entregas, never staff screens; alerts link there. Share the profile query. Separate read-only completed history from active actions; list both across all depots via the `entregador_minhas_entregas` RPC; couriers pick a depot only to order.
-- Customer history includes open sales; compute totals without writes; scope reads; surface errors.
+- Customer history includes open sales; totals without writes; scoped reads; surface errors.
 - Subdirectories have their own AGENTS.md; read it before changing files there.
 - Courier acceptance: assigning a courier sets `aceite` pendente (trigger); couriers answer via `entregador_responder_entrega`; staff ack via `aceite_visto`. Online = Realtime Presence per depot, no DB heartbeats (audit floods).
