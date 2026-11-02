@@ -723,6 +723,7 @@ function FazerPedido() {
     setIdentSenha("");
     setIdentEmail("");
     setCad({ ...emptyCadastro });
+    setConvidadoOpcoes([]);
     setIdentOpen(true);
   }
 
@@ -1328,7 +1329,19 @@ function FazerPedido() {
                 Este celular está cadastrado em mais de um nome. Escolha o seu para continuar.
               </p>
               <div className="space-y-2">
-                {identCandidatos.map((c) => (
+                {convidadoOpcoes.map((c) => (
+                  <Button
+                    key={c.id}
+                    type="button"
+                    variant="outline"
+                    className="w-full justify-start text-left"
+                    disabled={identLoading}
+                    onClick={() => escolherConvidado(onlyDigits(identTelefone), c)}
+                  >
+                    <span className="font-semibold">{c.nome || "Cliente"}</span>
+                  </Button>
+                ))}
+                {convidadoOpcoes.length === 0 && identCandidatos.map((c) => (
                   <Button
                     key={c.identificador}
                     type="button"
@@ -1592,6 +1605,18 @@ function FazerPedido() {
               </DialogFooter>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={pedidoEnviadoOpen} onOpenChange={setPedidoEnviadoOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Pedido enviado!</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm">O depósito já recebeu o seu pedido e vai preparar a entrega.</p>
+          <DialogFooter>
+            <Button onClick={() => setPedidoEnviadoOpen(false)}>OK</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
