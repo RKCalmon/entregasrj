@@ -149,7 +149,7 @@ function MeusPedidos() {
       if (!cli?.id) return [];
       const { data, error } = await supabase
         .from("vendas")
-        .select("id, numero, tipo, status, total, taxa_entrega, taxa_servico, desconto, finalizada_em, created_at, forma_pagamento, itens:venda_itens(quantidade, preco_unitario, produto:produtos(descricao)), entrega:entregas(id,status, entregador:funcionarios(nome))")
+        .select("id, numero, tipo, status, total, taxa_entrega, taxa_servico, desconto, finalizada_em, created_at, forma_pagamento, itens:venda_itens(quantidade, preco_unitario, observacoes, produto:produtos(descricao)), entrega:entregas(id,status, entregador:funcionarios(nome))")
         .eq("cliente_id", cli.id)
         .eq("deposito_id", depositoId)
         .order("created_at", { ascending: false })
