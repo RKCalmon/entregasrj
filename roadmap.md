@@ -36,3 +36,6 @@
 
 
 - [x] Link de pedido sem cadastro (www.entregas.net.br/pedidos/<depósito>): celular localizado abre confirmação de endereço; não localizado abre cadastro com telefone/WhatsApp e envia o pedido. Telas verificadas; envio real não testado para não criar pedidos.
+- [x] Nova logomarca + favicon
+- [x] Subtítulo NATURAL (SEM GELO) em pedidos/cupom
+- [x] Ocultar estabelecimentos bloqueados no cadastro público
