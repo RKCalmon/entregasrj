@@ -225,7 +225,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
                 <tbody>
                   {((venda as any)?.itens ?? []).map((i: any) => (
                     <tr key={i.id}>
-                      <td>{i.produto?.descricao}</td>
+                      <td>{i.produto?.descricao}{i.observacoes ? <><br />{i.observacoes}</> : null}</td>
                       <td className="text-right">{Number(i.quantidade)}</td>
                       <td className="text-right">{fmt(Number(i.preco_unitario))}</td>
                       <td className="text-right">{fmt(Number(i.quantidade) * Number(i.preco_unitario))}</td>

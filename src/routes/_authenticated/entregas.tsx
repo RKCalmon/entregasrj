@@ -75,7 +75,7 @@ function EntregasPage() {
   const [openNew, setOpenNew] = useState(false);
   const [pendingEntrega, setPendingEntrega] = useState<any>(null);
   const entregadorPendenteRef = useRef<{ vendaId: string; entregaId: string; entregadorId: string | null } | null>(null);
-  const [pedidoOrigemItens, setPedidoOrigemItens] = useState<Array<{ produto_id: string; quantidade: number; preco: number }> | null>(null);
+  const [pedidoOrigemItens, setPedidoOrigemItens] = useState<Array<{ produto_id: string; quantidade: number; preco: number; sem_gelo?: boolean }> | null>(null);
   const [pedidoOrigemId, setPedidoOrigemId] = useState<string | null>(null);
   const [pedidoOrigemClienteId, setPedidoOrigemClienteId] = useState<string | null>(null);
   const [pedidoOrigemPagto, setPedidoOrigemPagto] = useState<{ forma: string | null; troco: number } | null>(null);

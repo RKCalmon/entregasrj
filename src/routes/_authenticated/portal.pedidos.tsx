@@ -307,7 +307,7 @@ function MeusPedidos() {
                 <ul className="text-sm border-t pt-2 space-y-0.5">
                   {(p.itens ?? []).map((i: any, idx: number) => (
                     <li key={idx} className="flex justify-between">
-                      <span className="truncate">{Number(i.quantidade)}x {i.produto?.descricao ?? "—"}</span>
+                      <span className="truncate">{Number(i.quantidade)}x {i.produto?.descricao ?? "—"}{i.observacoes ? ` ${i.observacoes}` : ""}</span>
                       <span className="text-muted-foreground">{fmt(Number(i.quantidade) * Number(i.preco_unitario))}</span>
                     </li>
                   ))}
