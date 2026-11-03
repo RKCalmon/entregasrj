@@ -1,5 +1,5 @@
 /** Subtítulo impresso abaixo dos itens pedidos pela tag "Bebidas sem gelo". */
-export const SUBTITULO_SEM_GELO = "*** NATURAL (SEM GELO) ***";
+export const SUBTITULO_SEM_GELO = "(sem gelo)";
 
 /** Só a tag "Bebidas sem gelo" recebe o subtítulo. */
 export function ehTagSemGelo(tag: { nome?: string | null; modo_preco?: string | null } | null | undefined): boolean {
