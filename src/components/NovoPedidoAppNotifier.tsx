@@ -182,7 +182,7 @@ export function NovoPedidoAppNotifier() {
                 <div key={i} className="p-2 flex items-center justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium truncate">{it.descricao}</p>
-                    {(it as any).sem_gelo && <p className="text-xs font-semibold text-primary">*** NATURAL (SEM GELO) ***</p>}
+                    {(it as any).sem_gelo && <p className="text-xs font-semibold text-primary">(sem gelo)</p>}
                     <p className="text-xs text-muted-foreground">
                       {it.quantidade} {it.unidade} × {fmt(it.preco)}
                     </p>
