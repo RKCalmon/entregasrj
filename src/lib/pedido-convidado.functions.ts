@@ -72,6 +72,7 @@ export const enviarPedidoConvidado = createServerFn({ method: "POST" })
         produto_id: z.string().uuid(),
         quantidade: z.number().int().min(1).max(999),
         preco: z.number().min(0),
+        sem_gelo: z.boolean().optional(),
       })).min(1).max(100),
       taxa_entrega: z.number().min(0).max(1000),
       forma_pagamento: z.enum(["dinheiro", "pix", "debito", "credito"]),
@@ -102,7 +103,7 @@ export const enviarPedidoConvidado = createServerFn({ method: "POST" })
       if (!p) throw new Error("Um produto do carrinho não está mais disponível. Revise o carrinho.");
       const ok = [Number(p.preco_venda), Number(p.preco_loja)].some((v) => Math.abs(v - i.preco) < 0.005);
       if (!ok) throw new Error(`O preço de ${p.descricao} mudou. Revise o carrinho.`);
-      return { produto_id: p.id, descricao: p.descricao, unidade: p.unidade, quantidade: i.quantidade, preco: i.preco };
+      return { produto_id: p.id, descricao: p.descricao, unidade: p.unidade, quantidade: i.quantidade, preco: i.preco, ...(i.sem_gelo ? { sem_gelo: true } : {}) };
     });
 
     const { data: cfg } = await supabaseAdmin

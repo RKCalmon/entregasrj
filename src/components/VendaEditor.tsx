@@ -419,6 +419,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                     <div key={i.id} className="p-2 flex items-center gap-2">
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium truncate">{i.produto?.descricao}</p>
+                        {i.observacoes && <p className="text-xs font-semibold text-primary">{i.observacoes}</p>}
                         <p className="text-xs text-muted-foreground">{fmt(Number(i.preco_unitario))} cada</p>
                       </div>
                       <Input

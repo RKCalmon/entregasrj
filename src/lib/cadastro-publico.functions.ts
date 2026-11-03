@@ -54,6 +54,13 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
         ? lista[0]
         : null;
     if (!dep) throw new Error("Selecione o estabelecimento para concluir o cadastro.");
+    {
+      const { data: cfgBloq } = await supabaseAdmin
+        .from("empresa_config").select("data_limite_acesso").eq("deposito_id", dep.id).maybeSingle();
+      const lim = (cfgBloq as any)?.data_limite_acesso as string | null;
+      const hojeIso = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+      if (lim && lim < hojeIso) throw new Error("Este estabelecimento não está disponível para cadastro no momento.");
+    }
 
     // Verifica duplicidade por CPF dentro do estabelecimento (somente quando há CPF)
     if (cpf) {
