@@ -1,3 +1,4 @@
+import { ehTagSemGelo } from "@/lib/sem-gelo";
 import { createFileRoute, useNavigate, useRouterState, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -122,6 +123,7 @@ interface Prod {
 interface Cat { id: string; nome: string; }
 interface Sub { id: string; nome: string; categoria_id: string; }
 interface CartItem {
+  sem_gelo?: boolean;
   id: string; descricao: string; unidade: string; preco: number; qtd: number;
 }
 
@@ -464,7 +466,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
   function add(p: Prod) {
     setCart((c) => {
       const cur = c[p.id]; const preco = precoDe(p);
-      return { ...c, [p.id]: cur ? { ...cur, qtd: cur.qtd + 1 } : { id: p.id, descricao: p.descricao, unidade: p.unidade, preco, qtd: 1 } };
+      return { ...c, [p.id]: cur ? { ...cur, qtd: cur.qtd + 1 } : { id: p.id, descricao: p.descricao, unidade: p.unidade, preco, qtd: 1, sem_gelo: ehTagSemGelo(tagAtual) } };
     });
   }
   function dec(id: string) {
@@ -515,7 +517,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
           complemento: endereco.complemento, bairro: endereco.bairro, cidade: endereco.cidade,
           uf: endereco.uf, ponto_referencia: endereco.ponto_referencia,
         },
-        itens: Object.values(cart).map((it) => ({ produto_id: it.id, quantidade: it.qtd, preco: it.preco })),
+        itens: Object.values(cart).map((it) => ({ produto_id: it.id, quantidade: it.qtd, preco: it.preco, sem_gelo: !!it.sem_gelo })),
         taxa_entrega: Number(avalC.taxa || 0),
         forma_pagamento: formaPagto as "dinheiro" | "pix" | "debito" | "credito",
         troco_para: troco,
@@ -563,6 +565,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
 
     const itensJson = Object.values(cart).map((it) => ({
       produto_id: it.id, descricao: it.descricao, unidade: it.unidade, quantidade: it.qtd, preco: it.preco,
+      ...(it.sem_gelo ? { sem_gelo: true } : {}),
     }));
     const { error } = await supabase.from("pedidos_app").insert({
       cliente_id: ci.id ?? null, cliente_nome: ci.nome ?? "Cliente", cliente_telefone: ci.telefone ?? null,

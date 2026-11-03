@@ -1,3 +1,4 @@
+import { SUBTITULO_SEM_GELO } from "@/lib/sem-gelo";
 import { notificarStatusEntrega, notificarEntregador } from "@/lib/push.functions";
 import { prepararDestinoRastreio } from "@/lib/tracking.functions";
 import { sincronizarTraccarEntrega } from "@/lib/traccar.functions";
@@ -287,6 +288,7 @@ function EntregasPage() {
           produto_id: it.produto_id,
           quantidade: Number(it.quantidade) || 1,
           preco: Number(it.preco) || 0,
+          sem_gelo: it.sem_gelo === true,
         })),
       );
       setPedidoOrigemId(pAny.id);
@@ -362,6 +364,7 @@ function EntregasPage() {
           produto_id: it.produto_id,
           quantidade: it.quantidade,
           preco_unitario: it.preco,
+          observacoes: (it as any).sem_gelo ? SUBTITULO_SEM_GELO : null,
         }));
       if (rows.length > 0) {
         await supabase.from("venda_itens").insert(rows as any);
