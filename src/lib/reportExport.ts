@@ -1,3 +1,4 @@
+import logoSistema from "@/assets/logo-entregas-preta-fundo-transparente.png.asset.json";
 // Utilitário genérico para exportar relatórios: térmico (80 col), Excel e PDF.
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
@@ -77,9 +78,9 @@ export async function exportReportPdf<T>(spec: ReportSpec<T>) {
   const emp = spec.empresa;
   let y = 40;
 
-  if (emp?.logo_url) {
+  {
     try {
-      const dataUrl = await loadImageAsDataUrl(emp.logo_url);
+      const dataUrl = await loadImageAsDataUrl(logoSistema.url);
       const bold = dataUrl ? await boldenLogo(dataUrl) : null;
       if (bold) doc.addImage(bold, "PNG", 40, y - 10, 60, 60);
     } catch { /* ignore */ }
