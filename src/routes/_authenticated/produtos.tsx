@@ -60,7 +60,7 @@ const empty = {
   codigo: "",
   descricao: "", tag_ids: [] as string[], categoria_id: "", subcategoria_id: "", unidade: "UN",
   preco_custo: "0", preco_venda: "0", preco_loja: "0",
-  mostrar_cardapio: false, mostrar_app: false,
+  mostrar_cardapio: false, mostrar_app: false, vendas_pausada: false, pausar_sem_estoque: false,
   mostrar_detalhes: false, detalhes: "", imagem_url: "",
   estoque_atual: "0", estoque_minimo: "0",
   fornecedor_id: "", ativo: true, ncm: "", cfop: "5102",
@@ -164,6 +164,8 @@ function ProdutosPage() {
       preco_loja: String(p.preco_loja ?? 0),
       mostrar_cardapio: !!p.mostrar_cardapio,
       mostrar_app: !!p.mostrar_app,
+      vendas_pausada: !!(p as any).vendas_pausada,
+      pausar_sem_estoque: !!(p as any).pausar_sem_estoque,
       mostrar_detalhes: !!(p as any).mostrar_detalhes,
       detalhes: (p as any).detalhes ?? "",
       imagem_url: (p as any).imagem_url ?? "",
@@ -218,6 +220,8 @@ function ProdutosPage() {
       preco_loja: Number(form.preco_loja) || 0,
       mostrar_cardapio: !!form.mostrar_cardapio,
       mostrar_app: !!form.mostrar_app,
+      vendas_pausada: !!form.vendas_pausada,
+      pausar_sem_estoque: !!form.pausar_sem_estoque,
       mostrar_detalhes: !!form.mostrar_detalhes,
       detalhes: form.mostrar_detalhes ? (form.detalhes.trim() || null) : null,
       imagem_url: form.mostrar_detalhes ? (form.imagem_url || null) : null,
@@ -583,6 +587,16 @@ function ProdutosPage() {
                 <input type="checkbox" className="h-4 w-4" checked={form.mostrar_app} onChange={(e) => setForm({ ...form, mostrar_app: e.target.checked })} />
                 <span className="text-sm font-medium">App</span>
               </label>
+            </div>
+            <div className="col-span-12 flex flex-wrap items-center gap-4 rounded-md border border-border p-3">
+              <Button type="button" variant={form.vendas_pausada ? "destructive" : "outline"} aria-pressed={form.vendas_pausada} onClick={() => setForm({ ...form, vendas_pausada: !form.vendas_pausada })}>
+                {form.vendas_pausada ? "Vendas Pausada (ativado)" : "Vendas Pausada"}
+              </Button>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" className="h-4 w-4" checked={form.pausar_sem_estoque} onChange={(e) => setForm({ ...form, pausar_sem_estoque: e.target.checked })} />
+                <span className="text-sm font-medium">Acionar automaticamente quando o estoque estiver zerado</span>
+              </label>
+              <p className="w-full text-xs text-muted-foreground">Com vendas pausadas, o produto não aparece no App.</p>
             </div>
             <div className="col-span-12 grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-muted-foreground">
               <div>
