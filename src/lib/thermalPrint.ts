@@ -1,3 +1,4 @@
+import logoSistema from "@/assets/logo-entregas-preta-fundo-transparente.png.asset.json";
 // Helpers para impressão em impressora térmica (80 colunas)
 
 export const COLS = 80;
@@ -92,8 +93,8 @@ export function thermalHeaderHtml(empresa?: ThermalEmpresa | null) {
   const e = empresa;
   const address = [[e?.logradouro, e?.numero].filter(Boolean).join(", "), e?.complemento,
     e?.bairro, [e?.cidade, e?.uf].filter(Boolean).join("/"), e?.cep].filter(Boolean).join(" - ");
-  const logo = e?.logo_url && /^(https?:\/\/|data:image\/|\/)/i.test(e.logo_url)
-    ? `<img src="${escapeHtml(e.logo_url)}" class="receipt-logo" alt="Logomarca do estabelecimento">` : "";
+  // Todas as impressões usam a logomarca atual do sistema Entregas.
+  const logo = `<img src="${escapeHtml(logoSistema.url)}" class="receipt-logo" alt="Logomarca Entregas">`;
   return `<div class="receipt-center">${logo}<p class="receipt-heading">${escapeHtml(e?.nome_fantasia || e?.razao_social || "Empresa")}</p>${e?.cnpj ? `<p class="receipt-detail">CNPJ ${escapeHtml(e.cnpj)}</p>` : ""}${address ? `<p class="receipt-detail">${escapeHtml(address)}</p>` : ""}${e?.telefone || e?.whatsapp ? `<p class="receipt-detail">Tel: ${escapeHtml(e.telefone || e.whatsapp || "")}</p>` : ""}</div>`;
 }
 

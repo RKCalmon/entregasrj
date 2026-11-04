@@ -61,8 +61,10 @@ function RastrearEntrega() {
     else window.location.replace(destino);
   }, [encerrado, de, retorno, navigate]);
   // Mesmo endereço do app: volta pela navegação interna, mantendo a sessão (inclusive na prévia).
-  const [voltarInterno, setVoltarInterno] = useState(Boolean(retorno && !de));
-  useEffect(() => { setVoltarInterno(Boolean(retorno && !de) || retornoAppUrl(de, retorno).startsWith(`${window.location.origin}/`)); }, [de, retorno]);
+  // Equipe volta a "Minhas entregas"; cliente volta a "Meus pedidos".
+  const urlVoltar = retorno ? retornoAppUrl(de, retorno) : meusPedidosUrl(de);
+  const [voltarInterno, setVoltarInterno] = useState(!de);
+  useEffect(() => { setVoltarInterno(!de || urlVoltar.startsWith(`${window.location.origin}/`)); }, [de, urlVoltar]);
   const disponivel = data?.ativo && !error && !mapaFalhou && gpsDisponivel(data.status ?? "", data.atualizado_em ?? null, data.latitude ?? null, data.longitude ?? null, agora);
   const posicaoVisivel = data?.ativo && !error && !mapaFalhou && gpsPosicaoVisivel(data.status ?? "", data.atualizado_em ?? null, data.latitude ?? null, data.longitude ?? null, agora);
   const destino = data?.destino_lat != null && data.destino_lng != null ? { lat: data.destino_lat, lng: data.destino_lng } : null;
@@ -79,7 +81,7 @@ function RastrearEntrega() {
           {destino && <div className="px-5 flex gap-5 text-sm text-muted-foreground"><span>E · Entregador</span><span>D · Destino</span></div>}
           {error && <div className="px-5"><Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button></div>}
         </>}
-      <footer className="px-5 pt-5 border-t border-border"><Button asChild variant="outline" className="min-h-12 w-full sm:w-auto">{voltarInterno ? <Link to={retorno ?? "/"} replace>Voltar ao App Entregas.net.br</Link> : <a href={retornoAppUrl(de, retorno)}>Voltar ao App Entregas.net.br</a>}</Button></footer>
+      <footer className="px-5 pt-5 border-t border-border"><Button asChild variant="outline" className="min-h-12 w-full sm:w-auto">{voltarInterno ? <Link to={retorno ?? "/portal/pedidos"} replace>Voltar ao App Entregas.net.br</Link> : <a href={urlVoltar}>Voltar ao App Entregas.net.br</a>}</Button></footer>
     </main>
   </div>;
 }

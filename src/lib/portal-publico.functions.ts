@@ -81,6 +81,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         .eq("deposito_id", deposito.id)
         .eq("ativo", true)
         .eq("mostrar_app", true)
+        .eq("vendas_pausada", false).or("pausar_sem_estoque.eq.false,estoque_atual.gt.0")
         .order("descricao"),
       supabaseAdmin
         .from("categorias")

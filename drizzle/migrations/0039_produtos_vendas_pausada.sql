@@ -1,0 +1,2 @@
+ALTER TABLE public.produtos ADD COLUMN IF NOT EXISTS vendas_pausada boolean NOT NULL DEFAULT false;
+ALTER TABLE public.produtos ADD COLUMN IF NOT EXISTS pausar_sem_estoque boolean NOT NULL DEFAULT false;

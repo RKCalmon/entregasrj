@@ -274,6 +274,13 @@
       "when": 1793648297664,
       "tag": "0038_produtos_importar_lista",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1793797164534,
+      "tag": "0039_produtos_vendas_pausada",
+      "breakpoints": true
     }
   ]
 }
