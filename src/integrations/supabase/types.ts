@@ -1600,6 +1600,7 @@ export type Database = {
           mostrar_cardapio: boolean
           mostrar_detalhes: boolean
           ncm: string | null
+          pausar_sem_estoque: boolean
           preco_custo: number
           preco_loja: number
           preco_venda: number
@@ -1607,6 +1608,7 @@ export type Database = {
           tag_id: string | null
           unidade: string
           updated_at: string
+          vendas_pausada: boolean
         }
         Insert: {
           ativo?: boolean
@@ -1627,6 +1629,7 @@ export type Database = {
           mostrar_cardapio?: boolean
           mostrar_detalhes?: boolean
           ncm?: string | null
+          pausar_sem_estoque?: boolean
           preco_custo?: number
           preco_loja?: number
           preco_venda?: number
@@ -1634,6 +1637,7 @@ export type Database = {
           tag_id?: string | null
           unidade?: string
           updated_at?: string
+          vendas_pausada?: boolean
         }
         Update: {
           ativo?: boolean
@@ -1654,6 +1658,7 @@ export type Database = {
           mostrar_cardapio?: boolean
           mostrar_detalhes?: boolean
           ncm?: string | null
+          pausar_sem_estoque?: boolean
           preco_custo?: number
           preco_loja?: number
           preco_venda?: number
@@ -1661,6 +1666,7 @@ export type Database = {
           tag_id?: string | null
           unidade?: string
           updated_at?: string
+          vendas_pausada?: boolean
         }
         Relationships: [
           {
