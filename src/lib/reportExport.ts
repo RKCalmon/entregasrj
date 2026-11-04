@@ -80,7 +80,9 @@ export async function exportReportPdf<T>(spec: ReportSpec<T>) {
 
   {
     try {
-      const dataUrl = await loadImageAsDataUrl(logoSistema.url);
+      // Cada estabelecimento usa a logomarca cadastrada nele; sem cadastro, a do sistema.
+      const logoSrc = emp?.logo_url || logoSistema.url;
+      const dataUrl = await loadImageAsDataUrl(logoSrc);
       const bold = dataUrl ? await boldenLogo(dataUrl) : null;
       if (bold) doc.addImage(bold, "PNG", 40, y - 10, 60, 60);
     } catch { /* ignore */ }

@@ -93,8 +93,9 @@ export function thermalHeaderHtml(empresa?: ThermalEmpresa | null) {
   const e = empresa;
   const address = [[e?.logradouro, e?.numero].filter(Boolean).join(", "), e?.complemento,
     e?.bairro, [e?.cidade, e?.uf].filter(Boolean).join("/"), e?.cep].filter(Boolean).join(" - ");
-  // Todas as impressões usam a logomarca atual do sistema Entregas.
-  const logo = `<img src="${escapeHtml(logoSistema.url)}" class="receipt-logo" alt="Logomarca Entregas">`;
+  // Cada estabelecimento imprime a logomarca cadastrada nele; sem cadastro, usa a do sistema.
+  const logoSrc = e?.logo_url || logoSistema.url;
+  const logo = `<img src="${escapeHtml(logoSrc)}" class="receipt-logo" alt="Logomarca">`;
   return `<div class="receipt-center">${logo}<p class="receipt-heading">${escapeHtml(e?.nome_fantasia || e?.razao_social || "Empresa")}</p>${e?.cnpj ? `<p class="receipt-detail">CNPJ ${escapeHtml(e.cnpj)}</p>` : ""}${address ? `<p class="receipt-detail">${escapeHtml(address)}</p>` : ""}${e?.telefone || e?.whatsapp ? `<p class="receipt-detail">Tel: ${escapeHtml(e.telefone || e.whatsapp || "")}</p>` : ""}</div>`;
 }
 
