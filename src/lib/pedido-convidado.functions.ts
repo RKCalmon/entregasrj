@@ -96,7 +96,7 @@ export const enviarPedidoConvidado = createServerFn({ method: "POST" })
     const { data: prods } = await supabaseAdmin
       .from("produtos")
       .select("id, descricao, unidade, preco_venda, preco_loja")
-      .eq("deposito_id", dep.id).eq("ativo", true).eq("mostrar_app", true)
+      .eq("deposito_id", dep.id).eq("ativo", true).eq("mostrar_app", true).eq("vendas_pausada", false).or("pausar_sem_estoque.eq.false,estoque_atual.gt.0")
       .in("id", data.itens.map((i) => i.produto_id));
     const itens = data.itens.map((i) => {
       const p = (prods ?? []).find((x: any) => x.id === i.produto_id) as any;
