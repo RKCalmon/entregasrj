@@ -43,7 +43,7 @@ function RastrearEntrega() {
   const [mapaFalhou, setMapaFalhou] = useState(false);
   const [tentativaMapa, setTentativaMapa] = useState(0);
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ["rastreio-publico", token], queryFn: () => consultar({ data: { token } }), enabled: valido, retry: false,
-    refetchInterval: query => query.state.data?.ativo === false ? false : 10_000,
+    refetchInterval: false,
   });
   useEffect(() => { setAgora(Date.now()); const timer = window.setInterval(() => setAgora(Date.now()), 1000); return () => clearInterval(timer); }, []);
   useEffect(() => {

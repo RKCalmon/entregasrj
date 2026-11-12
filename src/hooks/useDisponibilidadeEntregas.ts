@@ -6,7 +6,7 @@ export function useDisponibilidadeEntregas(depositoId: string | null | undefined
     queryKey: ["disponibilidade-entregas", depositoId],
     enabled: !!depositoId,
     // O tempo real invalida esta consulta na hora; o intervalo é só um fallback.
-    refetchInterval: 60_000,
+    refetchInterval: false,
     staleTime: 0,
     queryFn: async () => {
       if (!depositoId) return false;

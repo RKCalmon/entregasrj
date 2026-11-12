@@ -14,7 +14,7 @@ export function AceiteEntregaNotifier() {
   const { data = [] } = useQuery({
     queryKey: ["entregas-aceite-avisos", depositoId],
     enabled: !!depositoId,
-    refetchInterval: 10_000,
+    refetchInterval: false,
     queryFn: async () => {
       const { data } = await supabase.from("entregas")
         .select("id, aceite, aceite_entregador_nome, destinatario, venda:vendas(numero)")
