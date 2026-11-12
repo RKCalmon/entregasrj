@@ -80,7 +80,7 @@ function SelecionarDeposito() {
     queryKey: ["disponibilidade-entregas-lista", chavesDepositos],
     enabled: isCliente && depositos.length > 0,
     // O tempo real invalida esta consulta na hora; o intervalo é só um fallback.
-    refetchInterval: 60_000,
+    refetchInterval: false,
     staleTime: 0,
     queryFn: async () => {
       const resultados = await Promise.all(

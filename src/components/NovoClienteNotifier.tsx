@@ -43,7 +43,7 @@ export function NovoClienteNotifier() {
       .channel(`rt-notif-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "notificacoes" }, () => { poll(); })
       .subscribe();
-    const id = setInterval(poll, 60000); // fallback caso o tempo real caia
+    const id: ReturnType<typeof setInterval> | undefined = undefined; // atualização automática desligada durante o desenvolvimento // fallback caso o tempo real caia
     return () => { stop = true; clearInterval(id); supabase.removeChannel(channel); };
   }, [depositoId]);
 

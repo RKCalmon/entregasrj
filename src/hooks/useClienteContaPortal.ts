@@ -16,7 +16,7 @@ export function useClienteContaPortal() {
     refetchOnWindowFocus: "always",
     refetchOnReconnect: "always",
     // Realtime é a atualização principal; esta leitura recupera eventos perdidos no celular.
-    refetchInterval: 15_000,
+    refetchInterval: false,
     queryFn: async () => {
       if (!user || !depositoId) return null;
       return buscarClienteDoUsuario(

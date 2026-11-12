@@ -49,10 +49,10 @@ export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [aba, setAba] = useState("ativas");
   const [destinoNavegacao, setDestinoNavegacao] = useState<DestinoEntrega | null>(null);
-  const { data = [], isLoading, error } = useQuery({ queryKey: ["minhas-entregas", user?.id, "ativas"], queryFn: () => listar({ data: { historico: false } }), enabled: !!user && !visaoEquipe, refetchInterval: 15_000 });
+  const { data = [], isLoading, error } = useQuery({ queryKey: ["minhas-entregas", user?.id, "ativas"], queryFn: () => listar({ data: { historico: false } }), enabled: !!user && !visaoEquipe, refetchInterval: false });
   const historico = useQuery({ queryKey: ["minhas-entregas", user?.id, "historico"], queryFn: () => listar({ data: { historico: true } }), enabled: !!user && !visaoEquipe && aba === "historico" });
-  const equipe = useQuery({ queryKey: ["entregas-equipe", depositoId], queryFn: () => depositoId ? listarEquipe({ data: { depositoId } }) : Promise.resolve([]), enabled: !!user && !!depositoId && visaoEquipe, refetchInterval: 15_000 });
-  const emRota = useQuery({ queryKey: ["entregas-em-rota-equipe", depositoId], queryFn: () => depositoId ? listarEmRota({ data: { depositoId } }) : Promise.resolve([]), enabled: !!user && !!depositoId && visaoEquipe, refetchInterval: 15_000 });
+  const equipe = useQuery({ queryKey: ["entregas-equipe", depositoId], queryFn: () => depositoId ? listarEquipe({ data: { depositoId } }) : Promise.resolve([]), enabled: !!user && !!depositoId && visaoEquipe, refetchInterval: false });
+  const emRota = useQuery({ queryKey: ["entregas-em-rota-equipe", depositoId], queryFn: () => depositoId ? listarEmRota({ data: { depositoId } }) : Promise.resolve([]), enabled: !!user && !!depositoId && visaoEquipe, refetchInterval: false });
   // Visão da equipe: entregas concluídas agrupadas por entregador e por dia,
   // com a quantidade e o total de taxas de cada dia e de cada entregador.
   const entregadoresEquipe = useMemo(() => {

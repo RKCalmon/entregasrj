@@ -25,7 +25,7 @@ function TraccarPage() {
   const configurar = useServerFn(configurarTraccar);
   const [identificador, setIdentificador] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const query = useQuery({ queryKey: ["traccar", user?.id], queryFn: () => consultar(), enabled: !!user && isEntregador, refetchInterval: 15000 });
+  const query = useQuery({ queryKey: ["traccar", user?.id], queryFn: () => consultar(), enabled: !!user && isEntregador, refetchInterval: false });
   async function alterar(acao: "gerar" | "desativar") {
     if (acao === "gerar" && query.data?.enabled && !window.confirm("Gerar uma nova configuração invalida a anterior. Continuar?")) return;
     setOcupado(true);

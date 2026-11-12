@@ -16,8 +16,8 @@ export function EntregadorGpsProvider({ children }: { children: ReactNode }) {
     queryKey: ["minhas-entregas", user?.id, "ativas"],
     queryFn: () => listar({ data: { historico: false } }),
     enabled: !!user,
-    refetchInterval: 15_000,
-    refetchIntervalInBackground: true,
+    refetchInterval: false,
+    refetchIntervalInBackground: false,
   });
   const estado = useEntregaGps(data.filter(e => e.status === "em_rota").map(e => e.id));
   return <GpsEstadoContext.Provider value={estado}>{children}</GpsEstadoContext.Provider>;

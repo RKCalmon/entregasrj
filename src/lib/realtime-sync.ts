@@ -36,9 +36,8 @@ export function subscribeToChanges(
   window.addEventListener("focus", foreground);
   document.addEventListener("visibilitychange", foreground);
   // Recovery only: healthy connections update on events, never wait for polling.
-  const recovery = window.setInterval(() => {
-    if (!connected && document.visibilityState === "visible") update();
-  }, 15_000);
+  // Periodic recovery disabled during development to save database time.
+  const recovery: number | undefined = undefined;
   return () => {
     disposed = true;
     window.clearInterval(recovery);
