@@ -13,9 +13,17 @@ import { Button } from "@/components/ui/button";
 import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 import { ReciboDialog } from "@/components/ReciboDialog";
 import { ReportActions } from "@/components/ReportActions";
+import { calcularTotaisEstoque } from "@/lib/estoque-report";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
-  head: () => ({ meta: [{ title: "Relatórios — Entregas.net.br" }] }),
+  head: () => ({ meta: [
+    { title: "Relatórios — Entregas.net.br" },
+    { name: "description", content: "Relatórios de vendas, estoque a custo e venda, caixas e clientes do Entregas.net.br." },
+    { property: "og:title", content: "Relatórios — Entregas.net.br" },
+    { property: "og:description", content: "Consulte vendas, estoque a custo e venda, caixas e clientes do estabelecimento." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: RelatoriosPage,
 });
 
@@ -78,23 +86,14 @@ function RelatoriosPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("produtos")
-        .select("id, codigo, descricao, estoque_atual, estoque_minimo, preco_venda, ativo, categorias(nome)")
+        .select("id, codigo, descricao, estoque_atual, estoque_minimo, preco_custo, preco_venda, ativo, categorias(nome)")
         .order("descricao");
       if (error) throw error;
       return data ?? [];
     },
   });
 
-  const totaisEstoque = useMemo(() => {
-    const valor = produtos.reduce(
-      (acc: number, p: any) => acc + Number(p.estoque_atual ?? 0) * Number(p.preco_venda ?? 0),
-      0,
-    );
-    const abaixo = produtos.filter(
-      (p: any) => Number(p.estoque_atual ?? 0) <= Number(p.estoque_minimo ?? 0),
-    );
-    return { valor, abaixo: abaixo.length };
-  }, [produtos]);
+  const totaisEstoque = useMemo(() => calcularTotaisEstoque(produtos), [produtos]);
 
   // Ranking de clientes no período
   const ranking = useMemo(() => {
@@ -446,20 +445,26 @@ function RelatoriosPage() {
                 { header: "Categoria", accessor: (p: any) => p.categorias?.nome ?? "-", width: 16 },
                 { header: "Atual", accessor: (p: any) => String(Number(p.estoque_atual ?? 0)), align: "right", width: 8 },
                 { header: "Mínimo", accessor: (p: any) => String(Number(p.estoque_minimo ?? 0)), align: "right", width: 8 },
-                { header: "Preço", accessor: (p: any) => brl(Number(p.preco_venda ?? 0)), align: "right", width: 12 },
+                { header: "CUSTO", accessor: (p: any) => brl(Number(p.preco_custo ?? 0)), align: "right", width: 12 },
+                { header: "VENDA", accessor: (p: any) => brl(Number(p.preco_venda ?? 0)), align: "right", width: 12 },
               ],
               rows: produtos,
               footer: [
                 { label: "Produtos cadastrados", value: String(produtos.length) },
-                { label: "Valor total em estoque", value: brl(totaisEstoque.valor) },
+                { label: "Valor em estoque (custo)", value: brl(totaisEstoque.valorCusto) },
+                { label: "Valor em estoque (venda)", value: brl(totaisEstoque.valor) },
                 { label: "Abaixo do mínimo", value: String(totaisEstoque.abaixo) },
               ],
             })} />
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
             <Card><CardContent className="p-4">
               <div className="text-xs text-muted-foreground">Produtos cadastrados</div>
               <div className="text-2xl font-bold">{produtos.length}</div>
+            </CardContent></Card>
+            <Card><CardContent className="p-4">
+              <div className="text-xs text-muted-foreground">Valor em estoque (custo)</div>
+              <div className="text-2xl font-bold break-words">{brl(totaisEstoque.valorCusto)}</div>
             </CardContent></Card>
             <Card><CardContent className="p-4">
               <div className="text-xs text-muted-foreground">Valor em estoque (venda)</div>
@@ -481,12 +486,13 @@ function RelatoriosPage() {
                     <TableHead>Categoria</TableHead>
                     <TableHead className="text-right">Atual</TableHead>
                     <TableHead className="text-right">Mínimo</TableHead>
-                    <TableHead className="text-right">Preço</TableHead>
+                    <TableHead className="text-right">CUSTO</TableHead>
+                    <TableHead className="text-right">VENDA</TableHead>
                     <TableHead className="text-right">Valor total</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {lEstoque && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+                  {lEstoque && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
                   {(produtos as any[]).map((p) => {
                     const abaixo = Number(p.estoque_atual ?? 0) <= Number(p.estoque_minimo ?? 0);
                     return (
@@ -498,6 +504,7 @@ function RelatoriosPage() {
                           {Number(p.estoque_atual ?? 0)}
                         </TableCell>
                         <TableCell className="text-right">{Number(p.estoque_minimo ?? 0)}</TableCell>
+                        <TableCell className="text-right">{brl(Number(p.preco_custo ?? 0))}</TableCell>
                         <TableCell className="text-right">{brl(Number(p.preco_venda ?? 0))}</TableCell>
                         <TableCell className="text-right font-semibold">
                           {brl(Number(p.estoque_atual ?? 0) * Number(p.preco_venda ?? 0))}
