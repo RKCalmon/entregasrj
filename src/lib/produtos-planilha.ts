@@ -1,4 +1,4 @@
-export const COLUNAS_PLANILHA = ["Código", "Descrição", "Categoria", "Tags", "Custo", "Venda Estabelecimento", "Venda Loja", "Estoque"] as const;
+export const COLUNAS_PLANILHA = ["Código", "Descrição", "Categoria", "Tags", "Custo", "Venda Estoque", "Venda Loja", "Estoque"] as const;
 
 export interface LinhaProduto {
   codigo: string; descricao: string; categoria: string; tags: string;
@@ -20,7 +20,9 @@ const norm = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[\u0300-\
 /** Converte linhas (primeira = cabeçalho) em produtos, ignorando linhas sem dados. */
 export function linhasParaProdutos(rows: unknown[][]): LinhaProduto[] {
   const [cab = [], ...resto] = rows;
-  const idx = COLUNAS_PLANILHA.map((c) => cab.findIndex((h) => norm(h) === norm(c)));
+  const idx = COLUNAS_PLANILHA.map((c, i) => cab.findIndex((h) =>
+    norm(h) === norm(c) || (i === 5 && norm(h) === "venda estabelecimento"),
+  ));
   if (idx[1] < 0) throw new Error('A planilha precisa ter a coluna "Descrição". Use o botão Gerar Formulário.');
   const get = (r: unknown[], k: number) => (idx[k] >= 0 ? r[idx[k]] : "");
   return resto

@@ -375,7 +375,7 @@ function ProdutosPage() {
                 <TableHead>Categoria</TableHead>
                 <TableHead>Tags</TableHead>
                 <TableHead className="text-right">Custo</TableHead>
-                <TableHead className="text-right">Venda Estabelecimento</TableHead>
+                <TableHead className="text-right">Venda Estoque</TableHead>
                 <TableHead className="text-right">Venda Loja</TableHead>
                 <TableHead className="text-right">Estoque</TableHead>
                 <TableHead className="text-right">Ações</TableHead>
@@ -555,7 +555,7 @@ function ProdutosPage() {
               <CurrencyInput value={form.preco_custo} onChange={(n) => setForm({ ...form, preco_custo: String(n) })} />
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">
-              <Label>Preço estabelecimento</Label>
+              <Label>Preço venda estoque</Label>
               <CurrencyInput value={form.preco_venda} onChange={(n) => setForm({ ...form, preco_venda: String(n) })} />
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">

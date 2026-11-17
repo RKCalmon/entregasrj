@@ -86,7 +86,7 @@ function RelatoriosPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("produtos")
-        .select("id, codigo, descricao, estoque_atual, estoque_minimo, preco_custo, preco_venda, ativo, categorias(nome)")
+        .select("id, codigo, descricao, estoque_atual, estoque_minimo, preco_custo, preco_venda, preco_loja, ativo, categorias(nome)")
         .order("descricao");
       if (error) throw error;
       return data ?? [];
@@ -446,18 +446,20 @@ function RelatoriosPage() {
                 { header: "Atual", accessor: (p: any) => String(Number(p.estoque_atual ?? 0)), align: "right", width: 8 },
                 { header: "Mínimo", accessor: (p: any) => String(Number(p.estoque_minimo ?? 0)), align: "right", width: 8 },
                 { header: "CUSTO", accessor: (p: any) => brl(Number(p.preco_custo ?? 0)), align: "right", width: 12 },
-                { header: "VENDA", accessor: (p: any) => brl(Number(p.preco_venda ?? 0)), align: "right", width: 12 },
+                { header: "VENDA ESTOQUE", accessor: (p: any) => brl(Number(p.preco_venda ?? 0)), align: "right", width: 14 },
+                { header: "VENDA LOJA", accessor: (p: any) => brl(Number(p.preco_loja ?? 0)), align: "right", width: 14 },
               ],
               rows: produtos,
               footer: [
                 { label: "Produtos cadastrados", value: String(produtos.length) },
                 { label: "Valor em estoque (custo)", value: brl(totaisEstoque.valorCusto) },
-                { label: "Valor em estoque (venda)", value: brl(totaisEstoque.valor) },
+                { label: "Valor em estoque (VENDA ESTOQUE)", value: brl(totaisEstoque.valorEstoque) },
+                { label: "Valor em estoque (venda loja)", value: brl(totaisEstoque.valorLoja) },
                 { label: "Abaixo do mínimo", value: String(totaisEstoque.abaixo) },
               ],
             })} />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
             <Card><CardContent className="p-4">
               <div className="text-xs text-muted-foreground">Produtos cadastrados</div>
               <div className="text-2xl font-bold">{produtos.length}</div>
@@ -467,8 +469,12 @@ function RelatoriosPage() {
               <div className="text-2xl font-bold break-words">{brl(totaisEstoque.valorCusto)}</div>
             </CardContent></Card>
             <Card><CardContent className="p-4">
-              <div className="text-xs text-muted-foreground">Valor em estoque (venda)</div>
-              <div className="text-2xl font-bold text-success">{brl(totaisEstoque.valor)}</div>
+              <div className="text-xs text-muted-foreground">Valor em estoque (VENDA ESTOQUE)</div>
+              <div className="text-2xl font-bold break-words">{brl(totaisEstoque.valorEstoque)}</div>
+            </CardContent></Card>
+            <Card><CardContent className="p-4">
+              <div className="text-xs text-muted-foreground">Valor em estoque (venda loja)</div>
+              <div className="text-2xl font-bold text-success break-words">{brl(totaisEstoque.valorLoja)}</div>
             </CardContent></Card>
             <Card><CardContent className="p-4">
               <div className="text-xs text-muted-foreground">Abaixo do mínimo</div>
@@ -487,12 +493,13 @@ function RelatoriosPage() {
                     <TableHead className="text-right">Atual</TableHead>
                     <TableHead className="text-right">Mínimo</TableHead>
                     <TableHead className="text-right">CUSTO</TableHead>
-                    <TableHead className="text-right">VENDA</TableHead>
+                    <TableHead className="text-right">VENDA ESTOQUE</TableHead>
+                    <TableHead className="text-right">VENDA LOJA</TableHead>
                     <TableHead className="text-right">Valor total</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {lEstoque && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+                  {lEstoque && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
                   {(produtos as any[]).map((p) => {
                     const abaixo = Number(p.estoque_atual ?? 0) <= Number(p.estoque_minimo ?? 0);
                     return (
@@ -506,8 +513,9 @@ function RelatoriosPage() {
                         <TableCell className="text-right">{Number(p.estoque_minimo ?? 0)}</TableCell>
                         <TableCell className="text-right">{brl(Number(p.preco_custo ?? 0))}</TableCell>
                         <TableCell className="text-right">{brl(Number(p.preco_venda ?? 0))}</TableCell>
+                        <TableCell className="text-right">{brl(Number(p.preco_loja ?? 0))}</TableCell>
                         <TableCell className="text-right font-semibold">
-                          {brl(Number(p.estoque_atual ?? 0) * Number(p.preco_venda ?? 0))}
+                          {brl(Number(p.estoque_atual ?? 0) * Number(p.preco_loja ?? 0))}
                         </TableCell>
                       </TableRow>
                     );

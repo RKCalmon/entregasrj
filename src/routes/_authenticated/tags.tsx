@@ -14,7 +14,14 @@ import { Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/tags")({
-  head: () => ({ meta: [{ title: "Tags — Entregas.net.br" }] }),
+  head: () => ({ meta: [
+    { title: "Tags — Entregas.net.br" },
+    { name: "description", content: "Tags do catálogo e seleção de preços de venda estoque ou loja." },
+    { property: "og:title", content: "Tags — Entregas.net.br" },
+    { property: "og:description", content: "Gerencie as tags e o preço usado pelos produtos do catálogo." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: TagsPage,
 });
 
@@ -111,7 +118,7 @@ function TagsPage() {
               {tags.map((t) => (
                 <TableRow key={t.id}>
                   <TableCell className="font-medium">{t.nome}</TableCell>
-                  <TableCell>{t.modo_preco === "loja" ? "Venda Loja" : "Venda Estabelecimento"}</TableCell>
+                  <TableCell>{t.modo_preco === "loja" ? "Venda Loja" : "Venda Estoque"}</TableCell>
                   <TableCell>
                     <Button
                       size="sm"
@@ -149,7 +156,7 @@ function TagsPage() {
               <Select value={modoPreco} onValueChange={(v) => setModoPreco(v as "deposito" | "loja")}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="deposito">Venda Estabelecimento</SelectItem>
+                  <SelectItem value="deposito">Venda Estoque</SelectItem>
                   <SelectItem value="loja">Venda Loja</SelectItem>
                 </SelectContent>
               </Select>

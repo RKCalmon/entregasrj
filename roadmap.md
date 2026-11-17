@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [x] Renomear Venda Estabelecimento para Venda Estoque e separar preços/totais de venda estoque e venda loja no relatório; oito testes passaram e tela conferida com dados reais do CALMON, build OK.
 - [x] Relatório de estoque: coluna CUSTO após Mínimo, coluna VENDA e total em estoque a custo à esquerda do total de venda; três testes passaram, tela conferida com estoque real do CALMON e build OK.
 - [x] Corrigir remoção do produto 0201: retirado do catálogo na conta real; cinco itens de vendas e cinco movimentos preservados. 14 testes passaram; tela e build OK conferidos.
 - [x] Preparar ferramentas Android: Flutter 3.41.9/Dart 3.11.5, Java 17 e SDK Android instalados diretamente, contornando falha de personalidade do Nix.
