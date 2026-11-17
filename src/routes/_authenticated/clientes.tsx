@@ -233,15 +233,14 @@ function ClientesPage() {
       }
     } catch (error: any) { return toast.error(error.message); }
 
-    // Cria conta de acesso com senha padrão 123456 (CPF ou, sem CPF, o celular)
+    // Novas contas recebem uma senha provisória individual; contas existentes mantêm a senha.
     const acessoCelular = payload.telefone || payload.whatsapp;
     if (!editId && (payload.cpf || acessoCelular)) {
       try {
-        await criarAuth({ data: { cpf: payload.cpf || undefined, telefone: acessoCelular || undefined, nome: payload.nome, role: "cliente" } });
-        toast.success("Cliente cadastrado", {
-          description: `Senha inicial: 123456 — o cliente entra com ${payload.cpf ? "o CPF" : "o celular"} e deverá trocá-la no primeiro acesso.`,
-          duration: 8000,
-        });
+        const acesso = await criarAuth({ data: { cpf: payload.cpf || undefined, telefone: acessoCelular || undefined, nome: payload.nome, role: "cliente" } });
+        appMessage.success(acesso.senhaProvisoria
+          ? `Cadastro realizado. Senha provisória: ${acesso.senhaProvisoria} — informe ao usuário; a troca é obrigatória no primeiro acesso.`
+          : "Cadastro realizado. O usuário já possui conta: mantenha a senha atual.");
       } catch (e: any) {
         toast.warning(`Cliente cadastrado, mas conta de acesso falhou: ${e.message}`);
       }
@@ -255,10 +254,10 @@ function ClientesPage() {
   async function reset(c: Cliente) {
     const celular = onlyDigits(c.telefone ?? "") || onlyDigits(c.whatsapp ?? "");
     if (!c.cpf && celular.length < 10) return toast.error("Cliente sem CPF e sem celular, não há conta para resetar.");
-    if (!confirm(`Resetar senha de ${c.nome} para 123456?`)) return;
+    if (!confirm(`Resetar senha de ${c.nome} com uma senha provisória individual?`)) return;
     try {
-      await resetSenha({ data: { cpf: c.cpf || undefined, telefone: celular || undefined } });
-      toast.success("Senha resetada para 123456");
+      const resultado = await resetSenha({ data: { cpf: c.cpf || undefined, telefone: celular || undefined } });
+      appMessage.success(`Senha provisória: ${resultado.senhaProvisoria} — informe ao usuário; a troca é obrigatória no primeiro acesso.`);
     } catch (e: any) {
       toast.error(e.message);
     }
@@ -344,7 +343,7 @@ function ClientesPage() {
                       </Button>
                       <Button size="icon" variant="ghost" onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
                       {isAdminOrManager && (
-                        <Button size="icon" variant="ghost" title="Resetar senha para 123456" onClick={() => reset(c)}>
+                        <Button size="icon" variant="ghost" title="Redefinir senha provisória" onClick={() => reset(c)}>
                           <KeyRound className="h-4 w-4 text-warning" />
                         </Button>
                       )}

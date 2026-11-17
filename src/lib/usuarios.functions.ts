@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { emailDeIdentificador } from "./auth-login.shared";
 
-const DEFAULT_PASSWORD = "123456";
+
 
 export const editarCadastroSistema = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
@@ -91,7 +91,7 @@ async function assertCanRegister(supabase: any, userId: string, targetRole: stri
 }
 
 /**
- * Cria uma conta de auth (email sintético baseado no CPF) com senha padrão 123456.
+ * Cria uma conta de auth (email sintético baseado no CPF) com senha provisória individual.
  * Disponível apenas para admin/manager.
  */
 export const criarUsuarioAuth = createServerFn({ method: "POST" })
@@ -139,10 +139,11 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
       userId = (existente?.id as string | undefined) ?? null;
     }
 
+    let senhaProvisoria: string | null = null;
     if (!userId) {
-      const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
+      const { criarAcessoProvisorio } = await import("./senha-provisoria.server");
+      const { data: created, error, senhaProvisoria: novaSenha } = await criarAcessoProvisorio(supabaseAdmin, {
         email,
-        password: DEFAULT_PASSWORD,
         email_confirm: true,
         user_metadata: {
           nome: data.nome,
@@ -156,6 +157,7 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
       if (error && !error.message.toLowerCase().includes("already")) {
         throw new Error(error.message);
       }
+      senhaProvisoria = novaSenha;
       userId = created?.user?.id ?? null;
 
       if (!userId) {
@@ -190,12 +192,12 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     await auditar(supabaseAdmin, depAtual, context.userId, "criacao_usuario", "profiles",
       `Usuário ${data.nome} (${cpf ? `CPF ${cpf}` : `celular ${celular}`}) cadastrado com perfil ${data.role}.`, userId, { cpf: cpf || null, telefone: celular || null, role: data.role });
 
-    return { userId };
+    return { userId, senhaProvisoria };
   });
 
 
 /**
- * Reseta a senha do usuário para a padrão 123456 e força troca no próximo login.
+ * Reseta a senha do usuário para uma provisória individual e força troca no próximo login.
  * O cliente tem sempre a mesma senha no sistema todo: o reset alcança todas as
  * contas ligadas à mesma pessoa (pelo CPF e pelos celulares dos cadastros dela
  * em qualquer estabelecimento).
@@ -251,24 +253,14 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
     const usuarios = list.users.filter((u) => contasVinculadas.has(u.id) || (u.email && emails.has(u.email.toLowerCase())));
     if (!usuarios.length) throw new Error("Usuário não possui conta de acesso.");
 
-    for (const user of usuarios) {
-      const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
-        password: DEFAULT_PASSWORD,
-      });
-      if (updErr) throw new Error(updErr.message);
-
-      const { error: profErr } = await supabaseAdmin
-        .from("profiles")
-        .update({ must_change_password: true })
-        .eq("id", user.id);
-      if (profErr) throw new Error(profErr.message);
-    }
+    const { redefinirAcessosProvisorios } = await import('./senha-provisoria.server');
+    const senhaProvisoria = await redefinirAcessosProvisorios(supabaseAdmin, usuarios);
 
     const { data: depAtual } = await context.supabase.rpc("deposito_atual_usuario");
     await auditar(supabaseAdmin, (depAtual as unknown as string | null) ?? null, context.userId,
       "reset_senha", "acesso", `Senha do usuário ${cpf ? `de CPF ${cpf}` : `de celular ${celular}`} resetada para a senha inicial em todos os estabelecimentos.`, usuarios[0].id);
 
-    return { ok: true, contas: usuarios.length };
+    return { ok: true, contas: usuarios.length, senhaProvisoria };
   });
 
 /**

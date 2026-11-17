@@ -1,3 +1,4 @@
+import { appMessage } from "@/components/AppMessage";
 import { DocumentoInput } from "@/components/DocumentoInput";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -164,11 +165,10 @@ function EquipePage() {
 
     if (!editId) {
       try {
-        await criarAuth({ data: { cpf: payload.cpf, telefone: payload.telefone || undefined, nome: payload.nome, role: "staff" } });
-        toast.success("Funcionário cadastrado", {
-          description: "Senha inicial: 123456 — o usuário deverá trocá-la no primeiro acesso.",
-          duration: 8000,
-        });
+        const acesso = await criarAuth({ data: { cpf: payload.cpf, telefone: payload.telefone || undefined, nome: payload.nome, role: "staff" } });
+        appMessage.success(acesso.senhaProvisoria
+          ? `Cadastro realizado. Senha provisória: ${acesso.senhaProvisoria} — informe ao usuário; a troca é obrigatória no primeiro acesso.`
+          : "Cadastro realizado. O usuário já possui conta: mantenha a senha atual.");
       } catch (e: any) {
         toast.warning(`Funcionário cadastrado, mas conta de acesso falhou: ${e.message}`);
       }
@@ -180,10 +180,10 @@ function EquipePage() {
   }
 
   async function reset(f: Func) {
-    if (!confirm(`Resetar senha de ${f.nome} para 123456?`)) return;
+    if (!confirm(`Resetar senha de ${f.nome} com uma senha provisória individual?`)) return;
     try {
-      await resetSenha({ data: { cpf: f.cpf } });
-      toast.success("Senha resetada para 123456");
+      const resultado = await resetSenha({ data: { cpf: f.cpf } });
+      appMessage.success(`Senha provisória: ${resultado.senhaProvisoria} — informe ao usuário; a troca é obrigatória no primeiro acesso.`);
     } catch (e: any) {
       toast.error(e.message);
     }
@@ -253,7 +253,7 @@ function EquipePage() {
                     {isAdminOrManager && (
                       <div className="flex justify-end gap-1">
                         <Button size="icon" variant="ghost" onClick={() => startEdit(f)}><Pencil className="h-4 w-4" /></Button>
-                        <Button size="icon" variant="ghost" title="Resetar senha para 123456" onClick={() => reset(f)}>
+                        <Button size="icon" variant="ghost" title="Redefinir senha provisória" onClick={() => reset(f)}>
                           <KeyRound className="h-4 w-4 text-warning" />
                         </Button>
                         <Button size="icon" variant="ghost" onClick={() => remove(f)}><Trash2 className="h-4 w-4 text-destructive" /></Button>

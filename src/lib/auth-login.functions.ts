@@ -35,8 +35,10 @@ export const resolverLoginIdentificador = createServerFn({ method: "POST" })
       if (error || equipeError) throw new Error('Não foi possível consultar o cadastro. Tente novamente.');
 
       const resolvedRows = await Promise.all((rows ?? []).map(async row => {
-        if (!row.portal_usuario_id) return row;
-        const { data: profile } = await supabaseAdmin.from("profiles").select("email, cpf").eq("id", row.portal_usuario_id).maybeSingle();
+        const email = emailDeIdentificador(row.cpf || row.telefone || row.whatsapp || digits, row.cpf ? 'cpf' : 'telefone');
+        let query = supabaseAdmin.from("profiles").select("email, cpf");
+        query = row.portal_usuario_id ? query.eq("id", row.portal_usuario_id) : query.eq("email", email);
+        const { data: profile } = await query.maybeSingle();
         return profile?.email ? { ...row, email_acesso: profile.email } : row;
       }));
       const equipeResolvida = await Promise.all((equipe ?? []).map(async row => {
@@ -46,63 +48,18 @@ export const resolverLoginIdentificador = createServerFn({ method: "POST" })
         if (profileError) throw new Error('Não foi possível consultar o acesso da equipe.');
         return profile?.email ? { ...row, email_acesso: profile.email } : row;
       }));
-      const candidatosClientes = mapearCandidatos(resolvedRows);
       const candidatos = mapearCandidatos([...equipeResolvida, ...resolvedRows]);
       if (candidatos.length === 0) throw new Error("Celular não encontrado.");
-      // Garante que todo cliente cadastrado tenha conta de acesso — cadastros
-      // antigos ou incompletos são provisionados aqui com a senha inicial 123456.
-      for (const c of candidatosClientes) await garantirContaCliente(supabaseAdmin, c);
+      // Login must never create accounts or assign a shared password.
+      if (candidatos.length === 1 && !candidatos[0].email) {
+        throw new Error("Seu cadastro ainda não possui acesso ao sistema. Peça ao estabelecimento para criar seu acesso com uma senha provisória.");
+      }
       if (candidatos.length === 1) return { email: candidatos[0].email || emailDeIdentificador(candidatos[0].identificador, candidatos[0].tipo) };
       return { candidatos };
     }
 
     throw new Error("CPF ou celular inválido.");
   });
-
-const DEFAULT_PASSWORD = "123456";
-
-/**
- * Garante que o cliente tenha uma conta de auth. Se o cadastro existe mas a
- * conta nunca foi criada (cadastros antigos ou falhas anteriores), cria agora
- * com a senha inicial 123456 e troca obrigatória no primeiro acesso.
- */
-async function garantirContaCliente(supabaseAdmin: any, c: CandidatoLogin) {
-  const email = emailDeIdentificador(c.identificador, c.tipo);
-  const { data: prof } = await supabaseAdmin
-    .from("profiles")
-    .select("id")
-    .eq("email", email)
-    .maybeSingle();
-  if (prof?.id) return;
-
-  const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
-    email,
-    password: DEFAULT_PASSWORD,
-    email_confirm: true,
-    user_metadata: {
-      nome: c.nome || "Cliente",
-      cpf: c.cpf || null,
-      telefone: c.tipo === "telefone" ? c.identificador : null,
-      role: "cliente",
-      must_change_password: true,
-      deposito_id: c.deposito_id,
-    },
-  });
-  if (error && !error.message.toLowerCase().includes("already")) return;
-
-  const userId = created?.user?.id;
-  if (userId && c.deposito_id) {
-    await supabaseAdmin
-      .from("usuario_depositos")
-      .upsert({ user_id: userId, deposito_id: c.deposito_id } as any);
-    await supabaseAdmin
-      .from("user_roles")
-      .upsert({ user_id: userId, role: "cliente" } as any, {
-        onConflict: "user_id,role",
-        ignoreDuplicates: true,
-      });
-  }
-}
 
 function isCpf(cpf: string): boolean {
   if (!/^\d{11}$/.test(cpf)) return false;

@@ -1,4 +1,3 @@
-export const SENHA_INICIAL_DIRETOR = "123456";
 
 export async function exigirMaster(supabase: any, userId: string) {
   const { data, error } = await supabase.rpc("is_super_admin", { _user_id: userId });

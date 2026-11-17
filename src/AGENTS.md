@@ -4,3 +4,4 @@
 - Link orders (/pedidos/$slug) identify customers by phone only (owner decision); the phone is asked when the guest opens the cart, before payment selection, and guest submissions go through server functions that recheck phone/depot, prices, fee and availability. /pedidos/$slug renders the order screen directly (no redirect) so the URL stays as www.entregas.net.br/pedidos/<estabelecimento>; depot switching inside it navigates back to /pedidos/$slug, never to /portal/pedido.
 
 - Create Auth before public customer rows to prevent orphan registrations; share password validation between forms and server.
+- Use the shared server-only temporary-password factory for administrative account creation and reset; expose credentials only to the authorized initiating UI, never audit plaintext, and keep login resolution read-only.

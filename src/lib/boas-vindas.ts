@@ -5,7 +5,7 @@
  */
 export const MENSAGEM_BOAS_VINDAS_PADRAO = `Olá {cliente},
 
-Você está cadastrado em nosso sistema. Para ter acesso é só digitar o número do seu celular, com DDD (ex. 21999999999) e a sua senha inicial é 123456.
+Você está cadastrado em nosso sistema. Para ter acesso é só digitar o número do seu celular, com DDD (ex. 21999999999) e a senha escolhida no cadastro ou a senha provisória informada pelo estabelecimento.
 
 Clique no link abaixo e siga as instruções.
 

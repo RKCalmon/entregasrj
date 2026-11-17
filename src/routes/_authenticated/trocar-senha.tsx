@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
+import { erroCriacaoAcesso } from "@/lib/cadastro-senha";
 import { trocarSenhaPropria } from "@/lib/usuarios.functions";
 import { useAuth } from "@/hooks/useAuth";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -12,7 +13,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated/trocar-senha")({
-  head: () => ({ meta: [{ title: "Trocar senha" }] }),
+  head: () => ({ meta: [
+    { title: "Trocar senha — Entregas.net.br" },
+    { name: "description", content: "Altere sua senha de acesso com segurança." },
+    { property: "og:title", content: "Trocar senha — Entregas.net.br" },
+    { property: "og:description", content: "Defina uma nova senha para sua conta no Entregas." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+  ] }),
   component: TrocarSenhaPage,
 });
 
@@ -21,6 +28,7 @@ function TrocarSenhaPage() {
   const qc = useQueryClient();
   const { profile, refetchProfile } = useAuth();
   const trocar = useServerFn(trocarSenhaPropria);
+  const [atual, setAtual] = useState("");
   const [p1, setP1] = useState("");
   const [p2, setP2] = useState("");
   const [loading, setLoading] = useState(false);
@@ -48,8 +56,8 @@ function TrocarSenhaPage() {
     try {
       // A troca acontece na sessão do próprio usuário (não pela API admin),
       // para que a sessão continue válida e o fluxo siga adiante.
-      const { error } = await supabase.auth.updateUser({ password: p1 });
-      if (error) throw new Error(error.message);
+      const { error } = await supabase.auth.updateUser({ password: p1, current_password: atual });
+      if (error) throw new Error(error.code === "weak_password" ? erroCriacaoAcesso(error) : "Não foi possível trocar a senha. Confira a senha atual e os requisitos da nova senha.");
       await trocar({ data: { novaSenha: p1 } });
       toast.success("Senha alterada com sucesso");
       await refetchProfile?.();
@@ -75,6 +83,10 @@ function TrocarSenhaPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="senha-atual">Senha atual</Label>
+              <PasswordInput id="senha-atual" autoComplete="current-password" value={atual} onChange={(e) => setAtual(e.target.value)} required />
+            </div>
             <div className="space-y-2">
               <Label>Nova senha</Label>
               <PasswordInput value={p1} onChange={(e) => setP1(e.target.value)} required />

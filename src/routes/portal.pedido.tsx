@@ -1436,7 +1436,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
                     onChange={(e) => setIdentSenha(e.target.value)}
                     autoFocus
                   />
-                  <p className="text-xs text-muted-foreground">Sua senha inicial é 123456 (caso ainda não tenha alterado).</p>
+                  <p className="text-xs text-muted-foreground">Use a senha escolhida no cadastro ou a senha provisória informada pelo estabelecimento.</p>
                 </div>
               </div>
               <DialogFooter>

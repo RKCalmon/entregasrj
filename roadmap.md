@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [x] Conferir todos os fluxos de senha: cadastros administrativos e Diretor inicial usam senha provisória individual; reset preserva senha única e troca obrigatória; login não cria conta; troca pede senha atual. 15 testes passaram e cadastro/reset/login/troca administrativa foram exercitados com conta temporária removida. Equipe/Diretor, login legado, mensagens, função de perfil e autorização do caixa conferidos por leitura; configurações e histórico preservados. Publicação pendente.
 - [x] Corrigir cadastro público recusado por senha vazada: senha escolhida e confirmação nos dois formulários; oito testes passaram. Cadastro real de teste recusou senha vazada, aceitou nova senha, entrou em /portal e gravou um único cliente vinculado; dados de teste removidos.
 - [x] Renomear Venda Estabelecimento para Venda Estoque e separar preços/totais de venda estoque e venda loja no relatório; oito testes passaram e tela conferida com dados reais do CALMON, build OK.
 - [x] Relatório de estoque: coluna CUSTO após Mínimo, coluna VENDA e total em estoque a custo à esquerda do total de venda; três testes passaram, tela conferida com estoque real do CALMON e build OK.

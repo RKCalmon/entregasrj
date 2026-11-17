@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { exigirMaster, SENHA_INICIAL_DIRETOR } from "@/lib/depositos.server";
+import { exigirMaster } from "@/lib/depositos.server";
 
 /** Lista todos os estabelecimentos (somente Master). */
 export const listarDepositos = createServerFn({ method: "GET" })
@@ -28,7 +28,7 @@ export const listarDepositos = createServerFn({ method: "GET" })
     }));
   });
 
-/** Cria um estabelecimento e, opcionalmente, o Diretor inicial (senha 123456). */
+/** Cria um estabelecimento e, opcionalmente, o Diretor inicial (senha provisória individual). */
 export const criarDeposito = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
@@ -74,11 +74,12 @@ export const criarDeposito = createServerFn({ method: "POST" })
       .upsert({ user_id: context.userId, deposito_id: depositoId } as any);
 
     let diretorUserId: string | null = null;
+    let senhaProvisoria: string | null = null;
     if (data.diretor) {
       const email = `${data.diretor.cpf}@gestao.local`;
-      const { data: created, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+      const { criarAcessoProvisorio } = await import("./senha-provisoria.server");
+      const { data: created, error: authErr, senhaProvisoria: novaSenha } = await criarAcessoProvisorio(supabaseAdmin, {
         email,
-        password: SENHA_INICIAL_DIRETOR,
         email_confirm: true,
         user_metadata: {
           nome: data.diretor.nome,
@@ -89,6 +90,7 @@ export const criarDeposito = createServerFn({ method: "POST" })
         },
       });
       if (authErr) throw new Error(authErr.message);
+      senhaProvisoria = novaSenha;
       diretorUserId = created.user?.id ?? null;
 
       if (diretorUserId) {
@@ -112,7 +114,7 @@ export const criarDeposito = createServerFn({ method: "POST" })
       }
     }
 
-    return { id: depositoId, diretorUserId };
+    return { id: depositoId, diretorUserId, senhaProvisoria };
   });
 
 /** Edita um estabelecimento (somente Master). */

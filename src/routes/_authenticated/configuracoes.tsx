@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { appMessage } from "@/components/AppMessage";
 import { useEffect, useState } from "react";
 import { useQueryClient, useQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -379,10 +380,10 @@ function DepositosTab() {
         },
       });
     },
-    onSuccess: () => {
-      toast.success(
-        dirNome ? "Estabelecimento criado. Senha inicial do Diretor: 123456" : "Estabelecimento criado.",
-      );
+    onSuccess: (resultado) => {
+      appMessage.success(resultado.senhaProvisoria
+        ? `Estabelecimento criado. Senha provisória do Diretor: ${resultado.senhaProvisoria} — informe ao Diretor; a troca é obrigatória no primeiro acesso.`
+        : "Estabelecimento criado.");
       setNome(""); setSlug(""); setDirNome(""); setDirCpf("");
       qc.invalidateQueries({ queryKey: ["admin_depositos"] });
       qc.invalidateQueries({ queryKey: ["meus_depositos"] });
@@ -447,7 +448,7 @@ function DepositosTab() {
           </div>
           <div className="pt-2 border-t space-y-3">
             <p className="text-sm text-muted-foreground">
-              Diretor inicial (opcional). A senha inicial será <strong>123456</strong> e a troca será exigida no primeiro acesso.
+              Diretor inicial (opcional). Será gerada uma senha provisória individual e a troca será exigida no primeiro acesso.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="space-y-2"><Label>Nome do Diretor</Label><Input value={dirNome} onChange={(e) => setDirNome(e.target.value)} /></div>
