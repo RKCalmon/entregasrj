@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  geocodeEndereco,
+  geocodeComCache,
   haversineKm,
   obterLocalizacaoAtual,
   type Coord,
@@ -39,7 +39,7 @@ export function useDistanciasDepositos(
     (async () => {
       setCarregando(true);
       let origem: Coord | null = null;
-      if (chaveEndereco) origem = await geocodeEndereco(enderecoCliente!);
+      if (chaveEndereco) origem = await geocodeComCache(enderecoCliente!);
       if (!origem) {
         origem = await obterLocalizacaoAtual();
         if (origem && !cancelado) setUsouGeolocalizacao(true);
@@ -56,11 +56,9 @@ export function useDistanciasDepositos(
           setDistancias((p) => ({ ...p, [d.id]: null }));
           continue;
         }
-        const c = await geocodeEndereco(dest);
+        const c = await geocodeComCache(dest);
         if (cancelado) return;
         setDistancias((p) => ({ ...p, [d.id]: c ? haversineKm(origem!, c) : null }));
-        // Nominatim pede no máximo 1 requisição por segundo
-        await new Promise((r) => setTimeout(r, 1100));
       }
       if (!cancelado) setCarregando(false);
     })();

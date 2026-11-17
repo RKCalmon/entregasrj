@@ -119,7 +119,7 @@ function chaveEndereco(e: Endereco): string {
 }
 
 /** Geocodifica em fila (o Nominatim recusa requisições simultâneas) e guarda o resultado. */
-async function geocodeComCache(e: Endereco): Promise<Coord | null> {
+export async function geocodeComCache(e: Endereco): Promise<Coord | null> {
   const k = chaveEndereco(e);
   if (cacheCoord.get(k)) return cacheCoord.get(k)!;
   const tarefa = filaGeocode.then(async () => {
