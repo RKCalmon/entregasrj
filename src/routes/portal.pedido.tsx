@@ -291,12 +291,15 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
   const tags: Array<{ id: string; nome: string; modo_preco: string }> =
     ((dadosPublicos as any)?.tags ?? []) as Array<{ id: string; nome: string; modo_preco: string }>;
   const tagsBotoes = tags;
+  // Sem tags cadastradas/habilitadas: o catálogo abre direto nas categorias com todos os produtos.
+  const semTags = !loadingPub && tagsBotoes.length === 0;
   const produtosDaTagPara = (tagId: string | undefined) =>
     filtrarProdutosDaTag(produtos, tags.some((t) => t.id === tagId) ? tagId : null);
   const produtosDaTag = useMemo(
-    () => produtosDaTagPara(tagAtual?.id),
-    [produtos, tags, tagAtual?.id],
+    () => (semTags ? produtos : produtosDaTagPara(tagAtual?.id)),
+    [produtos, tags, tagAtual?.id, semTags],
   );
+  const catalogoAberto = tagAtual !== null || semTags;
   const taxaEntrega = Number(dadosPublicos?.taxaEntrega ?? 0);
   const distanciaMaximaKm = Number(dadosPublicos?.distanciaMaximaKm ?? 0);
   // Faixas de taxa por distância configuradas no estabelecimento (Entregas → Taxa de entrega por distância).
@@ -1021,7 +1024,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
           <Link to="/portal"><Button variant="outline" className="w-full"><ArrowLeft className="h-4 w-4 mr-2" /> Voltar ao início</Button></Link>
         ) : null}
 
-        {tagAtual === null && view.kind !== "carrinho" ? (
+        {tagAtual === null && !semTags && view.kind !== "carrinho" ? (
           <>
             <div className="mt-4">
               <h1 className="text-xl font-bold text-center">Fazer pedido</h1>
@@ -1049,18 +1052,20 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
           </>
         ) : (
         <>
-        {tagAtual && <NavBar />}
+        {catalogoAberto && <NavBar />}
 
-        {tagAtual && (
+        {catalogoAberto && (
           <>
             <h1 className="text-xl font-bold truncate">Fazer pedido</h1>
-            <Button size="sm" variant="ghost" className="-mt-1 block h-auto min-w-0 max-w-full truncate px-0 py-0.5 text-left text-xs text-muted-foreground" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
-              {tagAtual.nome} · trocar
-            </Button>
+            {tagAtual && (
+              <Button size="sm" variant="ghost" className="-mt-1 block h-auto min-w-0 max-w-full truncate px-0 py-0.5 text-left text-xs text-muted-foreground" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
+                {tagAtual.nome} · trocar
+              </Button>
+            )}
           </>
         )}
 
-        {tagAtual && (
+        {catalogoAberto && (
           <div className="text-xs text-muted-foreground">
             Subtotal: <strong>{fmt(subtotal)}</strong>
             <> · Taxa de entrega: <strong>{textoTaxa}</strong></>
