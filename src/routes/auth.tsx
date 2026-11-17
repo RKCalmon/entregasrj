@@ -15,6 +15,7 @@ import { useEmpresa } from "@/hooks/useEmpresa";
 import { useServerFn } from "@tanstack/react-start";
 import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
 import { emailDeIdentificador } from "@/lib/auth-login.shared";
+import { erroSenhaCadastro } from "@/lib/cadastro-senha";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { DocumentoInput } from "@/components/DocumentoInput";
@@ -37,6 +38,7 @@ export const Route = createFileRoute("/auth")({
 });
 
 const emptyCadastro = {
+  senha: "", confirmarSenha: "",
   nome: "", cpf: "", telefone: "", whatsapp: "", email: "",
   ponto_referencia: "", ...emptyEndereco,
 };
@@ -171,11 +173,14 @@ function AuthPage() {
       depListRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       return appMessage.error("Selecione o estabelecimento onde deseja se cadastrar.");
     }
+    const erroSenha = erroSenhaCadastro(cad.senha, cad.confirmarSenha);
+    if (erroSenha) return appMessage.error(erroSenha);
     setSavingCad(true);
     try {
       const res: any = await cadastrar({
         data: {
           nome: cad.nome,
+          senha: cad.senha,
           cpf: onlyDigits(cad.cpf) || undefined,
           telefone: onlyDigits(cad.telefone) || undefined,
           whatsapp: onlyDigits(cad.whatsapp) || undefined,
@@ -194,7 +199,7 @@ function AuthPage() {
       appMessage.success(
         res?.novaConta === false
           ? "Cadastro realizado! Você já tinha conta no sistema, então continue usando a sua senha atual para entrar."
-          : "Cadastro realizado! Sua senha inicial é 123456 e você deverá trocá-la no primeiro acesso.",
+          : "Cadastro realizado! Entre usando a senha que você escolheu.",
       );
       setOpenCadastro(false);
       setCad({ ...emptyCadastro });
@@ -398,9 +403,16 @@ function AuthPage() {
                 placeholder="Ex: próximo à padaria, portão azul..." />
             </div>
 
-            <div className="rounded-md bg-muted p-3 text-sm">
-              Sua <strong>senha inicial</strong> será <strong>123456</strong>. Você deverá trocá-la no primeiro acesso.
-            </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="cad-senha">Senha (mínimo 6 caracteres)</Label>
+                    <PasswordInput id="cad-senha" autoComplete="new-password" value={cad.senha} onChange={(e) => setCad({ ...cad, senha: e.target.value })} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="cad-confirmar-senha">Confirmar senha</Label>
+                    <PasswordInput id="cad-confirmar-senha" autoComplete="new-password" value={cad.confirmarSenha} onChange={(e) => setCad({ ...cad, confirmarSenha: e.target.value })} />
+                  </div>
+                </div>
           </div>
 
           <DialogFooter>

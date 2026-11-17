@@ -16,6 +16,7 @@ import { AtivarAvisosPush } from "@/components/AtivarAvisosPush";
 import { MENSAGEM_ENTREGAS_PAUSADAS, podeReceberEntregas } from "@/lib/disponibilidade-entregas";
 import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
 import { emailDeIdentificador } from "@/lib/auth-login.shared";
+import { erroSenhaCadastro } from "@/lib/cadastro-senha";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
 import { identificarCelularPedido, enviarPedidoConvidado } from "@/lib/pedido-convidado.functions";
 import { Card, CardContent } from "@/components/ui/card";
@@ -136,6 +137,7 @@ type View =
 type IdentStep = "phone" | "escolher" | "login" | "cadastro";
 
 const emptyCadastro = {
+  senha: "", confirmarSenha: "",
   nome: "", cpf: "", telefone: "", whatsapp: "",
   ponto_referencia: "", ...emptyEndereco,
 };
@@ -840,11 +842,14 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
     if (!cad.cpf && onlyDigits(cad.telefone).length < 10 && onlyDigits(cad.whatsapp).length < 10) {
       return toast.error("Informe um celular (DDD + número) para o seu acesso.");
     }
+    const erroSenha = erroSenhaCadastro(cad.senha, cad.confirmarSenha);
+    if (erroSenha) return toast.error(erroSenha);
     setIdentLoading(true);
     try {
       const res: any = await cadastrar({
         data: {
           nome: cad.nome,
+          senha: cad.senha,
           cpf: onlyDigits(cad.cpf) || undefined,
           telefone: onlyDigits(cad.telefone) || undefined,
           whatsapp: onlyDigits(cad.whatsapp) || undefined,
@@ -867,19 +872,27 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
         const ident = await identificarCelular({ data: { slug: depositoAtual.slug, celular } });
         const novo = ident.encontrado ? ident.clientes.find((c: any) => c.id === res?.cliente_id) ?? ident.clientes[ident.clientes.length - 1] : null;
         if (!novo) throw new Error("Cadastro feito, mas não foi possível localizar. Tente novamente.");
+        setCad({ ...cad, senha: "", confirmarSenha: "" });
         setConvidado({ celular, cliente: novo });
         toast.success("Cadastro realizado!");
         setIdentOpen(false);
         if (view.kind !== "carrinho") setView({ kind: "carrinho" });
         return;
       }
-      // login automático com senha padrão
+      // Login automático somente para a conta criada neste cadastro.
       const email = res?.identificador
         ? emailDeIdentificador(res.identificador, res.tipo)
         : emailDeIdentificador(onlyDigits(cad.cpf) || onlyDigits(cad.telefone) || onlyDigits(cad.whatsapp), cad.cpf ? "cpf" : "telefone");
-      const { error } = await supabase.auth.signInWithPassword({ email, password: "123456" });
+      if (res?.novaConta === false) {
+        toast.success("Cadastro realizado! Entre com sua senha atual.");
+        setIdentStep("login");
+        setIdentEmail(email);
+        setCad({ ...cad, senha: "", confirmarSenha: "" });
+        return;
+      }
+      const { error } = await supabase.auth.signInWithPassword({ email, password: cad.senha });
       if (error) {
-        toast.error("Cadastro feito, mas não foi possível entrar automaticamente. Faça login com seu CPF e senha 123456.");
+        toast.error("Cadastro feito, mas não foi possível entrar automaticamente. Faça login com seu CPF ou celular e a senha escolhida.");
         return;
       }
       toast.success("Cadastro realizado!");
@@ -1477,8 +1490,15 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
                     onChange={(e) => setCad({ ...cad, ponto_referencia: e.target.value })}
                     placeholder="Ex: próximo à padaria, portão azul..." />
                 </div>
-                <div className="rounded-md bg-muted p-3 text-sm">
-                  Sua <strong>senha inicial</strong> será <strong>123456</strong>. Você poderá trocá-la no primeiro acesso.
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="cad-senha">Senha (mínimo 6 caracteres)</Label>
+                    <PasswordInput id="cad-senha" autoComplete="new-password" value={cad.senha} onChange={(e) => setCad({ ...cad, senha: e.target.value })} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="cad-confirmar-senha">Confirmar senha</Label>
+                    <PasswordInput id="cad-confirmar-senha" autoComplete="new-password" value={cad.confirmarSenha} onChange={(e) => setCad({ ...cad, confirmarSenha: e.target.value })} />
+                  </div>
                 </div>
               </div>
               <DialogFooter>

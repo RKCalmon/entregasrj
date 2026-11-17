@@ -2,18 +2,19 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { emailDeIdentificador } from "./auth-login.shared";
 
-const DEFAULT_PASSWORD = "123456";
+import { senhaCadastroSchema, erroCriacaoAcesso } from "./cadastro-senha";
 
 /**
  * Auto-cadastro público de cliente (a partir da tela de login).
  * Não requer autenticação. Cria registro em `clientes`, conta de auth
- * com senha padrão 123456 e uma notificação para a equipe.
+ * com a senha escolhida pelo cliente e uma notificação para a equipe.
  * CPF é opcional para clientes — quem não informa CPF entra com o celular.
  */
 export const cadastrarClientePublico = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
       nome: z.string().min(2),
+      senha: senhaCadastroSchema,
       cpf: z.string().regex(/^\d{11}$/, "CPF deve ter 11 dígitos").optional().or(z.literal("")),
       telefone: z.string().optional(),
       whatsapp: z.string().optional(),
@@ -75,26 +76,6 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       }
     }
 
-    // Insere cliente
-    const { data: clienteCriado, error: insErr } = await supabaseAdmin.from("clientes").insert({
-      deposito_id: dep.id,
-      nome: data.nome,
-      cpf: cpf || null,
-      telefone: telefone || null,
-      whatsapp: whatsapp || null,
-      email: data.email || null,
-      cep: data.cep || null,
-      logradouro: data.logradouro || null,
-      numero: data.numero || null,
-      complemento: data.complemento || null,
-      bairro: data.bairro || null,
-      cidade: data.cidade || null,
-      uf: data.uf || null,
-      ponto_referencia: data.ponto_referencia || null,
-      ativo: true,
-    } as any).select('id').single();
-    if (insErr) throw new Error("Não foi possível concluir o cadastro. Tente novamente.");
-
     // Conta de auth: se o cliente já existe (cadastrado em outro estabelecimento),
     // mantemos a senha atual dele e apenas o vinculamos ao novo estabelecimento.
     const identificador = cpf || celular;
@@ -116,19 +97,19 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
     if (!userId) {
       const { data: created, error: authErr } = await supabaseAdmin.auth.admin.createUser({
         email,
-        password: DEFAULT_PASSWORD,
+        password: data.senha,
         email_confirm: true,
         user_metadata: {
           nome: data.nome,
           cpf: cpf || null,
           telefone: celular || null,
           role: "cliente",
-          must_change_password: true,
+          must_change_password: false,
           deposito_id: dep.id,
         },
       });
       if (authErr && !authErr.message.toLowerCase().includes("already")) {
-        throw new Error("Não foi possível criar o seu acesso. Tente novamente.");
+        throw new Error(erroCriacaoAcesso(authErr));
       }
       userId = created?.user?.id ?? null;
       novaConta = !!userId;
@@ -139,6 +120,35 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
         userId = list?.users.find((u) => u.email?.toLowerCase() === email)?.id ?? null;
       }
     }
+
+    if (!userId) throw new Error("Não foi possível localizar o seu acesso. Tente novamente.");
+
+    // Insere cliente
+    const { data: clienteCriado, error: insErr } = await supabaseAdmin.from("clientes").insert({
+      deposito_id: dep.id,
+      nome: data.nome,
+      cpf: cpf || null,
+      telefone: telefone || null,
+      whatsapp: whatsapp || null,
+      email: data.email || null,
+      cep: data.cep || null,
+      logradouro: data.logradouro || null,
+      numero: data.numero || null,
+      complemento: data.complemento || null,
+      bairro: data.bairro || null,
+      cidade: data.cidade || null,
+      uf: data.uf || null,
+      ponto_referencia: data.ponto_referencia || null,
+      ativo: true,
+    } as any).select('id').single();
+    if (insErr || !clienteCriado) {
+      if (novaConta) {
+        const { error: cleanupError } = await supabaseAdmin.auth.admin.deleteUser(userId);
+        if (cleanupError) throw new Error("Seu acesso foi criado, mas o cadastro ficou incompleto. Fale com o estabelecimento.");
+      }
+      throw new Error("Não foi possível concluir o cadastro. Tente novamente.");
+    }
+
 
     // Vincula o usuário ao estabelecimento escolhido (pode pertencer a vários)
     if (userId) {

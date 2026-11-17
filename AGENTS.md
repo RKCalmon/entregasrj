@@ -31,3 +31,4 @@
 - Customer history includes open sales; totals without writes; scoped reads; surface errors.
 - Subdirectories have their own AGENTS.md; read it before changing files there.
 - Courier acceptance: assigning a courier sets `aceite` pendente (trigger); couriers answer via `entregador_responder_entrega`; staff ack via `aceite_visto`. Online = Realtime Presence per depot, no DB heartbeats (audit floods).
+

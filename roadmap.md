@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [x] Corrigir cadastro público recusado por senha vazada: senha escolhida e confirmação nos dois formulários; oito testes passaram. Cadastro real de teste recusou senha vazada, aceitou nova senha, entrou em /portal e gravou um único cliente vinculado; dados de teste removidos.
 - [x] Renomear Venda Estabelecimento para Venda Estoque e separar preços/totais de venda estoque e venda loja no relatório; oito testes passaram e tela conferida com dados reais do CALMON, build OK.
 - [x] Relatório de estoque: coluna CUSTO após Mínimo, coluna VENDA e total em estoque a custo à esquerda do total de venda; três testes passaram, tela conferida com estoque real do CALMON e build OK.
 - [x] Corrigir remoção do produto 0201: retirado do catálogo na conta real; cinco itens de vendas e cinco movimentos preservados. 14 testes passaram; tela e build OK conferidos.
