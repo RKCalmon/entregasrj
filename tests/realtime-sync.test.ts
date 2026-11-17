@@ -40,12 +40,12 @@ describe("sincronização imediata", () => {
     const s = setup(); s.status("SUBSCRIBED"); s.status("CLOSED"); s.refresh.mockClear();
     s.status("SUBSCRIBED"); expect(s.refresh).toHaveBeenCalledTimes(1); s.cleanup();
   });
-  it("recupera conexão caída em 15 segundos e ao retornar ao app", () => {
+  it("mantém polling desligado e recupera ao retornar ao app", () => {
     const s = setup(); s.status("CLOSED");
-    vi.advanceTimersByTime(15_000); expect(s.refresh).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(15_000); expect(s.refresh).not.toHaveBeenCalled();
     s.windowTarget.dispatchEvent(new Event("online"));
     s.documentTarget.dispatchEvent(new Event("visibilitychange"));
-    expect(s.refresh).toHaveBeenCalledTimes(3); s.cleanup();
+    expect(s.refresh).toHaveBeenCalledTimes(2); s.cleanup();
   });
   it("canais únicos e limpeza impedem assinaturas duplicadas", () => {
     const a = setup(); const b = setup();

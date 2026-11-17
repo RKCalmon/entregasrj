@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "@tanstack/react-router";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import {
@@ -12,6 +11,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ShoppingCart, Truck } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { pedidosAppPendentesOptions } from "@/lib/pedidos-app-pendentes";
 
 interface Pedido {
   id: string;
@@ -79,55 +80,28 @@ function useBeep(active: boolean) {
 export function NovoPedidoAppNotifier() {
   const navigate = useNavigate();
   const [current, setCurrent] = useState<Pedido | null>(null);
-  const [queue, setQueue] = useState<Pedido[]>([]);
+  const [dismissed, setDismissed] = useState<string[]>([]);
   // O aviso só aparece para o estabelecimento que recebeu o pedido.
   const { depositoId } = useDepositoAtual();
+  const { data: pedidos = [] } = useQuery(pedidosAppPendentesOptions(depositoId));
 
   useEffect(() => {
-    if (!depositoId) return;
-    const depId = depositoId;
-    let stop = false;
-    async function poll() {
-      const { data } = await supabase
-        .from("pedidos_app")
-        .select("*")
-        .eq("status", "pendente")
-        .eq("deposito_id", depId)
-        .order("created_at", { ascending: true });
-      if (stop || !data) return;
-      const dismissed = new Set(readDismissed());
-      setQueue((q) => {
-        const seen = new Set([...q.map((n) => n.id), current?.id, ...dismissed].filter(Boolean));
-        const novos = (data as any[]).filter((n) => !seen.has(n.id)) as Pedido[];
-        return [...q, ...novos];
-      });
-    }
-    poll();
-    // Tempo real: novo pedido dispara o aviso imediatamente.
-    const channel = supabase
-      .channel(`rt-pedidos-app-${Math.random().toString(36).slice(2)}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos_app" }, () => { poll(); })
-      .subscribe();
-    const id: ReturnType<typeof setInterval> | undefined = undefined; // atualização automática desligada durante o desenvolvimento // fallback caso o tempo real caia
-    return () => {
-      stop = true;
-      clearInterval(id);
-      supabase.removeChannel(channel);
-    };
-  }, [current?.id, depositoId]);
+    setCurrent(null);
+    setDismissed(readDismissed());
+  }, [depositoId]);
 
   useEffect(() => {
-    if (!current && queue.length > 0) {
-      setCurrent(queue[0]);
-      setQueue((q) => q.slice(1));
-    }
-  }, [current, queue]);
+    if (current && pedidos.some(p => p.id === current.id && p.deposito_id === depositoId)) return;
+    const next = pedidos.find(p => p.deposito_id === depositoId && !dismissed.includes(p.id) && !readDismissed().includes(p.id));
+    setCurrent(next ? next as unknown as Pedido : null);
+  }, [current, pedidos, dismissed, depositoId]);
 
   useBeep(!!current);
 
   async function dismiss() {
     if (!current) return;
     markDismissed(current.id);
+    setDismissed(prev => [...prev, current.id]);
     setCurrent(null);
   }
 
@@ -135,6 +109,7 @@ export function NovoPedidoAppNotifier() {
     if (!current) return;
     const id = current.id;
     markDismissed(id);
+    setDismissed(prev => [...prev, id]);
     setCurrent(null);
     navigate({ to: "/entregas", search: { pedido: id } as any });
   }

@@ -26,6 +26,7 @@ import { CurrencyInput } from "@/components/CurrencyInput";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { appMessage } from "@/components/AppMessage";
+import { PedidosAppPendentes } from "@/components/PedidosAppPendentes";
 
 export const Route = createFileRoute("/_authenticated/entregas")({
   head: () => ({ meta: [
@@ -467,6 +468,8 @@ function EntregasPage() {
           </CardContent>
         </Card>
       )}
+
+      <PedidosAppPendentes />
 
       {entregas.length === 0 ? (
         <Card><CardContent className="p-10 text-center text-sm text-muted-foreground">
