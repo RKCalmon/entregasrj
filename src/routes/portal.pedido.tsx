@@ -462,7 +462,8 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
   const totalItens = Object.values(cart).reduce((s, i) => s + i.qtd, 0);
 
   function precoDe(p: Prod) {
-    if (tagAtual?.modo_preco === "loja") return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda);
+    // Sem tags ativas, o catálogo usa o preço Venda Loja.
+    if (semTags || tagAtual?.modo_preco === "loja") return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda);
     return Number(p.preco_venda) > 0 ? Number(p.preco_venda) : Number(p.preco_loja);
   }
 
