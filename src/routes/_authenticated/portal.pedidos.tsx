@@ -22,6 +22,7 @@ import { BackToPortal } from "@/components/BackToPortal";
 import { TrackingButton } from "@/components/TrackingButton";
 import { pedidoVisivel, totalExibidoPedido } from "@/lib/meus-pedidos";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
+import { pedidoAppSemVendaVisivel } from "@/lib/pedido-app-visibilidade";
 
 export const Route = createFileRoute("/_authenticated/portal/pedidos")({
   head: () => ({ meta: [
@@ -152,8 +153,7 @@ function MeusPedidos() {
         .select("id, numero, tipo, status, total, taxa_entrega, taxa_servico, desconto, finalizada_em, created_at, forma_pagamento, itens:venda_itens(quantidade, preco_unitario, observacoes, produto:produtos(descricao)), entrega:entregas(id,status, entregador:funcionarios(nome))")
         .eq("cliente_id", cli.id)
         .eq("deposito_id", depositoId)
-        .order("created_at", { ascending: false })
-        .limit(100);
+        .order("created_at", { ascending: false });
       if (error) throw error;
       return (data ?? []).filter(pedidoVisivel);
     },
@@ -168,10 +168,9 @@ function MeusPedidos() {
       if (!cli?.id) return [];
       const { data, error } = await supabase
         .from("pedidos_app")
-        .select("id, created_at, total, taxa_entrega, forma_pagamento, troco_para, status, itens")
+        .select("id, created_at, total, taxa_entrega, forma_pagamento, troco_para, status, itens, venda_id")
         .eq("cliente_id", cli.id)
         .eq("deposito_id", depositoId)
-        .in("status", ["pendente", "vinculado"])
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
@@ -223,7 +222,7 @@ function MeusPedidos() {
 
   useBeep(!!saiuAviso);
 
-  const pedidosAppPendentes = (pedidosApp as any[]).filter((pa) => pa.status === "pendente");
+  const pedidosAppPendentes = pedidosApp.filter(pa => pedidoAppSemVendaVisivel(pa, pedidos));
 
   return (
     <div className="space-y-4">
@@ -247,7 +246,7 @@ function MeusPedidos() {
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-1">
-                  <Badge className="bg-blue-600 text-white hover:bg-blue-600">Aguardando confirmação</Badge>
+                  <Badge variant="outline">{p.status === "pendente" ? "Aguardando confirmação" : p.status === "cancelado" || p.status === "cancelada" ? "Pedido cancelado" : "Pedido recebido"}</Badge>
                   <span className="font-bold">{fmt(Number(p.total))}</span>
                 </div>
               </div>

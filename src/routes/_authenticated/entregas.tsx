@@ -1,4 +1,3 @@
-import { SUBTITULO_SEM_GELO } from "@/lib/sem-gelo";
 import { notificarStatusEntrega, notificarEntregador } from "@/lib/push.functions";
 import { prepararDestinoRastreio } from "@/lib/tracking.functions";
 import { sincronizarTraccarEntrega } from "@/lib/traccar.functions";
@@ -76,10 +75,12 @@ function EntregasPage() {
   const [openNew, setOpenNew] = useState(false);
   const [pendingEntrega, setPendingEntrega] = useState<any>(null);
   const entregadorPendenteRef = useRef<{ vendaId: string; entregaId: string; entregadorId: string | null } | null>(null);
-  const [pedidoOrigemItens, setPedidoOrigemItens] = useState<Array<{ produto_id: string; quantidade: number; preco: number; sem_gelo?: boolean }> | null>(null);
   const [pedidoOrigemId, setPedidoOrigemId] = useState<string | null>(null);
-  const [pedidoOrigemClienteId, setPedidoOrigemClienteId] = useState<string | null>(null);
-  const [pedidoOrigemPagto, setPedidoOrigemPagto] = useState<{ forma: string | null; troco: number } | null>(null);
+  const [pedidoOrigemTaxa, setPedidoOrigemTaxa] = useState<number | undefined>();
+
+  function limparPedidoOrigem() {
+    setPedidoOrigemId(null); setPedidoOrigemTaxa(undefined);
+  }
 
   const [clienteId, setClienteId] = useState<string>("");
   const [entregadorId, setEntregadorId] = useState<string>("");
@@ -203,14 +204,17 @@ function EntregasPage() {
   }
 
 
-  const { data: entregas = [] } = useQuery({
-    queryKey: ["entregas"],
+  const { data: entregas = [], error: entregasError } = useQuery({
+    queryKey: ["entregas", depositoId],
+    enabled: !!depositoId,
     queryFn: async () => {
-      const { data } = await supabase
+      if (!depositoId) return [];
+      const { data, error } = await supabase
         .from("entregas")
         .select("*, venda:vendas(id, numero, total, status, created_at, cliente:clientes(nome))")
-        .order("created_at", { ascending: false })
-        .limit(100);
+        .eq("deposito_id", depositoId)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
       return data ?? [];
     },
   });
@@ -260,12 +264,21 @@ function EntregasPage() {
     if (!pedidoIdParam) return;
     let cancel = false;
     (async () => {
-      const { data: p } = await supabase
+      if (!depositoId) return;
+      const { data: p, error } = await supabase
         .from("pedidos_app")
         .select("*")
         .eq("id", pedidoIdParam)
+        .eq("deposito_id", depositoId)
         .maybeSingle();
-      if (cancel || !p) return;
+      if (cancel) return;
+      if (error || !p) { appMessage.error("Não foi possível abrir o pedido neste estabelecimento. Atualize a lista e tente novamente."); return; }
+      if (p.venda_id) {
+        limparPedidoOrigem(); setPendingEntrega(null); setVendaId(p.venda_id); setEditorOpen(true);
+        navigate({ to: "/entregas", search: { pedido: undefined }, replace: true });
+        return;
+      }
+      if (p.status !== "pendente") { appMessage.info("Este pedido já foi atendido. Confira a lista de entregas."); return; }
       const pAny = p as any;
       if (pAny.cliente_id) {
         skipClienteAutofillRef.current = true;
@@ -283,21 +296,8 @@ function EntregasPage() {
         cidade: pAny.cliente_cidade ?? "",
         uf: pAny.cliente_uf ?? "",
       });
-      const itensRaw = Array.isArray(pAny.itens) ? pAny.itens : [];
-      setPedidoOrigemItens(
-        itensRaw.map((it: any) => ({
-          produto_id: it.produto_id,
-          quantidade: Number(it.quantidade) || 1,
-          preco: Number(it.preco) || 0,
-          sem_gelo: it.sem_gelo === true,
-        })),
-      );
       setPedidoOrigemId(pAny.id);
-      setPedidoOrigemClienteId(pAny.cliente_id ?? null);
-      setPedidoOrigemPagto({
-        forma: pAny.forma_pagamento ?? null,
-        troco: Number(pAny.troco_para ?? 0),
-      });
+      setPedidoOrigemTaxa(Number(p.taxa_entrega));
       setOpenNew(true);
 
       // limpa o parâmetro da URL sem recarregar
@@ -306,7 +306,7 @@ function EntregasPage() {
     return () => {
       cancel = true;
     };
-  }, [pedidoIdParam, navigate]);
+  }, [pedidoIdParam, navigate, depositoId]);
 
   async function criarEntrega() {
     if (!caixa) return toast.error("Abra o caixa primeiro");
@@ -338,6 +338,19 @@ function EntregasPage() {
 
   async function vincularEntrega(vendaId: string) {
     if (!pendingEntrega) return;
+    if (pedidoOrigemId) {
+      const { data: entregaId, error } = await supabase.rpc("vincular_pedido_app", {
+        _pedido: pedidoOrigemId, _venda: vendaId, _endereco: pendingEntrega,
+      });
+      if (error || !entregaId) throw new Error(error?.message ?? "Não foi possível atender o pedido; ele permanece na lista para nova tentativa.");
+      entregadorPendenteRef.current = { vendaId, entregaId, entregadorId: pendingEntrega.entregador_id };
+      limparPedidoOrigem();
+      setVendaId(vendaId);
+      await qc.invalidateQueries({ queryKey: ["pedidos-app-pendentes"] });
+      await qc.invalidateQueries({ queryKey: ["entregas"] });
+      await qc.invalidateQueries({ queryKey: ["venda", vendaId] });
+      return;
+    }
     const { data: novaEntrega, error } = await supabase.from("entregas").insert({
       venda_id: vendaId,
       destinatario: pendingEntrega.destinatario,
@@ -355,40 +368,6 @@ function EntregasPage() {
     if (error) throw new Error(error.message);
     // O entregador só é vinculado (e avisado) depois de "Finalizar e imprimir".
     if (novaEntrega) entregadorPendenteRef.current = { vendaId, entregaId: novaEntrega.id, entregadorId: pendingEntrega.entregador_id };
-
-    // Se veio de um pedido do App, insere os itens e forma de pagamento automaticamente
-    if (pedidoOrigemItens && pedidoOrigemItens.length > 0) {
-      const rows = pedidoOrigemItens
-        .filter((it) => it.produto_id)
-        .map((it) => ({
-          venda_id: vendaId,
-          produto_id: it.produto_id,
-          quantidade: it.quantidade,
-          preco_unitario: it.preco,
-          observacoes: (it as any).sem_gelo ? SUBTITULO_SEM_GELO : null,
-        }));
-      if (rows.length > 0) {
-        await supabase.from("venda_itens").insert(rows as any);
-      }
-      const patch: any = {};
-      if (pedidoOrigemPagto?.forma) {
-        patch.forma_pagamento = pedidoOrigemPagto.forma;
-        if (pedidoOrigemPagto.forma === "dinheiro") {
-          patch.valor_recebido = Number(pedidoOrigemPagto.troco || 0);
-        }
-      }
-      if (pedidoOrigemClienteId) patch.cliente_id = pedidoOrigemClienteId;
-      if (Object.keys(patch).length > 0) {
-        await supabase.from("vendas").update(patch).eq("id", vendaId);
-      }
-      if (pedidoOrigemId) {
-        await supabase.from("pedidos_app").update({ status: "convertido" }).eq("id", pedidoOrigemId);
-      }
-      setPedidoOrigemItens(null);
-      setPedidoOrigemId(null);
-      setPedidoOrigemClienteId(null);
-      setPedidoOrigemPagto(null);
-    }
 
     setVendaId(vendaId);
     qc.invalidateQueries({ queryKey: ["entregas"] });
@@ -413,7 +392,7 @@ function EntregasPage() {
     <div>
       <PageHeader title="Entregas" description="Pedidos com endereço de entrega." actions={<>
         <Button variant="outline" asChild><Link to="/minhas-entregas"><Truck className="h-4 w-4" />Minhas entregas</Link></Button>
-        <Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Nova entrega</Button>
+        <Button onClick={() => { limparPedidoOrigem(); setOpenNew(true); }}><Plus className="h-4 w-4 mr-2" />Nova entrega</Button>
         <Button variant="outline" role="switch" aria-label="Fazendo entregas" aria-checked={taxaCfg?.habilitadas ?? true} disabled={!taxaCfg || salvandoDisponibilidade} onClick={alternarEntregas} className={taxaCfg?.habilitadas ? "border-success text-success" : "text-muted-foreground"}>
           <Truck className="h-4 w-4" />{taxaCfg?.habilitadas === false ? "Entregas pausadas" : "Fazendo entregas"}
         </Button>
@@ -471,7 +450,7 @@ function EntregasPage() {
 
       <PedidosAppPendentes />
 
-      {entregas.length === 0 ? (
+      {entregasError ? <p role="alert" className="text-sm text-destructive">Não foi possível carregar as entregas. Atualize a página e tente novamente.</p> : entregas.length === 0 ? (
         <Card><CardContent className="p-10 text-center text-sm text-muted-foreground">
           <Truck className="h-10 w-10 mx-auto mb-2" />Nenhuma entrega registrada.
         </CardContent></Card>
@@ -512,7 +491,7 @@ function EntregasPage() {
         </div>
       )}
 
-      <Dialog open={openNew} onOpenChange={setOpenNew}>
+      <Dialog open={openNew} onOpenChange={(open) => { setOpenNew(open); if (!open) limparPedidoOrigem(); }}>
         <DialogContent className="max-w-2xl">
           <DialogHeader><DialogTitle>Nova entrega</DialogTitle></DialogHeader>
           <div className="space-y-3">
@@ -567,7 +546,7 @@ function EntregasPage() {
       <VendaEditor
         vendaId={vendaId}
         open={editorOpen}
-        draft={caixa && pendingEntrega && !vendaId ? { tipo: "entrega", sessaoCaixaId: caixa.id, clienteId: pendingEntrega.clienteId, enderecoEntrega: pendingEntrega, autoCreate: !!pedidoOrigemItens } : undefined}
+        draft={caixa && pendingEntrega && !vendaId ? { tipo: "entrega", sessaoCaixaId: caixa.id, clienteId: pendingEntrega.clienteId, enderecoEntrega: pendingEntrega, taxaEntrega: pedidoOrigemTaxa, taxaConfirmada: !!pedidoOrigemId, autoCreate: !!pedidoOrigemId } : undefined}
         onVendaCreated={vincularEntrega}
         onVendaFinalizada={atribuirEntregadorAposFinalizar}
         onClose={() => { setVendaId(null); setEditorOpen(false); setPendingEntrega(null); qc.invalidateQueries({ queryKey: ["entregas"] }); }}

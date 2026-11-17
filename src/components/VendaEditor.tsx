@@ -36,6 +36,7 @@ interface Props {
     mesaNumero?: number | null;
     clienteId?: string | null;
     taxaEntrega?: number;
+    taxaConfirmada?: boolean;
     enderecoEntrega?: Endereco;
     autoCreate?: boolean;
   };
@@ -104,7 +105,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     staleTime: 30_000,
   });
 
-  const taxaPorEndereco = open && !vendaId && draft?.tipo === "entrega";
+  const taxaPorEndereco = open && !vendaId && draft?.tipo === "entrega" && !draft.taxaConfirmada;
   const enderecoTaxa = draftClienteId === (draft?.clienteId ?? null)
     ? draft?.enderecoEntrega
     : clientes.find(c => c.id === draftClienteId);

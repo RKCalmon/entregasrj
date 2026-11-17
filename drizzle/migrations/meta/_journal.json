@@ -288,6 +288,13 @@
       "when": 1794932173911,
       "tag": "0040_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1794944054507,
+      "tag": "0041_pedido_app_conversao_atomica",
+      "breakpoints": true
     }
   ]
 }

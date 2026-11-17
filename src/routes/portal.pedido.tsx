@@ -1,10 +1,11 @@
 import { ehTagSemGelo } from "@/lib/sem-gelo";
 import { createFileRoute, useNavigate, useRouterState, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { buscarFuncionarioDoUsuario } from "@/lib/meu-funcionario";
+import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
 import { limparDepositoSelecionado, getDepositoSelecionado, subscribeDeposito } from "@/hooks/depositoStore";
 import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
@@ -143,7 +144,7 @@ const emptyCadastro = {
 };
 
 export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
-  const { user, loading: authLoading } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // Estabelecimento pela rota do link público (/pedidos/$slug) ou pela busca (?d=slug).
@@ -314,33 +315,18 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
 
 
   // 2) Info do cliente autenticado (se houver)
+  const qc = useQueryClient();
   const { data: clienteInfo } = useQuery({
-    queryKey: ["portal-cliente-info", user?.id],
-    enabled: !!user?.id,
+    queryKey: ["portal-cliente-info", user?.id, depositoAtual?.id],
+    enabled: !!user?.id && !!depositoAtual?.id,
     queryFn: async () => {
-      const { data: prof } = await supabase
-        .from("profiles").select("cpf, nome").eq("id", user!.id).maybeSingle();
-      if (prof?.cpf) {
-        const { data: c } = await supabase
-          .from("clientes")
-          .select("id, nome, telefone, logradouro, numero, complemento, bairro, cidade, uf, cep, ponto_referencia, pode_pedir_app")
-          .eq("cpf", prof.cpf).maybeSingle();
-        if (c) return { ...(c as any), cpf: prof.cpf };
-      }
-      // Cliente sem CPF: a conta é identificada pelo celular (email tel<celular>@gestao.local)
-      const celular = user!.email?.match(/^tel(\d{10,11})@gestao\.local$/)?.[1];
-      if (celular) {
-        const { data: c } = await supabase
-          .from("clientes")
-          .select("id, nome, telefone, logradouro, numero, complemento, bairro, cidade, uf, cep, ponto_referencia, pode_pedir_app")
-          .or(`telefone.eq.${celular},whatsapp.eq.${celular}`)
-          .limit(1).maybeSingle();
-        if (c) return { ...(c as any), cpf: null };
-      }
+      if (!user || !depositoAtual?.id) return null;
+      const cliente = await buscarClienteDoUsuario(user.id, user.email, "*", depositoAtual.id);
+      if (cliente?.id) return cliente;
       // Quem não é cliente (ex.: entregador) usa o endereço do cadastro da equipe.
-      const funcionario = await buscarFuncionarioDoUsuario(user!.id, user!.email);
+      const funcionario = await buscarFuncionarioDoUsuario(user.id, user.email);
       if (funcionario?.id) return { ...(funcionario as any), id: undefined, cpf: null, pode_pedir_app: true };
-      return prof ? { nome: prof.nome, cpf: prof.cpf } : null;
+      return cliente;
     },
   });
 
@@ -534,26 +520,9 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
     // Precisa recarregar clienteInfo se acabou de logar
     const { data: { user: uNow } } = await supabase.auth.getUser();
     if (!uNow) throw new Error("Sessão não encontrada.");
-    const { data: prof } = await supabase
-      .from("profiles").select("cpf, nome").eq("id", uNow.id).maybeSingle();
-    let ci: any = { nome: prof?.nome ?? "Cliente", cpf: prof?.cpf ?? null };
-    if (prof?.cpf) {
-      const { data: c } = await supabase
-        .from("clientes")
-        .select("id, nome, telefone")
-        .eq("cpf", prof.cpf).maybeSingle();
-      if (c) ci = { ...(c as any), cpf: prof.cpf };
-    } else {
-      const celular = uNow.email?.match(/^tel(\d{10,11})@gestao\.local$/)?.[1];
-      if (celular) {
-        const { data: c } = await supabase
-          .from("clientes")
-          .select("id, nome, telefone")
-          .or(`telefone.eq.${celular},whatsapp.eq.${celular}`)
-          .limit(1).maybeSingle();
-        if (c) ci = { ...(c as any), cpf: null };
-      }
-    }
+    if (!depositoAtual?.id) throw new Error("Selecione o estabelecimento.");
+    const ci = await buscarClienteDoUsuario(uNow.id, uNow.email, "id, nome, telefone", depositoAtual.id);
+    if (!ci?.id && profile?.roles?.includes("cliente")) throw new Error("Não foi possível localizar seu cadastro neste estabelecimento. Tente novamente.");
 
     // Distância entre estabelecimento e o endereço escolhido: define a taxa (faixas) e a área atendida.
     const distancia = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
@@ -606,6 +575,8 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
       }
     },
     onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["meus-pedidos-app"] });
+      void qc.invalidateQueries({ queryKey: ["meus-pedidos"] });
       toast.success("Pedido enviado!");
       setCart({});
       setFormaPagto("");

@@ -1466,6 +1466,7 @@ export type Database = {
           total: number
           troco_para: number
           updated_at: string
+          venda_id: string | null
         }
         Insert: {
           cliente_bairro?: string | null
@@ -1489,6 +1490,7 @@ export type Database = {
           total?: number
           troco_para?: number
           updated_at?: string
+          venda_id?: string | null
         }
         Update: {
           cliente_bairro?: string | null
@@ -1512,6 +1514,7 @@ export type Database = {
           total?: number
           troco_para?: number
           updated_at?: string
+          venda_id?: string | null
         }
         Relationships: [
           {
@@ -1533,6 +1536,13 @@ export type Database = {
             columns: ["deposito_id"]
             isOneToOne: false
             referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedidos_app_venda_id_fkey"
+            columns: ["venda_id"]
+            isOneToOne: false
+            referencedRelation: "vendas"
             referencedColumns: ["id"]
           },
         ]
@@ -2250,6 +2260,10 @@ export type Database = {
         Returns: boolean
       }
       venda_reabrir_direto: { Args: { _venda: string }; Returns: string }
+      vincular_pedido_app: {
+        Args: { _endereco: Json; _pedido: string; _venda: string }
+        Returns: string
+      }
     }
     Enums: {
       app_role: "admin" | "manager" | "staff" | "cliente"
