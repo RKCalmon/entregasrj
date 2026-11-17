@@ -111,15 +111,44 @@ export function haversineKm(a: Coord, b: Coord): number {
  * Retorna a distância em km entre os dois endereços, ou null se não foi
  * possível geocodificar um deles.
  */
+const cacheCoord = new Map<string, Coord | null>();
+let filaGeocode: Promise<unknown> = Promise.resolve();
+
+function chaveEndereco(e: Endereco): string {
+  return formatarEndereco(e).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/** Geocodifica em fila (o Nominatim recusa requisições simultâneas) e guarda o resultado. */
+async function geocodeComCache(e: Endereco): Promise<Coord | null> {
+  const k = chaveEndereco(e);
+  if (cacheCoord.get(k)) return cacheCoord.get(k)!;
+  const tarefa = filaGeocode.then(async () => {
+    for (let t = 0; t < 2; t++) {
+      if (t > 0) await esperar(1500);
+      const c = await geocodeEndereco(e);
+      if (c) return c;
+    }
+    return null;
+  });
+  filaGeocode = tarefa.then(() => esperar(1100), () => esperar(1100));
+  const c = await tarefa;
+  if (c) cacheCoord.set(k, c);
+  return c;
+}
+
+/**
+ * Retorna a distância em km entre os dois endereços, ou null se não foi
+ * possível geocodificar um deles.
+ */
 export async function calcularDistanciaKm(
   origem: Endereco,
   destino: Endereco,
 ): Promise<number | null> {
   if (!origem?.logradouro || !destino?.logradouro) return null;
-  const [a, b] = await Promise.all([
-    geocode(formatarEndereco(origem)),
-    geocode(formatarEndereco(destino)),
-  ]);
-  if (!a || !b) return null;
+  if (chaveEndereco(origem) === chaveEndereco(destino)) return 0;
+  const a = await geocodeComCache(origem);
+  if (!a) return null;
+  const b = await geocodeComCache(destino);
+  if (!b) return null;
   return haversineKm(a, b);
 }
