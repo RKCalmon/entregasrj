@@ -281,6 +281,13 @@
       "when": 1793797164534,
       "tag": "0039_produtos_vendas_pausada",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1794932173911,
+      "tag": "0040_migration",
+      "breakpoints": true
     }
   ]
 }

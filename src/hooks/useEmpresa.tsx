@@ -1,3 +1,4 @@
+import { EMPRESA_COLUNAS } from "@/lib/empresa-colunas";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
@@ -29,10 +30,12 @@ export function useEmpresa() {
     queryFn: async () => {
       const { data } = await supabase
         .from("empresa_config")
-        .select("*")
+        .select(EMPRESA_COLUNAS)
         .eq("deposito_id", depositoId!)
         .maybeSingle();
-      return (data as EmpresaConfig) ?? null;
+      if (!data) return null;
+      const { data: email } = await supabase.rpc("empresa_config_email", { p_deposito: depositoId! });
+      return { ...(data as unknown as EmpresaConfig), email: (email as string | null) ?? null };
     },
     staleTime: 60_000,
   });

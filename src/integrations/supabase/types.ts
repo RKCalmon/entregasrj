@@ -2144,6 +2144,7 @@ export type Database = {
         Args: { _user_id: string }
         Returns: string
       }
+      empresa_config_email: { Args: { p_deposito: string }; Returns: string }
       entrega_aviso_consumir: {
         Args: { _entrega: string; _geracao: string; _hash: string }
         Returns: boolean

@@ -1,3 +1,4 @@
+import { EMPRESA_COLUNAS } from "@/lib/empresa-colunas";
 import { format } from "date-fns";
 import { center, dotted, money, row, sep, type ThermalEmpresa } from "./thermalPrint";
 import { supabase } from "@/integrations/supabase/client";
@@ -145,7 +146,7 @@ export async function fetchCaixaReport(sessaoId: string): Promise<CaixaReportDat
   const { data: vendas } = await supabase
     .from("vendas").select("id, total, forma_pagamento, status, taxa_servico, taxa_entrega")
     .eq("sessao_caixa_id", sessaoId).eq("status", "finalizada");
-  const { data: empresa } = await supabase.from("empresa_config").select("*").eq("deposito_id", sessao?.deposito_id ?? "").maybeSingle();
+  const { data: empresa } = await supabase.from("empresa_config").select(EMPRESA_COLUNAS).eq("deposito_id", sessao?.deposito_id ?? "").maybeSingle();
   let abertoPorNome: string | null = null;
   let fechadoPorNome: string | null = null;
   if (sessao?.aberto_por) {

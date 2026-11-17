@@ -1,3 +1,4 @@
+import { EMPRESA_COLUNAS } from "@/lib/empresa-colunas";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
@@ -34,7 +35,7 @@ export const emitirNfce = createServerFn({ method: "POST" })
     if (error || !venda) return { ok: false, mensagem: "Venda não encontrada." };
     if (venda.status !== "finalizada") return { ok: false, mensagem: "A venda precisa estar finalizada." };
 
-    const { data: cfg } = await sb.from("empresa_config").select("*").eq("deposito_id", venda.deposito_id).maybeSingle();
+    const { data: cfg } = await sb.from("empresa_config").select(EMPRESA_COLUNAS).eq("deposito_id", venda.deposito_id).maybeSingle();
     if (!cfg?.nfce_habilitado) return { ok: false, mensagem: "A emissão de NFC-e não está habilitada neste estabelecimento." };
     if (!digits(cfg.cnpj)) return { ok: false, mensagem: "Cadastre o CNPJ do estabelecimento em Configurações." };
 
