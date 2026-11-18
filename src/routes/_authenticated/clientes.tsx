@@ -25,6 +25,8 @@ import { CurrencyInput } from "@/components/CurrencyInput";
 import { Switch } from "@/components/ui/switch";
 import { appMessage } from "@/components/AppMessage";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { useTelefoneCliente } from "@/hooks/useTelefoneCliente";
+import { telefoneClienteMudou } from "@/lib/telefone-cliente";
 import { MENSAGEM_BOAS_VINDAS_PADRAO, montarMensagemBoasVindas, linkWhatsAppBoasVindas } from "@/lib/boas-vindas";
 
 export const Route = createFileRoute("/_authenticated/clientes")({
@@ -67,10 +69,13 @@ function ClientesPage() {
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty });
+  const [telefoneOriginal, setTelefoneOriginal] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [inlineDups, setInlineDups] = useState<DuplicateItem[]>([]);
   const [enderecosExtras, setEnderecosExtras] = useState<any[]>([]);
   const { depositoId } = useDepositoAtual();
+  const telefoneAlterado = telefoneClienteMudou(form.telefone, telefoneOriginal);
+  const telefoneCliente = useTelefoneCliente(depositoId, form.telefone, editId, open && telefoneAlterado);
   const [msgBoasVindas, setMsgBoasVindas] = useState(MENSAGEM_BOAS_VINDAS_PADRAO);
   const [savingMsg, setSavingMsg] = useState(false);
 
@@ -150,6 +155,7 @@ function ClientesPage() {
   );
 
   function startNew() {
+    setTelefoneOriginal(null);
     setEditId(null);
     setForm({ ...empty });
     setEnderecosExtras([]);
@@ -160,6 +166,7 @@ function ClientesPage() {
     const { data } = await supabase.from("clientes").select("*").eq("id", c.id).single();
     if (!data) return;
     setEditId(c.id);
+    setTelefoneOriginal(data.telefone ?? "");
     setForm({
       nome: data.nome,
       cpf: data.cpf ? formatCPF(data.cpf) : "",
@@ -191,9 +198,10 @@ function ClientesPage() {
   }
 
   async function save() {
+    if (telefoneCliente.bloqueado) return toast.error(telefoneCliente.mensagem);
     if (!form.nome.trim()) return toast.error("Nome é obrigatório");
     if (form.cpf && !isValidCPF(form.cpf)) return toast.error("CPF inválido");
-    if (depositoId && onlyDigits(form.telefone).length >= 10) {
+    if (telefoneAlterado && depositoId && onlyDigits(form.telefone).length >= 10) {
       const { data: existe, error } = await supabase.rpc("cliente_telefone_cadastrado", { _deposito: depositoId, _telefone: onlyDigits(form.telefone), _ignorar: editId ?? undefined });
       if (error) return toast.error("Não foi possível verificar o telefone. Tente novamente.");
       if (existe) return toast.error("Este telefone já está cadastrado neste estabelecimento. Utilize o cadastro existente.");
@@ -380,7 +388,7 @@ function ClientesPage() {
               </div>
               <div className="col-span-6 md:col-span-4 space-y-2">
                 <Label>Telefone</Label>
-                <Input value={formatPhone(form.telefone)} onChange={(e) => setForm(anterior => atualizarTelefone(anterior, e.target.value))} />
+                <Input aria-label="Telefone do cliente" value={formatPhone(form.telefone)} onChange={(e) => setForm(anterior => atualizarTelefone(anterior, e.target.value))} />
               </div>
               <div className="col-span-6 md:col-span-4 space-y-2">
                 <Label>WhatsApp</Label>
@@ -389,6 +397,7 @@ function ClientesPage() {
 
             </div>
 
+            {telefoneCliente.mensagem && <p role="alert" className="text-sm text-destructive">{telefoneCliente.mensagem}</p>}
             {inlineDups.length > 0 && (
               <div className="rounded-md border border-warning bg-warning/10 p-3 text-sm">
                 <p className="font-semibold text-warning-foreground">
@@ -480,7 +489,7 @@ function ClientesPage() {
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-            <Button onClick={save}>Salvar</Button>
+            <Button onClick={save} disabled={telefoneCliente.bloqueado}>Salvar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

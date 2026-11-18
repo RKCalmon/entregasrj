@@ -18,13 +18,14 @@ async function depositoDoSlug(supabaseAdmin: any, slug: string) {
 }
 
 async function clientesDoCelular(supabaseAdmin: any, depositoId: string, celular: string) {
-  const { data } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from("clientes")
     .select("id, nome, telefone, whatsapp, cep, logradouro, numero, complemento, bairro, cidade, uf, ponto_referencia, pode_pedir_app")
     .eq("deposito_id", depositoId)
     .eq("ativo", true)
     .or(`telefone.eq.${celular},whatsapp.eq.${celular}`)
     .order("created_at");
+  if (error) throw new Error("Não foi possível verificar seu cadastro. Tente novamente.");
   return (data ?? []) as any[];
 }
 

@@ -774,9 +774,12 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
       setIdentEmail(res.email as string);
       setIdentStep("login");
     } catch (err: any) {
-      // Não encontrado → abre cadastro com telefone/whatsapp preenchido
-      setCad({ ...emptyCadastro, telefone: digits, whatsapp: digits });
-      setIdentStep("cadastro");
+      if (String(err?.message ?? "").includes("não encontrado")) {
+        setCad({ ...emptyCadastro, telefone: digits, whatsapp: digits });
+        setIdentStep("cadastro");
+      } else {
+        toast.error(err?.message ?? "Não foi possível verificar seu cadastro. Tente novamente.");
+      }
     } finally {
       setIdentLoading(false);
     }
