@@ -295,6 +295,13 @@
       "when": 1794944054507,
       "tag": "0041_pedido_app_conversao_atomica",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1795009417419,
+      "tag": "0042_clientes_telefone_sem_duplicidade",
+      "breakpoints": true
     }
   ]
 }

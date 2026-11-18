@@ -193,6 +193,11 @@ function ClientesPage() {
   async function save() {
     if (!form.nome.trim()) return toast.error("Nome é obrigatório");
     if (form.cpf && !isValidCPF(form.cpf)) return toast.error("CPF inválido");
+    if (depositoId && onlyDigits(form.telefone).length >= 10) {
+      const { data: existe, error } = await supabase.rpc("cliente_telefone_cadastrado", { _deposito: depositoId, _telefone: onlyDigits(form.telefone), _ignorar: editId ?? undefined });
+      if (error) return toast.error("Não foi possível verificar o telefone. Tente novamente.");
+      if (existe) return toast.error("Este telefone já está cadastrado neste estabelecimento. Utilize o cadastro existente.");
+    }
 
     const dups = await findDuplicates({
       cpfCnpj: form.cpf,

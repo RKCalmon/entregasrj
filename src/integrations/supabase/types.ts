@@ -2140,6 +2140,10 @@ export type Database = {
         }[]
       }
       cancelar_venda: { Args: { _venda_id: string }; Returns: string }
+      cliente_telefone_cadastrado: {
+        Args: { _deposito: string; _ignorar?: string; _telefone: string }
+        Returns: boolean
+      }
       criar_deposito: {
         Args: { _nome: string; _slug: string }
         Returns: string

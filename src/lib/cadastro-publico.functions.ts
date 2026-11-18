@@ -4,6 +4,17 @@ import { emailDeIdentificador } from "./auth-login.shared";
 
 import { senhaCadastroSchema, erroCriacaoAcesso } from "./cadastro-senha";
 
+export const verificarTelefoneCadastro = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ slug: z.string().min(1).max(80), telefone: z.string().regex(/^\d{10,11}$/) }))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: dep, error: depError } = await supabaseAdmin.from("depositos").select("id").eq("slug", data.slug).eq("ativo", true).maybeSingle();
+    if (depError || !dep) throw new Error("Não foi possível verificar o estabelecimento.");
+    const { data: existe, error } = await supabaseAdmin.rpc("cliente_telefone_cadastrado", { _deposito: dep.id, _telefone: data.telefone });
+    if (error) throw new Error("Não foi possível verificar o telefone. Tente novamente.");
+    return { cadastrado: existe === true };
+  });
+
 /**
  * Auto-cadastro público de cliente (a partir da tela de login).
  * Não requer autenticação. Cria registro em `clientes`, conta de auth
@@ -63,6 +74,11 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       if (lim && lim < hojeIso) throw new Error("Este estabelecimento não está disponível para cadastro no momento.");
     }
 
+    if (telefone.length >= 10) {
+      const { data: existe, error } = await supabaseAdmin.rpc("cliente_telefone_cadastrado", { _deposito: dep.id, _telefone: telefone });
+      if (error) throw new Error("Não foi possível verificar o telefone. Tente novamente.");
+      if (existe) throw new Error("Este telefone já está cadastrado neste estabelecimento. Utilize o cadastro existente.");
+    }
     // Verifica duplicidade por CPF dentro do estabelecimento (somente quando há CPF)
     if (cpf) {
       const { data: existente } = await supabaseAdmin
@@ -146,7 +162,7 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
         const { error: cleanupError } = await supabaseAdmin.auth.admin.deleteUser(userId);
         if (cleanupError) throw new Error("Seu acesso foi criado, mas o cadastro ficou incompleto. Fale com o estabelecimento.");
       }
-      throw new Error("Não foi possível concluir o cadastro. Tente novamente.");
+      throw new Error(insErr?.code === "23505" ? "Este telefone ou CPF já está cadastrado neste estabelecimento. Utilize o cadastro existente." : "Não foi possível concluir o cadastro. Tente novamente.");
     }
 
 

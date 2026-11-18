@@ -52,6 +52,7 @@ import { formatCPF, formatPhone, isValidCPF, onlyDigits, formatCEP } from "@/lib
 import { calcularDistanciaKm, obterLocalizacaoAtual, reverseGeocode } from "@/lib/distancia-entrega";
 import { avaliarTaxaEntrega } from "@/lib/taxa-entrega";
 import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
+import { useTelefoneCadastro } from "@/hooks/useTelefoneCadastro";
 
 import { buscarCEP } from "@/lib/api/brasil";
 import { toast } from "sonner";
@@ -197,6 +198,8 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
     queryFn: () => carregarDados({ data: { slug: slugDeposito ?? undefined } }),
   });
   const depositoAtual = (dadosPublicos as any)?.deposito ?? null;
+  const telefoneCadastro = useTelefoneCadastro(depositoAtual?.slug, cad.telefone, identOpen && identStep === "cadastro");
+  const telefoneIdentificacao = useTelefoneCadastro(depositoAtual?.slug, identTelefone, identOpen && identStep === "phone");
   const { data: disponivel, refetch: conferirDisponibilidade } = useDisponibilidadeEntregas(depositoAtual?.id);
 
   // Tempo real: catálogo, tags e disponibilidade de entregas atualizam na hora.
@@ -808,6 +811,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
   }
 
   async function onSubmitCadastro() {
+    if (telefoneCadastro.bloqueado) return toast.error(telefoneCadastro.mensagem);
     if (!cad.nome.trim()) return toast.error("Informe seu nome");
     if (cad.cpf && !isValidCPF(cad.cpf)) return toast.error("CPF inválido");
     if (!cad.cpf && onlyDigits(cad.telefone).length < 10 && onlyDigits(cad.whatsapp).length < 10) {
@@ -1333,6 +1337,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
                     placeholder="(00) 00000-0000"
                     autoFocus
                   />
+                  {telefoneIdentificacao.cadastrado && <p role="status" className="text-sm text-primary">Telefone já cadastrado. Continue para utilizar seu cadastro existente.</p>}
                 </div>
               </div>
               <DialogFooter>
@@ -1444,13 +1449,15 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
                   </div>
                   <div className="col-span-6 space-y-2">
                     <Label>Telefone</Label>
-                    <Input value={formatPhone(cad.telefone)} onChange={(e) => setCad({ ...cad, telefone: e.target.value })} />
+                    <Input aria-label="Telefone do cadastro" inputMode="tel" value={formatPhone(cad.telefone)} onChange={(e) => setCad({ ...cad, telefone: e.target.value })} />
                   </div>
                   <div className="col-span-6 space-y-2">
                     <Label>WhatsApp</Label>
                     <Input value={formatPhone(cad.whatsapp)} onChange={(e) => setCad({ ...cad, whatsapp: e.target.value })} />
                   </div>
                 </div>
+                {telefoneCadastro.mensagem && <p role="alert" className="text-sm text-destructive">{telefoneCadastro.mensagem}</p>}
+                {telefoneCadastro.cadastrado && <Button variant="outline" onClick={() => { setIdentTelefone(cad.telefone); setIdentStep("phone"); }}>Utilizar cadastro existente</Button>}
                 <div>
                   <h3 className="text-sm font-semibold mb-2">Endereço</h3>
                   <EnderecoFields value={enderecoValue} onChange={(v) => setCad({ ...cad, ...v })} />
@@ -1474,7 +1481,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setIdentStep("phone")} disabled={identLoading}>Voltar</Button>
-                <Button onClick={onSubmitCadastro} disabled={identLoading}>
+                <Button onClick={onSubmitCadastro} disabled={identLoading || telefoneCadastro.bloqueado}>
                   {identLoading ? "Enviando..." : "Cadastrar e enviar pedido"}
                 </Button>
               </DialogFooter>

@@ -23,6 +23,7 @@ import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/E
 import { formatCPF, formatPhone, isValidCPF, onlyDigits } from "@/lib/validators";
 import { limparDepositoSelecionado } from "@/hooks/depositoStore";
 import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
+import { useTelefoneCadastro } from "@/hooks/useTelefoneCadastro";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -66,6 +67,7 @@ function AuthPage() {
   const [marca, setMarca] = useState<{ nome: string; logo_url: string | null; slogan: string | null } | null>(null);
   const dadosPublicos = useServerFn(listarPortalPedidoDados);
   const depListRef = useRef<HTMLDivElement>(null);
+  const telefoneCadastro = useTelefoneCadastro(depSlug, cad.telefone, openCadastro);
 
   // Slug do estabelecimento informado no link (?d=slug) — o cadastro vai para ele
   useEffect(() => {
@@ -163,6 +165,7 @@ function AuthPage() {
   }
 
   async function handleCadastro() {
+    if (telefoneCadastro.bloqueado) return appMessage.error(telefoneCadastro.mensagem);
     if (!cad.nome.trim()) return appMessage.error("Informe o seu nome completo.");
     if (cad.cpf && !isValidCPF(cad.cpf)) return appMessage.error("CPF inválido. Confira os números digitados.");
     if (!cad.cpf && onlyDigits(cad.telefone).length < 10 && onlyDigits(cad.whatsapp).length < 10) {
@@ -379,7 +382,7 @@ function AuthPage() {
               </div>
               <div className="col-span-6 space-y-2">
                 <Label>Telefone</Label>
-                <Input value={formatPhone(cad.telefone)} onChange={(e) => setCad({ ...cad, telefone: e.target.value })} />
+                <Input aria-label="Telefone do cadastro" inputMode="tel" value={formatPhone(cad.telefone)} onChange={(e) => setCad({ ...cad, telefone: e.target.value })} />
               </div>
               <div className="col-span-6 space-y-2">
                 <Label>WhatsApp</Label>
@@ -391,6 +394,7 @@ function AuthPage() {
               </div>
             </div>
 
+            {telefoneCadastro.mensagem && <p role="alert" className="text-sm text-destructive">{telefoneCadastro.mensagem}</p>}
             <div>
               <h3 className="text-sm font-semibold mb-2">Endereço</h3>
               <EnderecoFields value={enderecoValue} onChange={(v) => setCad({ ...cad, ...v })} />
@@ -417,7 +421,7 @@ function AuthPage() {
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpenCadastro(false)} disabled={savingCad}>Cancelar</Button>
-            <Button onClick={handleCadastro} disabled={savingCad}>
+            <Button onClick={handleCadastro} disabled={savingCad || telefoneCadastro.bloqueado}>
               {savingCad ? "Cadastrando..." : "Cadastrar"}
             </Button>
           </DialogFooter>
