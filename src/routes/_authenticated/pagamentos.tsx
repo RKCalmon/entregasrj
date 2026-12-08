@@ -130,7 +130,25 @@ function PagamentosPage() {
       setOpen(false); refresh();
     } catch (e) { toast.error((e as Error).message); } finally { setSalvando(false); }
   }
+  const [confirmar, setConfirmar] = useState<Pagamento | null>(null);
+  const [dataPag, setDataPag] = useState("");
+  const [reciboPag, setReciboPag] = useState<File | null>(null);
+  async function confirmarPagamento() {
+    if (!confirmar || !depositoId || !dataPag || !reciboPag) return;
+    setSalvando(true);
+    try {
+      const recibo_path = await enviarArquivo(depositoId, reciboPag);
+      const { error } = await supabase.from("pagamentos").update({ pago: true, pago_em: new Date(`${dataPag}T12:00:00`).toISOString(), recibo_path }).eq("id", confirmar.id);
+      if (error) throw new Error("Não foi possível confirmar o pagamento.");
+      toast.success("Pagamento confirmado."); setConfirmar(null); refresh();
+    } catch (e) { toast.error((e as Error).message); } finally { setSalvando(false); }
+  }
   async function alternarPago(p: Pagamento) {
+    if (!p.pago) {
+      const h = new Date(); const z = (n: number) => String(n).padStart(2, "0");
+      setDataPag(`${h.getFullYear()}-${z(h.getMonth() + 1)}-${z(h.getDate())}`); setReciboPag(null); setConfirmar(p);
+      return;
+    }
     const { error } = await supabase.from("pagamentos").update({ pago: !p.pago, pago_em: p.pago ? null : new Date().toISOString() }).eq("id", p.id);
     if (error) return toast.error("Não foi possível atualizar o pagamento.");
     refresh();
@@ -215,6 +233,21 @@ function PagamentosPage() {
           <Totalizacao depositoId={depositoId} periodo={todos ? null : periodo} pendentes={pagamentos.filter((p) => !p.pago).reduce((s, p) => s + Number(p.valor), 0)} pagas={pagamentos.filter((p) => p.pago).reduce((s, p) => s + Number(p.valor), 0)} />
         </TabsContent>
       </Tabs>
+      <Dialog open={!!confirmar} onOpenChange={(o) => !o && setConfirmar(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Enviar Recibo</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">Para confirmar o pagamento, é obrigatório anexar o comprovante/recibo.</p>
+          <div className="space-y-2">
+            <Label htmlFor="data-pagamento">Data do Pagamento <span className="text-destructive">*</span></Label>
+            <Input id="data-pagamento" type="date" value={dataPag} onChange={(e) => setDataPag(e.target.value)} />
+          </div>
+          <div className="space-y-2"><Label>Recibo <span className="text-destructive">*</span></Label><Anexo label="Anexar recibo" file={reciboPag} onChange={setReciboPag} /></div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmar(null)}>Cancelar</Button>
+            <Button onClick={confirmarPagamento} disabled={salvando || !dataPag || !reciboPag}>Confirmar Pagamento</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">
