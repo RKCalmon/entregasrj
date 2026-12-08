@@ -123,7 +123,7 @@ function PagamentosPage() {
       else if (!editId && rec?.boleto_path) dados["boleto_path"] = rec.boleto_path;
       if (recibo) dados["recibo_path"] = await enviarArquivo(depositoId, recibo);
       const { error } = editId
-        ? await supabase.from("pagamentos").update(dados).eq("id", editId)
+        ? await supabase.from("pagamentos").update(dados as never).eq("id", editId)
         : await supabase.from("pagamentos").insert(dados as never);
       if (error) throw new Error("Não foi possível salvar o pagamento.");
       toast.success("Pagamento salvo.");
