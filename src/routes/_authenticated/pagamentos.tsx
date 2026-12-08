@@ -18,7 +18,7 @@ import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { periodoPagamentos } from "@/lib/pagamentos";
 
 export const Route = createFileRoute("/_authenticated/pagamentos")({
-  head: () => ({ meta: [{ title: "Pagamentos — Entregas.net.br" }] }),
+  head: () => ({ meta: [{ title: "Gestão financeira — Entregas.net.br" }] }),
   component: PagamentosPage,
 });
 
@@ -144,7 +144,7 @@ function PagamentosPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Pagamentos" description="Contas a pagar do estabelecimento" actions={<Button onClick={novo}><Plus className="h-4 w-4" /> Novo Pagamento</Button>} />
+      <PageHeader title="Gestão financeira" description="Contas a pagar do estabelecimento" actions={<Button onClick={novo}><Plus className="h-4 w-4" /> Novo Pagamento</Button>} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="pagamentos">Pagamentos</TabsTrigger>

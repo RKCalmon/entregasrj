@@ -65,7 +65,7 @@ const cadastroItems = [
 
 const financeiroItems = [
   { title: "Fiado / Conta corrente", url: "/fiado", icon: Receipt },
-  { title: "Pagamentos", url: "/pagamentos", icon: CreditCard },
+  { title: "Gestão financeira", url: "/pagamentos", icon: CreditCard },
   { title: "Relatórios", url: "/relatorios", icon: BarChart3 },
   { title: "Auditoria", url: "/auditoria", icon: History },
 ];
