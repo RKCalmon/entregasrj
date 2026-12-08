@@ -149,6 +149,7 @@ function PagamentosPage() {
         <TabsList>
           <TabsTrigger value="pagamentos">Pagamentos</TabsTrigger>
           <TabsTrigger value="recorrentes">Pagamentos Recorrentes</TabsTrigger>
+          <TabsTrigger value="totalizacao">Totalização</TabsTrigger>
         </TabsList>
         <TabsContent value="pagamentos" className="space-y-4">
           <Card><CardContent className="flex flex-wrap items-end gap-3 pt-6">
@@ -200,6 +201,18 @@ function PagamentosPage() {
         </TabsContent>
         <TabsContent value="recorrentes">
           <Recorrentes recorrentes={recorrentes} depositoId={depositoId} onChange={refresh} />
+        </TabsContent>
+        <TabsContent value="totalizacao" className="space-y-4">
+          <Card><CardContent className="flex flex-wrap items-end gap-3 pt-6">
+            <span className="pb-2 text-sm text-muted-foreground">Período</span>
+            <MesAno label="De - Mês" v={de} set={setDe} anos={anos} disabled={todos} />
+            <span className="pb-2 text-sm text-muted-foreground">até</span>
+            <MesAno label="Mês" v={ate} set={setAte} anos={anos} disabled={todos} />
+            <label className="flex items-center gap-2 pb-2 text-sm text-muted-foreground">
+              <Checkbox checked={todos} onCheckedChange={(c) => setTodos(c === true)} /> Todos os períodos
+            </label>
+          </CardContent></Card>
+          <Totalizacao depositoId={depositoId} periodo={todos ? null : periodo} despesas={pagamentos.reduce((s, p) => s + Number(p.valor), 0)} />
         </TabsContent>
       </Tabs>
 
@@ -337,6 +350,48 @@ function RecorrenteCard({ r, depositoId, onChange }: { r: Recorrente; depositoId
         <div className="space-y-1"><Label>Boleto (opcional)</Label><Anexo label="Anexar" file={boleto} onChange={setBoleto} /></div>
       </div>
       <Button onClick={incluir} disabled={busy}><Plus className="h-4 w-4" /> Incluir Pagamento</Button>
+    </div>
+  );
+}
+
+function Totalizacao({ depositoId, periodo, despesas }: { depositoId: string | null; periodo: { inicio: string; fim: string } | null; despesas: number }) {
+  const { data: receitas = 0 } = useQuery({
+    queryKey: ["totalizacao-receitas", depositoId, periodo],
+    enabled: !!depositoId,
+    queryFn: async () => {
+      let q = supabase.from("vendas").select("total, tipo, entrega:entregas(status)").eq("status", "finalizada");
+      if (periodo) q = q.gte("finalizada_em", new Date(`${periodo.inicio}T00:00:00`).toISOString()).lte("finalizada_em", new Date(`${periodo.fim}T23:59:59.999`).toISOString());
+      const { data, error } = await q;
+      if (error) throw error;
+      return (data ?? [])
+        .filter((v: any) => v.tipo !== "entrega" || v.entrega?.[0]?.status === "entregue")
+        .reduce((s: number, v: any) => s + Number(v.total ?? 0), 0);
+    },
+  });
+  const { data: fiado = 0 } = useQuery({
+    queryKey: ["totalizacao-fiado", depositoId],
+    enabled: !!depositoId,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("v_cliente_saldo").select("saldo");
+      if (error) throw error;
+      return (data ?? []).reduce((s: number, r: any) => s + Math.max(0, Number(r.saldo ?? 0)), 0);
+    },
+  });
+  const resultado = receitas - despesas;
+  const cards = [
+    { t: "Receitas (vendas)", v: receitas, c: "text-emerald-400" },
+    { t: "Despesas (pagamentos)", v: despesas, c: "text-red-400" },
+    { t: "Resultado financeiro", v: resultado, c: resultado >= 0 ? "text-emerald-400" : "text-red-400" },
+    { t: "Fiado / A receber", v: fiado, c: "text-amber-400" },
+  ];
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {cards.map((k) => (
+        <Card key={k.t}><CardContent className="pt-6">
+          <p className="text-sm text-muted-foreground">{k.t}</p>
+          <p className={`mt-1 text-2xl font-bold ${k.c}`}>{brl(k.v)}</p>
+        </CardContent></Card>
+      ))}
     </div>
   );
 }
