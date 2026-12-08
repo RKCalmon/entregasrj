@@ -83,6 +83,7 @@ function ProdutosPage() {
 
   const { data: produtos = [], isLoading } = useQuery({
     queryKey: ["produtos"],
+    staleTime: 30_000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("produtos")

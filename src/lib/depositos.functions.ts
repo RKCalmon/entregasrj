@@ -246,9 +246,18 @@ export const sincronizarDepositosCliente = createServerFn({ method: "POST" })
 
     const lista = [...ids].filter(Boolean);
     if (lista.length) {
-      await supabaseAdmin
+      // Só grava os vínculos que ainda faltam, em vez de regravar todos a cada acesso.
+      const { data: existentes } = await supabaseAdmin
         .from("usuario_depositos")
-        .upsert(lista.map((deposito_id) => ({ user_id: context.userId, deposito_id })) as any);
+        .select("deposito_id")
+        .eq("user_id", context.userId);
+      const ja = new Set((existentes ?? []).map((r: any) => String(r.deposito_id)));
+      const faltam = lista.filter((d) => !ja.has(d));
+      if (faltam.length) {
+        await supabaseAdmin
+          .from("usuario_depositos")
+          .upsert(faltam.map((deposito_id) => ({ user_id: context.userId, deposito_id })) as any);
+      }
     }
     return { depositos: lista };
   });

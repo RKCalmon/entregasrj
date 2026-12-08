@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { sincronizarDepositosCliente } from "@/lib/depositos.functions";
 import type { Endereco } from "@/lib/distancia-entrega";
 import {
@@ -21,6 +21,8 @@ export interface DepositoInfo {
   logo_url?: string | null;
   endereco?: Endereco | null;
 }
+
+let persistidoGlobal: string | null = null;
 
 export function useDepositoAtual() {
   const { user, isEntregador } = useAuth();
@@ -78,7 +80,6 @@ export function useDepositoAtual() {
     },
   });
 
-  const persistidoRef = useRef<string | null>(null);
 
   /**
    * Persiste o estabelecimento ativo no perfil — é ele que o RLS usa para isolar os dados.
@@ -87,8 +88,11 @@ export function useDepositoAtual() {
    */
   async function persistir(id: string) {
     if (!user?.id) return;
-    if (persistidoRef.current === id) return;
-    persistidoRef.current = id;
+    // Grava uma única vez por sessão da página: o hook é usado em várias telas ao mesmo
+    // tempo, e regravar o mesmo valor recarregava todas as consultas sem necessidade.
+    const chave = `${user.id}:${id}`;
+    if (persistidoGlobal === chave) return;
+    persistidoGlobal = chave;
     await supabase.from("profiles").update({ deposito_ativo_id: id } as any).eq("id", user.id);
     await qc.invalidateQueries();
   }
@@ -112,7 +116,7 @@ export function useDepositoAtual() {
 
   async function trocar(id: string) {
     setSelecionadoGlobal(id);
-    persistidoRef.current = null;
+    persistidoGlobal = null;
     await persistir(id);
     await qc.invalidateQueries();
   }
