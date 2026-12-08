@@ -212,7 +212,7 @@ function PagamentosPage() {
               <Checkbox checked={todos} onCheckedChange={(c) => setTodos(c === true)} /> Todos os períodos
             </label>
           </CardContent></Card>
-          <Totalizacao depositoId={depositoId} periodo={todos ? null : periodo} despesas={pagamentos.reduce((s, p) => s + Number(p.valor), 0)} />
+          <Totalizacao depositoId={depositoId} periodo={todos ? null : periodo} pendentes={pagamentos.filter((p) => !p.pago).reduce((s, p) => s + Number(p.valor), 0)} pagas={pagamentos.filter((p) => p.pago).reduce((s, p) => s + Number(p.valor), 0)} />
         </TabsContent>
       </Tabs>
 
@@ -354,7 +354,7 @@ function RecorrenteCard({ r, depositoId, onChange }: { r: Recorrente; depositoId
   );
 }
 
-function Totalizacao({ depositoId, periodo, despesas }: { depositoId: string | null; periodo: { inicio: string; fim: string } | null; despesas: number }) {
+function Totalizacao({ depositoId, periodo, pendentes, pagas }: { depositoId: string | null; periodo: { inicio: string; fim: string } | null; pendentes: number; pagas: number }) {
   const { data: receitas = 0 } = useQuery({
     queryKey: ["totalizacao-receitas", depositoId, periodo],
     enabled: !!depositoId,
@@ -377,15 +377,18 @@ function Totalizacao({ depositoId, periodo, despesas }: { depositoId: string | n
       return (data ?? []).reduce((s: number, r: any) => s + Math.max(0, Number(r.saldo ?? 0)), 0);
     },
   });
+  const despesas = pendentes + pagas;
   const resultado = receitas - despesas;
   const cards = [
     { t: "Receitas (vendas)", v: receitas, c: "text-emerald-400" },
-    { t: "Despesas (pagamentos)", v: despesas, c: "text-red-400" },
+    { t: "Despesas pendentes", v: pendentes, c: "text-red-400" },
+    { t: "Despesas pagas", v: pagas, c: "text-red-400" },
+    { t: "Total de Despesas", v: despesas, c: "text-red-400" },
     { t: "Resultado financeiro", v: resultado, c: resultado >= 0 ? "text-emerald-400" : "text-red-400" },
     { t: "Fiado / A receber", v: fiado, c: "text-amber-400" },
   ];
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {cards.map((k) => (
         <Card key={k.t}><CardContent className="pt-6">
           <p className="text-sm text-muted-foreground">{k.t}</p>
