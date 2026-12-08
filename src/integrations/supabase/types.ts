@@ -1467,6 +1467,109 @@ export type Database = {
           },
         ]
       }
+      pagamentos: {
+        Row: {
+          boleto_path: string | null
+          created_at: string
+          created_by: string | null
+          deposito_id: string
+          descricao: string
+          id: string
+          observacoes: string | null
+          pago: boolean
+          pago_em: string | null
+          recibo_path: string | null
+          recorrente_id: string | null
+          updated_at: string
+          valor: number
+          vencimento: string
+        }
+        ComputedFields: never
+        Insert: {
+          boleto_path?: string | null
+          created_at?: string
+          created_by?: string | null
+          deposito_id?: string
+          descricao: string
+          id?: string
+          observacoes?: string | null
+          pago?: boolean
+          pago_em?: string | null
+          recibo_path?: string | null
+          recorrente_id?: string | null
+          updated_at?: string
+          valor: number
+          vencimento: string
+        }
+        Update: {
+          boleto_path?: string | null
+          created_at?: string
+          created_by?: string | null
+          deposito_id?: string
+          descricao?: string
+          id?: string
+          observacoes?: string | null
+          pago?: boolean
+          pago_em?: string | null
+          recibo_path?: string | null
+          recorrente_id?: string | null
+          updated_at?: string
+          valor?: number
+          vencimento?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pagamentos_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pagamentos_recorrente_id_fkey"
+            columns: ["recorrente_id"]
+            isOneToOne: false
+            referencedRelation: "pagamentos_recorrentes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pagamentos_recorrentes: {
+        Row: {
+          boleto_path: string | null
+          created_at: string
+          deposito_id: string
+          id: string
+          nome: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          boleto_path?: string | null
+          created_at?: string
+          deposito_id?: string
+          id?: string
+          nome: string
+          updated_at?: string
+        }
+        Update: {
+          boleto_path?: string | null
+          created_at?: string
+          deposito_id?: string
+          id?: string
+          nome?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pagamentos_recorrentes_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "depositos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pedidos_app: {
         Row: {
           cliente_bairro: string | null
