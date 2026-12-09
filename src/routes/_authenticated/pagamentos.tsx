@@ -404,14 +404,21 @@ function Totalizacao({ depositoId, periodo, pendentes, pagas }: { depositoId: st
     queryKey: ["totalizacao-receitas", depositoId, periodo],
     enabled: !!depositoId,
     queryFn: async () => {
-      // Receita = todas as vendas finalizadas, exceto fiado (vai para "Fiado / A receber").
+      // Receita = vendas finalizadas, exceto fiado (vai para "Fiado / A receber").
+      // Mesma regra do Caixa: venda de entrega só conta quando a entrega foi concluída.
       let total = 0;
       for (let de = 0; ; de += 1000) {
-        let q = supabase.from("vendas").select("total, forma_pagamento").eq("status", "finalizada").neq("forma_pagamento", "fiado");
+        let q = supabase.from("vendas").select("total, forma_pagamento, tipo, entregas(status)").eq("status", "finalizada").neq("forma_pagamento", "fiado");
         if (periodo) q = q.gte("finalizada_em", new Date(`${periodo.inicio}T00:00:00`).toISOString()).lte("finalizada_em", new Date(`${periodo.fim}T23:59:59.999`).toISOString());
         const { data, error } = await q.order("id").range(de, de + 999);
         if (error) throw error;
-        total += (data ?? []).reduce((s: number, v: any) => s + Number(v.total ?? 0), 0);
+        total += (data ?? []).reduce((s: number, v: any) => {
+          if (v.tipo === "entrega") {
+            const ent = Array.isArray(v.entregas) ? v.entregas[0] : v.entregas;
+            if (ent?.status !== "entregue") return s;
+          }
+          return s + Number(v.total ?? 0);
+        }, 0);
         if (!data || data.length < 1000) break;
       }
       return total;
