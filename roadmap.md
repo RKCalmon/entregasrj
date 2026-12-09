@@ -47,3 +47,5 @@
 - [x] Nova logomarca + favicon
 - [x] Subtítulo NATURAL (SEM GELO) em pedidos/cupom
 - [x] Ocultar estabelecimentos bloqueados no cadastro público
+- [x] Filtro de período da Gestão financeira: seleção da data em calendário (dia, mês e ano) nas abas Pagamentos e Totalização; "De" e "Até" se ajustam sozinhos, meses em português, build OK e 4 testes do período passaram. Tela conferida na pré-visualização.
+- [x] Resolver as 5 falhas em "sincronização imediata": teste reescrito para o mecanismo de testes do projeto (usava utilitários de outro mecanismo que não existem aqui); 154 testes passam, 0 falhas, comportamento de tempo real inalterado.

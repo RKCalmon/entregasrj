@@ -12,17 +12,21 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Eye, Paperclip, Pencil, Plus, Search, Trash2, Check, X } from "lucide-react";
+import { Eye, Paperclip, Pencil, Plus, Search, Trash2, Check, X, CalendarIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
-import { diasDoMes, periodoPagamentos, type DataPeriodo } from "@/lib/pagamentos";
+import { periodoPagamentos } from "@/lib/pagamentos";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/pagamentos")({
   head: () => ({ meta: [{ title: "Gestão financeira — Entregas.net.br" }] }),
   component: PagamentosPage,
 });
 
-const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dataBR = (d: string) => d.split("-").reverse().join("/");
 const parseValor = (s: string) => Number(s.replace(/[^\d,.-]/g, "").replace(/\./g, "").replace(",", "."));
@@ -59,14 +63,15 @@ function PagamentosPage() {
   const qc = useQueryClient();
   const { depositoId } = useDepositoAtual();
   const hoje = new Date();
-  const [de, setDe] = useState<DataPeriodo>({ d: hoje.getDate(), m: hoje.getMonth() + 1, a: hoje.getFullYear() });
-  const [ate, setAte] = useState<DataPeriodo>({ d: hoje.getDate(), m: hoje.getMonth() + 1, a: hoje.getFullYear() });
+  const [de, setDe] = useState<Date>(hoje);
+  const [ate, setAte] = useState<Date>(hoje);
   const [busca, setBusca] = useState("");
   const [todos, setTodos] = useState(false);
   const [tab, setTab] = useState("pagamentos");
-  const anos = Array.from({ length: 8 }, (_, i) => hoje.getFullYear() - 4 + i);
 
-  const periodo = periodoPagamentos(de.d, de.m, de.a, ate.d, ate.m, ate.a);
+  const periodo = periodoPagamentos(de, ate);
+  const trocarDe = (d: Date) => { setDe(d); if (d.getTime() > ate.getTime()) setAte(d); };
+  const trocarAte = (d: Date) => { setAte(d); if (d.getTime() < de.getTime()) setDe(d); };
   const { data: pagamentos = [], isLoading } = useQuery({
     queryKey: ["pagamentos", depositoId, todos ? "todos" : periodo],
     enabled: !!depositoId,
@@ -172,8 +177,8 @@ function PagamentosPage() {
         <TabsContent value="pagamentos" className="space-y-4">
           <Card><CardContent className="flex flex-wrap items-end gap-3 pt-6">
             <span className="pb-2 text-sm text-muted-foreground">Período</span>
-            <FiltroData label="De" v={de} set={setDe} anos={anos} disabled={todos} />
-            <FiltroData label="Até" v={ate} set={setAte} anos={anos} disabled={todos} />
+            <FiltroData label="De" v={de} set={trocarDe} disabled={todos} />
+            <FiltroData label="Até" v={ate} set={trocarAte} disabled={todos} />
           </CardContent></Card>
           <div className="flex flex-wrap items-center gap-4">
             <div className="relative w-full max-w-sm">
@@ -222,8 +227,8 @@ function PagamentosPage() {
         <TabsContent value="totalizacao" className="space-y-4">
           <Card><CardContent className="flex flex-wrap items-end gap-3 pt-6">
             <span className="pb-2 text-sm text-muted-foreground">Período</span>
-            <FiltroData label="De" v={de} set={setDe} anos={anos} disabled={todos} />
-            <FiltroData label="Até" v={ate} set={setAte} anos={anos} disabled={todos} />
+            <FiltroData label="De" v={de} set={trocarDe} disabled={todos} />
+            <FiltroData label="Até" v={ate} set={trocarAte} disabled={todos} />
             <label className="flex items-center gap-2 pb-2 text-sm text-muted-foreground">
               <Checkbox checked={todos} onCheckedChange={(c) => setTodos(c === true)} /> Todos os períodos
             </label>
@@ -280,30 +285,30 @@ function PagamentosPage() {
   );
 }
 
-function FiltroData({ label, v, set, anos, disabled }: { label: string; v: DataPeriodo; set: (x: DataPeriodo) => void; anos: number[]; disabled: boolean }) {
-  const trocar = (p: Partial<DataPeriodo>) => {
-    const nv = { ...v, ...p };
-    nv.d = Math.min(nv.d, diasDoMes(nv.a, nv.m));
-    set(nv);
-  };
-  const dias = Array.from({ length: diasDoMes(v.a, v.m) }, (_, i) => i + 1);
+function FiltroData({ label, v, set, disabled }: { label: string; v: Date; set: (d: Date) => void; disabled: boolean }) {
   return (
     <div className="space-y-1">
       <Label>{label}</Label>
-      <div className="flex items-center gap-2">
-        <Select disabled={disabled} value={String(v.d)} onValueChange={(d) => trocar({ d: Number(d) })}>
-          <SelectTrigger className="w-20" aria-label={`${label} - dia`}><SelectValue /></SelectTrigger>
-          <SelectContent>{dias.map((d) => <SelectItem key={d} value={String(d)}>{d}</SelectItem>)}</SelectContent>
-        </Select>
-        <Select disabled={disabled} value={String(v.m)} onValueChange={(m) => trocar({ m: Number(m) })}>
-          <SelectTrigger className="w-36" aria-label={`${label} - mês`}><SelectValue /></SelectTrigger>
-          <SelectContent>{MESES.map((n, i) => <SelectItem key={n} value={String(i + 1)}>{n}</SelectItem>)}</SelectContent>
-        </Select>
-        <Select disabled={disabled} value={String(v.a)} onValueChange={(a) => trocar({ a: Number(a) })}>
-          <SelectTrigger className="w-24" aria-label={`${label} - ano`}><SelectValue /></SelectTrigger>
-          <SelectContent>{anos.map((a) => <SelectItem key={a} value={String(a)}>{a}</SelectItem>)}</SelectContent>
-        </Select>
-      </div>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="outline" disabled={disabled} aria-label={`${label} - data`} className="w-40 justify-start text-left font-normal">
+            <CalendarIcon className="mr-2 h-4 w-4" />
+            {format(v, "dd/MM/yyyy")}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-auto p-0" align="start">
+          <Calendar
+            mode="single"
+            selected={v}
+            onSelect={(d) => d && set(d)}
+            initialFocus
+            locale={ptBR}
+            captionLayout="dropdown"
+            formatters={{ formatMonthDropdown: (d) => format(d, "MMM", { locale: ptBR }) }}
+            className={cn("p-3 pointer-events-auto")}
+          />
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
