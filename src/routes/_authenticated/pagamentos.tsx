@@ -286,10 +286,11 @@ function PagamentosPage() {
 }
 
 function FiltroData({ label, v, set, disabled }: { label: string; v: Date; set: (d: Date) => void; disabled: boolean }) {
+  const [aberto, setAberto] = useState(false);
   return (
     <div className="space-y-1">
       <Label>{label}</Label>
-      <Popover>
+      <Popover open={aberto} onOpenChange={setAberto}>
         <PopoverTrigger asChild>
           <Button type="button" variant="outline" disabled={disabled} aria-label={`${label} - data`} className="w-40 justify-start text-left font-normal">
             <CalendarIcon className="mr-2 h-4 w-4" />
@@ -307,6 +308,9 @@ function FiltroData({ label, v, set, disabled }: { label: string; v: Date; set: 
             formatters={{ formatMonthDropdown: (d) => format(d, "MMM", { locale: ptBR }) }}
             className={cn("p-3 pointer-events-auto")}
           />
+          <div className="flex justify-end border-t p-2">
+            <Button type="button" size="sm" onClick={() => setAberto(false)}>OK</Button>
+          </div>
         </PopoverContent>
       </Popover>
     </div>
