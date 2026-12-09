@@ -392,13 +392,17 @@ function Totalizacao({ depositoId, periodo, pendentes, pagas }: { depositoId: st
     queryKey: ["totalizacao-receitas", depositoId, periodo],
     enabled: !!depositoId,
     queryFn: async () => {
-      let q = supabase.from("vendas").select("total, tipo, entrega:entregas(status)").eq("status", "finalizada");
-      if (periodo) q = q.gte("finalizada_em", new Date(`${periodo.inicio}T00:00:00`).toISOString()).lte("finalizada_em", new Date(`${periodo.fim}T23:59:59.999`).toISOString());
-      const { data, error } = await q;
-      if (error) throw error;
-      return (data ?? [])
-        .filter((v: any) => v.tipo !== "entrega" || v.entrega?.[0]?.status === "entregue")
-        .reduce((s: number, v: any) => s + Number(v.total ?? 0), 0);
+      // Receita = todas as vendas finalizadas, exceto fiado (vai para "Fiado / A receber").
+      let total = 0;
+      for (let de = 0; ; de += 1000) {
+        let q = supabase.from("vendas").select("total, forma_pagamento").eq("status", "finalizada").neq("forma_pagamento", "fiado");
+        if (periodo) q = q.gte("finalizada_em", new Date(`${periodo.inicio}T00:00:00`).toISOString()).lte("finalizada_em", new Date(`${periodo.fim}T23:59:59.999`).toISOString());
+        const { data, error } = await q.order("id").range(de, de + 999);
+        if (error) throw error;
+        total += (data ?? []).reduce((s: number, v: any) => s + Number(v.total ?? 0), 0);
+        if (!data || data.length < 1000) break;
+      }
+      return total;
     },
   });
   const { data: fiado = 0 } = useQuery({
