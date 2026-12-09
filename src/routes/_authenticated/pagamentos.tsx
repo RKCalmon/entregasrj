@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Eye, Paperclip, Pencil, Plus, Search, Trash2, Check, X } from "lucide-react";
 import { toast } from "sonner";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
-import { periodoPagamentos } from "@/lib/pagamentos";
+import { diasDoMes, periodoPagamentos, type DataPeriodo } from "@/lib/pagamentos";
 
 export const Route = createFileRoute("/_authenticated/pagamentos")({
   head: () => ({ meta: [{ title: "Gestão financeira — Entregas.net.br" }] }),
@@ -59,14 +59,14 @@ function PagamentosPage() {
   const qc = useQueryClient();
   const { depositoId } = useDepositoAtual();
   const hoje = new Date();
-  const [de, setDe] = useState({ m: hoje.getMonth() + 1, a: hoje.getFullYear() });
-  const [ate, setAte] = useState({ m: hoje.getMonth() + 1, a: hoje.getFullYear() });
+  const [de, setDe] = useState<DataPeriodo>({ d: hoje.getDate(), m: hoje.getMonth() + 1, a: hoje.getFullYear() });
+  const [ate, setAte] = useState<DataPeriodo>({ d: hoje.getDate(), m: hoje.getMonth() + 1, a: hoje.getFullYear() });
   const [busca, setBusca] = useState("");
   const [todos, setTodos] = useState(false);
   const [tab, setTab] = useState("pagamentos");
   const anos = Array.from({ length: 8 }, (_, i) => hoje.getFullYear() - 4 + i);
 
-  const periodo = periodoPagamentos(de.m, de.a, ate.m, ate.a);
+  const periodo = periodoPagamentos(de.d, de.m, de.a, ate.d, ate.m, ate.a);
   const { data: pagamentos = [], isLoading } = useQuery({
     queryKey: ["pagamentos", depositoId, todos ? "todos" : periodo],
     enabled: !!depositoId,
@@ -172,9 +172,8 @@ function PagamentosPage() {
         <TabsContent value="pagamentos" className="space-y-4">
           <Card><CardContent className="flex flex-wrap items-end gap-3 pt-6">
             <span className="pb-2 text-sm text-muted-foreground">Período</span>
-            <MesAno label="De - Mês" v={de} set={setDe} anos={anos} disabled={todos} />
-            <span className="pb-2 text-sm text-muted-foreground">até</span>
-            <MesAno label="Mês" v={ate} set={setAte} anos={anos} disabled={todos} />
+            <FiltroData label="De" v={de} set={setDe} anos={anos} disabled={todos} />
+            <FiltroData label="Até" v={ate} set={setAte} anos={anos} disabled={todos} />
           </CardContent></Card>
           <div className="flex flex-wrap items-center gap-4">
             <div className="relative w-full max-w-sm">
@@ -223,9 +222,8 @@ function PagamentosPage() {
         <TabsContent value="totalizacao" className="space-y-4">
           <Card><CardContent className="flex flex-wrap items-end gap-3 pt-6">
             <span className="pb-2 text-sm text-muted-foreground">Período</span>
-            <MesAno label="De - Mês" v={de} set={setDe} anos={anos} disabled={todos} />
-            <span className="pb-2 text-sm text-muted-foreground">até</span>
-            <MesAno label="Mês" v={ate} set={setAte} anos={anos} disabled={todos} />
+            <FiltroData label="De" v={de} set={setDe} anos={anos} disabled={todos} />
+            <FiltroData label="Até" v={ate} set={setAte} anos={anos} disabled={todos} />
             <label className="flex items-center gap-2 pb-2 text-sm text-muted-foreground">
               <Checkbox checked={todos} onCheckedChange={(c) => setTodos(c === true)} /> Todos os períodos
             </label>
@@ -282,22 +280,31 @@ function PagamentosPage() {
   );
 }
 
-function MesAno({ label, v, set, anos, disabled }: { label: string; v: { m: number; a: number }; set: (x: { m: number; a: number }) => void; anos: number[]; disabled: boolean }) {
+function FiltroData({ label, v, set, anos, disabled }: { label: string; v: DataPeriodo; set: (x: DataPeriodo) => void; anos: number[]; disabled: boolean }) {
+  const trocar = (p: Partial<DataPeriodo>) => {
+    const nv = { ...v, ...p };
+    nv.d = Math.min(nv.d, diasDoMes(nv.a, nv.m));
+    set(nv);
+  };
+  const dias = Array.from({ length: diasDoMes(v.a, v.m) }, (_, i) => i + 1);
   return (
-    <>
-      <div className="space-y-1"><Label>{label}</Label>
-        <Select disabled={disabled} value={String(v.m)} onValueChange={(m) => set({ ...v, m: Number(m) })}>
-          <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+    <div className="space-y-1">
+      <Label>{label}</Label>
+      <div className="flex items-center gap-2">
+        <Select disabled={disabled} value={String(v.d)} onValueChange={(d) => trocar({ d: Number(d) })}>
+          <SelectTrigger className="w-20" aria-label={`${label} - dia`}><SelectValue /></SelectTrigger>
+          <SelectContent>{dias.map((d) => <SelectItem key={d} value={String(d)}>{d}</SelectItem>)}</SelectContent>
+        </Select>
+        <Select disabled={disabled} value={String(v.m)} onValueChange={(m) => trocar({ m: Number(m) })}>
+          <SelectTrigger className="w-36" aria-label={`${label} - mês`}><SelectValue /></SelectTrigger>
           <SelectContent>{MESES.map((n, i) => <SelectItem key={n} value={String(i + 1)}>{n}</SelectItem>)}</SelectContent>
         </Select>
-      </div>
-      <div className="space-y-1"><Label>Ano</Label>
-        <Select disabled={disabled} value={String(v.a)} onValueChange={(a) => set({ ...v, a: Number(a) })}>
-          <SelectTrigger className="w-24"><SelectValue /></SelectTrigger>
+        <Select disabled={disabled} value={String(v.a)} onValueChange={(a) => trocar({ a: Number(a) })}>
+          <SelectTrigger className="w-24" aria-label={`${label} - ano`}><SelectValue /></SelectTrigger>
           <SelectContent>{anos.map((a) => <SelectItem key={a} value={String(a)}>{a}</SelectItem>)}</SelectContent>
         </Select>
       </div>
-    </>
+    </div>
   );
 }
 
