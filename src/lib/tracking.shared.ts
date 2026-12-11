@@ -55,4 +55,10 @@ export type TrackingView = {
   longitude?: number | null;
   atualizado_em?: string | null;
   disponivel?: boolean;
-};
+};/** Link do WhatsApp com a mensagem de acompanhamento; sem telefone válido, o usuário escolhe o contato. */
+export function rastreioWhatsAppUrl(link: string, telefone?: string | null) {
+  const texto = encodeURIComponent(`Acompanhe sua entrega: ${link}`);
+  let num = (telefone ?? "").replace(/\D/g, "");
+  if (num.length === 10 || num.length === 11) num = `55${num}`;
+  return /^55\d{10,11}$/.test(num) ? `https://wa.me/${num}?text=${texto}` : `https://wa.me/?text=${texto}`;
+}

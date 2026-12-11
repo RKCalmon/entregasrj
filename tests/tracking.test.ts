@@ -30,4 +30,8 @@ describe("rastreamento de entregas", () => {
   it("aceita GPS recente durante entrega", () => expect(gpsDisponivel("em_rota", new Date(1000).toISOString(), -22, -43, 11_000)).toBe(true));
   it("recusa coordenadas inválidas", () => expect(gpsSchema.safeParse({ entregaId: "11111111-1111-4111-8111-111111111111", latitude: 91, longitude: -43, precisao: 10 }).success).toBe(false));
   it("recusa links previsíveis", () => expect(() => trackingUrl("1234")).toThrow());
+});import { rastreioWhatsAppUrl } from "../src/lib/tracking.shared";
+describe("compartilhar rastreio pelo WhatsApp", () => {
+  it("envia ao telefone do cliente com DDI", () => expect(rastreioWhatsAppUrl("https://x/r", "(22) 99999-1234")).toBe("https://wa.me/5522999991234?text=Acompanhe%20sua%20entrega%3A%20https%3A%2F%2Fx%2Fr"));
+  it("sem telefone deixa escolher o contato", () => expect(rastreioWhatsAppUrl("https://x/r", null)).toBe("https://wa.me/?text=Acompanhe%20sua%20entrega%3A%20https%3A%2F%2Fx%2Fr"));
 });
