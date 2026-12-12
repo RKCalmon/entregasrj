@@ -24,7 +24,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
     // Nome fantasia + logomarca + endereço de cada estabelecimento
     const { data: configs } = await supabaseAdmin
       .from("empresa_config")
-      .select("deposito_id, nome_fantasia, logo_url, slogan, data_limite_acesso, cep, logradouro, numero, bairro, cidade, uf")
+      .select("deposito_id, nome_fantasia, logo_url, slogan, data_limite_acesso, cep, logradouro, numero, bairro, cidade, uf, cardapio_slug")
       .in("deposito_id", base.map((d) => d.id));
 
     // Estabelecimentos com o sistema bloqueado (data limite vencida) não aparecem para clientes.
@@ -54,7 +54,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
 
     const slug = data?.slug;
     const deposito = slug
-      ? depositos.find((d) => d.slug === slug) ?? depositos.find((d) => d.slug === `deposito-${slug}`) ?? null
+      ? depositos.find((d) => d.slug === slug) ?? depositos.find((d) => (configs ?? []).some(c => c.deposito_id === d.id && c.cardapio_slug === slug)) ?? depositos.find((d) => d.slug === `deposito-${slug}`) ?? null
       : depositos.length === 1
         ? depositos[0]
         : null;

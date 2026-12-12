@@ -85,8 +85,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "twitter:title", content: "Entregas.net.br" },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/db78bfe6-74c2-42cd-adc2-a9c43a598581/id-preview-e9cc7143--38779ff8-b6a0-4c4e-ab75-d7b09c8cc995.lovable.app-1781705600682.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/db78bfe6-74c2-42cd-adc2-a9c43a598581/id-preview-e9cc7143--38779ff8-b6a0-4c4e-ab75-d7b09c8cc995.lovable.app-1781705600682.png" },
     ],
     links: [
       { rel: "icon", type: "image/png", href: "/favicon.png" },

@@ -759,6 +759,8 @@ export type Database = {
       empresa_config: {
         Row: {
           bairro: string | null
+          cardapio_precos: string
+          cardapio_slug: string | null
           cep: string | null
           cidade: string | null
           cnpj: string | null
@@ -795,6 +797,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           bairro?: string | null
+          cardapio_precos?: string
+          cardapio_slug?: string | null
           cep?: string | null
           cidade?: string | null
           cnpj?: string | null
@@ -830,6 +834,8 @@ export type Database = {
         }
         Update: {
           bairro?: string | null
+          cardapio_precos?: string
+          cardapio_slug?: string | null
           cep?: string | null
           cidade?: string | null
           cnpj?: string | null
@@ -2279,6 +2285,11 @@ export type Database = {
         }[]
       }
       cancelar_venda: { Args: { _venda_id: string }; Returns: string }
+      cardapio_publico: { Args: { _slug: string }; Returns: Json }
+      cardapio_salvar: {
+        Args: { _deposito: string; _precos: string; _slug: string }
+        Returns: undefined
+      }
       cliente_telefone_cadastrado: {
         Args: { _deposito: string; _ignorar?: string; _telefone: string }
         Returns: boolean

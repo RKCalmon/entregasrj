@@ -29,6 +29,7 @@ import { Upload, ShieldAlert, Megaphone, CalendarIcon, Lock, Pencil, Trash2 } fr
 import { DivulgacaoDialog } from "@/components/DivulgacaoDialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NfceTab } from "@/components/NfceTab";
+import { CardapioConfig } from "@/components/CardapioConfig";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { format } from "date-fns";
@@ -196,6 +197,7 @@ function ConfiguracoesPage() {
         <TabsList>
           <TabsTrigger value="empresa">Empresa</TabsTrigger>
           <TabsTrigger value="mensagens">Mensagens</TabsTrigger>
+          <TabsTrigger value="cardapio">Cardápio</TabsTrigger>
           <TabsTrigger value="bloqueio">Bloqueio do sistema</TabsTrigger>
           {isSuperAdmin && <TabsTrigger value="nfce">NFC-e</TabsTrigger>}
           {isSuperAdmin && <TabsTrigger value="depositos">Clientes</TabsTrigger>}
@@ -211,6 +213,10 @@ function ConfiguracoesPage() {
             <DepositosTab />
           </TabsContent>
         )}
+
+        <TabsContent value="cardapio" className="pt-4">
+          <CardapioConfig depositoId={depositoId ?? null} />
+        </TabsContent>
 
         <TabsContent value="empresa" className="space-y-6 pt-4">
           <Card>

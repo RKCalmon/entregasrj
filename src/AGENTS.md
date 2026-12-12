@@ -9,3 +9,4 @@
 - Check normalized customer phones per depot before signup and enforce uniqueness on new/changed phones in the database; preserve legacy rows and cross-depot logins.
 - Use the shared server-only temporary-password factory for administrative account creation and reset; expose credentials only to the authorized initiating UI, never audit plaintext, and keep login resolution read-only.
 - Store payables per depot in `pagamentos`/`pagamentos_recorrentes` with attachments in the private `pagamentos` bucket under `<deposito_id>/`; recurring entries are templates, each launch is its own payment row.
+- Serve public store menus at /$slug through the narrow cardapio_publico RPC, exposing only enabled menu prices; save settings through the active-depot manager RPC and resolve menu aliases in order entry without changing existing order URLs.

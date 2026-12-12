@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as SlugRouteImport } from './routes/$slug'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as InstalarRouteImport } from './routes/instalar'
@@ -46,6 +47,11 @@ import { Route as AuthenticatedPortalTraccarRouteImport } from './routes/_authen
 import { Route as ApiPublicAvisosEntregaRouteImport } from './routes/api/public/avisos-entrega'
 import { Route as ApiPublicTraccarRouteImport } from './routes/api/public/traccar'
 
+const SlugRoute = SlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
@@ -239,6 +245,7 @@ const ApiPublicTraccarRoute = ApiPublicTraccarRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
+  '/$slug': typeof SlugRoute
   '/auth': typeof AuthRoute
   '/instalar': typeof InstalarRoute
   '/auditoria': typeof AuthenticatedAuditoriaRoute
@@ -275,6 +282,7 @@ export interface FileRoutesByFullPath {
   '/portal/': typeof AuthenticatedPortalIndexRoute
 }
 export interface FileRoutesByTo {
+  '/$slug': typeof SlugRoute
   '/auth': typeof AuthRoute
   '/instalar': typeof InstalarRoute
   '/auditoria': typeof AuthenticatedAuditoriaRoute
@@ -313,6 +321,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
+  '/$slug': typeof SlugRoute
   '/auth': typeof AuthRoute
   '/instalar': typeof InstalarRoute
   '/_authenticated/auditoria': typeof AuthenticatedAuditoriaRoute
@@ -353,6 +362,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/$slug'
     | '/auth'
     | '/instalar'
     | '/auditoria'
@@ -389,6 +399,7 @@ export interface FileRouteTypes {
     | '/portal/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/$slug'
     | '/auth'
     | '/instalar'
     | '/auditoria'
@@ -426,6 +437,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_authenticated'
+    | '/$slug'
     | '/auth'
     | '/instalar'
     | '/_authenticated/auditoria'
@@ -465,6 +477,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
+  SlugRoute: typeof SlugRoute
   AuthRoute: typeof AuthRoute
   InstalarRoute: typeof InstalarRoute
   PedidosSlugRoute: typeof PedidosSlugRoute
@@ -476,6 +489,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/$slug': {
+      id: '/$slug'
+      path: '/$slug'
+      fullPath: '/$slug'
+      preLoaderRoute: typeof SlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated': {
       id: '/_authenticated'
       path: ''
@@ -807,6 +827,7 @@ const AuthenticatedRouteRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
+  SlugRoute: SlugRoute,
   AuthRoute: AuthRoute,
   InstalarRoute: InstalarRoute,
   PedidosSlugRoute: PedidosSlugRoute,

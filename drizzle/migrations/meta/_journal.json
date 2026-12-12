@@ -309,6 +309,13 @@
       "when": 1796771677490,
       "tag": "0043_pagamentos",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797035173550,
+      "tag": "0044_cardapio_publico_loja",
+      "breakpoints": true
     }
   ]
 }
