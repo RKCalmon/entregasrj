@@ -1,4 +1,5 @@
 import { ehTagSemGelo } from "@/lib/sem-gelo";
+import { chaveCarrinhoPedido } from "@/lib/carrinho-pedido";
 import { createFileRoute, useNavigate, useRouterState, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -241,7 +242,7 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
   // ============ Carrinho persistido ============
   // Os itens continuam salvos quando o cliente sai da tela do pedido;
   // só saem quando ele exclui o item ou finaliza a compra.
-  const cartKey = `carrinho_pedido_${depositoAtual?.id ?? depositoAlvo?.id ?? slugDeposito ?? "default"}`;
+  const cartKey = chaveCarrinhoPedido(depositoAtual?.id ?? depositoAlvo?.id ?? slugDeposito ?? "default");
   const [cartState, setCartState] = useState<{ key: string; items: Record<string, CartItem> }>({ key: "", items: {} });
   const cartVazio = useRef<Record<string, CartItem>>({}).current;
   const cart = cartState.key === cartKey ? cartState.items : cartVazio;
