@@ -74,6 +74,7 @@ export const enviarPedidoConvidado = createServerFn({ method: "POST" })
         quantidade: z.number().int().min(1).max(999),
         preco: z.number().min(0),
         sem_gelo: z.boolean().optional(),
+        produto_principal_id: z.string().uuid().optional(),
       })).min(1).max(100),
       taxa_entrega: z.number().min(0).max(1000),
       forma_pagamento: z.enum(["dinheiro", "pix", "debito", "credito"]),
@@ -96,7 +97,7 @@ export const enviarPedidoConvidado = createServerFn({ method: "POST" })
     // Preço de cada item deve ser o preço de estabelecimento ou de loja do produto.
     const { data: prods } = await supabaseAdmin
       .from("produtos")
-      .select("id, descricao, unidade, preco_venda, preco_loja")
+      .select("id, descricao, unidade, preco_venda, preco_loja, categoria_id, subcategoria_id")
       .eq("deposito_id", dep.id).eq("ativo", true).eq("mostrar_app", true).eq("vendas_pausada", false).or("pausar_sem_estoque.eq.false,estoque_atual.gt.0")
       .in("id", data.itens.map((i) => i.produto_id));
     const itens = data.itens.map((i) => {
@@ -104,7 +105,17 @@ export const enviarPedidoConvidado = createServerFn({ method: "POST" })
       if (!p) throw new Error("Um produto do carrinho não está mais disponível. Revise o carrinho.");
       const ok = [Number(p.preco_venda), Number(p.preco_loja)].some((v) => Math.abs(v - i.preco) < 0.005);
       if (!ok) throw new Error(`O preço de ${p.descricao} mudou. Revise o carrinho.`);
-      return { produto_id: p.id, descricao: p.descricao, unidade: p.unidade, quantidade: i.quantidade, preco: i.preco, ...(i.sem_gelo ? { sem_gelo: true } : {}) };
+      const principal = i.produto_principal_id
+        ? (prods ?? []).find((x: any) => x.id === i.produto_principal_id) as any
+        : null;
+      if (i.produto_principal_id && (!principal || principal.subcategoria_id || !p.subcategoria_id || p.categoria_id !== principal.categoria_id)) {
+        throw new Error("Um adicional não pertence ao produto principal. Revise o carrinho.");
+      }
+      return {
+        produto_id: p.id, descricao: p.descricao, unidade: p.unidade, quantidade: i.quantidade, preco: i.preco,
+        ...(i.sem_gelo ? { sem_gelo: true } : {}),
+        ...(principal ? { produto_principal_id: principal.id, produto_principal_descricao: principal.descricao } : {}),
+      };
     });
 
     const { data: cfg } = await supabaseAdmin

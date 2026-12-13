@@ -5,11 +5,13 @@ import { ShoppingCart, Search, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { carregarCardapio } from '@/lib/cardapio.functions';
 import { listarPortalPedidoDados } from '@/lib/portal-publico.functions';
-import { chaveCarrinhoPedido, incluirItemCarrinho, lerCarrinhoPedido, removerItemCarrinho, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido';
+import { chaveCarrinhoPedido, incluirItemCarrinho, lerCarrinhoPedido, quantidadeItemCarrinho, removerAdicionalCarrinho, removerItemCarrinho, valorItemCarrinho, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido';
 import { ehTagSemGelo } from '@/lib/sem-gelo';
-import { modosCardapio } from '@/lib/cardapio';
+import { adicionaisDoProdutoCardapio, modosCardapio, produtosPrincipaisCardapio, type ProdutoCardapio } from '@/lib/cardapio';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
@@ -38,6 +40,9 @@ function CardapioPage() {
   const adicionando = useRef(false);
   const [carrinhoAberto, setCarrinhoAberto] = useState(false);
   const [carrinho, setCarrinho] = useState<Record<string, ItemCarrinhoPedido>>({});
+  const [produtoComAdicionais, setProdutoComAdicionais] = useState<ProdutoCardapio | null>(null);
+  const [adicionaisSelecionados, setAdicionaisSelecionados] = useState<string[]>([]);
+  const [salvandoProduto, setSalvandoProduto] = useState(false);
   const { data: catalogo } = useQuery({
     queryKey: ['portal-pedido-publico', menu?.slug],
     queryFn: () => listarPortalPedidoDados({ data: { slug: menu?.slug } }),
@@ -55,12 +60,22 @@ function CardapioPage() {
   if (!menu) return null;
   const modos = modosCardapio(menu.precos);
   const modo = modos.includes(modoSelecionado) ? modoSelecionado : modos[0] ?? 'loja';
-  const produtos = menu.produtos.filter(p => p.descricao.toLocaleLowerCase('pt-BR').includes(busca.toLocaleLowerCase('pt-BR')));
+  const produtos = produtosPrincipaisCardapio(menu.produtos).filter(p => p.descricao.toLocaleLowerCase('pt-BR').includes(busca.toLocaleLowerCase('pt-BR')));
   const categorias = [...new Set(produtos.map(p => p.categoria))];
+  const adicionaisAbertos = produtoComAdicionais ? adicionaisDoProdutoCardapio(menu.produtos, produtoComAdicionais) : [];
   const dinheiro = (valor: number | null) => Number(valor ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-  async function adicionarProduto(produto: NonNullable<typeof menu>['produtos'][number]) {
+  function selecionarProduto(produto: ProdutoCardapio) {
+    if (adicionaisDoProdutoCardapio(menu?.produtos ?? [], produto).length) {
+      setProdutoComAdicionais(produto);
+      setAdicionaisSelecionados([]);
+      return;
+    }
+    void adicionarProduto(produto);
+  }
+  async function adicionarProduto(produto: ProdutoCardapio, adicionais: ProdutoCardapio[] = []) {
     if (!menu || adicionando.current) return;
     adicionando.current = true;
+    setSalvandoProduto(true);
     try {
       const dados = await queryClient.ensureQueryData({
         queryKey: ['portal-pedido-publico', menu.slug],
@@ -76,14 +91,33 @@ function CardapioPage() {
       const carrinho = lerCarrinhoPedido(window.localStorage.getItem(chave));
       const tag = dados.tags.find(t => disponivel.tags.includes(t.id) && t.modo_preco === (modo === 'loja' ? 'loja' : 'deposito'));
       const preco = Number(produto[modo] ?? (modo === 'loja' ? disponivel.preco_loja : disponivel.preco_venda));
-      const atualizado = incluirItemCarrinho(carrinho, { id: disponivel.id, descricao: disponivel.descricao, unidade: disponivel.unidade, preco, sem_gelo: ehTagSemGelo(tag) });
+      const itensAdicionais: NonNullable<ItemCarrinhoPedido['adicionais']> = [];
+      for (const adicional of adicionais) {
+        const disponivelAdicional = dados.produtos.find(p => p.id === adicional.id);
+        if (!disponivelAdicional) {
+          toast.error(`O adicional ${adicional.descricao} não está disponível para delivery no momento.`);
+          return;
+        }
+        itensAdicionais.push({
+          id: disponivelAdicional.id,
+          descricao: disponivelAdicional.descricao,
+          unidade: disponivelAdicional.unidade,
+          preco: Number(adicional[modo] ?? (modo === 'loja' ? disponivelAdicional.preco_loja : disponivelAdicional.preco_venda)),
+          qtd: 1,
+          ...(adicional.subcategoria ? { subcategoria: adicional.subcategoria } : {}),
+        });
+      }
+      const atualizado = incluirItemCarrinho(carrinho, { id: disponivel.id, descricao: disponivel.descricao, unidade: disponivel.unidade, preco, sem_gelo: ehTagSemGelo(tag), adicionais: itensAdicionais });
       window.localStorage.setItem(chave, JSON.stringify(atualizado));
       setCarrinho(atualizado);
+      setProdutoComAdicionais(null);
+      setAdicionaisSelecionados([]);
       toast.success(`${produto.descricao} adicionado ao carrinho.`);
     } catch {
       toast.error('Não foi possível adicionar o produto ao carrinho. Tente novamente.');
     } finally {
       adicionando.current = false;
+      setSalvandoProduto(false);
     }
   }
   function removerProduto(id: string) {
@@ -93,6 +127,14 @@ function CardapioPage() {
     const atualizado = removerItemCarrinho(lerCarrinhoPedido(window.localStorage.getItem(chave)), id);
     if (Object.keys(atualizado).length) window.localStorage.setItem(chave, JSON.stringify(atualizado));
     else window.localStorage.removeItem(chave);
+    setCarrinho(atualizado);
+  }
+  function removerAdicional(produtoId: string, adicionalId: string) {
+    const depositoId = catalogo?.deposito?.id;
+    if (!depositoId) return;
+    const chave = chaveCarrinhoPedido(depositoId);
+    const atualizado = removerAdicionalCarrinho(lerCarrinhoPedido(window.localStorage.getItem(chave)), produtoId, adicionalId);
+    window.localStorage.setItem(chave, JSON.stringify(atualizado));
     setCarrinho(atualizado);
   }
   return <main className="min-h-dvh bg-background pb-32">
@@ -108,22 +150,40 @@ function CardapioPage() {
       {categorias.length > 1 && <nav aria-label="Categorias" className="sticky top-0 z-20 -mx-5 border-b border-border bg-background/95 px-5 py-3 backdrop-blur"><h2 className="mb-3 font-sans text-lg font-semibold">Categorias</h2><div className="flex gap-4 overflow-x-auto pb-2 [scrollbar-width:none]">{categorias.map((categoria, i) => { const img = produtos.find(p => p.categoria === categoria && p.categoriaImagem)?.categoriaImagem ?? produtos.find(p => p.categoria === categoria && p.imagem)?.imagem; return <button key={categoria} type="button" onClick={() => document.getElementById(`categoria-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="flex w-20 shrink-0 flex-col items-center gap-2 text-center">
         <span className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-2 border-primary bg-muted">{img ? <img src={img} alt="" loading="lazy" className="h-full w-full object-cover" /> : <span className="text-2xl font-semibold text-primary">{categoria.charAt(0).toUpperCase()}</span>}</span>
         <span className="line-clamp-2 text-xs font-medium">{categoria}</span></button>; })}</div></nav>}
-      {categorias.map((categoria, i) => <section key={categoria} id={`categoria-${i}`} className="scroll-mt-64"><h2 className="border-b border-border pb-3 text-xl text-primary">{categoria}</h2><div className="grid sm:grid-cols-2 sm:gap-x-8">{produtos.filter(p => p.categoria === categoria).map(p => <Button key={p.id} variant="ghost" aria-label={`Adicionar ${p.descricao} ao carrinho`} onClick={() => void adicionarProduto(p)} className="h-auto w-full items-start justify-start gap-3 whitespace-normal rounded-none border-b border-border px-0 py-5 text-left">
+      {categorias.map((categoria, i) => <section key={categoria} id={`categoria-${i}`} className="scroll-mt-64"><h2 className="border-b border-border pb-3 text-xl text-primary">{categoria}</h2><div className="grid sm:grid-cols-2 sm:gap-x-8">{produtos.filter(p => p.categoria === categoria).map(p => <Button key={p.id} variant="ghost" aria-label={`Adicionar ${p.descricao} ao carrinho`} onClick={() => selecionarProduto(p)} className="h-auto w-full items-start justify-start gap-3 whitespace-normal rounded-none border-b border-border px-0 py-5 text-left">
         {p.imagem && <img src={p.imagem} alt={p.descricao} loading="lazy" className="h-20 w-20 shrink-0 rounded-md object-cover" />}
         <span className="min-w-0 flex-1"><span className="block break-words font-sans text-lg font-semibold">{p.descricao}</span>{p.detalhes && <span className="mt-1 block break-words text-sm font-normal text-muted-foreground">{p.detalhes}</span>}<span className="mt-2 block font-semibold">{dinheiro(p[modo])}</span></span><Plus aria-hidden className="mt-1 shrink-0 text-primary" />
       </Button>)}</div></section>)}
       {!produtos.length && <p className="py-12 text-center text-muted-foreground">{busca ? 'Nenhum produto encontrado.' : 'Nenhum produto disponível no cardápio.'}</p>}
     </div>
-    <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"><div className="mx-auto max-w-4xl"><Button size="lg" className="w-full gap-3" onClick={() => setCarrinhoAberto(true)}><ShoppingCart className="h-5 w-5" />Ver carrinho{Object.values(carrinho).length > 0 && <span>({Object.values(carrinho).reduce((s, p) => s + p.qtd, 0)})</span>}</Button></div></footer>
+    <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"><div className="mx-auto max-w-4xl"><Button size="lg" className="w-full gap-3" onClick={() => setCarrinhoAberto(true)}><ShoppingCart className="h-5 w-5" />Ver carrinho{Object.values(carrinho).length > 0 && <span>({Object.values(carrinho).reduce((s, p) => s + quantidadeItemCarrinho(p), 0)})</span>}</Button></div></footer>
     <Dialog open={carrinhoAberto} onOpenChange={setCarrinhoAberto}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader><DialogTitle>Seu carrinho</DialogTitle><DialogDescription>{menu.nome}</DialogDescription></DialogHeader>
         <div className="divide-y divide-border">
-          {Object.values(carrinho).map(item => <div key={item.id} className="flex items-start justify-between gap-4 py-3"><div className="min-w-0"><p className="break-words font-semibold">{item.descricao}</p><p className="mt-1 text-sm text-muted-foreground">{item.qtd} {item.unidade} × {dinheiro(item.preco)}</p></div><div className="flex shrink-0 items-center gap-1"><p className="font-semibold">{dinheiro(item.preco * item.qtd)}</p><Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remover ${item.descricao} do carrinho`} onClick={() => removerProduto(item.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button></div></div>)}
+          {Object.values(carrinho).map(item => <div key={item.id} className="py-3">
+            <div className="flex items-start justify-between gap-4"><div className="min-w-0"><p className="break-words font-semibold">{item.descricao}</p><p className="mt-1 text-sm text-muted-foreground">{item.qtd} {item.unidade} × {dinheiro(item.preco)}</p></div><div className="flex shrink-0 items-center gap-1"><p className="font-semibold">{dinheiro(valorItemCarrinho(item))}</p><Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remover ${item.descricao} do carrinho`} onClick={() => removerProduto(item.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button></div></div>
+            {item.adicionais?.map(adicional => <div key={adicional.id} className="ml-4 mt-2 flex items-start justify-between gap-3 border-l-2 border-primary/40 pl-3"><div className="min-w-0"><p className="break-words text-sm font-medium">+ {adicional.qtd} × {adicional.descricao}</p>{adicional.subcategoria && <p className="text-xs text-muted-foreground">{adicional.subcategoria} · adicional de {item.descricao}</p>}</div><div className="flex shrink-0 items-center gap-1"><p className="text-sm">{dinheiro(adicional.preco * adicional.qtd)}</p><Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remover ${adicional.descricao} de ${item.descricao}`} onClick={() => removerAdicional(item.id, adicional.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button></div></div>)}
+          </div>)}
           {!Object.values(carrinho).length && <p className="py-6 text-center text-muted-foreground">Seu carrinho está vazio.</p>}
         </div>
-        <div className="flex justify-between gap-3 border-t border-border pt-4 font-semibold"><span>Subtotal</span><span>{dinheiro(Object.values(carrinho).reduce((s, item) => s + item.preco * item.qtd, 0))}</span></div>
+        <div className="flex justify-between gap-3 border-t border-border pt-4 font-semibold"><span>Subtotal</span><span>{dinheiro(Object.values(carrinho).reduce((s, item) => s + valorItemCarrinho(item), 0))}</span></div>
         <div className="grid gap-3 sm:grid-cols-2"><Button variant="outline" className="h-auto min-h-10 whitespace-normal" onClick={() => setCarrinhoAberto(false)}>Continuar comprando</Button>{Object.values(carrinho).length ? <Button asChild className="h-auto min-h-10 whitespace-normal"><Link to="/pedidos/$slug" params={{ slug: menu.slug }} search={{ carrinho: true }}>Finalizar pedido</Link></Button> : <Button disabled>Finalizar pedido</Button>}</div>
+      </DialogContent>
+    </Dialog>
+    <Dialog open={!!produtoComAdicionais} onOpenChange={aberto => { if (!aberto && !salvandoProduto) setProdutoComAdicionais(null); }}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader><DialogTitle>Adicionais para {produtoComAdicionais?.descricao}</DialogTitle><DialogDescription>Escolha um ou mais itens, ou adicione o produto sem adicionais.</DialogDescription></DialogHeader>
+        {[...new Set(adicionaisAbertos.map(item => item.subcategoria ?? 'Adicionais'))].map(nome => <section key={nome}>
+          <h3 className="mb-2 font-semibold text-primary">{nome}</h3>
+          <div className="divide-y divide-border">{adicionaisAbertos.filter(item => (item.subcategoria ?? 'Adicionais') === nome).map(adicional => {
+            const id = `adicional-${adicional.id}`;
+            const selecionado = adicionaisSelecionados.includes(adicional.id);
+            return <div key={adicional.id} className="flex items-center gap-3 py-3"><Checkbox id={id} checked={selecionado} onCheckedChange={() => setAdicionaisSelecionados(atual => selecionado ? atual.filter(item => item !== adicional.id) : [...atual, adicional.id])} /><Label htmlFor={id} className="min-w-0 flex-1 cursor-pointer whitespace-normal"><span className="block break-words">{adicional.descricao}</span><span className="mt-1 block text-sm font-normal text-muted-foreground">+ {dinheiro(adicional[modo])}</span></Label></div>;
+          })}</div>
+        </section>)}
+        <div className="flex justify-between border-t border-border pt-4 font-semibold"><span>Total com adicionais</span><span>{dinheiro(Number(produtoComAdicionais?.[modo] ?? 0) + adicionaisAbertos.filter(item => adicionaisSelecionados.includes(item.id)).reduce((total, item) => total + Number(item[modo] ?? 0), 0))}</span></div>
+        <Button disabled={salvandoProduto} onClick={() => { if (produtoComAdicionais) void adicionarProduto(produtoComAdicionais, adicionaisAbertos.filter(item => adicionaisSelecionados.includes(item.id))); }}>{salvandoProduto ? 'Adicionando...' : 'Adicionar ao carrinho'}</Button>
       </DialogContent>
     </Dialog>
   </main>;

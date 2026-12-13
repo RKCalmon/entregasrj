@@ -323,6 +323,13 @@
       "when": 1797177504251,
       "tag": "0045_categoria_imagem",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797179194185,
+      "tag": "0046_cardapio_adicionais_subcategorias",
+      "breakpoints": true
     }
   ]
 }

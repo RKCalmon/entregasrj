@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { chaveCarrinhoPedido, incluirItemCarrinho, lerCarrinhoPedido, removerItemCarrinho } from '../src/lib/carrinho-pedido';
+import { chaveCarrinhoPedido, incluirItemCarrinho, itensParaPedido, lerCarrinhoPedido, quantidadeItemCarrinho, removerAdicionalCarrinho, removerItemCarrinho, valorItemCarrinho } from '../src/lib/carrinho-pedido';
 
 const produto = { id: 'produto-1', descricao: 'Água', unidade: 'UN', preco: 5 };
 describe('Produtos do cardápio no carrinho do delivery', () => {
@@ -31,5 +31,30 @@ describe('Produtos do cardápio no carrinho do delivery', () => {
   test('excluir o último item deixa o carrinho vazio', () => {
     const carrinho = incluirItemCarrinho({}, produto);
     expect(removerItemCarrinho(carrinho, 'produto-1')).toEqual({});
+  });
+  test('um ou mais adicionais ficam vinculados ao produto principal e somam no total', () => {
+    const carrinho = incluirItemCarrinho({}, { ...produto, descricao: 'Hambúrguer', preco: 20, adicionais: [
+      { id: 'bacon', descricao: 'Bacon', unidade: 'UN', preco: 5, qtd: 1, subcategoria: 'Adicional' },
+      { id: 'queijo', descricao: 'Queijo', unidade: 'UN', preco: 4, qtd: 1, subcategoria: 'Adicional' },
+    ] });
+    expect(carrinho['produto-1']?.adicionais?.map(item => item.id)).toEqual(['bacon', 'queijo']);
+    expect(valorItemCarrinho(carrinho['produto-1']!)).toBe(29);
+    expect(quantidadeItemCarrinho(carrinho['produto-1']!)).toBe(3);
+  });
+  test('adicionais persistem e são enviados ligados ao produto principal', () => {
+    const salvo = incluirItemCarrinho({}, { ...produto, descricao: 'Hambúrguer', preco: 20, adicionais: [{ id: 'bacon', descricao: 'Bacon', unidade: 'UN', preco: 5, qtd: 1 }] });
+    const itens = itensParaPedido(lerCarrinhoPedido(JSON.stringify(salvo)));
+    expect(itens).toHaveLength(2);
+    expect(itens[1]).toMatchObject({ produto_id: 'bacon', produto_principal_id: 'produto-1', produto_principal_descricao: 'Hambúrguer', preco: 5 });
+  });
+  test('excluir o produto principal remove também seus adicionais', () => {
+    const carrinho = incluirItemCarrinho({}, { ...produto, adicionais: [{ id: 'bacon', descricao: 'Bacon', unidade: 'UN', preco: 5, qtd: 1 }] });
+    expect(removerItemCarrinho(carrinho, 'produto-1')).toEqual({});
+  });
+  test('é possível excluir somente um adicional sem perder o produto principal', () => {
+    const carrinho = incluirItemCarrinho({}, { ...produto, adicionais: [{ id: 'bacon', descricao: 'Bacon', unidade: 'UN', preco: 5, qtd: 1 }] });
+    const atualizado = removerAdicionalCarrinho(carrinho, 'produto-1', 'bacon');
+    expect(atualizado['produto-1']?.adicionais).toBeUndefined();
+    expect(valorItemCarrinho(atualizado['produto-1']!)).toBe(5);
   });
 });

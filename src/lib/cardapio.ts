@@ -6,7 +6,27 @@ export function modosCardapio(precos: PrecosCardapio): Array<'loja' | 'estoque'>
   return precos === 'ambos' ? ['loja', 'estoque'] : [precos];
 }
 export function caminhoDelivery(slug: string) { return `/pedidos/${slug}`; }
+export interface ProdutoCardapio {
+  id: string;
+  descricao: string;
+  categoria: string;
+  categoriaId: string | null;
+  categoriaImagem?: string | null;
+  subcategoria: string | null;
+  subcategoriaId: string | null;
+  detalhes: string | null;
+  imagem: string | null;
+  loja: number | null;
+  estoque: number | null;
+}
 export interface CardapioPublico {
   nome: string; slug: string; pedidoSlug: string; logo: string | null; slogan: string | null; precos: PrecosCardapio;
-  produtos: Array<{ id: string; descricao: string; categoria: string; categoriaImagem?: string | null; detalhes: string | null; imagem: string | null; loja: number | null; estoque: number | null }>;
+  produtos: ProdutoCardapio[];
+}
+export function produtosPrincipaisCardapio(produtos: ProdutoCardapio[]) {
+  return produtos.filter(produto => !produto.subcategoriaId);
+}
+export function adicionaisDoProdutoCardapio(produtos: ProdutoCardapio[], principal: ProdutoCardapio) {
+  if (principal.subcategoriaId || !principal.categoriaId) return [];
+  return produtos.filter(produto => produto.categoriaId === principal.categoriaId && !!produto.subcategoriaId);
 }

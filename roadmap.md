@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [x] Subcategorias do cardápio viram adicionais do produto principal: ficam fora da listagem, aparecem após a escolha, permitem múltipla seleção, ficam vinculados no carrinho/finalização e somam no total. Hambúrguer da Mazoli com Bacon e Queijo conferido no celular por R$ 20,90, inclusive após recarregar; 174 testes passaram, sem enviar pedido real.
 - [x] Botão de excluir cada produto no carrinho do cardápio; item sai da lista e do aparelho, subtotal e contagem atualizam, último item deixa o carrinho vazio com Finalizar desabilitado. 6 testes passaram e a tela da Mazoli foi conferida no celular sem erros.
 - [x] Trocar DELIVERY por Ver carrinho; itens e subtotal com Continuar comprando e Finalizar pedido; títulos Venda Loja/Venda Estoque ocultos. Finalizar abre o carrinho do delivery e identificação por celular. Conferido no celular/computador, sem enviar pedido real.
 - [x] Produtos clicáveis no cardápio adicionam ao carrinho persistido do delivery da mesma loja; cliques repetidos aumentam a quantidade, itens sobrevivem ao recarregar e aparecem no delivery. Celular/computador sem erros; 165 testes passaram.

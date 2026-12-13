@@ -1,5 +1,5 @@
 import { ehTagSemGelo } from "@/lib/sem-gelo";
-import { chaveCarrinhoPedido } from "@/lib/carrinho-pedido";
+import { chaveCarrinhoPedido, itensParaPedido, lerCarrinhoPedido, quantidadeItemCarrinho, valorItemCarrinho, type ItemCarrinhoPedido } from "@/lib/carrinho-pedido";
 import { createFileRoute, useNavigate, useRouterState, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -126,10 +126,7 @@ interface Prod {
 }
 interface Cat { id: string; nome: string; }
 interface Sub { id: string; nome: string; categoria_id: string; }
-interface CartItem {
-  sem_gelo?: boolean;
-  id: string; descricao: string; unidade: string; preco: number; qtd: number;
-}
+type CartItem = ItemCarrinhoPedido;
 
 type View =
   | { kind: "categorias" }
@@ -259,9 +256,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   useEffect(() => {
     let itens: Record<string, CartItem> = {};
     try {
-      const salvo = window.localStorage.getItem(cartKey);
-      const lido = salvo ? JSON.parse(salvo) : null;
-      if (lido && typeof lido === "object" && !Array.isArray(lido)) itens = lido as Record<string, CartItem>;
+      itens = lerCarrinhoPedido(window.localStorage.getItem(cartKey));
     } catch {
       itens = {};
     }
@@ -447,11 +442,11 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   }
 
   const subtotal = useMemo(
-    () => Object.values(cart).reduce((s, i) => s + i.preco * i.qtd, 0),
+    () => Object.values(cart).reduce((s, i) => s + valorItemCarrinho(i), 0),
     [cart],
   );
   const total = subtotal + (taxaExibida ?? 0);
-  const totalItens = Object.values(cart).reduce((s, i) => s + i.qtd, 0);
+  const totalItens = Object.values(cart).reduce((s, i) => s + quantidadeItemCarrinho(i), 0);
 
   function precoDe(p: Prod) {
     // Sem tags ativas, o catálogo usa o preço Venda Loja.
@@ -513,7 +508,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
           complemento: endereco.complemento, bairro: endereco.bairro, cidade: endereco.cidade,
           uf: endereco.uf, ponto_referencia: endereco.ponto_referencia,
         },
-        itens: Object.values(cart).map((it) => ({ produto_id: it.id, quantidade: it.qtd, preco: it.preco, sem_gelo: !!it.sem_gelo })),
+        itens: itensParaPedido(cart),
         taxa_entrega: Number(avalC.taxa || 0),
         forma_pagamento: formaPagto as "dinheiro" | "pix" | "debito" | "credito",
         troco_para: troco,
@@ -542,10 +537,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     const taxaPedido = avaliacao.taxa;
     const totalPedido = subtotal + Number(taxaPedido || 0);
 
-    const itensJson = Object.values(cart).map((it) => ({
-      produto_id: it.id, descricao: it.descricao, unidade: it.unidade, quantidade: it.qtd, preco: it.preco,
-      ...(it.sem_gelo ? { sem_gelo: true } : {}),
-    }));
+    const itensJson = itensParaPedido(cart);
     const { error } = await supabase.from("pedidos_app").insert({
       cliente_id: ci.id ?? null, cliente_nome: ci.nome ?? "Cliente", cliente_telefone: ci.telefone ?? null,
       cliente_cep: endereco.cep, cliente_logradouro: endereco.logradouro, cliente_numero: endereco.numero,
@@ -1237,6 +1229,11 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                         <p className="text-xs text-muted-foreground">
                           {fmt(it.preco)} × {it.qtd} {it.unidade} = <strong>{fmt(it.preco * it.qtd)}</strong>
                         </p>
+                        {it.adicionais?.map(adicional => <div key={adicional.id} className="mt-2 border-l-2 border-primary/40 pl-2 text-xs">
+                          <p className="font-medium">+ {adicional.qtd} × {adicional.descricao} · {fmt(adicional.preco * adicional.qtd)}</p>
+                          <p className="text-muted-foreground">Adicional de {it.descricao}</p>
+                        </div>)}
+                        {!!it.adicionais?.length && <p className="mt-2 text-xs font-semibold">Total com adicionais: {fmt(valorItemCarrinho(it))}</p>}
                       </div>
                       <div className="flex items-center gap-1">
                         <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => dec(it.id)}><Minus className="h-3 w-3" /></Button>
