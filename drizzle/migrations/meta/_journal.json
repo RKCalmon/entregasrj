@@ -337,6 +337,13 @@
       "when": 1797182586576,
       "tag": "0047_categoria_visibilidade",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797183899905,
+      "tag": "0048_corrigir_geracao_codigo_produto",
+      "breakpoints": true
     }
   ]
 }
