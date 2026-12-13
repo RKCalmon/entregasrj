@@ -85,7 +85,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         .order("descricao"),
       supabaseAdmin
         .from("categorias")
-        .select("id, nome")
+        .select("id, nome, mostrar_app")
         .eq("deposito_id", deposito.id)
         .order("nome"),
       supabaseAdmin
@@ -119,6 +119,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
       tagsPorProduto.set(v.produto_id, arr);
     }
     const empData = (emp.data as any) ?? {};
+    const categoriasOcultas = new Set(((cat.data ?? []) as Array<{ id: string; mostrar_app: boolean }>).filter((c) => c.mostrar_app === false).map((c) => c.id));
     return {
       deposito,
       depositos,
@@ -133,8 +134,8 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         mostrar_detalhes: boolean;
         detalhes: string | null;
         imagem_url: string | null;
-      }>).map((p) => ({ ...p, detalhes: p.mostrar_detalhes ? p.detalhes : null, imagem_url: p.mostrar_detalhes ? p.imagem_url : null, tags: tagsPorProduto.get(p.id) ?? [] })),
-      categorias: (cat.data ?? []) as Array<{ id: string; nome: string }>,
+      }>).filter((p) => !p.categoria_id || !categoriasOcultas.has(p.categoria_id)).map((p) => ({ ...p, detalhes: p.mostrar_detalhes ? p.detalhes : null, imagem_url: p.mostrar_detalhes ? p.imagem_url : null, tags: tagsPorProduto.get(p.id) ?? [] })),
+      categorias: ((cat.data ?? []) as Array<{ id: string; nome: string; mostrar_app: boolean }>).filter((c) => c.mostrar_app !== false).map((c) => ({ id: c.id, nome: c.nome })),
       subcategorias: (sub.data ?? []) as Array<{
         id: string;
         nome: string;

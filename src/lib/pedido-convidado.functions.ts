@@ -100,6 +100,12 @@ export const enviarPedidoConvidado = createServerFn({ method: "POST" })
       .select("id, descricao, unidade, preco_venda, preco_loja, categoria_id, subcategoria_id")
       .eq("deposito_id", dep.id).eq("ativo", true).eq("mostrar_app", true).eq("vendas_pausada", false).or("pausar_sem_estoque.eq.false,estoque_atual.gt.0")
       .in("id", data.itens.map((i) => i.produto_id));
+    const { data: catsOcultas } = await supabaseAdmin
+      .from("categorias").select("id").eq("deposito_id", dep.id).eq("mostrar_app", false);
+    const ocultas = new Set((catsOcultas ?? []).map((c: any) => c.id));
+    if ((prods ?? []).some((p: any) => p.categoria_id && ocultas.has(p.categoria_id))) {
+      throw new Error("Um produto do carrinho não está mais disponível. Revise o carrinho.");
+    }
     const itens = data.itens.map((i) => {
       const p = (prods ?? []).find((x: any) => x.id === i.produto_id) as any;
       if (!p) throw new Error("Um produto do carrinho não está mais disponível. Revise o carrinho.");

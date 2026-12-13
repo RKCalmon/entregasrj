@@ -352,6 +352,8 @@ export type Database = {
           deposito_id: string
           id: string
           imagem_url: string | null
+          mostrar_app: boolean
+          mostrar_cardapio: boolean
           nome: string
           prefixo: number
           updated_at: string
@@ -362,6 +364,8 @@ export type Database = {
           deposito_id?: string
           id?: string
           imagem_url?: string | null
+          mostrar_app?: boolean
+          mostrar_cardapio?: boolean
           nome: string
           prefixo: number
           updated_at?: string
@@ -371,6 +375,8 @@ export type Database = {
           deposito_id?: string
           id?: string
           imagem_url?: string | null
+          mostrar_app?: boolean
+          mostrar_cardapio?: boolean
           nome?: string
           prefixo?: number
           updated_at?: string

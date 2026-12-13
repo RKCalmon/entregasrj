@@ -330,6 +330,13 @@
       "when": 1797179194185,
       "tag": "0046_cardapio_adicionais_subcategorias",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797182586576,
+      "tag": "0047_categoria_visibilidade",
+      "breakpoints": true
     }
   ]
 }

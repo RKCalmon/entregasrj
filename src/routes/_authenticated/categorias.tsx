@@ -18,7 +18,7 @@ export const Route = createFileRoute("/_authenticated/categorias")({
   component: CategoriasPage,
 });
 
-interface Categoria { id: string; nome: string; prefixo: number; imagem_url?: string | null; }
+interface Categoria { id: string; nome: string; prefixo: number; imagem_url?: string | null; mostrar_cardapio?: boolean; mostrar_app?: boolean; }
 interface Subcategoria { id: string; categoria_id: string; nome: string; }
 
 function CategoriasPage() {
@@ -28,6 +28,8 @@ function CategoriasPage() {
   const [nome, setNome] = useState("");
   const [prefixo, setPrefixo] = useState("");
   const [imagem, setImagem] = useState<string | null>(null);
+  const [mostrarCardapio, setMostrarCardapio] = useState(true);
+  const [mostrarApp, setMostrarApp] = useState(true);
   const [enviando, setEnviando] = useState(false);
   async function enviarImagem(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -69,19 +71,19 @@ function CategoriasPage() {
   });
 
   function startNew() {
-    setEditId(null); setNome(""); setImagem(null);
+    setEditId(null); setNome(""); setImagem(null); setMostrarCardapio(true); setMostrarApp(true);
     const used = new Set(categorias.map((c) => c.prefixo));
     let next = 1; while (used.has(next) && next < 100) next++;
     setPrefixo(String(next)); setOpen(true);
   }
   function startEdit(c: Categoria) {
-    setEditId(c.id); setNome(c.nome); setImagem(c.imagem_url ?? null); setPrefixo(String(c.prefixo)); setOpen(true);
+    setEditId(c.id); setNome(c.nome); setImagem(c.imagem_url ?? null); setMostrarCardapio(c.mostrar_cardapio !== false); setMostrarApp(c.mostrar_app !== false); setPrefixo(String(c.prefixo)); setOpen(true);
   }
   async function save() {
     if (!nome.trim()) return toast.error("Nome obrigatório");
     const p = Number(prefixo);
     if (!p || p < 1 || p > 99) return toast.error("Prefixo deve ser entre 1 e 99");
-    const payload = { nome: nome.trim(), prefixo: p, imagem_url: imagem };
+    const payload = { nome: nome.trim(), prefixo: p, imagem_url: imagem, mostrar_cardapio: mostrarCardapio, mostrar_app: mostrarApp };
     const { error } = editId
       ? await supabase.from("categorias").update(payload).eq("id", editId)
       : await supabase.from("categorias").insert(payload);
@@ -215,6 +217,11 @@ function CategoriasPage() {
             <div className="space-y-2">
               <Label>Nome *</Label>
               <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Refrigerante Lata, Cervejas Lata..." />
+            </div>
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={mostrarCardapio} onChange={(e) => setMostrarCardapio(e.target.checked)} /> Mostrar no cardápio</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={mostrarApp} onChange={(e) => setMostrarApp(e.target.checked)} /> Mostrar no app</label>
+              <p className="text-xs text-muted-foreground">Desmarcada, a categoria e seus produtos ficam disponíveis só para venda no caixa/PDV.</p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="categoria-imagem">Imagem do cardápio</Label>
