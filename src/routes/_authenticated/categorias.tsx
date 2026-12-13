@@ -18,7 +18,7 @@ export const Route = createFileRoute("/_authenticated/categorias")({
   component: CategoriasPage,
 });
 
-interface Categoria { id: string; nome: string; prefixo: number; }
+interface Categoria { id: string; nome: string; prefixo: number; imagem_url?: string | null; }
 interface Subcategoria { id: string; categoria_id: string; nome: string; }
 
 function CategoriasPage() {
@@ -27,6 +27,21 @@ function CategoriasPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [nome, setNome] = useState("");
   const [prefixo, setPrefixo] = useState("");
+  const [imagem, setImagem] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  async function enviarImagem(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setEnviando(true);
+    const ext = file.name.split(".").pop() || "jpg";
+    const path = `categorias/${Date.now()}.${ext}`;
+    const { error } = await supabase.storage.from("empresa").upload(path, file, { upsert: true });
+    if (error) { setEnviando(false); return toast.error("Falha ao enviar a imagem: " + error.message); }
+    const { data } = await supabase.storage.from("empresa").createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
+    setEnviando(false);
+    if (data?.signedUrl) setImagem(data.signedUrl);
+  }
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   // Subcategoria dialog
@@ -54,19 +69,19 @@ function CategoriasPage() {
   });
 
   function startNew() {
-    setEditId(null); setNome("");
+    setEditId(null); setNome(""); setImagem(null);
     const used = new Set(categorias.map((c) => c.prefixo));
     let next = 1; while (used.has(next) && next < 100) next++;
     setPrefixo(String(next)); setOpen(true);
   }
   function startEdit(c: Categoria) {
-    setEditId(c.id); setNome(c.nome); setPrefixo(String(c.prefixo)); setOpen(true);
+    setEditId(c.id); setNome(c.nome); setImagem(c.imagem_url ?? null); setPrefixo(String(c.prefixo)); setOpen(true);
   }
   async function save() {
     if (!nome.trim()) return toast.error("Nome obrigatório");
     const p = Number(prefixo);
     if (!p || p < 1 || p > 99) return toast.error("Prefixo deve ser entre 1 e 99");
-    const payload = { nome: nome.trim(), prefixo: p };
+    const payload = { nome: nome.trim(), prefixo: p, imagem_url: imagem };
     const { error } = editId
       ? await supabase.from("categorias").update(payload).eq("id", editId)
       : await supabase.from("categorias").insert(payload);
@@ -147,6 +162,7 @@ function CategoriasPage() {
                       </TableCell>
                       <TableCell className="font-mono">{String(c.prefixo).padStart(2, "0")}</TableCell>
                       <TableCell className="font-medium">
+                        {c.imagem_url && <img src={c.imagem_url} alt="" className="mr-2 inline-block h-8 w-8 rounded-full object-cover align-middle" />}
                         {c.nome}
                         {cSubs.length > 0 && <span className="ml-2 text-xs text-muted-foreground">({cSubs.length} subcategoria{cSubs.length > 1 ? "s" : ""})</span>}
                       </TableCell>
@@ -199,6 +215,15 @@ function CategoriasPage() {
             <div className="space-y-2">
               <Label>Nome *</Label>
               <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Refrigerante Lata, Cervejas Lata..." />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="categoria-imagem">Imagem do cardápio</Label>
+              <div className="flex items-center gap-3">
+                <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-primary bg-muted">{imagem ? <img src={imagem} alt="Imagem da categoria" className="h-full w-full object-cover" /> : <span className="text-xl font-semibold text-primary">{nome.charAt(0).toUpperCase()}</span>}</span>
+                <Input id="categoria-imagem" type="file" accept="image/*" onChange={enviarImagem} disabled={enviando} />
+                {imagem && <Button type="button" variant="ghost" size="sm" onClick={() => setImagem(null)}>Remover</Button>}
+              </div>
+              <p className="text-xs text-muted-foreground">{enviando ? "Enviando imagem..." : "Aparece no círculo da categoria no cardápio."}</p>
             </div>
             <div className="space-y-2">
               <Label>Prefixo (01-99) *</Label>

@@ -316,6 +316,13 @@
       "when": 1797035173550,
       "tag": "0044_cardapio_publico_loja",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797177504251,
+      "tag": "0045_categoria_imagem",
+      "breakpoints": true
     }
   ]
 }

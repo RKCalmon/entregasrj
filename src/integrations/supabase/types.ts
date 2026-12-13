@@ -351,6 +351,7 @@ export type Database = {
           created_at: string
           deposito_id: string
           id: string
+          imagem_url: string | null
           nome: string
           prefixo: number
           updated_at: string
@@ -360,6 +361,7 @@ export type Database = {
           created_at?: string
           deposito_id?: string
           id?: string
+          imagem_url?: string | null
           nome: string
           prefixo: number
           updated_at?: string
@@ -368,6 +370,7 @@ export type Database = {
           created_at?: string
           deposito_id?: string
           id?: string
+          imagem_url?: string | null
           nome?: string
           prefixo?: number
           updated_at?: string

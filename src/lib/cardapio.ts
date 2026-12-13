@@ -8,5 +8,5 @@ export function modosCardapio(precos: PrecosCardapio): Array<'loja' | 'estoque'>
 export function caminhoDelivery(slug: string) { return `/pedidos/${slug}`; }
 export interface CardapioPublico {
   nome: string; slug: string; pedidoSlug: string; logo: string | null; slogan: string | null; precos: PrecosCardapio;
-  produtos: Array<{ id: string; descricao: string; categoria: string; detalhes: string | null; imagem: string | null; loja: number | null; estoque: number | null }>;
+  produtos: Array<{ id: string; descricao: string; categoria: string; categoriaImagem?: string | null; detalhes: string | null; imagem: string | null; loja: number | null; estoque: number | null }>;
 }
