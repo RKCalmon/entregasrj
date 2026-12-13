@@ -145,7 +145,7 @@ const emptyCadastro = {
   ponto_referencia: "", ...emptyEndereco,
 };
 
-export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
+export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRota?: string | null; abrirCarrinhoInicial?: boolean }) {
   const { user, profile, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -729,6 +729,15 @@ export function FazerPedido({ slugRota }: { slugRota?: string | null }) {
     setView({ kind: "carrinho" });
     if (linkSemTelefone) abrirIdentificacao();
   }
+
+  const carrinhoInicialAberto = useRef<string | null>(null);
+  useEffect(() => {
+    if (!abrirCarrinhoInicial || loadingPub || authLoading || !depositoAtual || cartState.key !== cartKey || carrinhoInicialAberto.current === cartKey) return;
+    carrinhoInicialAberto.current = cartKey;
+    abrirCarrinho();
+    // A entrada pelo cardápio abre a identificação apenas uma vez por estabelecimento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrirCarrinhoInicial, loadingPub, authLoading, depositoAtual?.id, cartState.key, cartKey]);
 
   function onClickFazerPedido() {
     if (!validarAntesDeEnviar()) return;

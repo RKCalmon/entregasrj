@@ -5,6 +5,7 @@ import { FazerPedido } from "./portal.pedido";
 // A tela de pedido abre direto nesta URL, sem redirecionar — o endereço na barra
 // permanece /pedidos/<estabelecimento> para o cliente copiar e reenviar.
 export const Route = createFileRoute("/pedidos/$slug")({
+  validateSearch: (search: Record<string, unknown>): { carrinho?: boolean } => search['carrinho'] === true || search['carrinho'] === 'true' ? { carrinho: true } : {},
   component: PedidoPorLink,
   head: () => ({ meta: [
     { title: "Fazer pedido — Entregas.net.br" },
@@ -18,5 +19,6 @@ export const Route = createFileRoute("/pedidos/$slug")({
 
 function PedidoPorLink() {
   const { slug } = Route.useParams();
-  return <FazerPedido slugRota={slug.toLowerCase()} />;
+  const { carrinho } = Route.useSearch();
+  return <FazerPedido slugRota={slug.toLowerCase()} abrirCarrinhoInicial={carrinho ?? false} />;
 }

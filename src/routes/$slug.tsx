@@ -1,16 +1,17 @@
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';
-import { queryOptions, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
-import { Bike, Search, Plus } from 'lucide-react';
+import { queryOptions, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { ShoppingCart, Search, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { carregarCardapio } from '@/lib/cardapio.functions';
 import { listarPortalPedidoDados } from '@/lib/portal-publico.functions';
-import { chaveCarrinhoPedido, incluirItemCarrinho, lerCarrinhoPedido } from '@/lib/carrinho-pedido';
+import { chaveCarrinhoPedido, incluirItemCarrinho, lerCarrinhoPedido, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido';
 import { ehTagSemGelo } from '@/lib/sem-gelo';
 import { modosCardapio } from '@/lib/cardapio';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
 const menuQuery = (slug: string) => queryOptions({ queryKey: ['cardapio-publico', slug], queryFn: () => carregarCardapio({ data: { slug } }), staleTime: 60_000 });
 export const Route = createFileRoute('/$slug')({
@@ -21,7 +22,7 @@ export const Route = createFileRoute('/$slug')({
   },
   head: ({ loaderData }) => {
     const title = loaderData ? `${loaderData.nome} — Cardápio` : 'Cardápio indisponível — Entregas.net.br';
-    const description = loaderData ? `Consulte o cardápio de ${loaderData.nome} e faça seu pedido pelo DELIVERY.` : 'Cardápio do estabelecimento.';
+    const description = loaderData ? `Consulte o cardápio de ${loaderData.nome} e adicione os produtos ao seu pedido de entrega.` : 'Cardápio do estabelecimento.';
     return { meta: [{ title }, { name: 'description', content: description }, { property: 'og:title', content: title }, { property: 'og:description', content: description }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary' }] };
   },
   component: CardapioPage,
@@ -35,6 +36,22 @@ function CardapioPage() {
   const [busca, setBusca] = useState('');
   const queryClient = useQueryClient();
   const adicionando = useRef(false);
+  const [carrinhoAberto, setCarrinhoAberto] = useState(false);
+  const [carrinho, setCarrinho] = useState<Record<string, ItemCarrinhoPedido>>({});
+  const { data: catalogo } = useQuery({
+    queryKey: ['portal-pedido-publico', menu?.slug],
+    queryFn: () => listarPortalPedidoDados({ data: { slug: menu?.slug } }),
+    enabled: !!menu,
+    staleTime: 30_000,
+  });
+  useEffect(() => {
+    if (!catalogo?.deposito) return;
+    try {
+      setCarrinho(lerCarrinhoPedido(window.localStorage.getItem(chaveCarrinhoPedido(catalogo.deposito.id))));
+    } catch {
+      setCarrinho({});
+    }
+  }, [catalogo?.deposito?.id]);
   if (!menu) return null;
   const modos = modosCardapio(menu.precos);
   const modo = modos.includes(modoSelecionado) ? modoSelecionado : modos[0] ?? 'loja';
@@ -61,6 +78,7 @@ function CardapioPage() {
       const preco = Number(produto[modo] ?? (modo === 'loja' ? disponivel.preco_loja : disponivel.preco_venda));
       const atualizado = incluirItemCarrinho(carrinho, { id: disponivel.id, descricao: disponivel.descricao, unidade: disponivel.unidade, preco, sem_gelo: ehTagSemGelo(tag) });
       window.localStorage.setItem(chave, JSON.stringify(atualizado));
+      setCarrinho(atualizado);
       toast.success(`${produto.descricao} adicionado ao carrinho.`);
     } catch {
       toast.error('Não foi possível adicionar o produto ao carrinho. Tente novamente.');
@@ -75,7 +93,7 @@ function CardapioPage() {
     </div></header>
     <div className="mx-auto max-w-4xl space-y-8 px-5 py-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        {modos.length > 1 ? <Tabs value={modo} onValueChange={v => { if (v === 'loja' || v === 'estoque') setModo(v); }}><TabsList><TabsTrigger value="loja">Venda Loja</TabsTrigger><TabsTrigger value="estoque">Venda Estoque</TabsTrigger></TabsList></Tabs> : <h2 className="text-lg">{modo === 'loja' ? 'Venda Loja' : 'Venda Estoque'}</h2>}
+        {modos.length > 1 && <Tabs value={modo} onValueChange={v => { if (v === 'loja' || v === 'estoque') setModo(v); }}><TabsList><TabsTrigger value="loja">Cardápio 1</TabsTrigger><TabsTrigger value="estoque">Cardápio 2</TabsTrigger></TabsList></Tabs>}
         <div className="relative sm:w-72"><Search aria-hidden className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input aria-label="Buscar produto no cardápio" placeholder="Buscar produto" className="pl-9" value={busca} onChange={e => setBusca(e.target.value)} /></div>
       </div>
       {categorias.map(categoria => <section key={categoria}><h2 className="border-b border-border pb-3 text-xl text-primary">{categoria}</h2><div className="grid sm:grid-cols-2 sm:gap-x-8">{produtos.filter(p => p.categoria === categoria).map(p => <Button key={p.id} variant="ghost" aria-label={`Adicionar ${p.descricao} ao carrinho`} onClick={() => void adicionarProduto(p)} className="h-auto w-full items-start justify-start gap-3 whitespace-normal rounded-none border-b border-border px-0 py-5 text-left">
@@ -84,6 +102,17 @@ function CardapioPage() {
       </Button>)}</div></section>)}
       {!produtos.length && <p className="py-12 text-center text-muted-foreground">{busca ? 'Nenhum produto encontrado.' : 'Nenhum produto disponível no cardápio.'}</p>}
     </div>
-    <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"><div className="mx-auto max-w-4xl"><Button asChild size="lg" className="w-full gap-3"><Link to="/pedidos/$slug" params={{ slug: menu.slug }}><Bike className="h-5 w-5" />DELIVERY</Link></Button></div></footer>
+    <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"><div className="mx-auto max-w-4xl"><Button size="lg" className="w-full gap-3" onClick={() => setCarrinhoAberto(true)}><ShoppingCart className="h-5 w-5" />Ver carrinho{Object.values(carrinho).length > 0 && <span>({Object.values(carrinho).reduce((s, p) => s + p.qtd, 0)})</span>}</Button></div></footer>
+    <Dialog open={carrinhoAberto} onOpenChange={setCarrinhoAberto}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader><DialogTitle>Seu carrinho</DialogTitle><DialogDescription>{menu.nome}</DialogDescription></DialogHeader>
+        <div className="divide-y divide-border">
+          {Object.values(carrinho).map(item => <div key={item.id} className="flex items-start justify-between gap-4 py-3"><div className="min-w-0"><p className="break-words font-semibold">{item.descricao}</p><p className="mt-1 text-sm text-muted-foreground">{item.qtd} {item.unidade} × {dinheiro(item.preco)}</p></div><p className="shrink-0 font-semibold">{dinheiro(item.preco * item.qtd)}</p></div>)}
+          {!Object.values(carrinho).length && <p className="py-6 text-center text-muted-foreground">Seu carrinho está vazio.</p>}
+        </div>
+        <div className="flex justify-between gap-3 border-t border-border pt-4 font-semibold"><span>Subtotal</span><span>{dinheiro(Object.values(carrinho).reduce((s, item) => s + item.preco * item.qtd, 0))}</span></div>
+        <div className="grid gap-3 sm:grid-cols-2"><Button variant="outline" className="h-auto min-h-10 whitespace-normal" onClick={() => setCarrinhoAberto(false)}>Continuar comprando</Button>{Object.values(carrinho).length ? <Button asChild className="h-auto min-h-10 whitespace-normal"><Link to="/pedidos/$slug" params={{ slug: menu.slug }} search={{ carrinho: true }}>Finalizar pedido</Link></Button> : <Button disabled>Finalizar pedido</Button>}</div>
+      </DialogContent>
+    </Dialog>
   </main>;
 }
