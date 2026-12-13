@@ -19,6 +19,15 @@ export function incluirItemCarrinho(
   return { ...carrinho, [item.id]: existente ? { ...existente, qtd: existente.qtd + 1 } : { ...item, qtd: 1 } };
 }
 
+export function removerItemCarrinho(
+  carrinho: Record<string, ItemCarrinhoPedido>,
+  id: string,
+): Record<string, ItemCarrinhoPedido> {
+  const restante = { ...carrinho };
+  delete restante[id];
+  return restante;
+}
+
 export function lerCarrinhoPedido(salvo: string | null): Record<string, ItemCarrinhoPedido> {
   if (!salvo) return {};
   const valor: unknown = JSON.parse(salvo);

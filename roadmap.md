@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Em andamento
+- [x] Botão de excluir cada produto no carrinho do cardápio; item sai da lista e do aparelho, subtotal e contagem atualizam, último item deixa o carrinho vazio com Finalizar desabilitado. 6 testes passaram e a tela da Mazoli foi conferida no celular sem erros.
 - [x] Trocar DELIVERY por Ver carrinho; itens e subtotal com Continuar comprando e Finalizar pedido; títulos Venda Loja/Venda Estoque ocultos. Finalizar abre o carrinho do delivery e identificação por celular. Conferido no celular/computador, sem enviar pedido real.
 - [x] Produtos clicáveis no cardápio adicionam ao carrinho persistido do delivery da mesma loja; cliques repetidos aumentam a quantidade, itens sobrevivem ao recarregar e aparecem no delivery. Celular/computador sem erros; 165 testes passaram.
 - [x] Cardápio público por nome da loja, configuração de endereço e preços Loja/Estoque, com DELIVERY fixo para pedidos da mesma loja; Mazoli conferida no celular/computador com 21 produtos, navegação correta e sem erros; campo e três opções conferidos na conta autenticada, sem alterar dados reais. Cinco testes passaram. Publicação pendente; apresentação detalhada aguarda novas orientações.

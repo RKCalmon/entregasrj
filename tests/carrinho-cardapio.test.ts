@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { chaveCarrinhoPedido, incluirItemCarrinho, lerCarrinhoPedido } from '../src/lib/carrinho-pedido';
+import { chaveCarrinhoPedido, incluirItemCarrinho, lerCarrinhoPedido, removerItemCarrinho } from '../src/lib/carrinho-pedido';
 
 const produto = { id: 'produto-1', descricao: 'Água', unidade: 'UN', preco: 5 };
 describe('Produtos do cardápio no carrinho do delivery', () => {
@@ -21,5 +21,15 @@ describe('Produtos do cardápio no carrinho do delivery', () => {
     const carrinho = incluirItemCarrinho(incluirItemCarrinho({}, produto), { ...produto, preco: 4 });
     expect(carrinho['produto-1']?.preco).toBe(5);
     expect(carrinho['produto-1']?.qtd).toBe(2);
+  });
+  test('excluir um item do carrinho mantém os demais', () => {
+    const carrinho = incluirItemCarrinho(incluirItemCarrinho({}, produto), { ...produto, id: 'produto-2' });
+    const removido = removerItemCarrinho(carrinho, 'produto-1');
+    expect(removido['produto-1']).toBeUndefined();
+    expect(removido['produto-2']?.qtd).toBe(1);
+  });
+  test('excluir o último item deixa o carrinho vazio', () => {
+    const carrinho = incluirItemCarrinho({}, produto);
+    expect(removerItemCarrinho(carrinho, 'produto-1')).toEqual({});
   });
 });

@@ -1,11 +1,11 @@
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';
 import { queryOptions, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { ShoppingCart, Search, Plus } from 'lucide-react';
+import { ShoppingCart, Search, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { carregarCardapio } from '@/lib/cardapio.functions';
 import { listarPortalPedidoDados } from '@/lib/portal-publico.functions';
-import { chaveCarrinhoPedido, incluirItemCarrinho, lerCarrinhoPedido, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido';
+import { chaveCarrinhoPedido, incluirItemCarrinho, lerCarrinhoPedido, removerItemCarrinho, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido';
 import { ehTagSemGelo } from '@/lib/sem-gelo';
 import { modosCardapio } from '@/lib/cardapio';
 import { Button } from '@/components/ui/button';
@@ -86,6 +86,15 @@ function CardapioPage() {
       adicionando.current = false;
     }
   }
+  function removerProduto(id: string) {
+    const depositoId = catalogo?.deposito?.id;
+    if (!depositoId) return;
+    const chave = chaveCarrinhoPedido(depositoId);
+    const atualizado = removerItemCarrinho(lerCarrinhoPedido(window.localStorage.getItem(chave)), id);
+    if (Object.keys(atualizado).length) window.localStorage.setItem(chave, JSON.stringify(atualizado));
+    else window.localStorage.removeItem(chave);
+    setCarrinho(atualizado);
+  }
   return <main className="min-h-dvh bg-background pb-32">
     <header className="border-b border-border"><div className="mx-auto flex max-w-4xl items-center gap-5 px-5 py-8">
       {menu.logo && <img src={menu.logo} alt={menu.nome} className="h-20 w-20 shrink-0 rounded-md object-contain sm:h-28 sm:w-28" />}
@@ -107,7 +116,7 @@ function CardapioPage() {
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader><DialogTitle>Seu carrinho</DialogTitle><DialogDescription>{menu.nome}</DialogDescription></DialogHeader>
         <div className="divide-y divide-border">
-          {Object.values(carrinho).map(item => <div key={item.id} className="flex items-start justify-between gap-4 py-3"><div className="min-w-0"><p className="break-words font-semibold">{item.descricao}</p><p className="mt-1 text-sm text-muted-foreground">{item.qtd} {item.unidade} × {dinheiro(item.preco)}</p></div><p className="shrink-0 font-semibold">{dinheiro(item.preco * item.qtd)}</p></div>)}
+          {Object.values(carrinho).map(item => <div key={item.id} className="flex items-start justify-between gap-4 py-3"><div className="min-w-0"><p className="break-words font-semibold">{item.descricao}</p><p className="mt-1 text-sm text-muted-foreground">{item.qtd} {item.unidade} × {dinheiro(item.preco)}</p></div><div className="flex shrink-0 items-center gap-1"><p className="font-semibold">{dinheiro(item.preco * item.qtd)}</p><Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remover ${item.descricao} do carrinho`} onClick={() => removerProduto(item.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button></div></div>)}
           {!Object.values(carrinho).length && <p className="py-6 text-center text-muted-foreground">Seu carrinho está vazio.</p>}
         </div>
         <div className="flex justify-between gap-3 border-t border-border pt-4 font-semibold"><span>Subtotal</span><span>{dinheiro(Object.values(carrinho).reduce((s, item) => s + item.preco * item.qtd, 0))}</span></div>
