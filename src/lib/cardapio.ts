@@ -30,3 +30,9 @@ export function adicionaisDoProdutoCardapio(produtos: ProdutoCardapio[], princip
   if (principal.subcategoriaId || !principal.categoriaId) return [];
   return produtos.filter(produto => produto.categoriaId === principal.categoriaId && !!produto.subcategoriaId);
 }
+export function ordenarCategoriasCardapio(categorias: string[]) {
+  const semAcento = (nome: string) => nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const promocao = categorias.filter(nome => semAcento(nome) === 'promocao');
+  const outras = categorias.filter(nome => semAcento(nome) !== 'promocao').sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  return [...promocao, ...outras];
+}

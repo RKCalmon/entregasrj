@@ -7,7 +7,7 @@ import { carregarCardapio } from '@/lib/cardapio.functions';
 import { listarPortalPedidoDados } from '@/lib/portal-publico.functions';
 import { chaveCarrinhoPedido, incluirItemCarrinho, lerCarrinhoPedido, quantidadeItemCarrinho, removerAdicionalCarrinho, removerItemCarrinho, valorItemCarrinho, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido';
 import { ehTagSemGelo } from '@/lib/sem-gelo';
-import { adicionaisDoProdutoCardapio, modosCardapio, produtosPrincipaisCardapio, type ProdutoCardapio } from '@/lib/cardapio';
+import { adicionaisDoProdutoCardapio, modosCardapio, ordenarCategoriasCardapio, produtosPrincipaisCardapio, type ProdutoCardapio } from '@/lib/cardapio';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -61,7 +61,7 @@ function CardapioPage() {
   const modos = modosCardapio(menu.precos);
   const modo = modos.includes(modoSelecionado) ? modoSelecionado : modos[0] ?? 'loja';
   const produtos = produtosPrincipaisCardapio(menu.produtos).filter(p => p.descricao.toLocaleLowerCase('pt-BR').includes(busca.toLocaleLowerCase('pt-BR')));
-  const categorias = [...new Set(produtos.map(p => p.categoria))];
+  const categorias = ordenarCategoriasCardapio([...new Set(produtos.map(p => p.categoria))]);
   const adicionaisAbertos = produtoComAdicionais ? adicionaisDoProdutoCardapio(menu.produtos, produtoComAdicionais) : [];
   const dinheiro = (valor: number | null) => Number(valor ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   function selecionarProduto(produto: ProdutoCardapio) {
@@ -138,16 +138,16 @@ function CardapioPage() {
     setCarrinho(atualizado);
   }
   return <main className="min-h-dvh bg-background pb-32">
-    <header className="border-b border-border"><div className="mx-auto flex max-w-4xl items-center gap-5 px-5 py-8">
-      {menu.logo && <img src={menu.logo} alt={menu.nome} className="h-20 w-20 shrink-0 rounded-md object-contain sm:h-28 sm:w-28" />}
-      <div className="min-w-0"><h1 className="break-words text-2xl sm:text-3xl">{menu.nome}</h1>{menu.slogan && <p className="mt-2 text-muted-foreground">{menu.slogan}</p>}<p className="mt-2 text-sm text-primary">Cardápio</p></div>
+    <header className="border-b border-border"><div className="mx-auto flex max-w-4xl items-center gap-4 px-5 py-2 sm:gap-5 sm:py-8">
+      {menu.logo && <img src={menu.logo} alt={menu.nome} className="h-16 w-16 shrink-0 rounded-md object-contain sm:h-28 sm:w-28" />}
+      <div className="min-w-0"><h1 className="break-words text-2xl sm:text-3xl">{menu.nome}</h1>{menu.slogan && <p className="mt-0.5 text-muted-foreground sm:mt-2">{menu.slogan}</p>}<p className="mt-0.5 text-sm text-primary sm:mt-2">Cardápio</p></div>
     </div></header>
-    <div className="mx-auto max-w-4xl space-y-8 px-5 py-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mx-auto max-w-4xl space-y-4 px-5 pt-0 pb-3 sm:space-y-8 sm:py-6">
+      <div className={modos.length > 1 ? 'flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between' : 'hidden sm:flex sm:flex-row sm:items-center sm:justify-between'}>
         {modos.length > 1 && <Tabs value={modo} onValueChange={v => { if (v === 'loja' || v === 'estoque') setModo(v); }}><TabsList><TabsTrigger value="loja">Cardápio 1</TabsTrigger><TabsTrigger value="estoque">Cardápio 2</TabsTrigger></TabsList></Tabs>}
         <div className="relative hidden sm:block sm:w-72"><Search aria-hidden className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input aria-label="Buscar produto no cardápio" placeholder="Buscar produto" className="pl-9" value={busca} onChange={e => setBusca(e.target.value)} /></div>
       </div>
-      {categorias.length > 1 && <nav aria-label="Categorias" className="sticky top-0 z-20 -mx-5 border-b border-border bg-background/95 px-5 py-3 backdrop-blur"><h2 className="mb-3 font-sans text-lg font-semibold">Categorias</h2><div className="flex gap-4 overflow-x-auto pb-2 [scrollbar-width:none]">{categorias.map((categoria, i) => { const img = produtos.find(p => p.categoria === categoria && p.categoriaImagem)?.categoriaImagem ?? produtos.find(p => p.categoria === categoria && p.imagem)?.imagem; return <button key={categoria} type="button" onClick={() => document.getElementById(`categoria-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="flex w-20 shrink-0 flex-col items-center gap-2 text-center">
+      {categorias.length > 1 && <nav aria-label="Categorias" className="sticky top-0 z-20 -mx-5 border-b border-border bg-background/95 px-5 pb-2 pt-1 backdrop-blur sm:py-3"><h2 className="mb-1 font-sans text-base font-semibold sm:mb-3 sm:text-lg">Categorias</h2><div className="flex gap-4 overflow-x-auto pb-2 [scrollbar-width:none]">{categorias.map((categoria, i) => { const img = produtos.find(p => p.categoria === categoria && p.categoriaImagem)?.categoriaImagem ?? produtos.find(p => p.categoria === categoria && p.imagem)?.imagem; return <button key={categoria} type="button" onClick={() => document.getElementById(`categoria-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="flex w-20 shrink-0 flex-col items-center gap-2 text-center">
         <span className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-2 border-primary bg-muted">{img ? <img src={img} alt="" loading="lazy" className="h-full w-full object-cover" /> : <span className="text-2xl font-semibold text-primary">{categoria.charAt(0).toUpperCase()}</span>}</span>
         <span className="line-clamp-2 text-xs font-medium">{categoria}</span></button>; })}</div></nav>}
       {categorias.map((categoria, i) => <section key={categoria} id={`categoria-${i}`} className="scroll-mt-64"><h2 className="border-b border-border pb-3 text-xl text-primary">{categoria}</h2><div className="grid sm:grid-cols-2 sm:gap-x-8">{produtos.filter(p => p.categoria === categoria).map(p => <Button key={p.id} variant="ghost" aria-label={`Adicionar ${p.descricao} ao carrinho`} onClick={() => selecionarProduto(p)} className="h-auto w-full items-start justify-start gap-3 whitespace-normal rounded-none border-b border-border px-0 py-5 text-left">

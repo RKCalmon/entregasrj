@@ -55,3 +55,4 @@
 - [x] Filtro de período da Gestão financeira: seleção da data em calendário (dia, mês e ano) nas abas Pagamentos e Totalização; "De" e "Até" se ajustam sozinhos, meses em português, build OK e 4 testes do período passaram. Tela conferida na pré-visualização.
 - [x] Resolver as 5 falhas em "sincronização imediata": teste reescrito para o mecanismo de testes do projeto (usava utilitários de outro mecanismo que não existem aqui); 154 testes passam, 0 falhas, comportamento de tempo real inalterado.
 - [x] Botão "Enviar rastreio" pelo WhatsApp nas entregas em rota (aba Entregas).
+- [x] Cardápio no celular: espaço entre o nome da loja e as categorias reduzido; Promoção fixada como primeiro ícone e demais em ordem alfabética (2 testes novos, 176 passam, tela conferida em 390x844 e 1450x793).

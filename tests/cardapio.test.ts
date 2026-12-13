@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { normalizarNomeCardapio, modosCardapio, caminhoDelivery, produtosPrincipaisCardapio, adicionaisDoProdutoCardapio, type ProdutoCardapio } from '../src/lib/cardapio';
+import { normalizarNomeCardapio, modosCardapio, caminhoDelivery, produtosPrincipaisCardapio, adicionaisDoProdutoCardapio, ordenarCategoriasCardapio, type ProdutoCardapio } from '../src/lib/cardapio';
 describe('Cardápio público da loja', () => {
   test('normaliza o nome escolhido no endereço', () => { expect(normalizarNomeCardapio('Mazoli')).toBe('mazoli'); });
   test('somente Venda Loja não oferece Venda Estoque', () => { expect(modosCardapio('loja')).toEqual(['loja']); });
@@ -22,5 +22,14 @@ describe('Adicionais das subcategorias no cardápio', () => {
   });
   test('adicionais de outra categoria não aparecem', () => {
     expect(adicionaisDoProdutoCardapio([principal, pizza], principal)).toEqual([]);
+  });
+});
+
+describe('Ordem das categorias no cardápio', () => {
+  test('Promoção fica fixada em primeiro e as demais em ordem alfabética', () => {
+    expect(ordenarCategoriasCardapio(['Bebidas', 'Promoção', 'Sanduíches', 'Açaí'])).toEqual(['Promoção', 'Açaí', 'Bebidas', 'Sanduíches']);
+  });
+  test('sem Promoção ativa a lista fica só em ordem alfabética', () => {
+    expect(ordenarCategoriasCardapio(['Bebidas', 'Sanduíches', 'Açaí'])).toEqual(['Açaí', 'Bebidas', 'Sanduíches']);
   });
 });
