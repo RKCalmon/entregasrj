@@ -39,7 +39,7 @@ describe('Produtos do cardápio no carrinho do delivery', () => {
     ] });
     expect(carrinho['produto-1']?.adicionais?.map(item => item.id)).toEqual(['bacon', 'queijo']);
     expect(valorItemCarrinho(carrinho['produto-1']!)).toBe(29);
-    expect(quantidadeItemCarrinho(carrinho['produto-1']!)).toBe(3);
+    expect(quantidadeItemCarrinho(carrinho['produto-1']!)).toBe(1);
   });
   test('adicionais persistem e são enviados ligados ao produto principal', () => {
     const salvo = incluirItemCarrinho({}, { ...produto, descricao: 'Hambúrguer', preco: 20, adicionais: [{ id: 'bacon', descricao: 'Bacon', unidade: 'UN', preco: 5, qtd: 1 }] });

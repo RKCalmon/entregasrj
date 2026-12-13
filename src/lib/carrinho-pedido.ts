@@ -89,7 +89,7 @@ export function valorItemCarrinho(item: ItemCarrinhoPedido) {
 }
 
 export function quantidadeItemCarrinho(item: ItemCarrinhoPedido) {
-  return item.qtd + (item.adicionais ?? []).reduce((total, adicional) => total + adicional.qtd, 0);
+  return item.qtd;
 }
 
 export function itensParaPedido(carrinho: Record<string, ItemCarrinhoPedido>): ItemPedidoCarrinho[] {
