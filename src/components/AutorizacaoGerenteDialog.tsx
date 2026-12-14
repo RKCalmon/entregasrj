@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { appMessage } from "@/components/AppMessage";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { autorizarOperacao, listCashApprovers } from "@/lib/cash-corrections.functions";
-import { ROTULO_MOTIVO, type MotivoAutorizacao } from "@/lib/autorizacao.shared";
+import { ROTULO_MOTIVO, type MotivoAutorizacao, type ValoresAutorizados } from "@/lib/autorizacao.shared";
 
 const TITULO_ACAO = { finalizar: "Finalizar a venda", cancelar: "Cancelar a venda", fechar: "Fechar o caixa" } as const;
 
@@ -18,9 +18,11 @@ const TITULO_ACAO = { finalizar: "Finalizar a venda", cancelar: "Cancelar a vend
  * Pede o código do gerente para uma operação (passos 1 e 2 do CashCorrectionDialog): escolhe o
  * responsável da loja, confere a senha dele e devolve o código de uso único em onAutorizado.
  */
-export function AutorizacaoGerenteDialog({ alvo, motivos, onAutorizado, onClose }: {
+export function AutorizacaoGerenteDialog({ alvo, motivos, valores, onAutorizado, onClose }: {
   alvo: { kind: "venda" | "sessao"; id: string; action: "finalizar" | "cancelar" | "fechar" };
   motivos: MotivoAutorizacao[];
+  /** Valores da tela que o código cobre (desconto e taxa de entrega da venda). */
+  valores?: ValoresAutorizados;
   onAutorizado: (token: string) => void;
   onClose: () => void;
 }) {
@@ -35,7 +37,7 @@ export function AutorizacaoGerenteDialog({ alvo, motivos, onAutorizado, onClose 
   async function autorizar() {
     setBusy(true);
     try {
-      const { token } = await autorizarFn({ data: { ...alvo, motivos, responsavelId, senha } });
+      const { token } = await autorizarFn({ data: { ...alvo, motivos, valores, responsavelId, senha } });
       setSenha("");
       onAutorizado(token);
     } catch (e) {

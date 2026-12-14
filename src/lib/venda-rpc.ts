@@ -1,14 +1,16 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { ModoPreco } from "./venda-otimista";
+import type { MotivoAutorizacao } from "./autorizacao.shared";
+import { partesParaRpc, type ParteDePagamento } from "./venda-totais.shared";
 
 /**
  * Venda aberta só por função do banco (0058). O preço do item é decidido pelo banco; a tela
  * manda só o produto e o modo de preço. Cada chamada lança Error(mensagem do banco).
  */
 
-// TODO(Task 11): as funções da 0058 entram nos tipos gerados na regeneração.
+// TODO(Task 11): as funções da 0058 e da 0059 entram nos tipos gerados na regeneração.
 type FnVendaAberta = "venda_criar" | "venda_item_adicionar" | "venda_item_quantidade" | "venda_item_remover"
-  | "venda_atualizar" | "venda_descartar_rascunho";
+  | "venda_atualizar" | "venda_descartar_rascunho" | "venda_conferir_finalizacao" | "finalizar_venda";
 type Rpc = {
   rpc: (fn: FnVendaAberta, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
 };
@@ -44,4 +46,59 @@ export async function atualizarVenda(vendaId: string, dados: { cliente_id?: stri
 
 export async function descartarRascunho(vendaId: string): Promise<boolean> {
   return (await chamar<boolean>("venda_descartar_rascunho", { _venda: vendaId })) === true;
+}
+
+/** Chaves devolvidas por venda_conferir_finalizacao (0059), em reais. */
+export type ConferenciaFinalizacao = {
+  subtotal: number; desconto: number; taxa_entrega: number; taxa_servico: number; total: number;
+  pago: number; falta: number; troco: number;
+  limite_desconto: number; desconto_efetivo: number;
+  motivos: MotivoAutorizacao[];
+  /** Só quando há parte fiado. Limite 0 é sem limite. */
+  fiado: { saldo: number; limite: number; depois: number } | null;
+  avisos_estoque: Array<{ produto_id: string; descricao: string; pedido: number; estoque: number }>;
+};
+
+type DadosFinalizacao = { pagamentos: ParteDePagamento[]; desconto: number; taxaEntrega: number; cobrarServico: boolean };
+
+function argsFinalizacao(vendaId: string, p: DadosFinalizacao) {
+  return {
+    _venda_id: vendaId, _pagamentos: partesParaRpc(p.pagamentos), _desconto: p.desconto,
+    _taxa_entrega: p.taxaEntrega, _cobrar_servico: p.cobrarServico,
+  };
+}
+
+/** As contas da finalização, sem gravar: totais, falta, troco, motivos do gerente e fiado. */
+export function conferirFinalizacao(vendaId: string, p: DadosFinalizacao): Promise<ConferenciaFinalizacao> {
+  return chamar<ConferenciaFinalizacao>("venda_conferir_finalizacao", argsFinalizacao(vendaId, p));
+}
+
+/** Finaliza numa transação só (pagamentos, caixa, fiado e estoque). Nada é gravado depois. */
+export function finalizarVenda(vendaId: string, p: DadosFinalizacao & { autorizacao?: string | null }): Promise<{ venda_id: string; total: number; troco: number }> {
+  return chamar<{ venda_id: string; total: number; troco: number }>("finalizar_venda", {
+    ...argsFinalizacao(vendaId, p), _autorizacao: p.autorizacao ?? null,
+  });
+}
+
+/** Uma parte de venda_pagamentos (0059), como a equipe da loja ativa lê. */
+export type PagamentoDaVenda = {
+  id: string; forma: ParteDePagamento["forma"]; valor: number; valor_recebido: number | null; estornado_em: string | null;
+};
+type Leitura = {
+  from: (t: "venda_pagamentos") => {
+    select: (c: string) => {
+      eq: (k: string, v: string) => { order: (k: string) => PromiseLike<{ data: unknown; error: { message: string } | null }> };
+    };
+  };
+};
+
+/** Partes não estornadas do pagamento da venda, na ordem em que foram lançadas. */
+export async function buscarPagamentosDaVenda(vendaId: string): Promise<PagamentoDaVenda[]> {
+  // TODO(Task 11): venda_pagamentos entra nos tipos gerados na regeneração.
+  const { data, error } = await (supabase as unknown as Leitura).from("venda_pagamentos")
+    .select("id, forma, valor, valor_recebido, estornado_em, created_at").eq("venda_id", vendaId).order("created_at");
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Array<PagamentoDaVenda & { valor: number | string; valor_recebido: number | string | null }>)
+    .filter((p) => !p.estornado_em)
+    .map((p) => ({ ...p, valor: Number(p.valor), valor_recebido: p.valor_recebido == null ? null : Number(p.valor_recebido) }));
 }

@@ -270,7 +270,7 @@ BEGIN
     RAISE EXCEPTION 'Forma de pagamento inválida.';
   END IF;
   FOR p IN SELECT value FROM jsonb_array_elements(COALESCE(_pagamentos, '[]'::jsonb)) LOOP
-    IF jsonb_typeof(p) <> 'object' OR NOT (p->>'forma' IN ('dinheiro','pix','debito','credito','fiado')) THEN
+    IF jsonb_typeof(p) <> 'object' OR COALESCE(p->>'forma', '') NOT IN ('dinheiro','pix','debito','credito','fiado') THEN
       RAISE EXCEPTION 'Forma de pagamento inválida.';
     END IF;
     IF jsonb_typeof(p->'valor') IS DISTINCT FROM 'number' THEN RAISE EXCEPTION 'Valor de pagamento inválido.'; END IF;
@@ -409,6 +409,9 @@ DECLARE
   v_total numeric(12,2); v_pago numeric(12,2);
   v_formas text[];
   v_recebido numeric;
+  v_motivos text[];
+  v_responsavel uuid;
+  v_valores jsonb;
 BEGIN
   IF auth.uid() IS NULL OR NOT public.sou_equipe() THEN
     RAISE EXCEPTION 'Você não tem permissão para isso.' USING ERRCODE = '42501';
@@ -436,9 +439,22 @@ BEGIN
     RAISE EXCEPTION 'A soma dos pagamentos (R$ %) não bate com o total (R$ %).',
       replace(to_char(v_pago, 'FM999999999990.00'), '.', ','), replace(to_char(v_total, 'FM999999999990.00'), '.', ',');
   END IF;
-  -- 5) Autorização do gerente (a venda já está travada).
-  PERFORM public.autorizacao_consumir(_autorizacao, auth.uid(), v.deposito_id, 'venda', v.id, 'finalizar',
-                                      ARRAY(SELECT jsonb_array_elements_text(c->'motivos')));
+  -- 5) Autorização do gerente (a venda já está travada). O código vale só até os valores
+  --    autorizados: desconto não maior e taxa de entrega não menor que os da autorização.
+  v_motivos := ARRAY(SELECT jsonb_array_elements_text(c->'motivos'));
+  v_responsavel := public.autorizacao_consumir(_autorizacao, auth.uid(), v.deposito_id, 'venda', v.id, 'finalizar', v_motivos);
+  IF v_responsavel IS NOT NULL AND v_responsavel IS DISTINCT FROM auth.uid() THEN
+    SELECT a.valores INTO v_valores FROM public.caixa_autorizacoes a
+     WHERE a.token_hash = encode(extensions.digest(_autorizacao, 'sha256'), 'hex');
+    IF ('desconto_acima_limite' = ANY(v_motivos)
+        AND (jsonb_typeof(v_valores->'desconto') IS DISTINCT FROM 'number'
+             OR (c->>'desconto')::numeric > (v_valores->>'desconto')::numeric))
+       OR ('taxa_entrega_reduzida' = ANY(v_motivos)
+        AND (jsonb_typeof(v_valores->'taxa_entrega') IS DISTINCT FROM 'number'
+             OR (c->>'taxa_entrega')::numeric < (v_valores->>'taxa_entrega')::numeric)) THEN
+      RAISE EXCEPTION 'A autorização do gerente não cobre este valor.';
+    END IF;
+  END IF;
   -- 6) A venda fecha no caixa aberto.
   SELECT array_agg(DISTINCT x->>'forma') INTO v_formas FROM jsonb_array_elements(_pagamentos) x;
   SELECT sum((x->>'recebido')::numeric) INTO v_recebido FROM jsonb_array_elements(_pagamentos) x

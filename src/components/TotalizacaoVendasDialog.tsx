@@ -30,7 +30,8 @@ export function TotalizacaoVendasDialog({
 
     for (const v of vendasSessao) {
       const taxa = Number(v.taxa_servico || 0);
-      const totalVenda = Number(v.total || 0) + taxa;
+      // vendas.total já inclui a taxa de serviço (0059).
+      const totalVenda = Number(v.total || 0);
       const fp = (v.forma_pagamento || "").toString().toLowerCase();
 
       if (fp === "fiado") {

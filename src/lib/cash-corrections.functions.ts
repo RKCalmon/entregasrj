@@ -33,7 +33,8 @@ export const authorizeCashCorrection = createServerFn({ method: "POST" }).middle
 /**
  * Código do gerente para finalizar, cancelar ou fechar (motivos do autorizacao.shared). O
  * responsável tem de estar em caixa_responsaveis da loja ativa; o código vale uma vez, só para
- * este operador, este registro, esta ação e estes motivos, e é consumido pela função do banco.
+ * este operador, este registro, esta ação, estes motivos e estes valores (desconto e taxa de
+ * entrega), e é consumido pela função do banco.
  */
 export const autorizarOperacao = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(autorizacaoOperacaoBaseSchema.extend({ responsavelId: z.string().uuid(), senha: z.string().min(1).max(256) }).superRefine(validarCombinacaoOperacao))
@@ -41,7 +42,7 @@ export const autorizarOperacao = createServerFn({ method: "POST" }).middleware([
     const { depositoId, responsaveis } = await operatorDepot(context.supabase, context.userId);
     if (!responsaveis.some((r) => r.id === data.responsavelId)) throw new Error("O responsável não tem permissão neste estabelecimento.");
     await verificarSenhaResponsavel(data.responsavelId, data.senha);
-    const token = await gravarAutorizacao({ operadorId: context.userId, responsavelId: data.responsavelId, depositoId, tipo: data.kind, registroId: data.id, acao: data.action, motivos: data.motivos });
+    const token = await gravarAutorizacao({ operadorId: context.userId, responsavelId: data.responsavelId, depositoId, tipo: data.kind, registroId: data.id, acao: data.action, motivos: data.motivos, valores: data.valores });
     return { token };
   });
 // "Voltar" no cupom reabre a venda direto, sem autorização do responsável (decisão do usuário):

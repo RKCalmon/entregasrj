@@ -114,7 +114,7 @@ end $$;
 -- Só funciona depois da Task 2 (caixa_autorizacoes.motivos e a lista de motivos). Antes dela,
 -- a coluna motivos não existe e é ignorada.
 create function pg_temp.autorizar(operador text, responsavel text, tipo text, registro uuid,
-                                  acao text, motivos text[]) returns text
+                                  acao text, motivos text[], valores jsonb default '{}') returns text
 language plpgsql security definer as $$
 declare
   v_token text := encode(extensions.gen_random_bytes(24), 'hex');
@@ -135,6 +135,10 @@ begin
   if exists (select 1 from information_schema.columns
               where table_schema = 'public' and table_name = 'caixa_autorizacoes' and column_name = 'motivos') then
     execute 'update public.caixa_autorizacoes set motivos = $1 where id = $2' using motivos, v_id;
+  end if;
+  if exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'caixa_autorizacoes' and column_name = 'valores') then
+    execute 'update public.caixa_autorizacoes set valores = $1 where id = $2' using valores, v_id;
   end if;
   return v_token;
 end $$;
@@ -651,6 +655,9 @@ select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L
 select pg_temp.esperar(pg_temp.erro(format('select public.venda_conferir_finalizacao(%L, %L)', :'fz_d', '[{"forma":"cheque","valor":51}]'))
     = 'Forma de pagamento inválida.',
   'finalizar: forma fora da lista é recusada');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_conferir_finalizacao(%L, %L)', :'fz_d', '[{"valor":51}]'))
+    = 'Forma de pagamento inválida.',
+  'finalizar: parte sem a chave forma é recusada');
 select pg_temp.esperar(pg_temp.erro(format('select public.venda_conferir_finalizacao(%L, %L)', :'fz_d', '[{"forma":"pix","valor":0}]'))
     = 'Valor de pagamento inválido.',
   'finalizar: parte de valor 0 é recusada');
@@ -690,7 +697,15 @@ select pg_temp.esperar(pg_temp.motivos(public.venda_conferir_finalizacao(:'fz_d'
 select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 6)', :'fz_d', '[{"forma":"pix","valor":45}]'))
     = 'Esta operação precisa de autorização do gerente: Desconto acima do limite.',
   'finalizar: caixa1 sem código não dá desconto acima do limite');
-select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'fz_d', 'finalizar', '{desconto_acima_limite}') as fz_tok \gset
+-- O código fica preso ao valor autorizado (desconto 6).
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'fz_d', 'finalizar', '{desconto_acima_limite}') as fz_tok0 \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 6, 0, false, %L)', :'fz_d', '[{"forma":"pix","valor":45}]', :'fz_tok0'))
+    = 'A autorização do gerente não cobre este valor.',
+  'finalizar: código de desconto sem o valor autorizado é recusado');
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'fz_d', 'finalizar', '{desconto_acima_limite}', '{"desconto":6}') as fz_tok \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 7, 0, false, %L)', :'fz_d', '[{"forma":"pix","valor":44}]', :'fz_tok'))
+    = 'A autorização do gerente não cobre este valor.',
+  'finalizar: código para desconto 6 não vale para desconto 7');
 select pg_temp.esperar((public.finalizar_venda(:'fz_d', '[{"forma":"pix","valor":45}]', 6, 0, false, :'fz_tok')->>'total')::numeric = 45,
   'finalizar: com o código do gerente o desconto 6 passa');
 select pg_temp.esperar((select desconto = 6 and total = 45 from public.vendas where id = :'fz_d'),
@@ -717,6 +732,13 @@ select pg_temp.esperar(pg_temp.motivos(public.venda_conferir_finalizacao(:'fz_t'
 select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 0, -1)', :'fz_t', '[{"forma":"pix","valor":50}]'))
     = 'Taxa de entrega inválida.',
   'finalizar: taxa de entrega negativa é recusada');
+-- O código fica preso à taxa autorizada (baixar para 2, não menos).
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'fz_t', 'finalizar', '{taxa_entrega_reduzida}', '{"taxa_entrega":2}') as fz_tokt \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 0, 1, false, %L)', :'fz_t', '[{"forma":"pix","valor":52}]', :'fz_tokt'))
+    = 'A autorização do gerente não cobre este valor.',
+  'finalizar: código para taxa 2 não vale para taxa 1');
+select pg_temp.esperar((public.finalizar_venda(:'fz_t', '[{"forma":"pix","valor":53}]', 0, 2, false, :'fz_tokt')->>'total')::numeric = 53,
+  'finalizar: código para taxa 2 vale para a taxa 2');
 -- Venda vinda do pedido do app: taxa_calculada_em preenchido e taxa calculada nula (como o vincular_pedido_app deixa).
 select pg_temp.venda('entrega', pg_temp.itens51()) as fz_app \gset
 select pg_temp.como('postgres');

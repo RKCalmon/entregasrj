@@ -1,4 +1,4 @@
-import type { MotivoAutorizacao } from "./autorizacao.shared";
+import type { MotivoAutorizacao, ValoresAutorizados } from "./autorizacao.shared";
 
 /**
  * Confere a senha do responsável no Auth, num cliente à parte e sem sessão persistida: a sessão
@@ -33,7 +33,7 @@ export async function hashDoToken(token: string): Promise<string> {
 
 /**
  * Grava a autorização de uso único (vale 5 minutos), presa ao operador, à loja, ao registro, à
- * ação, aos motivos e à versão atual do registro. Devolve o código em texto, que só o operador
+ * ação, aos motivos, aos valores autorizados e à versão atual do registro. Devolve o código em texto, que só o operador
  * recebe; o banco guarda o hash.
  */
 export async function gravarAutorizacao(entrada: {
@@ -44,14 +44,15 @@ export async function gravarAutorizacao(entrada: {
   registroId: string;
   acao: string;
   motivos: MotivoAutorizacao[];
+  valores?: ValoresAutorizados;
 }): Promise<string> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: version, error: versionError } = await supabaseAdmin.rpc("caixa_registro_versao", { _tipo: entrada.tipo, _id: entrada.registroId, _deposito_id: entrada.depositoId });
   if (versionError || !version) throw new Error("Registro não encontrado neste estabelecimento.");
   const token = crypto.randomUUID() + crypto.randomUUID();
   const tokenHash = await hashDoToken(token);
-  // TODO(Task 11): caixa_autorizacoes.motivos (0057) entra nos tipos gerados na regeneração.
-  const linha = { token_hash: tokenHash, operador_id: entrada.operadorId, responsavel_id: entrada.responsavelId, deposito_id: entrada.depositoId, registro_id: entrada.registroId, tipo: entrada.tipo, acao: entrada.acao, versao: version, motivos: entrada.motivos };
+  // TODO(Task 11): caixa_autorizacoes.motivos e .valores (0057) entram nos tipos gerados na regeneração.
+  const linha = { token_hash: tokenHash, operador_id: entrada.operadorId, responsavel_id: entrada.responsavelId, deposito_id: entrada.depositoId, registro_id: entrada.registroId, tipo: entrada.tipo, acao: entrada.acao, versao: version, motivos: entrada.motivos, valores: entrada.valores ?? {} };
   const { error } = await supabaseAdmin.from("caixa_autorizacoes").insert(linha as never);
   if (error) throw new Error("Não foi possível registrar a autorização.");
   return token;

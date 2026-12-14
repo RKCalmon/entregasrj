@@ -6,6 +6,12 @@
 
 -- 1) Motivos cobertos pelo código e listas fechadas de tipo e ação.
 ALTER TABLE public.caixa_autorizacoes ADD COLUMN IF NOT EXISTS motivos text[] NOT NULL DEFAULT '{}';
+-- Valores que o gerente autorizou (desconto e taxa de entrega, quando há): finalizar_venda
+-- recusa um desconto maior ou uma taxa menor que estes.
+ALTER TABLE public.caixa_autorizacoes ADD COLUMN IF NOT EXISTS valores jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE public.caixa_autorizacoes DROP CONSTRAINT IF EXISTS caixa_autorizacoes_valores_check;
+ALTER TABLE public.caixa_autorizacoes ADD CONSTRAINT caixa_autorizacoes_valores_check
+  CHECK (jsonb_typeof(valores) = 'object');
 ALTER TABLE public.caixa_autorizacoes DROP CONSTRAINT IF EXISTS caixa_autorizacoes_tipo_check;
 ALTER TABLE public.caixa_autorizacoes ADD CONSTRAINT caixa_autorizacoes_tipo_check
   CHECK (tipo IN ('venda','movimento','sessao'));

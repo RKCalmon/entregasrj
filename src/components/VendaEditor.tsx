@@ -7,7 +7,6 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Trash2, Receipt, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,7 +20,11 @@ import { emitirNfce } from "@/lib/nfce.functions";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { fiadoAutorizado } from "@/lib/fiado.shared";
 import type { Endereco } from "@/lib/distancia-entrega";
-import { adicionarItem, atualizarVenda, criarVenda, descartarRascunho, mudarQuantidade, removerItem } from "@/lib/venda-rpc";
+import { adicionarItem, atualizarVenda, conferirFinalizacao, criarVenda, descartarRascunho, finalizarVenda, mudarQuantidade, removerItem, type ConferenciaFinalizacao } from "@/lib/venda-rpc";
+import { calcularTotaisVenda, type ParteDePagamento } from "@/lib/venda-totais.shared";
+import { PagamentoDividido } from "@/components/PagamentoDividido";
+import { AutorizacaoGerenteDialog } from "@/components/AutorizacaoGerenteDialog";
+import type { MotivoAutorizacao, ValoresAutorizados } from "@/lib/autorizacao.shared";
 import { PREFIXO_OTIMISTA, adicionarItemOtimista, avisoEstoque, precoDoItem, type ItemVenda, type ModoPreco } from "@/lib/venda-otimista";
 import { calcularTaxaEntregaVenda } from "@/lib/taxa-venda.functions";
 import { MSG_FORA_DA_AREA } from "@/lib/taxa-mudou.shared";
@@ -62,8 +65,12 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const [desconto, setDesconto] = useState<number>(0);
   const [taxaEntrega, setTaxaEntrega] = useState<number>(0);
   const [finalizando, setFinalizando] = useState(false);
-  const [formaPagto, setFormaPagto] = useState("dinheiro");
-  const [valorRecebido, setValorRecebido] = useState<number>(0);
+  // Partes do pagamento; com uma parte só, o valor acompanha o total.
+  const [partes, setPartes] = useState<ParteDePagamento[]>([{ forma: "dinheiro", valor: 0 }]);
+  // Fiado acima do limite: aviso antes de seguir. Motivos do gerente: pede o código.
+  const [avisoFiado, setAvisoFiado] = useState<ConferenciaFinalizacao | null>(null);
+  const continuarFiadoRef = useRef(false);
+  const [autorizacao, setAutorizacao] = useState<{ motivos: MotivoAutorizacao[]; valores: ValoresAutorizados } | null>(null);
   const [reciboId, setReciboId] = useState<string | null>(null);
   const [wasFinalized, setWasFinalized] = useState(false);
   const [draftClienteId, setDraftClienteId] = useState<string | null>(draft?.clienteId ?? null);
@@ -175,24 +182,10 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     if (venda) {
       setTaxaEntrega(Number(venda.taxa_entrega ?? 0));
       setDesconto(Number(venda.desconto ?? 0));
-      if (Number((venda as any).taxa_servico ?? 0) > 0) setTaxaServico(true);
-      if ((venda as any).forma_pagamento) setFormaPagto((venda as any).forma_pagamento);
-      if ((venda as any).valor_recebido != null) setValorRecebido(Number((venda as any).valor_recebido));
+      // Mesa aberta já vem com os 10%; a equipe desmarca se o cliente recusar.
+      setTaxaServico((venda as any).tipo === "mesa" && ((venda as any).status === "aberta" || Number((venda as any).taxa_servico ?? 0) > 0));
     }
   }, [venda?.id]);
-
-  async function salvarPagamentoEntrega() {
-    if (!currentVendaId) return;
-    const patch: any = { forma_pagamento: formaPagto };
-    if (formaPagto === "dinheiro") patch.valor_recebido = valorRecebido;
-    else patch.valor_recebido = null;
-    const { error } = await supabase.from("vendas").update(patch).eq("id", currentVendaId);
-    if (error) return toast.error(error.message);
-    toast.success("Pagamento atualizado");
-    qc.invalidateQueries({ queryKey: ["venda", currentVendaId] });
-    qc.invalidateQueries({ queryKey: ["vendas"] });
-    qc.invalidateQueries({ queryKey: ["entregas"] });
-  }
 
   useEffect(() => {
     if (open) {
@@ -201,8 +194,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       setCreatedVendaId(null);
       setDraftClienteId(draft?.clienteId ?? null);
       setWasFinalized(false);
-      setValorRecebido(0);
-      setTaxaServico(false);
+      setPartes([{ forma: "dinheiro", valor: 0 }]);
+      setTaxaServico(!vendaId && draft?.tipo === "mesa");
       if (draft && !vendaId) setTaxaEntrega(Number(draft.taxaEntrega ?? 0));
     }
   }, [vendaId, open, draft?.tipo, draft?.sessaoCaixaId, draft?.mesaNumero, draft?.clienteId, draft?.taxaEntrega, draft?.autoCreate]);
@@ -224,11 +217,19 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   const itens = (venda as any)?.itens ?? [];
   const subtotal = itens.reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
-  const total = subtotal - Number(desconto || 0) + Number(taxaEntrega || 0);
   const vendaStatus = (venda as any)?.status ?? (open && (draft || createdVendaId) ? "aberta" : undefined);
-  const vendaTipo = (venda as any)?.tipo ?? draft?.tipo;
+  const vendaTipo = ((venda as any)?.tipo ?? draft?.tipo ?? "balcao") as "balcao" | "mesa" | "entrega";
   const canEdit = vendaStatus === "aberta";
-  const canEditPagamento = canEdit || (vendaStatus === "finalizada" && vendaTipo === "entrega");
+  // Pré-visualização (a mesma conta do banco); quem confere e grava é finalizar_venda.
+  const totais = calcularTotaisVenda({ subtotal, desconto: Number(desconto || 0), taxaEntrega: Number(taxaEntrega || 0), cobrarServico: taxaServico, tipo: vendaTipo });
+  const total = totais.total;
+  const clienteDaVenda = clientes.find((c) => c.id === ((venda as any)?.cliente_id ?? draftClienteId));
+  const fiadoPermitido = fiadoAutorizado(clienteDaVenda);
+
+  // Com uma parte só, ela recebe o total (a forma escolhida recebe o valor restante).
+  useEffect(() => {
+    setPartes((atual) => (atual.length === 1 && atual[0]!.valor !== total ? [{ ...atual[0]!, valor: total }] : atual));
+  }, [total]);
 
   async function ensureVendaId() {
     const activeVendaId = vendaId ?? createdVendaIdRef.current ?? createdVendaId;
@@ -329,6 +330,11 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     }
   }
 
+  function dadosFinalizacao() {
+    return { pagamentos: partes, desconto: Number(desconto || 0), taxaEntrega: vendaTipo === "entrega" ? Number(taxaEntrega || 0) : 0, cobrarServico: vendaTipo === "mesa" && taxaServico };
+  }
+
+  /** 1) confere no banco; 2) aviso de fiado acima do limite; 3) código do gerente; 4) finaliza. */
   async function finalizar() {
     if (finalizando) return;
     if (taxaPendente) return toast.error(taxaEstado === "fora" ? "Fora da área de entrega"
@@ -336,32 +342,51 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     if (!currentVendaId) return toast.error("Adicione itens à venda");
     if (itens.length === 0) return toast.error("Adicione itens à venda");
     if (total <= 0) return toast.error("Venda com valor R$ 0,00 não pode ser finalizada");
+    if (partes.some((p) => p.forma === "fiado") && !fiadoPermitido) return toast.error("Fiado exige cliente autorizado.");
     setFinalizando(true);
-    const { error } = await supabase.rpc("finalizar_venda", {
-      _venda_id: currentVendaId,
-      _forma_pagamento: formaPagto,
-      _desconto: Number(desconto || 0),
-      _taxa_entrega: Number(taxaEntrega || 0),
-    });
-    if (error) { setFinalizando(false); return toast.error(error.message); }
-    const patch: any = {};
-    if (formaPagto === "dinheiro" && valorRecebido > 0) patch.valor_recebido = valorRecebido;
-    if (vendaTipo === "mesa" && taxaServico) patch.taxa_servico = Number((total * 0.1).toFixed(2));
-    if (Object.keys(patch).length) {
-      await supabase.from("vendas").update(patch).eq("id", currentVendaId);
+    let c: ConferenciaFinalizacao;
+    try {
+      c = await conferirFinalizacao(currentVendaId, dadosFinalizacao());
+    } catch (err: any) {
+      setFinalizando(false);
+      return toast.error(err?.message ?? "Não foi possível conferir a venda.");
     }
-    if (patch.taxa_servico) {
-      await supabase
-        .from("caixa_movimentos")
-        .update({ valor: Number((total + patch.taxa_servico).toFixed(2)) })
-        .eq("venda_id", currentVendaId)
-        .eq("tipo", "venda");
+    const falta = Math.round(Number(c.falta) * 100) / 100;
+    if (falta !== 0) {
+      setFinalizando(false);
+      return toast.error(falta > 0 ? `Falta ${fmt(falta)} no pagamento.` : `Os pagamentos passam do total em ${fmt(-falta)}.`);
+    }
+    if (c.fiado && Number(c.fiado.limite) > 0 && Number(c.fiado.depois) > Number(c.fiado.limite)) {
+      continuarFiadoRef.current = false;
+      setAvisoFiado(c);
+      return;
+    }
+    seguirFinalizacao(c);
+  }
+
+  function seguirFinalizacao(c: ConferenciaFinalizacao) {
+    if (c.motivos.length > 0) {
+      setAutorizacao({ motivos: c.motivos, valores: { desconto: Number(c.desconto), ...(vendaTipo === "entrega" ? { taxa_entrega: Number(c.taxa_entrega) } : {}) } });
+      return;
+    }
+    void gravarFinalizacao(null);
+  }
+
+  async function gravarFinalizacao(token: string | null) {
+    if (!currentVendaId) { setFinalizando(false); return; }
+    const id = currentVendaId;
+    try {
+      await finalizarVenda(id, { ...dadosFinalizacao(), autorizacao: token });
+    } catch (err: any) {
+      setFinalizando(false);
+      return toast.error(err?.message ?? "Não foi possível finalizar a venda.");
     }
     toast.success("Venda finalizada");
-    Promise.resolve(onVendaFinalizada?.(currentVendaId)).catch(() => {});
+    Promise.resolve(onVendaFinalizada?.(id)).catch(() => {});
     setFinalizando(false);
     setWasFinalized(true);
-    setReciboId(currentVendaId);
+    setReciboId(id);
+    qc.invalidateQueries({ queryKey: ["venda", id] });
     qc.invalidateQueries({ queryKey: ["vendas"] });
     qc.invalidateQueries({ queryKey: ["produtos_ativos"] });
     qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
@@ -423,7 +448,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   return (
     <>
       <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
-        <DialogContent className="max-w-4xl max-h-[92vh] p-3 overflow-hidden flex flex-col">
+        <DialogContent className="max-w-4xl max-h-[92vh] p-3 overflow-y-auto flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center justify-between pr-6">
               <span>
@@ -562,56 +587,33 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                 {taxaEstado === "sugerida" && <p className="text-xs text-muted-foreground mt-1">Taxa padrão da loja (distância não calculada)</p>}
               </div>
             )}
-            <div>
-              <Label>Forma pagamento</Label>
-              <Select value={formaPagto} onValueChange={setFormaPagto} disabled={!canEditPagamento}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="dinheiro">Dinheiro</SelectItem>
-                  <SelectItem value="pix">PIX</SelectItem>
-                  <SelectItem value="debito">Cartão Débito</SelectItem>
-                  <SelectItem value="credito">Cartão Crédito</SelectItem>
-                  {(fiadoAutorizado(clientes.find(c => c.id === (venda?.cliente_id ?? draftClienteId))) || formaPagto === "fiado") && <SelectItem value="fiado">Fiado</SelectItem>}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex items-end">
+            <div className="flex items-end md:col-start-4">
               <div className="ml-auto text-right">
-                <p className="text-xs text-muted-foreground">Subtotal {fmt(subtotal)}</p>
+                <p className="text-xs text-muted-foreground">Subtotal {fmt(totais.subtotal)}</p>
+                {totais.taxaServico > 0 && <p className="text-xs text-muted-foreground">Serviço (10%) {fmt(totais.taxaServico)}</p>}
                 <p className="text-2xl font-bold">{fmt(total)}</p>
               </div>
             </div>
           </div>
 
-          {formaPagto === "dinheiro" && (
-            <div className="grid md:grid-cols-2 gap-3 mt-2">
-              <div>
-                <Label>Valor recebido</Label>
-                <CurrencyInput value={valorRecebido} onChange={setValorRecebido} disabled={!canEditPagamento} />
-              </div>
-              <div>
-                <Label>Troco</Label>
-                <Input readOnly value={fmt(Math.max(0, Number(valorRecebido || 0) - total))} />
-              </div>
-            </div>
-          )}
-
-          {vendaTipo === "mesa" && (
+          {vendaTipo === "mesa" && canEdit && (
             <div className="flex items-center gap-2 mt-2 p-2 border rounded-md bg-muted/30">
               <Checkbox
                 id="taxa-servico"
                 checked={taxaServico}
                 onCheckedChange={(v) => setTaxaServico(!!v)}
-                disabled={!canEdit && vendaStatus !== "finalizada"}
+                disabled={!canEdit}
               />
               <Label htmlFor="taxa-servico" className="cursor-pointer flex-1 text-sm">
                 Incluir Taxa de serviço - 10%
               </Label>
-              {taxaServico && (
-                <span className="text-sm font-semibold">
-                  + {fmt(total * 0.1)} = {fmt(total * 1.1)}
-                </span>
-              )}
+              {taxaServico && <span className="text-sm font-semibold">+ {fmt(totais.taxaServico)}</span>}
+            </div>
+          )}
+
+          {canEdit && (
+            <div className="mt-2">
+              <PagamentoDividido total={total} partes={partes} onChange={setPartes} fiadoPermitido={fiadoPermitido} disabled={finalizando} />
             </div>
           )}
 
@@ -625,9 +627,6 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             )}
             {vendaStatus === "finalizada" && (
               <>
-                {vendaTipo === "entrega" && (
-                  <Button variant="secondary" onClick={salvarPagamentoEntrega}>Salvar pagamento</Button>
-                )}
                 {nfceOn && (
                   <Button variant="secondary" onClick={() => setConfirmarNfce(true)} disabled={emitindo}>
                     {emitindo ? "Emitindo..." : "Emitir NFC-e"}
@@ -653,9 +652,39 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
         </AlertDialogContent>
       </AlertDialog>
 
+      <AlertDialog open={!!avisoFiado} onOpenChange={(o) => {
+        if (o) return;
+        setAvisoFiado(null);
+        // Fechar sem "Continuar" (Cancelar, Esc, fora) desiste da finalização.
+        if (!continuarFiadoRef.current) setFinalizando(false);
+        continuarFiadoRef.current = false;
+      }}>
+        <AlertDialogContent className="max-w-sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Fiado acima do limite</AlertDialogTitle>
+            <AlertDialogDescription>
+              {avisoFiado?.fiado && <>O cliente deve {fmt(Number(avisoFiado.fiado.saldo))} e vai ficar devendo {fmt(Number(avisoFiado.fiado.depois))}, acima do limite de {fmt(Number(avisoFiado.fiado.limite))}.</>}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { const c = avisoFiado; continuarFiadoRef.current = true; setAvisoFiado(null); if (c) seguirFinalizacao(c); }}>Continuar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {autorizacao && currentVendaId && (
+        <AutorizacaoGerenteDialog
+          alvo={{ kind: "venda", id: currentVendaId, action: "finalizar" }}
+          motivos={autorizacao.motivos}
+          valores={autorizacao.valores}
+          onAutorizado={(token) => { setAutorizacao(null); void gravarFinalizacao(token); }}
+          onClose={() => { setAutorizacao(null); setFinalizando(false); }}
+        />
+      )}
+
       <ReciboDialog
         vendaId={reciboId}
-        taxaServico={taxaServico}
         recemFinalizada={wasFinalized}
         onVoltar={() => {
           // A venda foi reaberta com autorização: o cupom fecha e a tela da venda continua aberta, agora editável.
@@ -676,7 +705,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             setBusca("");
             setDesconto(0);
             setTaxaEntrega(0);
-            setValorRecebido(0);
+            setPartes([{ forma: "dinheiro", valor: 0 }]);
             setTaxaServico(false);
             onClose();
             onFinalized?.();

@@ -19,6 +19,15 @@ describe("Autorização do gerente", () => {
     expect(autorizacaoOperacaoSchema.safeParse({ kind: "venda", id, action: "fechar", motivos: ["cancelamento"] }).success).toBe(false);
     expect(autorizacaoOperacaoSchema.safeParse({ kind: "sessao", id, action: "cancelar", motivos: ["cancelamento"] }).success).toBe(false);
   });
+  test("aceita os valores autorizados (desconto e taxa de entrega)", () => {
+    const r = autorizacaoOperacaoSchema.safeParse({ kind: "venda", id, action: "finalizar", motivos: ["desconto_acima_limite"], valores: { desconto: 6, taxa_entrega: 2 } });
+    expect(r.success).toBe(true);
+    expect(r.success && r.data.valores).toEqual({ desconto: 6, taxa_entrega: 2 });
+  });
+  test("recusa valor autorizado negativo ou chave desconhecida", () => {
+    expect(autorizacaoOperacaoSchema.safeParse({ kind: "venda", id, action: "finalizar", motivos: ["desconto_acima_limite"], valores: { desconto: -1 } }).success).toBe(false);
+    expect(autorizacaoOperacaoSchema.safeParse({ kind: "venda", id, action: "finalizar", motivos: ["desconto_acima_limite"], valores: { outro: 1 } }).success).toBe(false);
+  });
   test("recusa motivo desconhecido", () => {
     expect(autorizacaoOperacaoSchema.safeParse({ kind: "venda", id, action: "cancelar", motivos: ["outro"] }).success).toBe(false);
   });

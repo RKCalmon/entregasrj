@@ -28,12 +28,13 @@ import { reabrirVendaDireto } from "@/lib/cash-corrections.functions";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { buscarEquipeResumoParaNomes } from "@/lib/equipe-resumo";
+import { buscarPagamentosDaVenda } from "@/lib/venda-rpc";
+import { ROTULO_FORMA } from "@/lib/venda-totais.shared";
 
 
 interface Props {
   vendaId: string | null;
   onClose: () => void;
-  taxaServico?: boolean;
   /** true quando o cupom acabou de ser gerado por uma venda finalizada: imprimir ou emitir NFC-e já leva para uma nova venda. */
   recemFinalizada?: boolean;
   /** Passado quando a venda pode voltar para a tela de venda: o botão "Voltar" reabre a venda direto. */
@@ -42,7 +43,7 @@ interface Props {
 
 const fmt = (n: number) => money(n);
 
-export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = false, recemFinalizada = false, onVoltar }: Props) {
+export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVoltar }: Props) {
   const { data: empresa } = useEmpresa();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -71,6 +72,9 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
         .eq("id", vendaId)
         .maybeSingle();
       if (error) throw error;
+      // Uma linha por parte do pagamento (venda_pagamentos não estornadas).
+      const pagamentos = data && data.status === "finalizada" ? await buscarPagamentosDaVenda(vendaId) : [];
+      if (data) Object.assign(data, { pagamentos });
       // A equipe não lê funcionarios (0051): o nome do entregador vem de equipe_resumo.
       const entregas = (Array.isArray(data?.entrega) ? data.entrega : data?.entrega ? [data.entrega] : []) as Array<{ entregador_id: string | null }>;
       if (!data || !entregas.some((e) => e.entregador_id)) return data;
@@ -82,9 +86,9 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
   });
 
   const v: any = venda;
-  const taxaServicoStored = Number(v?.taxa_servico ?? 0) > 0;
-  const taxaServico = taxaServicoProp || taxaServicoStored;
-  const taxaServicoValor = taxaServicoStored ? Number(v.taxa_servico) : Number(v?.total ?? 0) * 0.1;
+  // vendas.total já inclui a taxa de serviço (0059).
+  const taxaServicoValor = Number(v?.taxa_servico ?? 0);
+  const pagamentos: Array<{ id: string; forma: keyof typeof ROTULO_FORMA; valor: number; valor_recebido: number | null }> = v?.pagamentos ?? [];
   const entrega = Array.isArray(v?.entrega) ? v?.entrega?.[0] : v?.entrega;
   const isEntrega = v?.tipo === "entrega" && entrega;
   const enderecoEntrega = entrega
@@ -245,20 +249,21 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
               <Row k="Subtotal" v={fmt(Number((venda as any)?.subtotal ?? 0))} />
               {Number((venda as any)?.desconto ?? 0) > 0 && <Row k="Desconto" v={"-" + fmt(Number((venda as any).desconto))} />}
               {Number((venda as any)?.taxa_entrega ?? 0) > 0 && <Row k="Taxa entrega" v={fmt(Number((venda as any).taxa_entrega))} />}
+              {taxaServicoValor > 0 && <Row k="Taxa de serviço - 10%" v={fmt(taxaServicoValor)} />}
               <Row k="TOTAL" v={fmt(Number((venda as any)?.total ?? 0))} bold />
-              {taxaServico && (
-                <>
-                  <Row k="Taxa de serviço - 10%" v={fmt(taxaServicoValor)} />
-                  <Row k="Total + Taxa de serviço" v={fmt(Number((venda as any)?.total ?? 0) + taxaServicoValor)} bold />
-                </>
-              )}
-              <Row k="Pagamento" v={String((venda as any)?.forma_pagamento ?? "").toUpperCase()} />
-              {String((venda as any)?.forma_pagamento) === "dinheiro" && Number((venda as any)?.valor_recebido ?? 0) > 0 && (
-                <>
-                  <Row k="Valor recebido" v={fmt(Number((venda as any).valor_recebido))} />
-                  <Row k="Troco" v={fmt(Math.max(0, Number((venda as any).valor_recebido) - Number((venda as any).total ?? 0)))} />
-                </>
-              )}
+              {pagamentos.length > 0
+                ? pagamentos.map((p) => (
+                  <div key={p.id}>
+                    <Row k={`Pagamento ${(ROTULO_FORMA[p.forma] ?? p.forma).toUpperCase()}`} v={fmt(p.valor)} />
+                    {p.forma === "dinheiro" && p.valor_recebido != null && p.valor_recebido > p.valor && (
+                      <>
+                        <Row k="Valor recebido" v={fmt(p.valor_recebido)} />
+                        <Row k="Troco" v={fmt(p.valor_recebido - p.valor)} />
+                      </>
+                    )}
+                  </div>
+                ))
+                : (venda as any)?.forma_pagamento && <Row k="Pagamento" v={String((venda as any).forma_pagamento).toUpperCase()} />}
             </div>
             {isEntrega && (
               <div className="receipt-section">

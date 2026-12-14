@@ -19,12 +19,23 @@ export const ROTULO_MOTIVO: Record<MotivoAutorizacao, string> = {
   fechamento_entrega_na_rua: "Fechamento com entrega na rua",
 };
 
+/**
+ * Valores que o gerente autoriza junto com os motivos: finalizar_venda recusa um desconto maior
+ * ou uma taxa de entrega menor que estes (0059).
+ */
+export const valoresAutorizadosSchema = z.object({
+  desconto: z.number().finite().min(0).optional(),
+  taxa_entrega: z.number().finite().min(0).optional(),
+}).strict();
+export type ValoresAutorizados = z.infer<typeof valoresAutorizadosSchema>;
+
 /** Campos da operação autorizada, sem a regra de combinação (o zod 3 não estende um schema refinado). */
 export const autorizacaoOperacaoBaseSchema = z.object({
   kind: z.enum(["venda", "sessao"]),
   id: z.string().uuid(),
   action: z.enum(["finalizar", "cancelar", "fechar"]),
   motivos: z.array(z.enum(MOTIVOS_AUTORIZACAO)).min(1),
+  valores: valoresAutorizadosSchema.optional(),
 });
 
 /** Só venda+finalizar, venda+cancelar e sessao+fechar. */
