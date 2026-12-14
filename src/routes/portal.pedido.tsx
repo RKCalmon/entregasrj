@@ -1,3 +1,4 @@
+import { formatarReais } from "@/lib/dinheiro-br";
 import { ehTagSemGelo } from "@/lib/sem-gelo";
 import { atualizarPrecoDoItemDoPedido, chaveCarrinhoPedido, chaveDoItemCarrinho, completarModoDoCarrinho, incluirItemCarrinho, limiteDaObservacao, itensParaPedido, lerCarrinhoPedido, quantidadeDoProdutoNoCarrinho, quantidadeItemCarrinho, precoMudouNoCarrinhoAtual, rotuloDoItemCarrinho, valorItemCarrinho, type ItemCarrinhoPedido, type ModoPrecoCarrinho } from "@/lib/carrinho-pedido";
 import { linhasDasEscolhas, precoAPartirDe, precoBase, type CatalogoOpcoes } from "@/lib/opcoes.shared";
@@ -155,8 +156,7 @@ function FazerPedidoRota() {
   return <TemaLoja estilo="deposito"><FazerPedido slugRota={d} /></TemaLoja>;
 }
 
-const fmt = (n: number) =>
-  Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const fmt = (n: number) => formatarReais(n);
 
 const formasPagamento = [
   { value: "dinheiro", label: "Dinheiro" },
