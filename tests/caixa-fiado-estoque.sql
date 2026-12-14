@@ -149,6 +149,160 @@ insert into public.produtos (id, codigo, descricao, preco_venda, preco_loja, pre
   ('00000000-0000-0000-0000-0000000000d4', 'B2REFR', 'Refri',   6.00, 7.00, 3,  3, '00000000-0000-0000-0000-0000000000a1'),
   ('00000000-0000-0000-0000-0000000000d5', 'B2PORC', 'Porção', 35.00, 0, 15, 20, '00000000-0000-0000-0000-0000000000a1');
 
+-- ===================== AUTORIZAÇÃO (Task 2) =====================
+-- Vendas abertas da L1 só para esta seção: b201 (a autorizada) e b202 (a "outra venda").
+select pg_temp.como('postgres');
+insert into public.vendas (id, tipo, status, deposito_id) values
+  ('00000000-0000-0000-0000-00000000b201', 'balcao', 'aberta', '00000000-0000-0000-0000-0000000000a1'),
+  ('00000000-0000-0000-0000-00000000b202', 'balcao', 'aberta', '00000000-0000-0000-0000-0000000000a1');
+insert into public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id) values
+  ('00000000-0000-0000-0000-00000000b201', '00000000-0000-0000-0000-0000000000d3', 2, 8, '00000000-0000-0000-0000-0000000000a1');
+
+-- Responsáveis por nível (admin/gerente) ou Master, nunca pelo nome do cargo.
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(
+  (select array_agg(id) from public.caixa_responsaveis('00000000-0000-0000-0000-0000000000a1'))
+    @> array[pg_temp.pessoa('admin1'), pg_temp.pessoa('gerente1')],
+  'autorização: caixa_responsaveis(L1) lista admin1 e gerente1');
+select pg_temp.esperar(
+  not exists (select 1 from public.caixa_responsaveis('00000000-0000-0000-0000-0000000000a1')
+               where id = pg_temp.pessoa('caixa1')),
+  'autorização: caixa_responsaveis(L1) não lista caixa1');
+select pg_temp.esperar(
+  not exists (select 1 from public.caixa_responsaveis('00000000-0000-0000-0000-0000000000a1')
+               where id = pg_temp.pessoa('caixa2')),
+  'autorização: caixa_responsaveis(L1) não lista gente de outra loja');
+select pg_temp.como('postgres');
+-- O nome do cargo não decide: um "Gerente" de nível equipe não é responsável.
+select pg_temp.esperar(
+  pg_temp.afeta($q$update public.cargos set nivel = 'equipe'
+                    where deposito_id = '00000000-0000-0000-0000-0000000000a1' and nome = 'Gerente'$q$) = 1,
+  'autorização: cargo Gerente da L1 existe (controle)');
+select pg_temp.esperar(public.sou_responsavel(pg_temp.pessoa('gerente1'), '00000000-0000-0000-0000-0000000000a1'),
+  'autorização: gerente1 é responsável na L1');
+select pg_temp.esperar(public.sou_responsavel(pg_temp.pessoa('admin1'), '00000000-0000-0000-0000-0000000000a1'),
+  'autorização: admin1 é responsável na L1');
+select pg_temp.esperar(public.sou_responsavel(pg_temp.pessoa('master'), '00000000-0000-0000-0000-0000000000a2'),
+  'autorização: Master é responsável em qualquer loja');
+select pg_temp.esperar(not public.sou_responsavel(pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1'),
+  'autorização: caixa1 não é responsável');
+select pg_temp.esperar(not public.sou_responsavel(pg_temp.pessoa('gerente1'), '00000000-0000-0000-0000-0000000000a2'),
+  'autorização: gerente1 não é responsável na L2');
+select pg_temp.esperar(not public.sou_responsavel(null, '00000000-0000-0000-0000-0000000000a1'),
+  'autorização: usuário nulo não é responsável');
+select pg_temp.esperar(pg_temp.erro($q$do $d$ begin
+    update public.cargos set nivel = 'equipe' where deposito_id = '00000000-0000-0000-0000-0000000000a1' and nome = 'Gerente';
+    if public.sou_responsavel('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000a1') then
+      raise exception 'cargo Gerente de nível equipe ainda é responsável';
+    end if;
+  end $d$$q$) is null,
+  'autorização: o nível, não o nome do cargo, decide o responsável');
+
+-- Sem motivo não precisa de autorização.
+select pg_temp.esperar(public.autorizacao_consumir(null, pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1',
+  'venda', '00000000-0000-0000-0000-00000000b201', 'finalizar', '{}') is null,
+  'autorização: sem motivo devolve NULL');
+-- Operador da equipe sem código.
+select pg_temp.esperar(pg_temp.erro($q$select public.autorizacao_consumir(null, '00000000-0000-0000-0000-0000000000b3',
+    '00000000-0000-0000-0000-0000000000a1', 'venda', '00000000-0000-0000-0000-00000000b201', 'finalizar', '{desconto_acima_limite}')$q$)
+  like 'Esta operação precisa de autorização do gerente: Desconto acima do limite.',
+  'autorização: caixa1 sem código recebe a mensagem com o motivo');
+select pg_temp.esperar(pg_temp.erro($q$select public.autorizacao_consumir(null, '00000000-0000-0000-0000-0000000000b3',
+    '00000000-0000-0000-0000-0000000000a1', 'venda', '00000000-0000-0000-0000-00000000b201', 'finalizar',
+    '{fiado_acima_limite,desconto_acima_limite}')$q$)
+  = 'Esta operação precisa de autorização do gerente: Desconto acima do limite, Fiado acima do limite.',
+  'autorização: vários motivos aparecem separados por vírgula');
+-- Gerente e Master não precisam de código.
+select pg_temp.esperar(public.autorizacao_consumir(null, pg_temp.pessoa('gerente1'), '00000000-0000-0000-0000-0000000000a1',
+  'venda', '00000000-0000-0000-0000-00000000b201', 'finalizar', '{desconto_acima_limite}') = pg_temp.pessoa('gerente1'),
+  'autorização: gerente1 como operador devolve gerente1');
+select pg_temp.esperar(public.autorizacao_consumir(null, pg_temp.pessoa('master'), '00000000-0000-0000-0000-0000000000a1',
+  'venda', '00000000-0000-0000-0000-00000000b201', 'cancelar', '{cancelamento}') = pg_temp.pessoa('master'),
+  'autorização: Master como operador devolve o Master');
+
+-- Código de uso único.
+create temp table _tok (nome text primary key, token text);
+insert into _tok values
+  ('ok',     pg_temp.autorizar('caixa1', 'gerente1', 'venda', '00000000-0000-0000-0000-00000000b201', 'finalizar', '{desconto_acima_limite}')),
+  ('canc',   pg_temp.autorizar('caixa1', 'gerente1', 'venda', '00000000-0000-0000-0000-00000000b201', 'cancelar', '{cancelamento}')),
+  ('outra',  pg_temp.autorizar('caixa1', 'gerente1', 'venda', '00000000-0000-0000-0000-00000000b202', 'finalizar', '{desconto_acima_limite}')),
+  ('mudou',  pg_temp.autorizar('caixa1', 'gerente1', 'venda', '00000000-0000-0000-0000-00000000b201', 'cancelar', '{cancelamento}')),
+  ('acao',   pg_temp.autorizar('caixa1', 'gerente1', 'venda', '00000000-0000-0000-0000-00000000b201', 'cancelar', '{cancelamento}')),
+  ('oper',   pg_temp.autorizar('caixa2', 'gerente1', 'venda', '00000000-0000-0000-0000-00000000b201', 'finalizar', '{desconto_acima_limite}')),
+  ('vencido',pg_temp.autorizar('caixa1', 'gerente1', 'venda', '00000000-0000-0000-0000-00000000b201', 'finalizar', '{desconto_acima_limite}')),
+  ('naoresp',pg_temp.autorizar('caixa1', 'caixa1',   'venda', '00000000-0000-0000-0000-00000000b201', 'finalizar', '{desconto_acima_limite}')),
+  ('varios', pg_temp.autorizar('caixa1', 'admin1',   'venda', '00000000-0000-0000-0000-00000000b201', 'finalizar',
+                               '{desconto_acima_limite,taxa_entrega_reduzida,fiado_acima_limite}'));
+update public.caixa_autorizacoes set expira_em = now() - interval '1 second'
+ where token_hash = encode(extensions.digest((select token from _tok where nome = 'vencido'), 'sha256'), 'hex');
+
+create function pg_temp.consumir(tok text, operador text, registro uuid, acao text, motivos text[]) returns text
+language sql as $$
+  select pg_temp.erro(format('select public.autorizacao_consumir(%L, %L, %L, %L, %L, %L, %L)',
+    (select token from _tok where nome = tok), pg_temp.pessoa(operador), '00000000-0000-0000-0000-0000000000a1',
+    'venda', registro, acao, motivos))
+$$;
+
+select pg_temp.esperar(public.autorizacao_consumir((select token from _tok where nome = 'ok'), pg_temp.pessoa('caixa1'),
+  '00000000-0000-0000-0000-0000000000a1', 'venda', '00000000-0000-0000-0000-00000000b201', 'finalizar', '{desconto_acima_limite}')
+  = pg_temp.pessoa('gerente1'),
+  'autorização: o código vale na primeira vez e devolve o gerente');
+select pg_temp.esperar(pg_temp.consumir('ok', 'caixa1', '00000000-0000-0000-0000-00000000b201', 'finalizar', '{desconto_acima_limite}')
+  like 'Autorização inválida ou expirada%',
+  'autorização: o código não vale uma segunda vez');
+select pg_temp.esperar(exists (select 1 from public.caixa_autorizacoes
+   where token_hash = encode(extensions.digest((select token from _tok where nome = 'ok'), 'sha256'), 'hex') and usado_em is not null),
+  'autorização: o uso grava usado_em');
+select pg_temp.esperar(exists (select 1 from public.auditoria
+   where acao = 'autorizacao_gerente' and entidade = 'venda'
+     and registro_id = '00000000-0000-0000-0000-00000000b201'
+     and deposito_id = '00000000-0000-0000-0000-0000000000a1'
+     and user_id = pg_temp.pessoa('caixa1')
+     and detalhes->>'acao' = 'finalizar'
+     and detalhes->'motivos' = '["desconto_acima_limite"]'::jsonb
+     and (detalhes->>'responsavel_id')::uuid = pg_temp.pessoa('gerente1')),
+  'autorização: o uso fica na auditoria (autorizacao_gerente)');
+select pg_temp.esperar(pg_temp.consumir('canc', 'caixa1', '00000000-0000-0000-0000-00000000b201', 'cancelar', '{fiado_acima_limite}')
+  like 'Autorização inválida ou expirada%',
+  'autorização: código de cancelamento não cobre fiado acima do limite');
+select pg_temp.esperar(pg_temp.consumir('outra', 'caixa1', '00000000-0000-0000-0000-00000000b201', 'finalizar', '{desconto_acima_limite}')
+  like 'Autorização inválida ou expirada%',
+  'autorização: código de outra venda não vale');
+select pg_temp.esperar(pg_temp.consumir('acao', 'caixa1', '00000000-0000-0000-0000-00000000b201', 'finalizar', '{cancelamento}')
+  like 'Autorização inválida ou expirada%',
+  'autorização: código de cancelar não vale para finalizar');
+select pg_temp.esperar(pg_temp.consumir('oper', 'caixa1', '00000000-0000-0000-0000-00000000b201', 'finalizar', '{desconto_acima_limite}')
+  like 'Autorização inválida ou expirada%',
+  'autorização: código de outro operador não vale');
+select pg_temp.esperar(pg_temp.consumir('vencido', 'caixa1', '00000000-0000-0000-0000-00000000b201', 'finalizar', '{desconto_acima_limite}')
+  like 'Autorização inválida ou expirada%',
+  'autorização: código vencido não vale');
+select pg_temp.esperar(pg_temp.consumir('naoresp', 'caixa1', '00000000-0000-0000-0000-00000000b201', 'finalizar', '{desconto_acima_limite}')
+  like 'Autorização inválida ou expirada%',
+  'autorização: código dado por quem não é responsável não vale');
+-- Um código só cobre todos os motivos daquela venda (e qualquer subconjunto deles).
+select pg_temp.esperar(pg_temp.consumir('varios', 'caixa1', '00000000-0000-0000-0000-00000000b201', 'finalizar',
+    '{fiado_acima_limite,desconto_acima_limite}') is null,
+  'autorização: um código cobre vários motivos da mesma venda');
+-- Venda alterada depois do código: a versão não bate.
+insert into public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id) values
+  ('00000000-0000-0000-0000-00000000b201', '00000000-0000-0000-0000-0000000000d4', 1, 6, '00000000-0000-0000-0000-0000000000a1');
+select pg_temp.esperar(pg_temp.consumir('mudou', 'caixa1', '00000000-0000-0000-0000-00000000b201', 'cancelar', '{cancelamento}')
+  like 'Autorização inválida ou expirada%',
+  'autorização: venda alterada depois do código invalida o código');
+-- Motivo fora da lista é recusado pela tabela.
+select pg_temp.esperar(pg_temp.erro($q$update public.caixa_autorizacoes set motivos = '{outro}'$q$) is not null,
+  'autorização: motivos fora da lista são recusados');
+-- Versão da sessão de caixa.
+select pg_temp.esperar(public.caixa_registro_versao('sessao', '00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1')
+  = (select md5(to_jsonb(s)::text) from public.caixa_sessoes s where s.id = '00000000-0000-0000-0000-0000000000f1'),
+  'autorização: caixa_registro_versao(sessao) é o md5 da sessão');
+select pg_temp.esperar(public.caixa_registro_versao('sessao', '00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2') is null,
+  'autorização: caixa_registro_versao(sessao) não vê sessão de outra loja');
+select pg_temp.esperar((select desconto_limite_pct from public.empresa_config
+                         where deposito_id = '00000000-0000-0000-0000-0000000000a1') = 10,
+  'autorização: limite de desconto padrão é 10%');
+
 
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.

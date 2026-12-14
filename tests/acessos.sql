@@ -1065,7 +1065,9 @@ select pg_temp.esperar(not has_function_privilege('authenticated', 'public.' || 
   from unnest(array['caixa_corrigir_autorizado(text,uuid,uuid,jsonb,text)', 'caixa_registro_versao(text,uuid,uuid)',
                     'traccar_receber(text,double precision,double precision,double precision,timestamp with time zone,text)',
                     'entrega_aviso_consumir(uuid,uuid,text)', 'entrega_avisos_tick()',
-                    'registrar_auditoria(uuid,uuid,text,text,text,uuid,numeric,jsonb)']) f;
+                    'registrar_auditoria(uuid,uuid,text,text,text,uuid,numeric,jsonb)',
+                    -- Bloco 2: autorização do gerente (internas, 0057)
+                    'sou_responsavel(uuid,uuid)', 'autorizacao_consumir(text,uuid,uuid,text,uuid,text,text[])']) f;
 
 -- Toda função usada numa política (qualquer schema, inclusive storage e realtime) continua
 -- executável pelos papéis da política; idem as usadas em defaults de coluna.
