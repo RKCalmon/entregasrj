@@ -913,7 +913,9 @@ select pg_temp.esperar((select count(distinct c.relname) from pg_trigger g join 
 -- realtime.messages guarda avisos antigos: confere só os desta transação. O realtime.send
 -- acrescenta só um "id" ao payload.)
 select pg_temp.como('caixa1', 'L1');
-update public.produtos set preco_venda = preco_venda where id = '00000000-0000-0000-0000-0000000000d1';
+-- Mudança real de preço (desde 0052 uma alteração só de estoque/updated_at não avisa) e volta.
+update public.produtos set preco_venda = preco_venda + 1 where id = '00000000-0000-0000-0000-0000000000d1';
+update public.produtos set preco_venda = preco_venda - 1 where id = '00000000-0000-0000-0000-0000000000d1';
 select pg_temp.como('postgres');
 select pg_temp.esperar(exists (select 1 from realtime.messages where inserted_at >= timezone('utc', now()) and topic = 'catalogo:00000000-0000-0000-0000-0000000000a1'
                                   and event = 'mudou' and not private and (payload - 'id') = '{}'::jsonb),
@@ -959,6 +961,351 @@ select pg_temp.esperar(not exists (
   'tabelas: nenhuma política antiga (Dep tenant all, pertence_deposito, has_role...) sobra');
 select pg_temp.esperar(not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'empresa_config' and 'anon' = any(roles)),
                        'tabelas: empresa_config sem política anon');
+select pg_temp.como('postgres');
+
+-- ===================== SEÇÃO: funções =====================
+-- Task 5 (0052): quem executa cada função, conferências de nível dentro delas,
+-- handle_new_user sem metadados de acesso e aviso de catálogo sem mudança só de estoque.
+
+-- SQLSTATE de um comando: '00000' se rodou, senão o código do erro (qualquer erro).
+-- Como em afeta(), o efeito NUNCA persiste (bloco desfeito pela exceção sentinela T0001).
+create function pg_temp.tenta(comando text) returns text
+language plpgsql as $$
+declare st text;
+begin
+  begin
+    execute comando;
+    raise exception using errcode = 'T0001', message = 'ok';
+  exception
+    when sqlstate 'T0001' then return '00000';
+    when others then
+      get stacked diagnostics st = returned_sqlstate;
+      return st;
+  end;
+end $$;
+
+-- Ids gerados pelo seed (entregas e pedido do app) em variáveis do psql.
+select (select id from public.entregas where venda_id = '00000000-0000-0000-0000-000000000a11') as ent_l1,
+       (select id from public.entregas where venda_id = '00000000-0000-0000-0000-000000000a21') as ent_l2,
+       (select id from public.pedidos_app where deposito_id = '00000000-0000-0000-0000-0000000000a1' limit 1) as ped_l1
+\gset
+
+-- ---- Quem executa o quê ----
+-- Funções do app em public (fora as de extensões).
+create temp view _funcs as
+  select p.oid, p.proname::text as nome, p.oid::regprocedure::text as assinatura, p.proacl
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'
+     and not exists (select 1 from pg_depend d
+                      where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e');
+create temp table _anon_ok (nome text);
+insert into _anon_ok values ('cardapio_publico'), ('rastreio_publico'), ('entregas_disponiveis'),
+  ('empresa_config_publica'), ('rastreio_topico_ativo');
+create temp table _auth_ok (nome text);
+insert into _auth_ok values
+  -- nível e helpers das políticas / defaults / função invoker (vincular_pedido_app)
+  ('nivel_usuario'), ('nivel_na_loja_ativa'), ('meu_nivel'), ('sou_master'), ('sou_equipe'), ('sou_gerente'),
+  ('has_role'), ('is_admin_or_manager'), ('is_super_admin'), ('is_caixa'), ('deposito_ativo'),
+  ('deposito_atual_usuario'), ('entregador_da_entrega'), ('rastreio_topico_ativo'), ('exigir_deposito_ativo'),
+  -- chamadas do navegador (.rpc com o cliente do usuário)
+  ('abrir_caixa'), ('atualizar_meu_cadastro'), ('caixa_responsaveis'), ('cancelar_venda'),
+  ('cliente_telefone_cadastrado'), ('definir_entregas_habilitadas'), ('empresa_config_email'),
+  ('entregador_alterar_status'), ('entregador_atualizar_gps'), ('entregador_minhas_entregas'),
+  ('entregador_responder_entrega'), ('fechar_caixa'), ('finalizar_venda'), ('gerar_codigo_produto'),
+  ('produtos_importar'), ('registrar_pagamento_fiado'), ('traccar_configurar'), ('venda_reabrir_direto'),
+  ('vincular_pedido_app'), ('cliente_historico'), ('cardapio_salvar'), ('equipe_resumo'),
+  -- públicas
+  ('cardapio_publico'), ('rastreio_publico'), ('entregas_disponiveis'), ('empresa_config_publica');
+
+select pg_temp.esperar(x is null, 'funções: anon só executa as públicas (sobram: ' || coalesce(x, '') || ')')
+  from (select string_agg(assinatura, ', ' order by assinatura) x from _funcs
+         where has_function_privilege('anon', oid, 'EXECUTE') and nome not in (select nome from _anon_ok)) s;
+select pg_temp.esperar(x is null, 'funções: anon executa todas as públicas (faltam: ' || coalesce(x, '') || ')')
+  from (select string_agg(assinatura, ', ' order by assinatura) x from _funcs
+         where not has_function_privilege('anon', oid, 'EXECUTE') and nome in (select nome from _anon_ok)) s;
+select pg_temp.esperar(x is null, 'funções: PUBLIC não executa nenhuma função (sobram: ' || coalesce(x, '') || ')')
+  from (select string_agg(assinatura, ', ' order by assinatura) x from _funcs
+         where proacl is null or exists (select 1 from aclexplode(proacl) a where a.grantee = 0 and a.privilege_type = 'EXECUTE')) s;
+select pg_temp.esperar(x is null, 'funções: authenticated só executa a lista (sobram: ' || coalesce(x, '') || ')')
+  from (select string_agg(assinatura, ', ' order by assinatura) x from _funcs
+         where has_function_privilege('authenticated', oid, 'EXECUTE') and nome not in (select nome from _auth_ok)) s;
+select pg_temp.esperar(x is null, 'funções: authenticated executa toda a lista (faltam: ' || coalesce(x, '') || ')')
+  from (select string_agg(assinatura, ', ' order by assinatura) x from _funcs
+         where not has_function_privilege('authenticated', oid, 'EXECUTE') and nome in (select nome from _auth_ok)) s;
+select pg_temp.esperar(x is null, 'funções: service_role executa todas (faltam: ' || coalesce(x, '') || ')')
+  from (select string_agg(assinatura, ', ' order by assinatura) x from _funcs
+         where not has_function_privilege('service_role', oid, 'EXECUTE')) s;
+select pg_temp.esperar(not has_function_privilege('authenticated', 'public.' || f, 'EXECUTE'),
+                       'funções: ' || f || ' fica só com service_role')
+  from unnest(array['caixa_corrigir_autorizado(text,uuid,uuid,jsonb,text)', 'caixa_registro_versao(text,uuid,uuid)',
+                    'traccar_receber(text,double precision,double precision,double precision,timestamp with time zone,text)',
+                    'entrega_aviso_consumir(uuid,uuid,text)', 'entrega_avisos_tick()',
+                    'registrar_auditoria(uuid,uuid,text,text,text,uuid,numeric,jsonb)']) f;
+
+-- Toda função usada numa política (qualquer schema, inclusive storage e realtime) continua
+-- executável pelos papéis da política; idem as usadas em defaults de coluna.
+select pg_temp.esperar(x is null, 'funções: políticas só usam funções que os seus papéis executam (quebradas: ' || coalesce(x, '') || ')')
+  from (select string_agg(distinct u.schemaname || '.' || u.tablename || ' -> ' || f.nome, ', ') x
+          from (select pol.schemaname, pol.tablename, pol.roles, m[1] as nome
+                  from pg_policies pol,
+                       regexp_matches(coalesce(pol.qual, '') || ' ' || coalesce(pol.with_check, ''), '([a-z_]+)\(', 'g') m) u
+          join _funcs f on f.nome = u.nome
+         where ((u.roles && array['authenticated', 'public']::name[]) and not has_function_privilege('authenticated', f.oid, 'EXECUTE'))
+            or ((u.roles && array['anon', 'public']::name[]) and not has_function_privilege('anon', f.oid, 'EXECUTE'))) s;
+select pg_temp.esperar((select count(distinct f.nome) from pg_policies pol,
+                          regexp_matches(coalesce(pol.qual, '') || ' ' || coalesce(pol.with_check, ''), '([a-z_]+)\(', 'g') m
+                          join _funcs f on f.nome = m[1]) >= 8,
+                       'funções: a conferência das políticas enxerga as funções de public (sanidade)');
+select pg_temp.esperar(x is null, 'funções: defaults de coluna só usam funções que authenticated executa (quebradas: ' || coalesce(x, '') || ')')
+  from (select string_agg(distinct c.relname || '.' || a.attname, ', ') x
+          from pg_attrdef d join pg_class c on c.oid = d.adrelid
+          join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum,
+               regexp_matches(pg_get_expr(d.adbin, d.adrelid), '([a-z_]+)\(', 'g') m
+          join _funcs f on f.nome = m[1]
+         where c.relnamespace = 'public'::regnamespace
+           and not has_function_privilege('authenticated', f.oid, 'EXECUTE')) s;
+
+-- ---- Sem login: nada sensível, cardápio e rastreio sim ----
+select pg_temp.como('anon');
+select pg_temp.esperar(pg_temp.tenta($q$select public.finalizar_venda('00000000-0000-0000-0000-000000000a11', 'dinheiro')$q$) = '42501',
+                       'funções: anon não chama finalizar_venda (42501)');
+select pg_temp.esperar(pg_temp.tenta($q$select public.registrar_pagamento_fiado('00000000-0000-0000-0000-0000000000e1', 5, 'dinheiro')$q$) = '42501',
+                       'funções: anon não chama registrar_pagamento_fiado (42501)');
+select pg_temp.esperar(pg_temp.tenta($q$select public.registrar_auditoria('00000000-0000-0000-0000-0000000000a1', null, 'x', 'x', 'x')$q$) = '42501',
+                       'funções: anon não chama registrar_auditoria (42501)');
+select pg_temp.esperar(pg_temp.tenta($q$select public.nivel_usuario('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000a1')$q$) = '42501',
+                       'funções: anon não consulta o nível de outra pessoa (42501)');
+select pg_temp.esperar(pg_temp.tenta($q$select public.cardapio_publico('loja-um')$q$) = '00000', 'funções: anon chama cardapio_publico');
+select pg_temp.esperar(public.cardapio_publico('loja-um') is not null, 'funções: cardapio_publico da loja-um devolve o cardápio para anon');
+select pg_temp.esperar(public.entregas_disponiveis('00000000-0000-0000-0000-0000000000a1') is not null, 'funções: anon chama entregas_disponiveis');
+select pg_temp.esperar(public.empresa_config_publica('00000000-0000-0000-0000-0000000000a1') is not null, 'funções: anon chama empresa_config_publica');
+select pg_temp.esperar(pg_temp.tenta($q$select public.rastreio_publico('x')$q$) = '00000', 'funções: anon chama rastreio_publico');
+select pg_temp.como('postgres');
+
+-- exigir_deposito_ativo sem usuário logado recusa (antes passava em silêncio).
+select set_config('request.jwt.claims', '', true);
+select pg_temp.esperar(pg_temp.tenta($q$select public.exigir_deposito_ativo('00000000-0000-0000-0000-0000000000a1')$q$) = '42501',
+                       'funções: exigir_deposito_ativo sem login recusa (42501)');
+
+-- ---- Cliente não chama as funções da equipe ----
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.tenta($q$select public.registrar_pagamento_fiado('00000000-0000-0000-0000-0000000000e1', 5, 'dinheiro')$q$) = '42501',
+                       'funções: clienteA não registra pagamento de fiado (42501)');
+select pg_temp.esperar(pg_temp.tenta($q$select public.finalizar_venda('00000000-0000-0000-0000-000000000a11', 'dinheiro')$q$) = '42501',
+                       'funções: clienteA não finaliza venda (42501)');
+select pg_temp.esperar(pg_temp.tenta($q$select public.fechar_caixa('00000000-0000-0000-0000-0000000000f1', 0)$q$) = '42501',
+                       'funções: clienteA não fecha caixa (42501)');
+select pg_temp.esperar(pg_temp.tenta($q$select public.abrir_caixa(0)$q$) = '42501',
+                       'funções: clienteA não abre caixa (42501)');
+select pg_temp.esperar(pg_temp.tenta($q$select public.cancelar_venda('00000000-0000-0000-0000-000000000a11')$q$) = '42501',
+                       'funções: clienteA não cancela venda (42501)');
+select pg_temp.esperar(pg_temp.tenta(format('select public.vincular_pedido_app(%L, %L, %L)', :'ped_l1', '00000000-0000-0000-0000-000000000a11', '{}')) = '42501',
+                       'funções: clienteA não atende pedido do app (42501)');
+select pg_temp.esperar(pg_temp.tenta($q$select public.venda_reabrir_direto('00000000-0000-0000-0000-000000000a11')$q$) = '42501',
+                       'funções: clienteA não reabre a própria venda (42501)');
+select pg_temp.esperar(pg_temp.tenta($q$select public.definir_entregas_habilitadas('00000000-0000-0000-0000-0000000000a1', false)$q$) = '42501',
+                       'funções: clienteA não liga/desliga entregas (42501)');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.auditoria (deposito_id, user_id, acao, entidade, descricao)
+  values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b2', 'x', 'x', 'forjado')$q$) = -1,
+                       'funções: clienteA não insere em auditoria');
+select pg_temp.esperar(pg_temp.tenta($q$select public.registrar_auditoria('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b2', 'x', 'x', 'forjado')$q$) = '42501',
+                       'funções: clienteA não chama registrar_auditoria direto (só o servidor)');
+select pg_temp.esperar(pg_temp.tenta($q$insert into public.profiles (id, nome, email) values ('00000000-0000-0000-0000-0000000000c1', 'x', 'x@x')$q$) = '42501',
+                       'funções: clienteA não insere perfil (42501)');
+select pg_temp.esperar(pg_temp.tenta($q$select public.atualizar_meu_cadastro('{"nome":"Cliente A","telefone":"11981000001"}'::jsonb)$q$) = '00000',
+                       'funções: clienteA (cliente) usa atualizar_meu_cadastro');
+select pg_temp.como('postgres');
+select pg_temp.esperar(not has_table_privilege('authenticated', 'public.auditoria', 'INSERT'), 'funções: authenticated sem INSERT em auditoria');
+select pg_temp.esperar(not has_table_privilege('authenticated', 'public.profiles', 'INSERT'), 'funções: authenticated sem INSERT em profiles');
+select pg_temp.esperar(not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profiles' and cmd in ('INSERT', 'ALL')),
+                       'funções: profiles sem política de INSERT');
+
+-- registrar_auditoria: chamada com sessão de usuário (ex.: de dentro de outra função) usa
+-- sempre o próprio usuário; o servidor (service_role) mantém o autor informado.
+select set_config('request.jwt.claims', json_build_object('sub', pg_temp.pessoa('clienteA'), 'role', 'authenticated')::text, true);
+select public.registrar_auditoria('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b2',
+                                  'teste', 'task5', 'forjado por cliente') as aud_cli \gset
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select public.registrar_auditoria('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b2',
+                                  'teste', 'task5', 'pelo servidor') as aud_srv \gset
+select set_config('request.jwt.claims', '', true);
+select pg_temp.esperar((select user_id from public.auditoria where id = :'aud_cli') = pg_temp.pessoa('clienteA'),
+                       'funções: registrar_auditoria com sessão de clienteA grava user_id = clienteA (ignora o informado)');
+select pg_temp.esperar((select user_id from public.auditoria where id = :'aud_srv') = pg_temp.pessoa('gerente1'),
+                       'funções: registrar_auditoria pelo servidor mantém o user_id informado');
+delete from public.auditoria where entidade = 'task5';
+
+-- atualizar_meu_cadastro exige nível cliente: vínculo sem cadastro (nível nulo) não passa.
+-- Loja L3 de teste: caixa1 só vinculado; entregador1 é só cliente nela.
+insert into public.depositos (id, nome, slug, ativo) values ('00000000-0000-0000-0000-0000000000a3', 'Loja Tres', 'loja-tres', true);
+insert into public.usuario_depositos (user_id, deposito_id) values
+  ('00000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-0000000000a3'),
+  ('00000000-0000-0000-0000-0000000000b4', '00000000-0000-0000-0000-0000000000a3');
+insert into public.clientes (id, nome, cpf, telefone, deposito_id, portal_usuario_id) values
+  ('00000000-0000-0000-0000-0000000000e8', 'Entregador Um', '44444444444', '11981000008',
+   '00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000b4');
+select pg_temp.esperar(public.nivel_usuario(pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a3') is null,
+                       'funções: (fixture) caixa1 sem nível na L3');
+select pg_temp.esperar(public.nivel_usuario(pg_temp.pessoa('entregador1'), '00000000-0000-0000-0000-0000000000a3') = 'cliente',
+                       'funções: (fixture) entregador1 é só cliente na L3');
+select pg_temp.como('caixa1', 'L3');
+select pg_temp.esperar(pg_temp.tenta($q$select public.atualizar_meu_cadastro('{"nome":"Caixa Um","telefone":"11900000000"}'::jsonb)$q$) = '42501',
+                       'funções: atualizar_meu_cadastro recusa quem não tem nível cliente (42501)');
+select pg_temp.como('postgres');
+
+-- ---- Equipe usa as funções do caixa (controle positivo) ----
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.tenta($q$select public.registrar_pagamento_fiado('00000000-0000-0000-0000-0000000000e1', 5, 'dinheiro')$q$) = '00000',
+                       'funções: caixa1 registra pagamento de fiado');
+select pg_temp.esperar(pg_temp.tenta($q$select public.fechar_caixa('00000000-0000-0000-0000-0000000000f1', 0)$q$) = '00000',
+                       'funções: caixa1 fecha o caixa');
+select pg_temp.esperar(pg_temp.tenta($q$do $d$ begin
+    perform public.fechar_caixa('00000000-0000-0000-0000-0000000000f1', 0);
+    perform public.abrir_caixa(0);
+  end $d$$q$) = '00000', 'funções: caixa1 abre o caixa');
+select pg_temp.esperar(pg_temp.tenta($q$do $d$ declare v uuid; begin
+    insert into public.vendas (tipo, status, sessao_caixa_id, deposito_id)
+      values ('balcao', 'aberta', '00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1') returning id into v;
+    insert into public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
+      values (v, '00000000-0000-0000-0000-0000000000d1', 1, 10, '00000000-0000-0000-0000-0000000000a1');
+    perform public.finalizar_venda(v, 'dinheiro');
+  end $d$$q$) = '00000', 'funções: caixa1 finaliza venda');
+select pg_temp.esperar(pg_temp.tenta(format($q$do $d$ declare v uuid; begin
+    update public.pedidos_app set itens = '[{"produto_id":"00000000-0000-0000-0000-0000000000d1","quantidade":1,"preco":10}]' where id = %L;
+    insert into public.vendas (tipo, status, sessao_caixa_id, deposito_id)
+      values ('entrega', 'aberta', '00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1') returning id into v;
+    perform public.vincular_pedido_app(%L, v, '{}'::jsonb);
+  end $d$$q$, :'ped_l1', :'ped_l1')) = '00000', 'funções: caixa1 atende pedido do app (função invoker)');
+select pg_temp.esperar(pg_temp.tenta($q$select public.definir_entregas_habilitadas('00000000-0000-0000-0000-0000000000a1', false)$q$) = '00000',
+                       'funções: caixa1 liga/desliga entregas');
+select pg_temp.esperar(pg_temp.tenta($q$select public.venda_reabrir_direto('00000000-0000-0000-0000-000000000a12')$q$) = '00000',
+                       'funções: caixa1 reabre venda pelo Voltar');
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.tenta($q$select public.cancelar_venda('00000000-0000-0000-0000-000000000a12')$q$) = '00000',
+                       'funções: gerente1 cancela venda');
+select pg_temp.como('postgres');
+
+-- ---- Entregador: entregas em todas as lojas dele, mesmo com a loja ativa onde é cliente ----
+select pg_temp.como('entregador1', 'L2');
+select pg_temp.esperar(exists (select 1 from jsonb_array_elements(public.entregador_minhas_entregas(false)) x where x->>'id' = :'ent_l1'),
+                       'funções: entregador1 (ativa L2) lista a entrega da L1');
+select pg_temp.esperar(pg_temp.tenta(format('select public.entregador_responder_entrega(%L, true)', :'ent_l1')) = '00000',
+                       'funções: entregador1 (ativa L2) responde a entrega da L1');
+select pg_temp.como('entregador1', 'L3');
+select pg_temp.esperar((select count(*) from jsonb_array_elements(public.entregador_minhas_entregas(false)) x
+                         where x->>'id' in (:'ent_l1', :'ent_l2')) = 2,
+                       'funções: entregador1 (ativa L3, onde é cliente) lista as entregas da L1 e da L2');
+select pg_temp.esperar(pg_temp.tenta(format('select public.entregador_responder_entrega(%L, true)', :'ent_l1')) = '00000',
+                       'funções: entregador1 (ativa L3) responde a entrega da L1');
+select pg_temp.esperar(pg_temp.tenta(format('select public.entregador_responder_entrega(%L, true)', :'ent_l2')) = '00000',
+                       'funções: entregador1 (ativa L3) responde a entrega da L2');
+select pg_temp.esperar(public.entregador_da_entrega(:'ent_l1'), 'funções: entregador_da_entrega vale com a loja ativa onde é cliente');
+select pg_temp.esperar(pg_temp.tenta(format($q$do $d$ begin
+    perform public.entregador_alterar_status(%L, 'em_rota');
+    perform public.entregador_atualizar_gps(%L, -22.9, -43.2, 10);
+    perform public.entregador_alterar_status(%L, 'entregue');
+  end $d$$q$, :'ent_l1', :'ent_l1', :'ent_l1')) = '00000',
+                       'funções: entregador1 (ativa L3) inicia, manda GPS e conclui a entrega da L1');
+select pg_temp.esperar(pg_temp.tenta($q$select public.traccar_configurar('guia')$q$) = '00000',
+                       'funções: entregador1 (ativa L3) configura o rastreador');
+-- traccar_receber (só servidor) aceita o aparelho do entregador mesmo com a loja ativa onde é cliente.
+create function pg_temp.segredo_traccar() returns text language plpgsql as $$
+begin
+  return public.traccar_configurar('gerar')->>'identificador';
+exception when others then
+  return null;
+end $$;
+select coalesce(pg_temp.segredo_traccar(), '') as trc_segredo \gset
+select pg_temp.como('postgres');
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select pg_temp.esperar(coalesce(public.traccar_receber(encode(extensions.digest(:'trc_segredo', 'sha256'), 'hex'),
+                                                       _notification => repeat('x', 20)), false),
+                       'funções: traccar_receber aceita o entregador com a loja ativa onde é cliente');
+select set_config('request.jwt.claims', '', true);
+delete from public.entregador_traccar where user_id = pg_temp.pessoa('entregador1');
+delete from public.auditoria where entidade = 'entregador_traccar';
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.tenta(format('select public.entregador_responder_entrega(%L, true)', :'ent_l1')) = '42501',
+                       'funções: caixa1 não responde entrega como entregador (42501)');
+select pg_temp.esperar(pg_temp.tenta(format('select public.entregador_alterar_status(%L, %L)', :'ent_l1', 'em_rota')) = '42501',
+                       'funções: caixa1 não altera status como entregador (42501)');
+select pg_temp.como('clienteAmbas', 'L1');
+select pg_temp.esperar(pg_temp.tenta($q$select public.traccar_configurar('guia')$q$) = '42501',
+                       'funções: cliente não configura rastreador (42501)');
+-- Restaura: desfaz os vínculos e o cadastro da L3 e volta as lojas ativas.
+select pg_temp.como('postgres');
+delete from public.clientes where id = '00000000-0000-0000-0000-0000000000e8';
+delete from public.usuario_depositos where deposito_id = '00000000-0000-0000-0000-0000000000a3';
+update public.profiles set deposito_ativo_id = '00000000-0000-0000-0000-0000000000a1'
+ where id in (pg_temp.pessoa('caixa1'), pg_temp.pessoa('entregador1'), pg_temp.pessoa('clienteAmbas'));
+
+-- ---- handle_new_user ignora role e deposito_id dos metadados ----
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change,
+  email_change_token_current, reauthentication_token, phone_change, phone_change_token)
+values ('00000000-0000-0000-0000-0000000000d9', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+        'novo@teste.local', crypt('teste123', gen_salt('bf')), now(),
+        '{"provider":"email","providers":["email"]}'::jsonb,
+        '{"nome":"Novo","role":"admin","deposito_id":"00000000-0000-0000-0000-0000000000a1"}'::jsonb,
+        now(), now(), '', '', '', '', '', '', '', '');
+select pg_temp.esperar(exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-0000000000d9' and nome = 'Novo'),
+                       'funções: handle_new_user ainda cria o perfil');
+select pg_temp.esperar(public.nivel_usuario('00000000-0000-0000-0000-0000000000d9', '00000000-0000-0000-0000-0000000000a1') is null,
+                       'funções: metadados role/deposito_id não dão nível na L1');
+select pg_temp.esperar(not exists (select 1 from public.user_roles where user_id = '00000000-0000-0000-0000-0000000000d9'),
+                       'funções: handle_new_user não grava user_roles');
+select pg_temp.esperar(not exists (select 1 from public.usuario_depositos where user_id = '00000000-0000-0000-0000-0000000000d9'),
+                       'funções: handle_new_user não grava usuario_depositos');
+select pg_temp.esperar(public.deposito_ativo('00000000-0000-0000-0000-0000000000d9') is null,
+                       'funções: usuário novo não tem loja ativa só pelos metadados');
+delete from auth.users where id = '00000000-0000-0000-0000-0000000000d9';
+
+-- ---- Aviso de catálogo: mudança só de estoque não avisa, salvo quando cruza o zero ----
+-- (Zera a marca "já avisei nesta transação" da L1 antes de cada sonda.)
+update public.produtos set estoque_atual = 10 where id = '00000000-0000-0000-0000-0000000000d1';
+select set_config('catalogo_aviso.d' || replace('00000000-0000-0000-0000-0000000000a1', '-', ''), '', true);
+select count(*) as cat_n0 from realtime.messages
+ where inserted_at >= timezone('utc', now()) and topic = 'catalogo:00000000-0000-0000-0000-0000000000a1' \gset
+select pg_temp.como('caixa1', 'L1');
+update public.produtos set estoque_atual = 9 where id = '00000000-0000-0000-0000-0000000000d1';
+select pg_temp.como('postgres');
+select pg_temp.esperar((select count(*) from realtime.messages where inserted_at >= timezone('utc', now())
+                          and topic = 'catalogo:00000000-0000-0000-0000-0000000000a1') = :cat_n0,
+                       'funções: estoque 10 -> 9 não avisa o catálogo');
+update public.produtos set estoque_atual = 1 where id = '00000000-0000-0000-0000-0000000000d1';
+select set_config('catalogo_aviso.d' || replace('00000000-0000-0000-0000-0000000000a1', '-', ''), '', true);
+select count(*) as cat_n1 from realtime.messages
+ where inserted_at >= timezone('utc', now()) and topic = 'catalogo:00000000-0000-0000-0000-0000000000a1' \gset
+select pg_temp.como('caixa1', 'L1');
+update public.produtos set estoque_atual = 0 where id = '00000000-0000-0000-0000-0000000000d1';
+select pg_temp.como('postgres');
+select pg_temp.esperar((select count(*) from realtime.messages where inserted_at >= timezone('utc', now())
+                          and topic = 'catalogo:00000000-0000-0000-0000-0000000000a1') = :cat_n1 + 1,
+                       'funções: estoque 1 -> 0 avisa o catálogo uma vez');
+select set_config('catalogo_aviso.d' || replace('00000000-0000-0000-0000-0000000000a1', '-', ''), '', true);
+update public.produtos set estoque_atual = 0, preco_venda = preco_venda + 1 where id = '00000000-0000-0000-0000-0000000000d1';
+select pg_temp.esperar((select count(*) from realtime.messages where inserted_at >= timezone('utc', now())
+                          and topic = 'catalogo:00000000-0000-0000-0000-0000000000a1') = :cat_n1 + 2,
+                       'funções: mudança de preço continua avisando');
+update public.produtos set estoque_atual = 100, preco_venda = preco_venda - 1 where id = '00000000-0000-0000-0000-0000000000d1';
+
+-- ---- pg_cron: o job dos avisos roda como o dono (postgres), que segue executando a função ----
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
+values (pg_temp.pessoa('entregador1'), 'https://push.teste/entregador1', 'p', 'a');
+select pg_temp.como('caixa1', 'L1');
+update public.entregas set entregador_id = entregador_id where venda_id = '00000000-0000-0000-0000-000000000a11';
+select pg_temp.como('postgres');
+select pg_temp.esperar(exists (select 1 from cron.job where jobname = 'entrega-avisos-aceite' and username = 'postgres'
+                                  and command like '%entrega_avisos_tick()%'),
+                       'funções: (fixture) gravar entrega pendente agenda o job dos avisos como postgres');
+select pg_temp.esperar(coalesce((select bool_and(has_function_privilege(j.username, 'public.entrega_avisos_tick()', 'EXECUTE'))
+                                   from cron.job j where j.command like '%entrega_avisos_tick%'), false),
+                       'funções: o dono do job dos avisos executa entrega_avisos_tick');
+select cron.unschedule(jobid) from cron.job where jobname = 'entrega-avisos-aceite';
+delete from public.entrega_avisos_pendentes;
+delete from public.push_subscriptions where user_id = pg_temp.pessoa('entregador1');
 select pg_temp.como('postgres');
 
 -- ===================== FIM =====================

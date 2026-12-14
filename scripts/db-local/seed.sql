@@ -1,9 +1,9 @@
 -- Seed do banco local: duas lojas, onze pessoas e dados mínimos por loja.
 -- Aplicado por scripts/db-local/reset.sh depois das migrações. Senha de todos: teste123.
 --
--- O gatilho on_auth_user_created (handle_new_user) cria profile, user_roles e
--- usuario_depositos a partir do raw_user_meta_data (cpf, nome, role, deposito_id).
--- Aproveitamos isso e depois complementamos com o que cada persona precisa.
+-- O gatilho on_auth_user_created (handle_new_user) cria o profile a partir do
+-- raw_user_meta_data (cpf, nome). Desde 0052 ele ignora role e deposito_id: o seed grava
+-- loja principal, user_roles e usuario_depositos logo depois, e complementa cada persona.
 -- user_roles fica como o sistema antigo gravaria (Diretor/Gerente -> admin/manager,
 -- clientes -> cliente, demais -> staff), para a matriz mostrar a mudança.
 \set ON_ERROR_STOP on
@@ -50,11 +50,23 @@ select id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticat
        now(), now(), '', '', '', '', '', '', '', ''
 from _pessoas;
 
+-- Desde 0052 o handle_new_user só cria o perfil (ignora role e deposito_id dos metadados);
+-- o servidor grava os vínculos. O seed grava o que o sistema antigo gravaria: loja principal
+-- no perfil, vínculo com ela e o papel antigo em user_roles.
+update public.profiles p set deposito_id = x.loja, deposito_ativo_id = x.loja
+from _pessoas x where x.id = p.id;
+insert into public.user_roles (user_id, role)
+select id, papel::public.app_role from _pessoas
+on conflict do nothing;
+insert into public.usuario_depositos (user_id, deposito_id)
+select id, loja from _pessoas
+on conflict do nothing;
+
 -- O Master vive em super_admins (a migração só enxerga quem já existia antes dela).
 insert into public.super_admins (user_id) values ('00000000-0000-0000-0000-0000000000b0')
 on conflict do nothing;
 
--- Lojas extras de cada pessoa (a loja principal já foi vinculada pelo gatilho).
+-- Lojas extras de cada pessoa (a loja principal já foi vinculada acima).
 insert into public.usuario_depositos (user_id, deposito_id) values
   ('00000000-0000-0000-0000-0000000000b0','00000000-0000-0000-0000-0000000000a2'),
   ('00000000-0000-0000-0000-0000000000b4','00000000-0000-0000-0000-0000000000a2'),
