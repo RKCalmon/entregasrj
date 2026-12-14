@@ -1,0 +1,104 @@
+# Bloco 1 — roteiro de uso real no banco local (2026-12-14)
+
+O app rodou em `http://localhost:8080` (`bun run dev`) contra o Supabase local
+(`scripts/db-local`, API em `127.0.0.1:54321`), pelo `.env.local`, que o git ignora.
+Todas as pessoas entraram com a senha do seed.
+
+## Como entrar no app local
+
+| Pessoa | Entra com |
+|---|---|
+| master | CPF 12553244738 |
+| admin1 | celular 11990000001 |
+| gerente1 | celular 11990000008 |
+| caixa1 | celular 11990000003 |
+| entregador1 (L1 e L2) | celular 11990000004 |
+| caixa2 | celular 11990000005 |
+| clienteA / clienteB / clienteAmbas | celular 11981000001 / 11981000002 / 11981000003 |
+
+Um número de 11 dígitos que passa no dígito verificador do CPF é tratado pelo login como CPF.
+Por isso nenhum celular do seed pode ser um CPF válido. Foi esse o motivo de gerente1 ter
+ficado com o 11990000008: o 11990000002 é um CPF válido.
+
+## Dados de teste criados só no banco local (somem no `reset.sh`)
+
+O seed não traz catálogo visível nem configuração de taxa e de WhatsApp. Para percorrer o
+roteiro, estes dados foram criados no banco local e somem no `reset.sh`:
+
+- **Catálogo:**
+  - cada produto ligado à tag "BEBIDAS SEM GELO";
+  - `mostrar_app` e `mostrar_cardapio` ligados;
+  - uma categoria "Bebidas" por loja.
+- **Loja L3 (`loja-tres`):** onde entregador1 só tem cadastro de cliente.
+- **Configuração da L1, feita como admin1 pelas telas:**
+  - WhatsApp 21999990000;
+  - endereço na Av. Atlântica;
+  - faixas de 5 km / R$ 5, 15 km / R$ 9 e 40 km / R$ 15. A faixa 1 foi mudada depois para R$ 6 e R$ 7,50, no teste da taxa.
+- **Senha de caixa1:** gerente1 a resetou durante o teste. Depois ela foi recolocada como a senha do seed direto no banco.
+
+## Roteiro
+
+| # | Item | Pessoa | Resultado | Evidência |
+|---|---|---|---|---|
+| 1 | Entrar pelo celular | caixa1 | ok | Entrou em `/` com a Loja Um. Antes da correção do seed, nenhuma pessoa da equipe conseguia entrar (ver Falhas). |
+| 2 | Abrir caixa | caixa1 | ok | Fechou a sessão do seed e abriu outra com R$ 100,00. No banco: sessão `aberta` com `aberto_por` = caixa1. |
+| 3 | Venda no balcão com 2 itens | caixa1 | ok | Venda #3 com Produto L1 × 2, total R$ 20,00. O seed tem um só produto por loja, então os 2 itens são 2 unidades do mesmo produto. |
+| 4 | Comanda com 10% | caixa1 | ok | Comanda Mesa 5, venda #4, R$ 11,00 (R$ 10 + 10%). |
+| 5 | Venda no fiado para clienteA | caixa1 | ok | Venda #5, R$ 10,00 no fiado. Aparece no extrato do clienteA (item 21). |
+| 6 | Sangria | caixa1 | ok | Sangria de R$ 5,00 registrada. |
+| 7 | Fechar caixa | caixa1 | ok | Na primeira tentativa, o fechamento foi barrado porque havia entregas abertas, e essa regra está certa. Depois das entregas, fechou com o resumo: Dinheiro R$ 41,00, Fiado R$ 30,00, Serviço R$ 1,00, total R$ 71,00. Gerou o relatório "Fechamento de Caixa — Nº 1 do dia". |
+| 8 | Clientes sem "criar acesso" nem controles de edição | caixa1 | ok | Só aparecem "Novo cliente" e "Boas Vindas". Não há editar, criar acesso nem botão de salvar mensagem. |
+| 9 | Sair pela barra lateral da equipe | caixa1 | ok | Volta a `/auth`. |
+| 10 | Criar entrega com entregador1 | gerente1 | ok | Entrega #6 "Destino Gerente", Rua C, 3, com Entregador Um. |
+| 11 | Resetar a senha de caixa1 | gerente1 | ok | A tela mostrou uma senha temporária. |
+| 12 | Tentar resetar a senha de caixa2 (outra loja) | gerente1 | ok (negado) | Pelo CPF e pelo celular, a função do servidor responde "Usuário não encontrado neste estabelecimento." |
+| 13 | Nível de cargo: sem "Admin" para gerente1 | gerente1 | ok | O select de nível mostra só Gerente, Equipe e Entregador. |
+| 14 | Mudar o nível de um cargo | gerente1 | ok | Atendente L1 foi de Equipe para Gerente (conferido no banco) e voltou para Equipe. |
+| 15 | Nível de cargo: "Admin" para admin1 | admin1 | ok | O select mostra Admin. |
+| 16 | Aceitar, iniciar e entregar na L1 e na L2 | entregador1 | ok | Pelo aviso aceitou a #1 da L1, a #1 da L2, a #6 e a #7, iniciou e entregou todas. No banco: `entregue` / `aceito`. Antes da correção, o aviso mostrava o endereço errado (ver Falhas). Depois dela, a entrega #8 mostrou "pedido #8 · Rua Popup, 123". A #8 foi recusada com "NÃO", e o banco ficou com `recusado` e sem entregador. |
+| 17 | Com a L3 (só cliente) ativa, ainda vê "Minhas entregas" | entregador1 | ok | O portal e o menu mostram "Minhas entregas". `/portal/entregas` lista a #6, e ele a entregou com a L3 ativa. |
+| 18 | Sair pelo portal | entregador1, clienteA, clienteAmbas | ok | Menu → Sair leva a `/auth` e as chaves `sb-` do localStorage somem. |
+| 19 | Visitante identifica pelo celular | visitante (celular de clienteB) | ok | A resposta traz só `nome: "Cliente"` (primeiro nome) e `resumo: "Rua B · Centro"`. |
+| 20 | Visitante envia o pedido; taxa mostrada = taxa gravada | visitante | ok | <ul><li>A Rua Barata Ribeiro 200 mostrou R$ 5,00 e gravou R$ 5,00 (total R$ 15,00).</li><li>Com a faixa 1 mudada para R$ 6 com a tela aberta, o realtime atualizou a tela, que gravou R$ 6,00.</li><li>Forçando a diferença (realtime desligado e faixa em R$ 7,50), o servidor recusou com "A taxa de entrega para este endereço é R$ 7,50. Confira o total e envie de novo." No reenvio gravou R$ 7,50 (total R$ 17,50).</li><li>A geocodificação usou o Nominatim, que respondeu no navegador e no servidor. A taxa padrão não foi usada.</li><li>O endereço salvo "Rua B, Cidade/SP" foi recusado com "fora da área de entrega", igual à tela.</li></ul> |
+| 21 | Fazer pedido logado | clienteA | ok | Pedido com Rua Barata Ribeiro 500, PIX. A tela mostrou taxa R$ 7,50 e total R$ 17,50, e o `pedidos_app` gravou 7.5 / 17.50. A equipe atendeu o pedido como a venda #7 e a taxa foi mantida. |
+| 22 | Histórico com o nome do entregador | clienteA | ok | `/portal/pedidos` lista os pedidos do app e as vendas #7, #5 e #1. Com a #7 em rota, aparece "Seu pedido #7 saiu para a entrega e será entregue por Entregador." `cliente_historico` devolve `entregador_primeiro_nome: "Entregador"`. |
+| 23 | Ver o fiado | clienteA | ok | `/portal/conta` mostra saldo R$ 20,00: fiado do seed R$ 10 + venda #5 R$ 10. |
+| 24 | "Fale conosco" mostra o WhatsApp da loja | clienteA | ok | O link aponta para `https://wa.me/5521999990000?...`. Antes de configurar, aparecia "WhatsApp não configurado". |
+| 25 | Abrir `/pedidos/loja-dois` com a L1 ativa e pedir | clienteAmbas | ok | Antes: `profiles.deposito_ativo_id` = loja-um. O pedido "Produto L2", R$ 10,00 foi gravado em `pedidos_app` da loja-dois. Depois: a loja ativa passou a ser loja-dois. O caixa da L2 recebeu o aviso "Novo pedido pelo App". |
+| 26 | Trocar para a L2 e abrir o caixa | master | ok | Entrou pelo CPF e escolheu Loja Dois. Fechou a sessão do seed (Fiado R$ 20,00) e abriu outra com R$ 50,00. No banco: sessão da loja-dois `aberta` com `aberto_por` = master. |
+| 27 | Cardápio `/loja-um` sem login | público | ok | A página carrega "Loja Um — Cardápio" com a categoria Bebidas e o Produto L1. O preço aparece como R$ 0,00 porque o cardápio usa o preço de loja e o seed não define `preco_loja`. É um dado do seed, não falha. |
+| 28 | `/rastrear/<token>` sem login | público | ok | Com a entrega #7 em rota e a sessão encerrada, a página "Acompanhe sua entrega — Pedido #7" carrega com o endereço. Aparece "Entrega não rastreavel" porque não houve posição de GPS no navegador do teste. Depois da entrega, o rastreio ficou `ativo = false`. |
+
+## Falhas encontradas e corrigidas
+
+1. **A equipe não conseguia entrar no app local.** O erro era do seed:
+   - os celulares levavam letras do id;
+   - o e-mail do master não seguia o padrão `<cpf>@gestao.local`;
+   - o celular de gerente1 era um CPF válido.
+
+   - Teste: `reset.sh` seguido de `test.sh tests/acessos.sql`, e login real de cada pessoa.
+   - Correção: `scripts/db-local/seed.sql`.
+   - Commit: `6f8083d Seed local: equipe entra pelo celular e o master pelo CPF`.
+2. **O aviso de nova entrega mostrava o número do pedido no lugar do número do endereço.**
+   - O que acontecia: com a entrega #6 na Rua C, 3, o aviso dizia "Rua C, 6". A causa é que `listarAceitesPendentesEntregador` sobrescrevia `numero`.
+   - Teste: `tests/tracking.test.ts`, bloco "aviso de nova entrega ao entregador". Ele falhou antes da correção e passou depois.
+   - Correção: a função `aceitePendenteEntregador` em `src/lib/tracking.shared.ts` passou a devolver `pedidoNumero` à parte, e `EntregadorNotifier` usa esse campo.
+   - Commit: `aa08cca Aviso ao entregador: número do pedido sem trocar o número do endereço`.
+
+## Pendente — decisão do Ryan
+
+- **Rastreamento aponta para o site publicado.** O link "Acompanhe sua entrega" sempre leva a `https://entregasrj.lovable.app/rastrear/...`, porque `TRACKING_ORIGIN` está fixo, mesmo rodando no localhost. Além disso, um `/rastrear/<token>` já encerrado e sem `de` redireciona para `https://entregas.net.br/portal/pedidos`, porque `APP_ORIGIN` também está fixo. No teste local o link não foi seguido. Decidir se a origem do rastreio deve vir da própria página ou do ambiente.
+- **caixa1 (equipe) vê "Minhas entregas" na barra lateral**, e o card "Equipe" do painel leva a `/equipe`. Decidir se a equipe deve ver esses itens.
+
+## Observações (sem mudança)
+
+- **Aviso de taxa mudada:** sai como toast, não como diálogo de confirmação. O cliente precisa conferir o total e reenviar.
+- **Push no local:**
+  - a chave VAPID fica vazia, então o push falha e aparece "não foi possível enviar o aviso ao entregador". É o esperado.
+  - sem chave do Google Maps, o destino não é localizado no mapa e aparece "Não foi possível localizar o destino no mapa". Também é o esperado.
+- **Carga de rede:** `/portal/pedido` faz uma rajada de GETs repetidos a `listarPortalPedidoDados`.
+- **Traccar:** o diálogo reaparece várias vezes no portal do entregador.
+- **Seed:** ainda tem tags órfãs do antigo "deposito-10".
+- **Testes SQL que já falhavam antes da Task 10:**
+  - `tests/cargos-defaults.sql` termina com "division by zero";
+  - `tests/entrega-avisos.sql` termina com "No finalized delivery and subscribed courier available to verify reminders".
