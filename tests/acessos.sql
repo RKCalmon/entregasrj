@@ -1807,6 +1807,76 @@ select pg_temp.esperar(pg_temp.tenta($q$insert into public.clientes (nome, telef
                        'I3: equipe ainda recebe 23505 ao repetir um telefone na loja');
 select pg_temp.como('postgres');
 
+-- ===== SEÇÃO: revisão final (I4): imagens por nível e pela pasta da loja =====
+-- Buckets empresa e produtos: gravar e apagar só a equipe da loja ativa, dentro da pasta
+-- <deposito_id>/; a subpasta logo/ (logo da loja, em Configurações) só gerente ou admin.
+-- Entregador e cliente não gravam. Objetos antigos fora de uma pasta de loja ficam só leitura.
+-- A leitura não muda (empresa: só o dono do objeto, para gerar o link assinado). Como apagar
+-- e sobrescrever também exigem enxergar o objeto, cada objeto abaixo é do próprio autor do
+-- teste: a recusa vem da regra de gravação, não da leitura.
+insert into storage.buckets (id, name, public) values ('empresa', 'empresa', false), ('produtos', 'produtos', false)
+  on conflict (id) do nothing;
+insert into storage.objects (bucket_id, name, owner_id) values
+  ('empresa', '00000000-0000-0000-0000-0000000000a1/produtos/x.jpg', '00000000-0000-0000-0000-0000000000b1'),
+  ('empresa', '00000000-0000-0000-0000-0000000000a2/produtos/y.jpg', '00000000-0000-0000-0000-0000000000b1'),
+  ('empresa', 'logo-1.png', '00000000-0000-0000-0000-0000000000b1'),
+  ('empresa', '00000000-0000-0000-0000-0000000000a1/logo/l.png', '00000000-0000-0000-0000-0000000000b3'),
+  ('empresa', '00000000-0000-0000-0000-0000000000a1/produtos/c.jpg', '00000000-0000-0000-0000-0000000000b3'),
+  ('empresa', '00000000-0000-0000-0000-0000000000a1/produtos/e.jpg', '00000000-0000-0000-0000-0000000000b4'),
+  ('empresa', '00000000-0000-0000-0000-0000000000a1/produtos/k.jpg', '00000000-0000-0000-0000-0000000000c1'),
+  ('empresa', '00000000-0000-0000-0000-0000000000a2/produtos/z.jpg', '00000000-0000-0000-0000-0000000000b5'),
+  ('empresa', '00000000-0000-0000-0000-0000000000a1/produtos/w.jpg', '00000000-0000-0000-0000-0000000000b5');
+select set_config('storage.allow_delete_query', 'true', true);  -- o gatilho do storage só aceita DELETE assim
+
+create function pg_temp.sobe(bucket text, nome text) returns int language sql as $$
+  select pg_temp.afeta(format('insert into storage.objects (bucket_id, name) values (%L, %L)', bucket, nome))
+$$;
+create function pg_temp.apaga(nome text) returns int language sql as $$
+  select pg_temp.afeta(format('delete from storage.objects where bucket_id = %L and name = %L', 'empresa', nome))
+$$;
+create function pg_temp.sobrescreve(nome text) returns int language sql as $$
+  select pg_temp.afeta(format('update storage.objects set metadata = %L::jsonb where bucket_id = %L and name = %L', '{}', 'empresa', nome))
+$$;
+
+select pg_temp.como('admin1', 'L1');
+select pg_temp.esperar(pg_temp.sobe(b, '00000000-0000-0000-0000-0000000000a1/produtos/n.jpg') = 1, 'I4: admin1 envia imagem na pasta da L1 (' || b || ')'),
+       pg_temp.esperar(pg_temp.sobe(b, '00000000-0000-0000-0000-0000000000a2/produtos/n.jpg') = -1, 'I4: admin1 não envia na pasta da L2 (' || b || ')'),
+       pg_temp.esperar(pg_temp.sobe(b, 'logo-123.png') = -1, 'I4: admin1 não envia fora de uma pasta de loja (' || b || ')')
+  from unnest(array['empresa', 'produtos']) b;
+select pg_temp.esperar(pg_temp.sobe('empresa', '00000000-0000-0000-0000-0000000000a1/logo/n.png') = 1, 'I4: admin1 envia a logo da L1');
+select pg_temp.esperar(pg_temp.apaga('00000000-0000-0000-0000-0000000000a1/produtos/x.jpg') = 1, 'I4: admin1 apaga imagem da L1');
+select pg_temp.esperar(pg_temp.apaga('00000000-0000-0000-0000-0000000000a2/produtos/y.jpg') = 0, 'I4: admin1 não apaga imagem da L2');
+select pg_temp.esperar(pg_temp.sobrescreve('00000000-0000-0000-0000-0000000000a2/produtos/y.jpg') = 0, 'I4: admin1 não sobrescreve imagem da L2');
+select pg_temp.esperar(pg_temp.apaga('logo-1.png') = 0 and pg_temp.sobrescreve('logo-1.png') = 0,
+                       'I4: objeto antigo sem pasta de loja fica só leitura');
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.sobe('empresa', '00000000-0000-0000-0000-0000000000a1/logo/n.png') = 1, 'I4: gerente1 envia a logo da L1');
+select pg_temp.esperar(pg_temp.sobe('empresa', '00000000-0000-0000-0000-0000000000a1/categorias/n.png') = 1, 'I4: gerente1 envia imagem de categoria da L1');
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.sobe('empresa', '00000000-0000-0000-0000-0000000000a1/produtos/n.jpg') = 1, 'I4: caixa1 (equipe) envia imagem de produto da L1');
+select pg_temp.esperar(pg_temp.sobe('empresa', '00000000-0000-0000-0000-0000000000a1/categorias/n.png') = 1, 'I4: caixa1 (equipe) envia imagem de categoria da L1');
+select pg_temp.esperar(pg_temp.sobe('empresa', '00000000-0000-0000-0000-0000000000a1/logo/n.png') = -1, 'I4: caixa1 (equipe) não envia a logo');
+select pg_temp.esperar(pg_temp.apaga('00000000-0000-0000-0000-0000000000a1/logo/l.png') = 0, 'I4: caixa1 (equipe) não apaga a logo');
+select pg_temp.esperar(pg_temp.sobrescreve('00000000-0000-0000-0000-0000000000a1/logo/l.png') = 0, 'I4: caixa1 (equipe) não sobrescreve a logo');
+select pg_temp.esperar(pg_temp.sobrescreve('00000000-0000-0000-0000-0000000000a1/produtos/c.jpg') = 1, 'I4: caixa1 (equipe) sobrescreve imagem de produto da L1');
+select pg_temp.esperar(pg_temp.apaga('00000000-0000-0000-0000-0000000000a1/produtos/c.jpg') = 1, 'I4: caixa1 (equipe) apaga imagem de produto da L1');
+select pg_temp.como('caixa2', 'L2');
+select pg_temp.esperar(pg_temp.apaga('00000000-0000-0000-0000-0000000000a2/produtos/z.jpg') = 1, 'I4: caixa2 apaga imagem da própria loja (L2)');
+select pg_temp.esperar(pg_temp.apaga('00000000-0000-0000-0000-0000000000a1/produtos/w.jpg') = 0, 'I4: caixa2 não apaga imagem da L1');
+select pg_temp.como('entregador1', 'L1');
+select pg_temp.esperar(pg_temp.sobe(b, '00000000-0000-0000-0000-0000000000a1/produtos/n.jpg') = -1, 'I4: entregador não envia imagem (' || b || ')')
+  from unnest(array['empresa', 'produtos']) b;
+select pg_temp.esperar(pg_temp.apaga('00000000-0000-0000-0000-0000000000a1/produtos/e.jpg') = 0, 'I4: entregador não apaga imagem');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.sobe(b, '00000000-0000-0000-0000-0000000000a1/produtos/n.jpg') = -1, 'I4: cliente não envia imagem (' || b || ')')
+  from unnest(array['empresa', 'produtos']) b;
+select pg_temp.esperar(pg_temp.apaga('00000000-0000-0000-0000-0000000000a1/produtos/k.jpg') = 0, 'I4: cliente não apaga imagem');
+select pg_temp.como('anon');
+select pg_temp.esperar(pg_temp.sobe('empresa', '00000000-0000-0000-0000-0000000000a1/produtos/n.jpg') = -1, 'I4: anon não envia imagem');
+select pg_temp.como('postgres');
+delete from storage.objects where bucket_id in ('empresa', 'produtos');
+select set_config('storage.allow_delete_query', '', true);
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');

@@ -12,6 +12,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Plus, Pencil, Trash2, ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { caminhoDaImagemDaLoja } from "@/lib/imagens-loja";
 
 export const Route = createFileRoute("/_authenticated/categorias")({
   head: () => ({ meta: [{ title: "Categorias — Entregas.net.br" }] }),
@@ -23,6 +25,7 @@ interface Subcategoria { id: string; categoria_id: string; nome: string; }
 
 function CategoriasPage() {
   const qc = useQueryClient();
+  const { depositoId } = useDepositoAtual();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [nome, setNome] = useState("");
@@ -35,9 +38,10 @@ function CategoriasPage() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    let path: string;
+    try { path = caminhoDaImagemDaLoja(depositoId, "categorias", file.name); }
+    catch (err) { return toast.error((err as Error).message); }
     setEnviando(true);
-    const ext = file.name.split(".").pop() || "jpg";
-    const path = `categorias/${Date.now()}.${ext}`;
     const { error } = await supabase.storage.from("empresa").upload(path, file, { upsert: true });
     if (error) { setEnviando(false); return toast.error("Falha ao enviar a imagem: " + error.message); }
     const { data } = await supabase.storage.from("empresa").createSignedUrl(path, 60 * 60 * 24 * 365 * 10);

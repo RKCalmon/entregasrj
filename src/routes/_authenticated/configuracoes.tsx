@@ -25,6 +25,7 @@ import { Label } from "@/components/ui/label";
 import { EnderecoFields, type EnderecoData, emptyEndereco } from "@/components/EnderecoFields";
 import { formatCNPJ, formatPhone, isValidCNPJ, onlyDigits } from "@/lib/validators";
 import { toast } from "sonner";
+import { caminhoDaImagemDaLoja } from "@/lib/imagens-loja";
 import { Textarea } from "@/components/ui/textarea";
 import { Upload, ShieldAlert, Megaphone, CalendarIcon, Lock, Pencil, Trash2 } from "lucide-react";
 import { DivulgacaoDialog } from "@/components/DivulgacaoDialog";
@@ -136,9 +137,10 @@ function ConfiguracoesPage() {
   async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    let path: string;
+    try { path = caminhoDaImagemDaLoja(depositoId, "logo", file.name); }
+    catch (err) { return toast.error((err as Error).message); }
     setUploading(true);
-    const ext = file.name.split(".").pop() || "png";
-    const path = `logo-${Date.now()}.${ext}`;
     const { error } = await supabase.storage.from("empresa").upload(path, file, { upsert: true });
     if (error) { setUploading(false); return toast.error("Falha no upload: " + error.message); }
     const { data } = await supabase.storage.from("empresa").createSignedUrl(path, 60 * 60 * 24 * 365 * 5);
