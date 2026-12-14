@@ -351,6 +351,13 @@
       "when": 1797190000000,
       "tag": "0049_niveis_acesso",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797190100000,
+      "tag": "0050_perfil_protegido",
+      "breakpoints": true
     }
   ]
 }

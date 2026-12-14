@@ -499,6 +499,52 @@ select pg_temp.esperar(not exists (select 1 from public.depositos where id = '00
   'estado compartilhado restaurado ao fim da seção níveis');
 select pg_temp.como('postgres');
 
+-- ===================== SEÇÃO: perfil =====================
+-- Só leitura/rollback: todas as sondas usam afeta() (efeito sempre desfeito).
+select pg_temp.como('clienteA');
+select pg_temp.esperar(pg_temp.afeta($q$update public.profiles set cpf = '12553244738' where id = auth.uid()$q$) = -1,
+  'perfil: clienteA não troca o próprio CPF');
+select pg_temp.esperar(pg_temp.afeta($q$update public.profiles set email = 'x@x.com' where id = auth.uid()$q$) = -1,
+  'perfil: clienteA não troca o próprio e-mail');
+select pg_temp.esperar(pg_temp.afeta($q$update public.profiles set must_change_password = true where id = auth.uid()$q$) = -1,
+  'perfil: clienteA não mexe em must_change_password');
+select pg_temp.esperar(pg_temp.afeta($q$update public.profiles set deposito_ativo_id = '00000000-0000-0000-0000-0000000000a1' where id = auth.uid()$q$) = 1,
+  'perfil: clienteA troca a própria loja ativa');
+select pg_temp.esperar(pg_temp.afeta($q$update public.profiles set nome = 'x' where id = auth.uid()$q$) = 1,
+  'perfil: clienteA troca o próprio nome');
+select pg_temp.esperar(pg_temp.afeta(format($q$update public.profiles set nome = 'x' where id = %L$q$, pg_temp.pessoa('clienteB'))) = 0,
+  'perfil: clienteA não altera o perfil de clienteB (0 linhas)');
+select pg_temp.como('gerente1');
+select pg_temp.esperar(pg_temp.afeta(format($q$update public.profiles set nome = 'x' where id = %L$q$, pg_temp.pessoa('caixa1'))) = 0,
+  'perfil: gerente1 não altera o perfil de caixa1 (0 linhas)');
+-- Gatilho isolado (defesa em profundidade): como dono (sem RLS nem grants) mas com
+-- claim de usuário logado, a troca de CPF/e-mail/flag ainda é negada.
+select pg_temp.como('postgres');
+select set_config('request.jwt.claims',
+  json_build_object('sub', pg_temp.pessoa('clienteA'), 'role', 'authenticated')::text, true);
+select pg_temp.esperar(pg_temp.afeta($q$update public.profiles set cpf = '12553244738' where id = auth.uid()$q$) = -1,
+  'perfil: gatilho nega troca de CPF para authenticated mesmo sem grants');
+select pg_temp.esperar(pg_temp.afeta($q$update public.profiles set email = 'x@x.com' where id = auth.uid()$q$) = -1,
+  'perfil: gatilho nega troca de e-mail para authenticated');
+select pg_temp.esperar(pg_temp.afeta($q$update public.profiles set must_change_password = true where id = auth.uid()$q$) = -1,
+  'perfil: gatilho nega must_change_password para authenticated');
+select pg_temp.esperar(pg_temp.afeta($q$update public.profiles set nome = 'x' where id = auth.uid()$q$) = 1,
+  'perfil: gatilho deixa trocar nome');
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+select pg_temp.esperar(pg_temp.afeta($q$update public.profiles set cpf = '12553244738' where id = '00000000-0000-0000-0000-0000000000c1'$q$) = -1,
+  'perfil: gatilho nega troca de CPF para anon');
+-- service_role e ausência de claim (migrações, seed, superusuário) passam.
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select pg_temp.esperar(pg_temp.afeta($q$update public.profiles set cpf = cpf, must_change_password = not must_change_password where id = '00000000-0000-0000-0000-0000000000c1'$q$) = 1,
+  'perfil: service_role altera campos protegidos');
+select set_config('request.jwt.claims', '', true);
+select pg_temp.esperar(pg_temp.afeta($q$update public.profiles set email = email || '' where id = '00000000-0000-0000-0000-0000000000c1'$q$) = 1,
+  'perfil: sem claim (migração/seed) altera campos protegidos');
+-- Só a política própria de UPDATE sobrevive.
+select pg_temp.esperar((select count(*) from pg_policies where schemaname='public' and tablename='profiles' and cmd in ('UPDATE','ALL')) = 1,
+  'perfil: uma única política de UPDATE em profiles');
+select pg_temp.como('postgres');
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');
