@@ -491,6 +491,13 @@
       "when": 1797192900000,
       "tag": "0069_pedido_app_escolhas",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797193100000,
+      "tag": "0071_comanda_cozinha",
+      "breakpoints": true
     }
   ]
 }

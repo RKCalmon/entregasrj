@@ -13,6 +13,8 @@ import { partesParaRpc, type ParteDePagamento } from "./venda-totais.shared";
 type FnVendaAberta = "venda_criar" | "venda_item_adicionar" | "venda_item_quantidade" | "venda_item_remover"
   // Observação do item (0068).
   | "venda_item_observacao"
+  // Comanda da cozinha (0071).
+  | "venda_itens_cozinha_marcar"
   | "venda_atualizar" | "venda_descartar_rascunho" | "venda_conferir_finalizacao" | "finalizar_venda"
   // cancelar_venda mudou de assinatura na 0062 (motivo e código do gerente).
   | "cancelar_venda"
@@ -54,6 +56,14 @@ export function adicionarItem(vendaId: string, produtoId: string, modo: ModoPrec
 /** Muda a observação de um item de venda aberta (0068). Vazia tira a observação. */
 export async function mudarObservacao(itemId: string, observacao: string | null): Promise<void> {
   await chamar<null>("venda_item_observacao", { _item: itemId, _observacao: observacao?.trim() || null });
+}
+
+/**
+ * Marca as linhas como enviadas à cozinha (0071): cozinha_qtd = quantidade. Venda aberta ou
+ * finalizada da loja ativa; uma linha de outra venda é ignorada.
+ */
+export async function marcarCozinha(vendaId: string, itens: string[]): Promise<void> {
+  await chamar<null>("venda_itens_cozinha_marcar", { _venda: vendaId, _itens: itens });
 }
 
 export async function mudarQuantidade(itemId: string, quantidade: number): Promise<void> {

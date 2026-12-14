@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { MessageSquare, Trash2, Receipt, X } from "lucide-react";
+import { ChefHat, MessageSquare, Trash2, Receipt, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -34,6 +34,7 @@ import { linhasDasEscolhas } from "@/lib/opcoes.shared";
 import { EscolhasSheet, OBSERVACAO_MAX, retratoDaPrevia } from "@/components/EscolhasSheet";
 import { calcularTaxaEntregaVenda } from "@/lib/taxa-venda.functions";
 import { MSG_FORA_DA_AREA } from "@/lib/taxa-mudou.shared";
+import { comandaCozinhaLigada, imprimirComandaCozinha, itensParaCozinha } from "@/lib/comanda-cozinha";
 
 interface Props {
   vendaId: string | null;
@@ -115,6 +116,14 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const [obsItem, setObsItem] = useState<{ id: string; texto: string } | null>(null);
   const [salvandoObs, setSalvandoObs] = useState(false);
   const nfceOn = !!(empresaCfg as any)?.nfce_habilitado;
+  // Comanda da cozinha (Bloco 3): só na loja com empresa_config.comanda_cozinha.
+  const { data: comandaLigada = false } = useQuery({
+    queryKey: ["comanda_cozinha", depositoId],
+    enabled: !!depositoId && open,
+    queryFn: () => comandaCozinhaLigada(depositoId!),
+    staleTime: 60_000,
+  });
+  const [imprimindoCozinha, setImprimindoCozinha] = useState(false);
 
   const { data: venda } = useQuery({
     queryKey: ["venda", currentVendaId],
@@ -122,7 +131,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     queryFn: async () => {
       const { data } = await supabase
         .from("vendas")
-        .select("*, cliente:clientes(nome), entrega:entregas(id), itens:venda_itens(*, produto:produtos(descricao, codigo, estoque_atual))")
+        .select("*, cliente:clientes(nome), entrega:entregas(id), itens:venda_itens(*, produto:produtos(descricao, codigo, estoque_atual, categoria:categorias(imprime_cozinha)))")
         .eq("id", currentVendaId!)
         .maybeSingle();
       return data;
@@ -249,6 +258,14 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const vendaStatus = (venda as any)?.status ?? (open && (draft || createdVendaId) ? "aberta" : undefined);
   const vendaTipo = ((venda as any)?.tipo ?? draft?.tipo ?? "balcao") as "balcao" | "mesa" | "entrega";
   const canEdit = vendaStatus === "aberta";
+  // Linhas da cozinha que ainda faltam enviar (quantidade − cozinha_qtd > 0); as provisórias não contam.
+  const pendentesCozinha = itensParaCozinha(itens
+    .filter((i: any) => !String(i.id).startsWith(PREFIXO_OTIMISTA))
+    .map((i: any) => ({
+      id: i.id, quantidade: Number(i.quantidade), cozinha_qtd: Number(i.cozinha_qtd ?? 0),
+      categoria_imprime_cozinha: i.produto?.categoria?.imprime_cozinha === true,
+      descricao: i.produto?.descricao ?? "", escolhas: null, observacoes: null,
+    }))).length;
   // Pré-visualização (a mesma conta do banco); quem confere e grava é finalizar_venda.
   const totais = calcularTotaisVenda({ subtotal, desconto: Number(desconto || 0), taxaEntrega: Number(taxaEntrega || 0), cobrarServico: taxaServico, tipo: vendaTipo });
   const total = totais.total;
@@ -350,6 +367,11 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     setSalvandoObs(true);
     try {
       await mudarObservacao(obsItem.id, obsItem.texto);
+      // A cozinha não recebe a observação nova de uma linha já enviada: a tela avisa (Task 9).
+      const antes = itens.find((i: any) => i.id === obsItem.id);
+      if (comandaLigada && Number(antes?.cozinha_qtd ?? 0) > 0 && (antes?.observacoes ?? "").trim() !== obsItem.texto.trim()) {
+        toast.warning("Avise a cozinha");
+      }
       setObsItem(null);
     } catch (err: any) {
       toast.error(err?.message ?? "Não foi possível mudar a observação.");
@@ -365,6 +387,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     if (!id || itemId.startsWith(PREFIXO_OTIMISTA)) return;
     await qc.cancelQueries({ queryKey: ["venda", id] });
     const anterior = qc.getQueryData(["venda", id]);
+    const antes = itens.find((i: any) => i.id === itemId);
     mudarItensNoCache(id, (lista) => qtd <= 0
       ? lista.filter((i) => i.id !== itemId)
       : lista.map((i) => (i.id === itemId ? { ...i, quantidade: qtd } : i)));
@@ -372,6 +395,10 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     try {
       if (qtd <= 0) await removerItem(itemId);
       else await mudarQuantidade(itemId, qtd);
+      // Diminuir ou tirar uma linha já enviada: não há comanda de cancelamento, a tela avisa.
+      if (comandaLigada && Number(antes?.cozinha_qtd ?? 0) > 0 && qtd < Number(antes?.quantidade ?? 0)) {
+        toast.warning("Avise a cozinha");
+      }
     } catch (err: any) {
       if (pendentesRef.current === 1) qc.setQueryData(["venda", id], anterior);
       toast.error(err?.message ?? "Não foi possível mudar o item.");
@@ -449,6 +476,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       return toast.error(err?.message ?? "Não foi possível finalizar a venda.");
     }
     toast.success("Venda finalizada");
+    // Balcão e entrega: a comanda sai sozinha com o que falta (a mesa só pelo botão).
+    if (comandaLigada && (vendaTipo === "balcao" || vendaTipo === "entrega")) void enviarCozinha(id, false);
     Promise.resolve(onVendaFinalizada?.(id)).catch(() => {});
     setFinalizando(false);
     setWasFinalized(true);
@@ -458,6 +487,21 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     qc.invalidateQueries({ queryKey: ["vendas"] });
     qc.invalidateQueries({ queryKey: ["produtos_ativos"] });
     qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
+  }
+
+  /** "Enviar para a cozinha" (só o que falta, e marca) ou "Reimprimir comanda" (tudo, sem marcar). */
+  async function enviarCozinha(id: string, todos: boolean) {
+    setImprimindoCozinha(true);
+    try {
+      const imprimiu = await imprimirComandaCozinha(id, { todos });
+      if (!imprimiu && !todos) return;
+      if (!imprimiu) toast.info("Nenhum item desta venda vai para a cozinha.");
+    } catch (err: any) {
+      toast.error(err?.message ?? "Não foi possível imprimir a comanda da cozinha.");
+    } finally {
+      setImprimindoCozinha(false);
+      if (pendentesRef.current === 0) qc.invalidateQueries({ queryKey: ["venda", id] });
+    }
   }
 
   async function cancelar() {
@@ -740,6 +784,18 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
           {canEdit && (
             <div className="mt-2">
               <PagamentoDividido total={total} partes={partes} onChange={setPartes} fiadoPermitido={fiadoPermitido} disabled={finalizando} />
+            </div>
+          )}
+
+          {comandaLigada && currentVendaId && (vendaStatus === "aberta" || vendaStatus === "finalizada") && (
+            <div className="flex gap-2 mt-2 shrink-0">
+              <Button variant="secondary" className="flex-1" onClick={() => void enviarCozinha(currentVendaId, false)}
+                      disabled={imprimindoCozinha || finalizando || pendentesCozinha === 0}>
+                <ChefHat className="h-4 w-4 mr-2" />Enviar para a cozinha
+              </Button>
+              <Button variant="outline" onClick={() => void enviarCozinha(currentVendaId, true)} disabled={imprimindoCozinha || finalizando}>
+                Reimprimir comanda
+              </Button>
             </div>
           )}
 
