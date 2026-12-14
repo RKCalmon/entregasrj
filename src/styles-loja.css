@@ -1,0 +1,95 @@
+/* Tema claro do cliente. Tudo fica dentro de .loja (ou html:has(.loja) para os portais). */
+.loja[data-estilo="cardapio"],
+html:has(.loja[data-estilo="cardapio"]) {
+  --loja-papel: #FFFFFF;
+  --loja-poco: #F3F1EC;
+  --loja-tinta: #1C1814;
+  --loja-apagado: #635A50;
+  --loja-linha: #E7E2D9;
+  --loja-ok: #2D6A3E;
+  --loja-placeholder: #6E655A;
+  --loja-fundo-folha: rgba(28, 24, 20, .48);
+  --loja-sombra-barra: 0 8px 20px rgba(28, 24, 20, .22);
+  --loja-destaque: var(--loja-cor, #B8321F);
+  --loja-sobre-destaque: var(--loja-sobre-cor, #FFFFFF);
+  --loja-destaque-texto: var(--loja-cor-texto, #B8321F);
+  --font-sans: "Archivo", system-ui, sans-serif;
+  --font-display: "Archivo", system-ui, sans-serif;
+  --primary: var(--loja-destaque);
+  --primary-foreground: var(--loja-sobre-destaque);
+}
+
+.loja[data-estilo="deposito"],
+html:has(.loja[data-estilo="deposito"]) {
+  --loja-papel: #FFFFFF;
+  --loja-poco: #F1F3F5;
+  --loja-tinta: #111418;
+  --loja-apagado: #555E6B;
+  --loja-linha: #E1E5EA;
+  --loja-gelo: #1D6FB8;
+  --loja-ok: #16794A;
+  --loja-aviso: #B3261E;
+  --loja-placeholder: #69727E;
+  --loja-fundo-folha: rgba(17, 20, 24, .5);
+  --loja-sombra-barra: 0 8px 20px rgba(17, 20, 24, .22);
+  --loja-destaque: var(--loja-cor, #FFD43B);
+  --loja-sobre-destaque: var(--loja-sobre-cor, #111418);
+  --loja-destaque-texto: var(--loja-cor-texto, #111418);
+  --font-sans: "Barlow", system-ui, sans-serif;
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --primary: var(--loja-tinta);
+  --primary-foreground: var(--loja-papel);
+}
+
+.loja,
+html:has(.loja) {
+  --background: var(--loja-papel);
+  --foreground: var(--loja-tinta);
+  --card: var(--loja-papel);
+  --card-foreground: var(--loja-tinta);
+  --popover: var(--loja-papel);
+  --popover-foreground: var(--loja-tinta);
+  --muted: var(--loja-poco);
+  --muted-foreground: var(--loja-apagado);
+  --secondary: var(--loja-poco);
+  --secondary-foreground: var(--loja-tinta);
+  --accent: var(--loja-poco);
+  --accent-foreground: var(--loja-tinta);
+  --border: var(--loja-linha);
+  --input: var(--loja-linha);
+  --ring: #2453D6;
+  --destructive: #B3261E;
+  --success: var(--loja-ok);
+  --radius: 0.75rem;
+  color-scheme: light;
+}
+
+html:has(.loja) {
+  background: var(--loja-papel);
+}
+
+.loja {
+  min-height: 100dvh;
+  background: var(--loja-papel);
+  color: var(--loja-tinta);
+}
+
+.loja :focus-visible {
+  outline: 2.5px solid #2453D6;
+  outline-offset: 2px;
+}
+
+.loja .num {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loja,
+  .loja *,
+  .loja *::before,
+  .loja *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}
