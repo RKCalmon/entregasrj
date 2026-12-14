@@ -8,7 +8,7 @@
 -- Como foi gerado: o estado de antes (políticas, grants, funções, gatilhos, colunas,
 -- índices, restrições, visões e tipos) foi exportado do banco local recriado só até a
 -- 0048 e comparado com o banco local completo (até a 0056); cada diferença virou um
--- comando abaixo. Nenhuma linha é escrita à mão.
+-- comando abaixo. Nenhuma linha é escrita à mão, exceto a guarda do passo 0 (a mesma da 0056).
 --
 -- O que faz, em ordem:
 --   0. devolve a execução padrão das funções novas do postgres (a 0056 a tirou de PUBLIC,
@@ -36,9 +36,17 @@
 BEGIN;
 SET LOCAL search_path = public;
 
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT EXECUTE ON FUNCTIONS TO PUBLIC;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO authenticated;
+-- 0. Mesma guarda da 0056: só o postgres (ou quem é membro dele) muda os privilégios padrão dele.
+DO $voltar$
+BEGIN
+  IF NOT pg_has_role(current_user, 'postgres', 'MEMBER') THEN
+    RAISE WARNING 'Privilégios padrão do postgres não devolvidos: rode este script como postgres.';
+  ELSE
+    ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT EXECUTE ON FUNCTIONS TO PUBLIC;
+    ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon;
+    ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO authenticated;
+  END IF;
+END $voltar$;
 DROP POLICY IF EXISTS "Gerente lê a auditoria da loja ativa" ON public.auditoria;
 DROP POLICY IF EXISTS "Gerente lê a auditoria da loja ativa" ON public.caixa_auditoria;
 DROP POLICY IF EXISTS "Equipe opera a loja ativa" ON public.caixa_movimentos;

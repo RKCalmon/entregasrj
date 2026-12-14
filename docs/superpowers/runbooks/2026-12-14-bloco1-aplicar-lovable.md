@@ -33,7 +33,7 @@ git diff --stat seguranca-acessos...origin/main
   - rode `git diff --stat seguranca-acessos...origin/main -- drizzle/migrations`.
     - Se houver migração nova com número `0049` ou maior, **pare**: as do bloco precisam ser renumeradas antes. Peça isso ao Claude. Ao renumerar, os números `when` do `meta/_journal.json` mudam, e com eles também:
       - a última migração antes do bloco (`1797183899905`, hoje a `0048`): na trava 3 do B1 e no resultado esperado do A1;
-      - os oito `when` do bloco (`1797190000000` a `1797190700000`): no registro do histórico do B1, no corte `>= 1797190000000` do A1 e do D1 e na lista do passo 7 de `bloco1-voltar.sql` (linhas 964 e 965);
+      - os oito `when` do bloco (`1797190000000` a `1797190700000`): no registro do histórico do B1, no corte `>= 1797190000000` do A1 e do D1 e na lista do passo 7 de `bloco1-voltar.sql` (linhas 972 e 973);
       - os hashes SHA-256 do B1 e a contagem de linhas esperada.
     - Se não houver, o branch ainda precisa ser atualizado com a `main` antes do passo D. Peça isso ao Claude também.
 
@@ -96,6 +96,14 @@ Esperado:
 - **histórico do supabase**: ou `não existe`, ou `do_bloco1` = `0`.
 
 **Pare** se qualquer "existe" vier `true`, se `do_bloco1` passar de `0` ou se a última do drizzle for outro número. Nesses casos o banco não está no ponto esperado. Mande o resultado ao Claude.
+
+Rode também, à parte, quem é o dono das funções de `public` (só leitura):
+
+```sql
+select proowner::regrole, count(*) from pg_proc where pronamespace='public'::regnamespace group by 1;
+```
+
+Esperado: uma linha só, com `postgres`. O bloco roda como `postgres`: a `0052` só consegue fechar as funções de que o `postgres` é dono, e a `0056` só muda o que nasce fechado nas funções que o `postgres` criar. **Se aparecer outro dono** (por exemplo `supabase_admin` ou o papel de migração do Lovable), pare e mande o resultado ao Claude. As funções desse dono ficariam com a execução que têm hoje (abertas), e as que ele criar depois nasceriam abertas.
 
 Anote a versão do Postgres e como o histórico apareceu. **Se o histórico do drizzle existir, anote o `total`**: o passo D1 confere que ele cresceu exatamente 8. Isso diz como o Lovable registra as migrações: o `drizzle.config.ts` aponta para `LOVABLE_DB_MIGRATION_URL`, então é provável que ele aplique `drizzle/migrations` com o histórico do drizzle. O script do passo B registra as oito migrações nesse histórico, se ele existir. Assim o Lovable não as roda de novo quando o código chegar à `main`. Se ele rodar mesmo assim, as migrações são idempotentes e o resultado é o mesmo.
 
@@ -415,7 +423,7 @@ BEGIN
       ('28c65b506b6b67a18faf8d161bbd6e2b3190bb3d3eba74cc939c291228a71476', 1797190000000::bigint),
       ('3f799313985a9eded708deb895e39e6959a51e70b27541fba285fe674abaa0e6', 1797190100000::bigint),
       ('0a14f9a96b029eafe1df7bb98a01a3f7bef38df92752f00ce3cdc3ae145c7fca', 1797190200000::bigint),
-      ('c9c3a93e820d9ba77f5817a8bcca5eaf65f27a2aef29bc117d25e4354bc9ea98', 1797190300000::bigint),
+      ('293c9e3846cb4c5ca0b307abc63e12bccf80146804a62d6a7d33da0d0d039cd2', 1797190300000::bigint),
       ('0a581e8bf52aceafaa6aa0d7176ee7f8881a0eaeeeaacb1edb8fd7f3745fdcc7', 1797190400000::bigint),
       ('f71ca4d8e095435aeda9a5d09361bae45c57ed3cf45414d2c716b7f769d2c1b5', 1797190500000::bigint),
       ('d3595d6cbda8763c72a42cd0ea37c900af884588bc5b7954d55b8342d285473e', 1797190600000::bigint),
@@ -458,7 +466,7 @@ Set-Clipboard -Value $sql
 "Montado: $saida ($((Get-Content $saida).Count) linhas). Já está copiado: cole no SQL editor."
 ```
 
-Esperado: `Montado: ...\bloco1-aplicar.sql (1858 linhas)`. O SQL já fica na área de transferência.
+Esperado: `Montado: ...\bloco1-aplicar.sql (1871 linhas)`. O SQL já fica na área de transferência.
 
 O mesmo comando grava `%TEMP%\bloco1-reaplicar.sql`, que só é usado no passo D1, se for preciso. Não rode esse arquivo agora.
 
@@ -470,7 +478,7 @@ Os hashes são o SHA-256 de cada arquivo, como o drizzle grava. Se alguma das oi
 2. Tudo roda numa transação, na ordem 0049 → 0056, junto com o registro no histórico.
 3. Avisos (`NOTICE`) são normais, por exemplo "policy ... does not exist, skipping".
 4. Se aparecer um `WARNING` dizendo que `super_admins` está vazia, algo está errado. A conferência final então recusa tudo.
-5. Se aparecer o `WARNING` "Privilégios padrão do postgres não alterados: rode esta migração como postgres.", o editor não entrou como `postgres`. O resto foi aplicado, mas as funções novas continuam nascendo abertas. Mande o aviso ao Claude, que diz o que rodar.
+5. Se aparecer o `WARNING` "Privilégios padrão do postgres não alterados: rode esta migração como postgres.", o editor não entrou como `postgres`. O resto foi aplicado, mas as funções novas continuam nascendo abertas. Mande o aviso ao Claude, que diz o que rodar. Nesse caso, a linha `acl_padrao` do B3 vem diferente: isso quer dizer que a `0056` não foi aplicada.
 
 Resultado:
 
@@ -492,7 +500,7 @@ Resultado:
 |---|---|---|
 | acl_padrao | 2 | `f61a2065696a62f59505747699aca157` |
 | coluna | 442 | `32a419457ba8ed0a16efb449269c9e28` |
-| funcao | 76 | `b3927c6a0c024349fd80227dbef4a800` |
+| funcao | 76 | `498c893eef6ba3b49ff7c19ccecc011f` |
 | gatilho | 82 | `f5f9bcd8b295069994c3ec9e2a2ab52d` |
 | grant_coluna | 74 | `67dbd14c4b12a10140be2b1a8a86f4f9` |
 | grant_funcao | 124 | `623975f9e11c908ee0a8b2708fefa5b7` |
@@ -506,6 +514,8 @@ Resultado:
 | visao | 2 | `b61f9dfba4c2f00fe3024dfb4e137bdb` |
 
    Baixe esse resultado também, como `bloco1-estado-lovable-depois.csv`.
+
+   **Se a linha `acl_padrao` não bater, a `0056` não foi aplicada** (as funções novas continuam nascendo abertas para PUBLIC, anon e authenticated), mesmo que o resto bata. Veja se apareceu o `WARNING` do B2, passo 5, e mande ao Claude.
 
 2. Veja quem ficou sem nível:
 
@@ -600,7 +610,8 @@ Depois do push:
       set cpf = substring(p.email from 1 for 11)
     where p.cpf is null
       and p.email ~ '^\d{11}@gestao\.local$'
-      and not exists (select 1 from public.profiles o where o.cpf = substring(p.email from 1 for 11))
+      and not exists (select 1 from public.profiles o
+                       where regexp_replace(coalesce(o.cpf, ''), '\D', '', 'g') = substring(p.email from 1 for 11))
    returning p.id, p.nome, p.email, p.cpf;
    ```
 
@@ -630,6 +641,8 @@ Faça depois que o Lovable publicar o merge e antes da parte E.
    - as sete linhas "existe" com `true`;
    - **histórico do drizzle**: `não existe` (como no A1), ou `ultima` = `1797190700000` e `do_bloco1` = `8`, com `total` = o total anotado no A1 mais 8;
    - **histórico do supabase**: `não existe`, ou `do_bloco1` = `0`.
+
+   Rode de novo também a consulta do dono das funções do A1. Esperado: de novo uma linha só, com `postgres` (agora com mais funções). Se aparecer outro dono, o Lovable criou funções com outro papel ao sincronizar; elas não nascem fechadas pela `0056`. Mande o resultado ao Claude antes da parte E.
 
    Se `do_bloco1` passar de 8 no drizzle, ou de 0 no supabase, o Lovable rodou as migrações de novo ao sincronizar. Isso sozinho não é problema. No teste local, rodar as oito de novo, em ordem, sobre o banco já migrado não mudou nada: o export ficou idêntico, e os dados também, inclusive o nível escolhido nos cargos e a linha do Master. O que decide é o passo 2.
 
@@ -669,7 +682,7 @@ Anote o resultado de cada linha. Se algo falhar, mande ao Claude antes de qualqu
 
 `bloco1-voltar.sql` desfaz as migrações `0049` a `0056`:
 
-- devolve a execução padrão das funções novas (a `0056` a tirou de PUBLIC, anon e authenticated);
+- devolve a execução padrão das funções novas (a `0056` a tirou de PUBLIC, anon e authenticated). Como na `0056`, isso só acontece rodando como `postgres`; com outro papel, sai o `WARNING` "Privilégios padrão do postgres não devolvidos" e o resto da volta segue;
 - tira as políticas (inclusive as de imagens no storage, da `0055`), os gatilhos, as funções, a visão, os índices e a restrição criados pelo bloco;
 - apaga as tabelas `super_admins` e `limites_consulta`, a coluna `cargos.nivel` e o tipo `nivel_acesso`;
 - devolve a definição antiga de `has_role`, `is_admin_or_manager`, `is_caixa`, `is_super_admin`, `handle_new_user`, `atualizar_meu_cadastro`, das funções do caixa, fiado, entregador, GPS e Traccar e de `registrar_auditoria`;
@@ -784,7 +797,7 @@ Ordem:
 
    4. Rode o passo 3 de novo. Ele continua igual, porque estes comandos só mexem em dados, e a coluna volta ao `NOT NULL` de antes.
 
-Teste feito no banco local em 14/12/2026. Os quatro primeiros itens foram refeitos depois da revisão final, com as oito migrações; os dois últimos são da primeira rodada (as mudanças da revisão não mexem nesses comandos):
+Teste feito no banco local em 14/12/2026. Os quatro primeiros itens foram refeitos depois da revisão final, com as oito migrações, e de novo depois das decisões D1 a D5 (`atualizar_meu_cadastro` mudou na `0052`, e a volta ganhou a guarda do passo 0); os dois últimos são da primeira rodada (as mudanças da revisão não mexem nesses comandos):
 
 - **Banco completo, com o seed → volta:** o export ficou idêntico ao do banco só até a `0048` (arquivo inteiro igual, byte a byte). As contagens de vendas, itens, clientes, fiado, entregas, caixa, funcionários, cargos, perfis, produtos e arquivos do storage não mudaram.
 - **Volta rodada duas vezes:** mesmo resultado.
