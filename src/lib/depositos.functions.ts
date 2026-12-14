@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { exigirMaster } from "@/lib/acesso.server";
+import { cadastrosDoCliente, type CadastroCliente } from "@/lib/vinculo-cliente.shared";
 
 /** Lista todos os estabelecimentos (somente Master). */
 export const listarDepositos = createServerFn({ method: "GET" })
@@ -208,9 +209,12 @@ export const alterarStatusDeposito = createServerFn({ method: "POST" })
  * ids. Assim quem é cliente em mais de um estabelecimento vê a lista completa ao entrar,
  * sem precisar se cadastrar de novo em cada unidade.
  *
- * O vínculo é sempre de CLIENTE: liga o cadastro de cliente à conta (portal_usuario_id,
- * que é o que dá o nível cliente) e grava usuario_depositos. Nunca cria vínculo de
- * funcionário. Cadastros já ligados a outra conta, ou com outro CPF, não são tomados.
+ * O vínculo é sempre de CLIENTE e nunca de funcionário (cadastrosDoCliente):
+ * - liga à conta (portal_usuario_id, que dá o nível cliente) só o cadastro que bate direto
+ *   com a identidade da conta: o CPF do perfil ou o celular do login (conta por celular);
+ * - o achado só pelo celular de outro cadastro (segundo salto) entra apenas na lista de
+ *   lojas (usuario_depositos), sem nível;
+ * - cadastros de outra conta, ou com outro CPF, não são tomados.
  */
 export const sincronizarDepositosCliente = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -224,9 +228,9 @@ export const sincronizarDepositosCliente = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    type Cadastro = { id: string; deposito_id: string; cpf: string | null; telefone: string | null; whatsapp: string | null; portal_usuario_id: string | null };
     const CAMPOS = "id, deposito_id, cpf, telefone, whatsapp, portal_usuario_id";
-    let porCpf: Cadastro[] = [];
+    let porCpf: CadastroCliente[] = [];
+    let celularLogin: string | null = null;
 
     if (cpf.length === 11) {
       const { data, error } = await supabaseAdmin
@@ -240,6 +244,7 @@ export const sincronizarDepositosCliente = createServerFn({ method: "POST" })
       const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(context.userId);
       const celular = String(authUser?.user?.email ?? "").match(/^tel(\d{10,11})@gestao\.local$/)?.[1] ?? "";
       if (!celular) return { depositos: [] as string[] };
+      celularLogin = celular;
       const { data, error } = await supabaseAdmin
         .from("clientes")
         .select(CAMPOS)
@@ -268,15 +273,10 @@ export const sincronizarDepositosCliente = createServerFn({ method: "POST" })
       for (const r of porCelular ?? []) cadastros.set(r.id, r);
     }
 
-    // Só cadastros desta pessoa: já ligados a ela, ou livres e sem outro CPF.
-    const meus = [...cadastros.values()].filter((r) => {
-      if (r.portal_usuario_id) return r.portal_usuario_id === context.userId;
-      const cpfCadastro = String(r.cpf ?? "").replace(/\D/g, "");
-      return !cpfCadastro || cpfCadastro === cpf;
-    });
+    const { ligar: livres, lojas: lista } = cadastrosDoCliente([...cadastros.values()],
+      { userId: context.userId, cpf: cpf || null, celularLogin });
 
-    // Garante o cadastro de cliente ligado à conta (é o que dá o nível cliente na loja).
-    const livres = meus.filter((r) => !r.portal_usuario_id).map((r) => r.id);
+    // Liga só os cadastros que batem direto com a conta (é o que dá o nível cliente na loja).
     if (livres.length) {
       const { error } = await supabaseAdmin
         .from("clientes")
@@ -286,7 +286,6 @@ export const sincronizarDepositosCliente = createServerFn({ method: "POST" })
       if (error) throw new Error("Não foi possível vincular seus cadastros. Tente novamente.");
     }
 
-    const lista = [...new Set(meus.map((r) => r.deposito_id))].filter(Boolean);
     if (lista.length) {
       // Só grava os vínculos que ainda faltam, em vez de regravar todos a cada acesso.
       const { data: existentes, error: existentesError } = await supabaseAdmin

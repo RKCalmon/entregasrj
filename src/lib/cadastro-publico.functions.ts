@@ -129,19 +129,24 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       userId = created?.user?.id ?? null;
       novaConta = !!userId;
 
-      // O handle_new_user não copia o CPF dos metadados: o servidor grava no perfil.
-      if (userId && cpf) {
-        const { error: cpfError } = await supabaseAdmin.from("profiles").update({ cpf }).eq("id", userId);
-        if (cpfError) {
-          await supabaseAdmin.auth.admin.deleteUser(userId);
-          throw new Error("Não foi possível concluir o cadastro. Tente novamente.");
-        }
-      }
-
       if (!userId) {
         // Conta já existe no auth: localiza pelo e-mail sintético
         const { data: list } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
         userId = list?.users.find((u) => u.email?.toLowerCase() === email)?.id ?? null;
+      }
+
+      // O handle_new_user não copia o CPF dos metadados: o servidor grava no perfil quando ele
+      // está vazio (conta nova ou já existente no Auth) e recusa um CPF diferente.
+      if (userId && cpf) {
+        const { garantirCpfDoPerfil } = await import("./cadastro-identidade.server");
+        try { await garantirCpfDoPerfil(supabaseAdmin, userId, cpf); }
+        catch (e) {
+          if (novaConta) {
+            await supabaseAdmin.auth.admin.deleteUser(userId);
+            throw new Error("Não foi possível concluir o cadastro. Tente novamente.");
+          }
+          throw e;
+        }
       }
     }
 

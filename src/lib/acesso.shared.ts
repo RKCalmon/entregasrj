@@ -23,20 +23,35 @@ export function nivelAtende(nivel: Nivel | null, exigido: "equipe" | "gerente", 
 
 /**
  * Quem pode trocar o acesso (senha, login ou conta) de outra pessoa:
- * - o Master, e quem é equipe (admin, gerente, equipe ou entregador) em outra loja além da
- *   ativa, só pelo Master: a conta é uma só e abre as outras lojas também;
+ * - o Master, e qualquer conta ligada a outra loja além da ativa (vínculo, funcionário ativo
+ *   ou cadastro de cliente), só pelo Master: a conta é uma só e abre as outras lojas também
+ *   (R14; vale inclusive para cliente de várias lojas);
  * - os demais só na mesma loja, por admin (ou Master) ou gerente; gerente não alcança admin.
- *   Cliente em várias lojas segue alcançável pelo gerente de uma loja onde é cliente.
  */
 export function podeResetarSenha(
   chamador: { nivel: Nivel | null; master: boolean },
-  alvo: { nivel: Nivel | null; master: boolean; mesmaLoja: boolean; staffEmOutraLoja?: boolean },
+  alvo: { nivel: Nivel | null; master: boolean; mesmaLoja: boolean; ligadoEmOutraLoja?: boolean },
 ): boolean {
-  if (alvo.master || alvo.staffEmOutraLoja) return chamador.master;
+  if (alvo.master || alvo.ligadoEmOutraLoja) return chamador.master;
   if (!alvo.mesmaLoja) return false;
   if (chamador.master || chamador.nivel === "admin") return true;
   if (chamador.nivel === "gerente") return alvo.nivel !== "admin";
   return false;
+}
+
+/**
+ * Quem pode dar, trocar ou tirar um cargo (ou desligar/excluir o cadastro de funcionário):
+ * quando o nível antigo ou o novo é admin, só admin da loja ou o Master (mesma regra do
+ * gatilho do banco, que o servidor com chave de serviço não aciona).
+ * nivelNovo nulo = cadastro desligado, excluído ou sem cargo.
+ */
+export function podeAtribuirCargo(
+  chamador: { nivel: Nivel | null; master: boolean },
+  nivelAntigo: Nivel | null,
+  nivelNovo: Nivel | null,
+): boolean {
+  if (nivelAntigo !== "admin" && nivelNovo !== "admin") return true;
+  return chamador.master || chamador.nivel === "admin";
 }
 
 /** Níveis de equipe (tudo menos cliente). */

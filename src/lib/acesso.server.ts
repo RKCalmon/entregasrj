@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, nivelAtende, nivelDe, podeResetarSenha, type Nivel } from "./acesso.shared";
+import { MSG_SEM_PERMISSAO, nivelAtende, nivelDe, podeAtribuirCargo, podeResetarSenha, type Nivel } from "./acesso.shared";
 
 type Cliente = SupabaseClient<Database>;
 
@@ -74,31 +74,57 @@ export async function vinculosDeEntregador(admin: Cliente, userId: string): Prom
 }
 
 /**
+ * Lojas a que a conta está ligada, por qualquer caminho: vínculo (usuario_depositos),
+ * cadastro de funcionário ativo ou cadastro de cliente (portal_usuario_id).
+ */
+export async function lojasDaConta(admin: Cliente, userId: string): Promise<string[]> {
+  const [vinculosR, equipeR, clientesR] = await Promise.all([
+    admin.from("usuario_depositos").select("deposito_id").eq("user_id", userId),
+    admin.from("funcionarios").select("deposito_id").eq("user_id", userId).eq("ativo", true),
+    admin.from("clientes").select("deposito_id").eq("portal_usuario_id", userId),
+  ]);
+  if (vinculosR.error || equipeR.error || clientesR.error) throw new Error(MSG_FALHA_CONFERENCIA);
+  return [...new Set([...(vinculosR.data ?? []), ...(equipeR.data ?? []), ...(clientesR.data ?? [])].map((v) => v.deposito_id))];
+}
+
+/**
  * Confere se quem chamou (já aprovado por exigirNivel) pode mexer no acesso da conta alvo:
  * senha, login (CPF/telefone) ou exclusão. Usa podeResetarSenha com o nível do alvo na
- * loja ativa; "mesma loja" = tem nível ou vínculo (usuario_depositos) nela; "equipe em outra
- * loja" = nivel_usuario de equipe em qualquer outra loja dele (vínculos ou cadastros de
- * funcionário ativos). Master e equipe de outra loja: só o Master.
+ * loja ativa; "mesma loja" = a conta está ligada a ela; "ligada a outra loja" = qualquer
+ * vínculo, funcionário ativo ou cadastro de cliente em outra loja (R14: só o Master).
  */
 export async function exigirPodeAlterarConta(admin: Cliente, chamador: AcessoLoja, alvoUserId: string): Promise<void> {
-  const [nivel, masterR, lojasR, cadastrosR] = await Promise.all([
+  const [nivel, masterR, lojas] = await Promise.all([
     nivelDoUsuario(admin, alvoUserId, chamador.depositoId),
     admin.rpc("is_super_admin", { _user_id: alvoUserId }),
-    admin.from("usuario_depositos").select("deposito_id").eq("user_id", alvoUserId),
-    admin.from("funcionarios").select("deposito_id").eq("user_id", alvoUserId).eq("ativo", true),
+    lojasDaConta(admin, alvoUserId),
   ]);
-  if (masterR.error || lojasR.error || cadastrosR.error) throw new Error(MSG_FALHA_CONFERENCIA);
-  const vinculadoAqui = (lojasR.data ?? []).some((v) => v.deposito_id === chamador.depositoId);
-  const outrasLojas = [...new Set([...(lojasR.data ?? []), ...(cadastrosR.data ?? [])].map((v) => v.deposito_id))]
-    .filter((loja) => loja !== chamador.depositoId);
-  const niveisFora = await Promise.all(outrasLojas.map((loja) => nivelDoUsuario(admin, alvoUserId, loja)));
+  if (masterR.error) throw new Error(MSG_FALHA_CONFERENCIA);
   const alvo = {
     nivel,
     master: masterR.data === true,
-    mesmaLoja: nivel !== null || vinculadoAqui,
-    staffEmOutraLoja: niveisFora.some(ehNivelDeEquipe),
+    mesmaLoja: nivel !== null || lojas.includes(chamador.depositoId),
+    ligadoEmOutraLoja: lojas.some((loja) => loja !== chamador.depositoId),
   };
   if (!podeResetarSenha({ nivel: chamador.nivel, master: chamador.master }, alvo)) throw new Error(MSG_SEM_PERMISSAO);
+}
+
+/**
+ * Nível de um cargo da loja (cargos.nivel, 0049). Nulo quando não há cargo.
+ * TODO(Task 11): cargos.nivel entra nos tipos gerados na regeneração; até lá a linha é lida
+ * inteira e só o campo nivel é convertido.
+ */
+export async function nivelDoCargo(admin: Cliente, depositoId: string, cargoId: string | null | undefined): Promise<Nivel | null> {
+  if (!cargoId) return null;
+  const { data, error } = await admin.from("cargos").select("*").eq("id", cargoId).eq("deposito_id", depositoId).maybeSingle();
+  if (error) throw new Error(MSG_FALHA_CONFERENCIA);
+  if (!data) throw new Error("Cargo não encontrado neste estabelecimento.");
+  return nivelDe((data as { nivel?: unknown }).nivel);
+}
+
+/** podeAtribuirCargo no servidor: dar, trocar, tirar ou desligar cargo admin só admin ou Master. */
+export function exigirPodeAtribuirCargo(chamador: AcessoLoja, nivelAntigo: Nivel | null, nivelNovo: Nivel | null): void {
+  if (!podeAtribuirCargo({ nivel: chamador.nivel, master: chamador.master }, nivelAntigo, nivelNovo)) throw new Error(MSG_SEM_PERMISSAO);
 }
 
 /** Master ou funcionário ativo em alguma loja: decide a regra de força da própria senha. */

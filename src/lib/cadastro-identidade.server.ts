@@ -23,6 +23,20 @@ export async function contaDoCadastro(admin: any, row: any, equipe: boolean): Pr
 }
 
 /**
+ * Grava o CPF no perfil da conta quando ele ainda está vazio (o handle_new_user não copia o
+ * CPF dos metadados). Nunca troca um CPF diferente: recusa.
+ */
+export async function garantirCpfDoPerfil(admin: any, userId: string, cpf: string): Promise<void> {
+  const { data, error } = await admin.from('profiles').select('cpf').eq('id', userId).maybeSingle();
+  if (error || !data) throw new Error('Não foi possível conferir o perfil do acesso. Tente novamente.');
+  const atual = String(data.cpf ?? '').replace(/\D/g, '');
+  if (atual === cpf) return;
+  if (atual) throw new Error('Este acesso já pertence a outro CPF. Confira os dados.');
+  const { error: updateError } = await admin.from('profiles').update({ cpf }).eq('id', userId).is('cpf', null);
+  if (updateError) throw new Error('Não foi possível salvar o CPF do acesso. Tente novamente.');
+}
+
+/**
  * Save contact and access identity together, compensating Auth if the database write fails.
  * conferirConta recebe a conta ligada antes de qualquer alteração e lança se quem chama não
  * pode mexer nela (exigirPodeAlterarConta: gerente não alcança admin; Master e quem é equipe
@@ -31,7 +45,14 @@ export async function contaDoCadastro(admin: any, row: any, equipe: boolean): Pr
 export async function editarCadastroEConta(admin: any, tabela: 'clientes' | 'funcionarios', anterior: any, dados: any,
   conferirConta: (userId: string) => Promise<void>) {
   const equipe = tabela === 'funcionarios';
-  const userId = await contaDoCadastro(admin, anterior, equipe);
+  // Sem mudança de nome, CPF ou celulares, a conta (login, metadados e perfil) fica como está:
+  // só o cadastro desta loja é gravado, sem conferir nem tocar a conta.
+  const digitos = (v: unknown) => String(v ?? '').replace(/\D/g, '');
+  const mesmoAcesso = String(dados.nome ?? '').trim() === String(anterior.nome ?? '').trim()
+    && digitos(dados.cpf) === digitos(anterior.cpf)
+    && digitos(dados.telefone) === digitos(anterior.telefone)
+    && digitos(dados.whatsapp) === digitos(anterior.whatsapp);
+  const userId = mesmoAcesso ? null : await contaDoCadastro(admin, anterior, equipe);
   if (userId) await conferirConta(userId);
   if (!userId) {
     const { error } = await admin.from(tabela).update(dados).eq('id', anterior.id).eq('deposito_id', anterior.deposito_id);

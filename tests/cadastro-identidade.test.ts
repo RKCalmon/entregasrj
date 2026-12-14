@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { contaDoCadastro, editarCadastroEConta } from '../src/lib/cadastro-identidade.server';
+import { contaDoCadastro, editarCadastroEConta, garantirCpfDoPerfil } from '../src/lib/cadastro-identidade.server';
 
 test('exclusão resolve o vínculo real mesmo quando o telefone foi alterado', async () => {
   expect(await contaDoCadastro({}, { portal_usuario_id: 'conta-original', telefone: '21988875052' }, false)).toBe('conta-original');
@@ -67,4 +67,55 @@ test('edição não toca a conta quando quem chama não pode alterá-la (R11)', 
     { nome: 'X', cpf: '16383586807', telefone: null, whatsapp: null },
     async () => { throw new Error('Você não tem permissão para isso.'); })).rejects.toThrow('Você não tem permissão para isso.');
   expect(toques).toEqual([]);
+});
+
+function adminDePerfil(cpfAtual: string | null) {
+  const updates: any[] = [];
+  return { updates, from: () => {
+    const chain: any = {
+      select: () => chain, eq: () => chain, is: () => chain,
+      maybeSingle: async () => ({ data: { cpf: cpfAtual }, error: null }),
+      update: (v: any) => { updates.push(v); return chain; },
+      then: (done: any) => Promise.resolve({ error: null }).then(done),
+    };
+    return chain;
+  } };
+}
+
+test('CPF do perfil: grava quando vazio, não regrava o mesmo e recusa outro (R9)', async () => {
+  const vazio = adminDePerfil(null);
+  await garantirCpfDoPerfil(vazio, 'conta', '16383586807');
+  expect(vazio.updates).toEqual([{ cpf: '16383586807' }]);
+  const igual = adminDePerfil('16383586807');
+  await garantirCpfDoPerfil(igual, 'conta', '16383586807');
+  expect(igual.updates).toEqual([]);
+  const outro = adminDePerfil('11111111111');
+  await expect(garantirCpfDoPerfil(outro, 'conta', '16383586807')).rejects.toThrow();
+  expect(outro.updates).toEqual([]);
+});
+
+test('edição que não muda nome, CPF nem celulares só grava o cadastro, sem tocar a conta', async () => {
+  const toques: string[] = [];
+  const writes: any[] = [];
+  const admin = {
+    auth: { admin: {
+      getUserById: async () => { toques.push('getUserById'); return { data: { user: { email: 'x', user_metadata: {} } } }; },
+      updateUserById: async () => { toques.push('updateUserById'); return {}; },
+    } },
+    from: (table: string) => ({
+      update: (data: any) => {
+        writes.push({ table, data });
+        const chain: any = { eq: () => chain, then: (done: any) => Promise.resolve({}).then(done) };
+        return chain;
+      },
+    }),
+  };
+  const conferidas: string[] = [];
+  await editarCadastroEConta(admin, 'clientes',
+    { id: 'c', deposito_id: 'teste', portal_usuario_id: 'conta', nome: 'Cliente', cpf: null, telefone: '21988875052', whatsapp: null },
+    { nome: 'Cliente', cpf: null, telefone: '21988875052', whatsapp: null, logradouro: 'Rua Nova' },
+    async (conta) => { conferidas.push(conta); });
+  expect(conferidas).toEqual([]);
+  expect(toques).toEqual([]);
+  expect(writes).toEqual([{ table: 'clientes', data: { nome: 'Cliente', cpf: null, telefone: '21988875052', whatsapp: null, logradouro: 'Rua Nova' } }]);
 });

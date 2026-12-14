@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, nivelAtende, podeResetarSenha } from '../src/lib/acesso.shared';
+import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, nivelAtende, podeAtribuirCargo, podeResetarSenha } from '../src/lib/acesso.shared';
 
 describe('nivelAtende', () => {
   test('equipe não atende o exigido gerente', () => {
@@ -45,15 +45,39 @@ describe('podeResetarSenha', () => {
       expect(podeResetarSenha({ nivel: 'gerente', master: false }, { nivel, master: false, mesmaLoja: true })).toBe(true);
     }
   });
-  test('gerente não alcança quem é equipe em outra loja (R11)', () => {
-    expect(podeResetarSenha({ nivel: 'gerente', master: false }, { nivel: 'cliente', master: false, mesmaLoja: true, staffEmOutraLoja: true })).toBe(false);
-    expect(podeResetarSenha({ nivel: 'admin', master: false }, { nivel: 'equipe', master: false, mesmaLoja: true, staffEmOutraLoja: true })).toBe(false);
+  test('gerente não alcança conta ligada a outra loja (R11/R14)', () => {
+    expect(podeResetarSenha({ nivel: 'gerente', master: false }, { nivel: 'equipe', master: false, mesmaLoja: true, ligadoEmOutraLoja: true })).toBe(false);
+    expect(podeResetarSenha({ nivel: 'admin', master: false }, { nivel: 'equipe', master: false, mesmaLoja: true, ligadoEmOutraLoja: true })).toBe(false);
   });
-  test('Master alcança quem é equipe em outra loja (R11)', () => {
-    expect(podeResetarSenha({ nivel: 'admin', master: true }, { nivel: 'cliente', master: false, mesmaLoja: true, staffEmOutraLoja: true })).toBe(true);
+  test('gerente não alcança cliente que também existe em outra loja (R14)', () => {
+    expect(podeResetarSenha({ nivel: 'gerente', master: false }, { nivel: 'cliente', master: false, mesmaLoja: true, ligadoEmOutraLoja: true })).toBe(false);
   });
-  test('gerente alcança cliente que também é cliente em outra loja (R11)', () => {
-    expect(podeResetarSenha({ nivel: 'gerente', master: false }, { nivel: 'cliente', master: false, mesmaLoja: true, staffEmOutraLoja: false })).toBe(true);
+  test('Master alcança conta ligada a outra loja (R14)', () => {
+    expect(podeResetarSenha({ nivel: 'admin', master: true }, { nivel: 'cliente', master: false, mesmaLoja: true, ligadoEmOutraLoja: true })).toBe(true);
+  });
+  test('gerente alcança cliente só desta loja (R14)', () => {
+    expect(podeResetarSenha({ nivel: 'gerente', master: false }, { nivel: 'cliente', master: false, mesmaLoja: true, ligadoEmOutraLoja: false })).toBe(true);
+  });
+});
+
+describe('podeAtribuirCargo', () => {
+  test('gerente não promove a admin', () => {
+    expect(podeAtribuirCargo({ nivel: 'gerente', master: false }, 'equipe', 'admin')).toBe(false);
+    expect(podeAtribuirCargo({ nivel: 'gerente', master: false }, null, 'admin')).toBe(false);
+  });
+  test('gerente não rebaixa nem desliga admin', () => {
+    expect(podeAtribuirCargo({ nivel: 'gerente', master: false }, 'admin', 'gerente')).toBe(false);
+    expect(podeAtribuirCargo({ nivel: 'gerente', master: false }, 'admin', null)).toBe(false);
+  });
+  test('admin e Master mexem em admin', () => {
+    expect(podeAtribuirCargo({ nivel: 'admin', master: false }, 'admin', 'admin')).toBe(true);
+    expect(podeAtribuirCargo({ nivel: 'admin', master: false }, 'equipe', 'admin')).toBe(true);
+    expect(podeAtribuirCargo({ nivel: null, master: true }, 'admin', 'equipe')).toBe(true);
+  });
+  test('gerente troca entre cargos que não são admin', () => {
+    expect(podeAtribuirCargo({ nivel: 'gerente', master: false }, 'equipe', 'equipe')).toBe(true);
+    expect(podeAtribuirCargo({ nivel: 'gerente', master: false }, 'entregador', 'gerente')).toBe(true);
+    expect(podeAtribuirCargo({ nivel: 'gerente', master: false }, null, 'equipe')).toBe(true);
   });
 });
 
