@@ -17,6 +17,22 @@
 --   arquivo sai com código != 0 se qualquer uma falhou. Erros de SQL de verdade
 --   (fora de afeta/conta) continuam parando o psql na hora (ON_ERROR_STOP).
 
+-- ===================== PRIVILÉGIOS PADRÃO (I5, 0056) =====================
+-- Antes de tudo: uma função criada agora, com os privilégios padrão que as migrações deixaram,
+-- nasce fechada? O resultado fica em _funcao_nova e é afirmado na seção "revisão final (I5)".
+-- Depois, SÓ nesta transação de teste (o test.sh a desfaz no fim), PUBLIC volta a executar as
+-- funções novas do postgres: os helpers pg_temp.* abaixo são chamados com a persona ativa.
+create function public._teste_funcao_nova() returns int language sql as $$ select 1 $$;
+create temp table _funcao_nova as
+  select current_user::text as criador,
+         has_function_privilege('anon', 'public._teste_funcao_nova()', 'EXECUTE') as anon,
+         has_function_privilege('authenticated', 'public._teste_funcao_nova()', 'EXECUTE') as authenticated,
+         exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                  where p.oid = 'public._teste_funcao_nova()'::regprocedure and a.grantee = 0) as publico,
+         has_function_privilege('service_role', 'public._teste_funcao_nova()', 'EXECUTE') as servidor;
+drop function public._teste_funcao_nova();
+alter default privileges for role postgres grant execute on functions to public;
+
 -- ===================== HELPERS =====================
 
 -- Pessoas fixas do seed.
@@ -1876,6 +1892,17 @@ select pg_temp.esperar(pg_temp.sobe('empresa', '00000000-0000-0000-0000-00000000
 select pg_temp.como('postgres');
 delete from storage.objects where bucket_id in ('empresa', 'produtos');
 select set_config('storage.allow_delete_query', '', true);
+
+-- ===== SEÇÃO: revisão final (I5): função nova nasce fechada =====
+-- Os privilégios padrão do postgres (dono das funções do app) não dão mais EXECUTE a PUBLIC,
+-- anon nem authenticated (0056): quem cria uma função e esquece o GRANT recebe uma função que
+-- só o servidor (service_role) executa, nunca uma aberta para qualquer um. A função de teste
+-- foi criada no começo do arquivo, antes de os helpers reabrirem PUBLIC nesta transação.
+select pg_temp.esperar(criador = 'postgres', 'I5: (sanidade) a função de teste foi criada pelo postgres') from _funcao_nova;
+select pg_temp.esperar(not anon, 'I5: função nova não é executável por anon') from _funcao_nova;
+select pg_temp.esperar(not authenticated, 'I5: função nova não é executável por authenticated') from _funcao_nova;
+select pg_temp.esperar(not publico, 'I5: função nova não é executável por PUBLIC') from _funcao_nova;
+select pg_temp.esperar(servidor, 'I5: função nova continua executável pelo servidor (service_role)') from _funcao_nova;
 
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.

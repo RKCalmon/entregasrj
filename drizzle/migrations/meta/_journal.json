@@ -393,6 +393,13 @@
       "when": 1797190600000,
       "tag": "0055_storage_por_nivel",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797190700000,
+      "tag": "0056_funcoes_nascem_fechadas",
+      "breakpoints": true
     }
   ]
 }
