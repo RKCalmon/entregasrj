@@ -273,8 +273,9 @@ AS $$
    ORDER BY f.nome
 $$;
 
--- Campos públicos da configuração da loja (identidade, endereço, taxas, entregas e bloqueio).
--- Nunca CNPJ, IE, razão social, e-mail nem configuração de NF-e.
+-- Campos públicos da configuração da loja (identidade, endereço, contato do "Fale conosco",
+-- taxas, entregas e bloqueio). Nunca CNPJ, IE, razão social, e-mail nem configuração de NF-e.
+-- R32: whatsapp e mensagem_fale_conosco entram para o "Fale conosco" do cliente.
 CREATE OR REPLACE FUNCTION public.empresa_config_publica(_deposito_id uuid)
 RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
@@ -284,6 +285,8 @@ AS $$
     'nome', COALESCE(NULLIF(btrim(e.nome_fantasia), ''), d.nome),
     'logo_url', e.logo_url,
     'slogan', e.slogan,
+    'whatsapp', e.whatsapp,
+    'mensagem_fale_conosco', e.mensagem_fale_conosco,
     'cep', e.cep,
     'logradouro', e.logradouro,
     'numero', e.numero,

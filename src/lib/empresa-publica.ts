@@ -1,11 +1,14 @@
 import { supabase } from "@/integrations/supabase/client";
 
-/** Campos públicos da configuração da loja (empresa_config_publica, 0051, Ruling R1). */
+/** Campos públicos da configuração da loja (empresa_config_publica, 0051, Rulings R1 e R32). */
 export type EmpresaPublica = {
   deposito_id: string;
   nome: string;
   logo_url: string | null;
   slogan: string | null;
+  /** R32: contato do "Fale conosco". */
+  whatsapp: string | null;
+  mensagem_fale_conosco: string | null;
   cep: string | null;
   logradouro: string | null;
   numero: string | null;
@@ -26,7 +29,7 @@ export type EmpresaPublica = {
 
 /**
  * Configuração pública da loja para cliente e visitante (e para o aviso de bloqueio de todos):
- * nome, logo, endereço, taxas e bloqueio, nunca CNPJ nem NF-e. Nulo quando a loja não existe
+ * nome, logo, endereço, contato do "Fale conosco", taxas e bloqueio, nunca CNPJ nem NF-e. Nulo quando a loja não existe
  * ou não está visível. Erros sobem.
  */
 export async function buscarEmpresaPublica(depositoId: string): Promise<EmpresaPublica | null> {

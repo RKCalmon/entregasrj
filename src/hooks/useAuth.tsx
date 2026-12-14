@@ -17,28 +17,35 @@ export interface ProfileInfo {
   must_change_password: boolean;
 }
 
-/** Nível na loja ativa (meu_nivel), Master (sou_master) e o cargo da pessoa nessa loja. */
-type Acesso = { nivel: Nivel | null; master: boolean; cargoNome: string | null };
+/**
+ * Nível na loja ativa (meu_nivel), Master (sou_master), entregador em qualquer loja
+ * (sou_entregador, R33) e o cargo da pessoa na loja ativa.
+ */
+type Acesso = { nivel: Nivel | null; master: boolean; entregador: boolean; cargoNome: string | null };
 
-// TODO(Task 11): meu_nivel e sou_master (0049) entram nos tipos gerados na regeneração.
+// TODO(Task 11): meu_nivel, sou_master (0049) e sou_entregador (0054) entram nos tipos gerados.
 const rpcAcesso = supabase as unknown as {
-  rpc: (fn: "meu_nivel" | "sou_master") => PromiseLike<{ data: unknown; error: Error | null }>;
+  rpc: (fn: "meu_nivel" | "sou_master" | "sou_entregador") => PromiseLike<{ data: unknown; error: Error | null }>;
 };
 
 async function carregarAcesso(uid: string): Promise<Acesso> {
-  const [nivelRes, masterRes] = await Promise.all([rpcAcesso.rpc("meu_nivel"), rpcAcesso.rpc("sou_master")]);
+  const [nivelRes, masterRes, entregadorRes] = await Promise.all([
+    rpcAcesso.rpc("meu_nivel"), rpcAcesso.rpc("sou_master"), rpcAcesso.rpc("sou_entregador"),
+  ]);
   // Falha na consulta não é "sem nível": o erro sobe e a tela mostra a falha (AGENTS.md).
   if (nivelRes.error) throw nivelRes.error;
   if (masterRes.error) throw masterRes.error;
+  if (entregadorRes.error) throw entregadorRes.error;
   const nivel = nivelDe(nivelRes.data);
   const master = masterRes.data === true;
+  const entregador = entregadorRes.data === true;
   // O cargo exibido é o do cadastro de equipe na loja ativa (equipe_resumo, sem ler funcionarios).
   let cargoNome: string | null = null;
   if (nivelAtende(nivel, "equipe", master)) {
     const equipe = await buscarEquipeResumo();
     cargoNome = equipe.find((f) => f.user_id === uid && f.ativo)?.cargo_nome ?? null;
   }
-  return { nivel, master, cargoNome };
+  return { nivel, master, entregador, cargoNome };
 }
 
 export function useAuth() {
@@ -114,7 +121,11 @@ export function useAuth() {
   const isAdminOrManager = nivelAtende(nivel, "gerente", isMaster);
   const isCaixa = nivelAtende(nivel, "equipe", isMaster);
   const canRegister = isCaixa;
-  const isEntregador = nivel === "entregador";
+  // R33: o app do entregador ("Minhas entregas", aviso de aceite, menu) vale para quem é
+  // entregador em QUALQUER loja; ele lista as entregas de todas e só escolhe loja para pedir.
+  const isEntregador = acesso?.entregador ?? false;
+  // O sentido "entregador na loja ativa", para quem precisar dele.
+  const isEntregadorNaLoja = nivel === "entregador";
   // Sem dado ainda, a falha da consulta (do perfil ou do nível) sobe para a tela; nunca vira
   // "sem acesso". Com dado anterior, uma nova falha mantém o que já foi conferido.
   const erroAcesso = user
@@ -125,6 +136,6 @@ export function useAuth() {
   return {
     session, user, profile, nivel, erroAcesso, refetchAcesso,
     loading: loading || carregandoAcesso,
-    isAdminOrManager, isCaixa, canRegister, isMaster, isEntregador, refetchProfile,
+    isAdminOrManager, isCaixa, canRegister, isMaster, isEntregador, isEntregadorNaLoja, refetchProfile,
   };
 }

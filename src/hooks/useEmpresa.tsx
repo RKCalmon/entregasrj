@@ -21,6 +21,7 @@ export interface EmpresaConfig extends ConfigTaxaEndereco {
   uf: string | null;
   logo_url: string | null;
   slogan?: string | null;
+  mensagem_fale_conosco?: string | null;
 }
 
 export function useEmpresa() {
@@ -36,11 +37,13 @@ export function useEmpresa() {
         .maybeSingle();
       if (error) throw error;
       if (!data) {
-        // Cliente e entregador não leem empresa_config (0051): só os campos públicos.
+        // Cliente e entregador não leem empresa_config (0051): só os campos públicos,
+        // inclusive o contato do "Fale conosco" (R32).
         const publica = await buscarEmpresaPublica(depositoId!);
         if (!publica) return null;
         return {
-          razao_social: null, nome_fantasia: publica.nome, cnpj: null, telefone: null, whatsapp: null, email: null,
+          razao_social: null, nome_fantasia: publica.nome, cnpj: null, telefone: null, whatsapp: publica.whatsapp ?? null, email: null,
+          mensagem_fale_conosco: publica.mensagem_fale_conosco ?? null,
           cep: publica.cep, logradouro: publica.logradouro, numero: publica.numero, complemento: publica.complemento,
           bairro: publica.bairro, cidade: publica.cidade, uf: publica.uf, logo_url: publica.logo_url, slogan: publica.slogan,
           taxa_entrega_padrao: publica.taxa_entrega_padrao, distancia_maxima_km: publica.distancia_maxima_km,

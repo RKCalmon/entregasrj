@@ -1005,6 +1005,7 @@ create temp table _auth_ok (nome text);
 insert into _auth_ok values
   -- nível e helpers das políticas / defaults / função invoker (vincular_pedido_app)
   ('nivel_usuario'), ('nivel_na_loja_ativa'), ('meu_nivel'), ('sou_master'), ('sou_equipe'), ('sou_gerente'),
+  ('sou_entregador'),  -- R33: app do entregador em qualquer loja (0054)
   ('has_role'), ('is_admin_or_manager'), ('is_super_admin'), ('is_caixa'), ('deposito_ativo'),
   ('deposito_atual_usuario'), ('entregador_da_entrega'), ('rastreio_topico_ativo'), ('exigir_deposito_ativo'),
   ('ligado_a_minha_loja'),
@@ -1679,6 +1680,57 @@ select pg_temp.esperar(pg_temp.erro_do_insert_servidor() = 'Não estamos fazendo
                        'pedido: gatilho de disponibilidade recusa o insert do servidor com entregas pausadas');
 update public.empresa_config set entregas_habilitadas = true where deposito_id = '00000000-0000-0000-0000-0000000000a1';
 select pg_temp.como('postgres');
+
+-- ===== SEÇÃO: rulings R32/R33 (Task 9) =====
+-- R32: empresa_config_publica traz o contato do "Fale conosco" (whatsapp e
+-- mensagem_fale_conosco), e continua sem CNPJ, NF-e nem certificado.
+select pg_temp.como('postgres');
+update public.empresa_config set whatsapp = '21999990000', mensagem_fale_conosco = 'Fale com a Loja Um'
+ where deposito_id = '00000000-0000-0000-0000-0000000000a1';
+select pg_temp.como('anon');
+select public.empresa_config_publica('00000000-0000-0000-0000-0000000000a1') as r32_anon \gset
+select pg_temp.como('clienteA', 'L1');
+select public.empresa_config_publica('00000000-0000-0000-0000-0000000000a1') as r32_cli \gset
+select pg_temp.como('postgres');
+select pg_temp.esperar(:'r32_anon'::jsonb->>'whatsapp' = '21999990000'
+                       and :'r32_anon'::jsonb->>'mensagem_fale_conosco' = 'Fale com a Loja Um',
+                       'R32: anon recebe whatsapp e mensagem_fale_conosco em empresa_config_publica');
+select pg_temp.esperar(:'r32_cli'::jsonb->>'whatsapp' = '21999990000'
+                       and :'r32_cli'::jsonb->>'mensagem_fale_conosco' = 'Fale com a Loja Um',
+                       'R32: clienteA recebe whatsapp e mensagem_fale_conosco em empresa_config_publica');
+select pg_temp.esperar(not exists (select 1 from jsonb_object_keys(:'r32_anon'::jsonb || :'r32_cli'::jsonb) k
+                                    where k in ('cnpj', 'inscricao_estadual', 'razao_social', 'email')
+                                       or k like 'nfce%' or k like '%cert%' or k like '%csc%'),
+                       'R32: empresa_config_publica (anon e clienteA) continua sem CNPJ, NF-e nem certificado');
+update public.empresa_config set whatsapp = null, mensagem_fale_conosco = null
+ where deposito_id = '00000000-0000-0000-0000-0000000000a1';
+
+-- R33: sou_entregador() vale em qualquer loja (entregador1 com a loja ativa L3, onde é só
+-- cliente), e não vale para equipe nem cliente. A L3 vem da seção "funções", que já apagou
+-- o vínculo e o cadastro de entregador1 nela: a fixture é refeita aqui e desfeita no fim.
+insert into public.depositos (id, nome, slug, ativo)
+  values ('00000000-0000-0000-0000-0000000000a3', 'Loja Tres', 'loja-tres', true) on conflict (id) do nothing;
+insert into public.usuario_depositos (user_id, deposito_id)
+  values ('00000000-0000-0000-0000-0000000000b4', '00000000-0000-0000-0000-0000000000a3') on conflict do nothing;
+insert into public.clientes (id, nome, cpf, telefone, deposito_id, portal_usuario_id) values
+  ('00000000-0000-0000-0000-0000000000e9', 'Entregador Um', '44444444444', '11981000009',
+   '00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000b4');
+select pg_temp.esperar(public.nivel_usuario(pg_temp.pessoa('entregador1'), '00000000-0000-0000-0000-0000000000a3') = 'cliente',
+                       'R33: (fixture) entregador1 é só cliente na L3');
+select pg_temp.como('entregador1', 'L3');
+select pg_temp.esperar(public.meu_nivel() = 'cliente', 'R33: entregador1 com a loja ativa L3 tem meu_nivel cliente');
+select pg_temp.esperar(public.sou_entregador() is true, 'R33: entregador1 com a loja ativa L3 (só cliente) é entregador');
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(public.sou_entregador() is false, 'R33: caixa1 não é entregador');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(public.sou_entregador() is false, 'R33: clienteA não é entregador');
+select pg_temp.como('exfunc', 'L1');
+select pg_temp.esperar(public.sou_entregador() is false, 'R33: ex-funcionário (cadastro inativo) não é entregador');
+select pg_temp.como('anon');
+select pg_temp.esperar(pg_temp.tenta('select public.sou_entregador()') = '42501', 'R33: anon não executa sou_entregador (42501)');
+select pg_temp.como('postgres');
+delete from public.clientes where id = '00000000-0000-0000-0000-0000000000e9';
+delete from public.usuario_depositos where deposito_id = '00000000-0000-0000-0000-0000000000a3';
 
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.

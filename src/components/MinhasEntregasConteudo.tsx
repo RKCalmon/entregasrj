@@ -35,10 +35,10 @@ type EntregaEquipeRow = {
 };
 
 export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
-  const { user, isMaster, isAdminOrManager, isCaixa, isEntregador } = useAuth(); const { depositoId } = useDepositoAtual();
-  // Master, Diretor, Gerente e Caixa veem o resumo de todas as entregas;
-  // o entregador continua vendo apenas as dele.
-  const visaoEquipe = (isMaster || isAdminOrManager || isCaixa) && !isEntregador;
+  const { user, isMaster, isAdminOrManager, isCaixa } = useAuth(); const { depositoId } = useDepositoAtual();
+  // Equipe da loja ativa (Master, Diretor, Gerente, Caixa...) vê o resumo de todas as entregas;
+  // o entregador (nível entregador ou cliente na loja ativa) vê apenas as dele, de todas as lojas.
+  const visaoEquipe = isMaster || isAdminOrManager || isCaixa;
   const listar = useServerFn(listarMinhasEntregas);
   const listarEquipe = useServerFn(listarEntregasEquipe);
   const listarEmRota = useServerFn(listarEntregasEmRotaEquipe);

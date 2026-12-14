@@ -379,6 +379,13 @@
       "when": 1797190400000,
       "tag": "0053_limite_consultas",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797190500000,
+      "tag": "0054_sou_entregador",
+      "breakpoints": true
     }
   ]
 }
