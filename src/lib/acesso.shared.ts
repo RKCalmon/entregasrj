@@ -42,6 +42,24 @@ export function podeResetarSenha(
 }
 
 /**
+ * "Adicionar celular ao acesso" (pessoa que trocou de número): quem já passou por
+ * exigirNivel('gerente') e tem a conta ligada a um cadastro da loja ativa. Diferente do reset
+ * (R14), a conta ligada também a outras lojas não impede: é justamente o cliente de várias lojas
+ * que perdeu uma delas. Mas a conta do Master só o Master altera, e a conta admin em alguma
+ * loja, só admin ou Master.
+ */
+export function podeAdicionarCelular(
+  chamador: { nivel: Nivel | null; master: boolean },
+  alvo: { master: boolean; adminEmAlgumaLoja: boolean },
+): boolean {
+  if (chamador.master) return true;
+  if (alvo.master) return false;
+  if (chamador.nivel === "admin") return true;
+  if (chamador.nivel === "gerente") return !alvo.adminEmAlgumaLoja;
+  return false;
+}
+
+/**
  * Quem pode excluir o cadastro (funcionário ou cliente) desta loja ligado a uma conta (R16):
  * - conta ligada também a outra loja: a exclusão só desvincula (apaga o cadastro e o vínculo
  *   desta loja, nunca a conta nem o que é de outra loja); admin, gerente ou Master;

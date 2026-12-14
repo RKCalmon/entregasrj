@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { emailDeIdentificador } from "./auth-login.shared";
 import { MSG_SEM_PERMISSAO } from "./acesso.shared";
 import { auditar } from "./auditoria.server";
-import { cadastrosPorIdentificador, contasComIdentidadeNaLoja, exigirCargoPermitido, exigirContaParaCargoAdmin, exigirCpfSemCargoAdmin, exigirNivel, exigirPodeAlterarConta, exigirPodeAtribuirCargo, exigirPodeExcluirCadastro, nivelDoCargo } from "./acesso.server";
+import { cadastrosPorIdentificador, contasComIdentidadeNaLoja, exigirCargoPermitido, exigirContaParaCargoAdmin, exigirCpfSemCargoAdmin, exigirNivel, exigirPodeAdicionarCelular, exigirPodeAlterarConta, exigirPodeAtribuirCargo, exigirPodeExcluirCadastro, nivelDoCargo } from "./acesso.server";
 
 /** Edita cadastro de cliente ou funcionário da loja ativa (e a conta ligada). Só admin ou gerente. */
 export const editarCadastroSistema = createServerFn({ method: 'POST' })
@@ -70,7 +70,8 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
 /**
  * "Adicionar celular ao acesso" (pessoa que trocou de número): acrescenta o celular em
  * app_metadata.telefones da conta ligada a um cadastro da loja ativa. Master, admin ou gerente
- * (que não altera conta de admin, como no reset); auditado só com os 4 últimos dígitos.
+ * (podeAdicionarCelular: gerente não altera conta admin; só o Master altera a dele); auditado
+ * só com os 4 últimos dígitos.
  * Regras em celular-acesso.server.
  */
 export const adicionarCelularAoAcesso = createServerFn({ method: "POST" })
@@ -84,7 +85,7 @@ export const adicionarCelularAoAcesso = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { adicionarCelularAoAcessoNoServidor } = await import("./celular-acesso.server");
     return adicionarCelularAoAcessoNoServidor(context.supabase, supabaseAdmin, context.userId, data,
-      (conta, cadastro, acesso) => exigirPodeAlterarConta(supabaseAdmin, acesso, conta,
+      (conta, cadastro, acesso) => exigirPodeAdicionarCelular(supabaseAdmin, acesso, conta,
         { doCadastroDaLoja: true, cargoId: data.tabela === "funcionarios" ? cadastro.cargo_id ?? null : null }));
   });
 

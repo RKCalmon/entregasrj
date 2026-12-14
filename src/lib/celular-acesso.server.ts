@@ -10,8 +10,8 @@ export const MSG_SEM_ACESSO_LIGADO = "Este cadastro ainda não tem um acesso lig
  * - Quem: Master, ou gerente/admin da loja ativa (exigirNivel 'gerente');
  * - qual conta: só a que é identidade de um cadastro DESTA loja: clientes.portal_usuario_id, ou
  *   funcionarios.user_id de um funcionário ativo. Cadastro sem acesso ligado, ou de outra loja,
- *   é recusado. `conferirConta` (exigirPodeAlterarConta) barra, por exemplo, gerente mexendo
- *   na conta de um admin;
+ *   é recusado. `conferirConta` (exigirPodeAdicionarCelular) barra gerente mexendo na conta
+ *   de um admin e qualquer um, menos o Master, na conta do Master;
  * - auditoria (registrar_auditoria): quem, qual conta e só os 4 últimos dígitos.
  */
 export async function adicionarCelularAoAcessoNoServidor(

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, nivelAtende, nivelDe, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha, type Nivel } from "./acesso.shared";
+import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, nivelAtende, nivelDe, podeAdicionarCelular, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha, type Nivel } from "./acesso.shared";
 
 type Cliente = SupabaseClient<Database>;
 
@@ -203,7 +203,14 @@ async function alvoDaConta(admin: Cliente, chamador: AcessoLoja, alvoUserId: str
     master: masterR.data === true,
     mesmaLoja: origem.doCadastroDaLoja || nivel !== null || identidade.lojas.includes(chamador.depositoId),
     ligadoEmOutraLoja: identidade.lojas.some((loja) => loja !== chamador.depositoId),
+    adminEmAlgumaLoja: adminAqui || identidade.lojasAdmin.length > 0,
   };
+}
+
+/** "Adicionar celular ao acesso": podeAdicionarCelular com o alvo lido como em exigirPodeAlterarConta. */
+export async function exigirPodeAdicionarCelular(admin: Cliente, chamador: AcessoLoja, alvoUserId: string, origem: OrigemDaConta): Promise<void> {
+  const alvo = await alvoDaConta(admin, chamador, alvoUserId, origem);
+  if (!podeAdicionarCelular({ nivel: chamador.nivel, master: chamador.master }, alvo)) throw new Error(MSG_SEM_PERMISSAO);
 }
 
 /** Das contas candidatas, só as que têm identidade na loja (R18: as só da lista são puladas). */

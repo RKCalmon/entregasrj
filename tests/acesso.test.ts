@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MSG_SEM_PERMISSAO, ROTULO_NIVEL, destinoAposEscolherLoja, precisaEscolherLoja, chaveDaRota, contaConfereComCadastro, telefonesDoUsuarioAuth, mesclarTelefones, ehNivelDeEquipe, itensDeMenuPermitidos, niveisDeCargoOferecidos, primeiroNome, resumirEndereco, excluiContaDeAcesso, nivelAtende, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha, rotaPermitida, rotuloOperador } from '../src/lib/acesso.shared';
+import { MSG_SEM_PERMISSAO, ROTULO_NIVEL, destinoAposEscolherLoja, precisaEscolherLoja, chaveDaRota, contaConfereComCadastro, podeAdicionarCelular, telefonesDoUsuarioAuth, mesclarTelefones, ehNivelDeEquipe, itensDeMenuPermitidos, niveisDeCargoOferecidos, primeiroNome, resumirEndereco, excluiContaDeAcesso, nivelAtende, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha, rotaPermitida, rotuloOperador } from '../src/lib/acesso.shared';
 import { MSG_FALHA_CONFERIR_CADASTRO, MSG_SEM_CADASTRO_NA_LOJA, bloqueioDoPedido, cadastroParaMeusDados, mensagemDoSolicitante } from '../src/lib/pedido.shared';
 
 describe('nivelAtende', () => {
@@ -316,5 +316,25 @@ describe('escolha de loja com R33 (entregador em qualquer loja)', () => {
     expect(precisaEscolherLoja({ quantidade: 2, temAtual: false, entregador: false, master: false, niveis: ['cliente', 'cliente'] })).toBe(true);
     expect(precisaEscolherLoja({ quantidade: 1, temAtual: false, entregador: false, master: false, niveis: ['gerente'] })).toBe(false);
     expect(precisaEscolherLoja({ quantidade: 2, temAtual: true, entregador: false, master: false, niveis: ['gerente', 'equipe'] })).toBe(false);
+  });
+});
+
+describe('podeAdicionarCelular (pessoa que trocou de número)', () => {
+  const gerente = { nivel: 'gerente' as const, master: false };
+  const admin = { nivel: 'admin' as const, master: false };
+  test('conta de cliente ligada também a outras lojas: gerente e admin podem', () => {
+    expect(podeAdicionarCelular(gerente, { master: false, adminEmAlgumaLoja: false })).toBe(true);
+    expect(podeAdicionarCelular(admin, { master: false, adminEmAlgumaLoja: false })).toBe(true);
+  });
+  test('conta admin em alguma loja: só admin ou Master; conta do Master: só o Master', () => {
+    expect(podeAdicionarCelular(gerente, { master: false, adminEmAlgumaLoja: true })).toBe(false);
+    expect(podeAdicionarCelular(admin, { master: false, adminEmAlgumaLoja: true })).toBe(true);
+    expect(podeAdicionarCelular(admin, { master: true, adminEmAlgumaLoja: true })).toBe(false);
+    expect(podeAdicionarCelular({ nivel: null, master: true }, { master: true, adminEmAlgumaLoja: true })).toBe(true);
+  });
+  test('equipe, entregador e cliente nunca', () => {
+    for (const nivel of ['equipe', 'entregador', 'cliente', null] as const) {
+      expect(podeAdicionarCelular({ nivel, master: false }, { master: false, adminEmAlgumaLoja: false })).toBe(false);
+    }
   });
 });
