@@ -1107,10 +1107,10 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
             acao={catalogoAberto && tagAtual ? (
               <button
                 type="button"
-                className="inline-flex min-h-10 max-w-full items-center truncate rounded-full border-[1.5px] border-[var(--loja-linha)] px-3.5 text-sm font-semibold text-[var(--loja-tinta)]"
+                className="inline-flex min-h-10 max-w-full items-center rounded-full border-[1.5px] border-[var(--loja-linha)] px-3.5 text-sm font-semibold text-[var(--loja-tinta)]"
                 onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}
               >
-                <span className="truncate">{tagAtual.nome} · trocar</span>
+                <span className="min-w-0 truncate">{tagAtual.nome}</span><span className="shrink-0 whitespace-pre"> · trocar</span>
               </button>
             ) : undefined}
           />

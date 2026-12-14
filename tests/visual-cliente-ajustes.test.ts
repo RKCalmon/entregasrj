@@ -33,6 +33,11 @@ describe('Ajustes do visual do cliente', () => {
     expect(cabecalho).toContain('<div className="min-w-0 max-w-full">{acao}</div>')
     expect(cabecalho.includes('<div className="shrink-0">{acao}</div>')).toBe(false)
   })
+  test('nome longo de tag corta só o nome e mantém "· trocar" visível', () => {
+    const pedido = ler('src/routes/portal.pedido.tsx')
+    expect(pedido).toContain('<span className="min-w-0 truncate">{tagAtual.nome}</span>')
+    expect(pedido).toContain('<span className="shrink-0 whitespace-pre"> · trocar</span>')
+  })
   test('a tela de pedido não guarda função de remover sem uso', () => {
     expect(ler('src/routes/portal.pedido.tsx').includes('function removeItem(')).toBe(false)
   })
