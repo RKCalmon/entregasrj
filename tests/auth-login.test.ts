@@ -54,30 +54,53 @@ test("cliente sem CPF é identificado pelo celular e não colide com CPF", () =>
   expect(emailDeIdentificador("20071329749", "cpf")).toBe("20071329749@gestao.local");
 });
 
-test('token de login: assinado, com validade, e recusado se alterado, vencido ou com outra chave', async () => {
+test('token de login (R26): corpo cifrado (AES-GCM), com validade, e recusado se alterado, vencido ou com outra chave', async () => {
   const agora = 1_800_000_000_000;
-  const token = await assinarTokenLogin('conta-1', 'segredo', agora);
+  const uuid = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const token = await assinarTokenLogin(uuid, 'segredo', agora);
   expect(token).not.toContain('segredo');
-  expect(await lerTokenLogin(token, 'segredo', agora + 60_000)).toBe('conta-1');
+  expect(await lerTokenLogin(token, 'segredo', agora + 60_000)).toBe(uuid);
+  // Opaco: nenhuma parte contém nem decodifica para o uuid (ou o CPF), nem para o prazo.
+  const decodificado = token.split('.').map((p) => Buffer.from(p, 'base64url').toString('latin1')).join('|');
+  for (const texto of [token, decodificado]) {
+    expect(texto).not.toContain(uuid);
+    expect(texto).not.toContain(uuid.replace(/-/g, ''));
+    expect(texto).not.toContain(String(agora + 10 * 60_000));
+  }
+  const cpf = await assinarTokenLogin('cpf:16383586807', 'segredo', agora);
+  expect(cpf + Buffer.from(cpf.split('.')[1] ?? '', 'base64url').toString('latin1')).not.toContain('16383586807');
+  expect(await lerTokenLogin(cpf, 'segredo', agora)).toBe('cpf:16383586807');
+  // IV aleatório: o mesmo alvo nunca gera o mesmo token.
+  expect(await assinarTokenLogin(uuid, 'segredo', agora)).not.toBe(token);
   // Vale 10 minutos.
   expect(await lerTokenLogin(token, 'segredo', agora + 10 * 60_000 + 1)).toBeNull();
   expect(await lerTokenLogin(token, 'outra-chave', agora)).toBeNull();
-  const [corpo, assinatura] = token.split('.');
-  const outroCorpo = Buffer.from(`conta-2|${agora + 600_000}`).toString('base64url');
-  expect(await lerTokenLogin(`${outroCorpo}.${assinatura}`, 'segredo', agora)).toBeNull();
-  expect(await lerTokenLogin(`${corpo}.${assinatura.slice(0, -2)}xx`, 'segredo', agora)).toBeNull();
+  // Alterado: qualquer byte do IV ou do texto cifrado.
+  const [iv, cifra] = token.split('.');
+  const trocar = (t: string) => { const b = Buffer.from(t, 'base64url'); b[0] ^= 1; return b.toString('base64url'); };
+  expect(await lerTokenLogin(`${trocar(iv)}.${cifra}`, 'segredo', agora)).toBeNull();
+  expect(await lerTokenLogin(`${iv}.${trocar(cifra)}`, 'segredo', agora)).toBeNull();
+  expect(await lerTokenLogin(`${iv}.${cifra.slice(0, -2)}`, 'segredo', agora)).toBeNull();
   expect(await lerTokenLogin('lixo', 'segredo', agora)).toBeNull();
   expect(await lerTokenLogin('', 'segredo', agora)).toBeNull();
 });
 
-test('IP da requisição: primeiro salto do x-forwarded-for, depois cf-connecting-ip, x-real-ip; sem IP, "desconhecido"', () => {
-  expect(ipDaRequisicao(new Headers({ 'x-forwarded-for': ' 1.2.3.4 , 10.0.0.1', 'cf-connecting-ip': '5.6.7.8' }))).toBe('1.2.3.4');
-  expect(ipDaRequisicao(new Headers({ 'cf-connecting-ip': '5.6.7.8', 'x-real-ip': '9.9.9.9' }))).toBe('5.6.7.8');
-  expect(ipDaRequisicao(new Headers({ 'x-real-ip': '9.9.9.9' }))).toBe('9.9.9.9');
+test('IP da requisição (R25): cf-connecting-ip, depois x-real-ip, depois o ÚLTIMO salto do x-forwarded-for; sem IP, "desconhecido"', () => {
+  expect(ipDaRequisicao(new Headers({ 'x-forwarded-for': '6.6.6.6, 1.2.3.4', 'cf-connecting-ip': '5.6.7.8' }))).toBe('5.6.7.8');
+  expect(ipDaRequisicao(new Headers({ 'x-real-ip': '9.9.9.9', 'x-forwarded-for': '6.6.6.6, 1.2.3.4' }))).toBe('9.9.9.9');
+  expect(ipDaRequisicao(new Headers({ 'x-forwarded-for': ' 6.6.6.6 , 1.2.3.4 ' }))).toBe('1.2.3.4');
+  expect(ipDaRequisicao(new Headers({ 'x-forwarded-for': '1.2.3.4' }))).toBe('1.2.3.4');
   expect(ipDaRequisicao(new Headers())).toBe('desconhecido');
   expect(ipDaRequisicao(undefined)).toBe('desconhecido');
   expect(chaveDeLimite('ip', '1.2.3.4', 'login')).toBe('ip:1.2.3.4:login');
   expect(chaveDeLimite('cel', '(21) 98887-5050', 'login')).toBe('cel:21988875050:login');
+});
+
+test('prefere cf-connecting-ip a um x-forwarded-for forjado', () => {
+  // O cliente manda XFF falso; o Cloudflare acrescenta o IP real ao fim e grava cf-connecting-ip.
+  const h = new Headers({ 'x-forwarded-for': '10.10.10.10, 203.0.113.7', 'cf-connecting-ip': '203.0.113.7' });
+  expect(ipDaRequisicao(h)).toBe('203.0.113.7');
+  expect(ipDaRequisicao(new Headers({ 'x-forwarded-for': '10.10.10.10, 203.0.113.7' }))).toBe('203.0.113.7');
 });
 
 // ---- Servidor: candidatos e entrada pelo token ----
@@ -128,7 +151,12 @@ test('busca por celular devolve só token, loja e primeiro nome; o token leva à
   const adminEntrar = adminDeLogin({ users: { c1: '09290905190@gestao.local' } });
   expect(await entrarComToken(adminEntrar, anon, SEGREDO, res.candidatos[0].token, 'certa')).toEqual({ access_token: 'a', refresh_token: 'r' });
   await expect(entrarComToken(adminEntrar, anon, SEGREDO, res.candidatos[0].token, 'errada')).rejects.toThrow('CPF/celular ou senha incorretos');
-  expect(adminEntrar.limites).toContain('conta:c1:entrar');
+  // Minor 4: o limite por conta é pelo e-mail de acesso resolvido (o mesmo balde para CPF e celular).
+  expect(adminEntrar.limites).toEqual(['conta:09290905190@gestao.local:entrar', 'conta:09290905190@gestao.local:entrar']);
+  const doCpf = await candidatosDoIdentificador(adminDeLogin({}), '09290905190', SEGREDO);
+  const adminCpf = adminDeLogin({});
+  await entrarComToken(adminCpf, anon, SEGREDO, doCpf.candidatos[0].token, 'certa');
+  expect(adminCpf.limites).toEqual(['conta:09290905190@gestao.local:entrar']);
 });
 
 test('busca por CPF não consulta nada que revele a conta: um candidato sem nome; CPF sem conta só falha no login, com a mesma mensagem', async () => {

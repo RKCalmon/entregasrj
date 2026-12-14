@@ -13,7 +13,7 @@ export function useTelefoneCadastro(slug: string | undefined, telefone: string, 
   });
   return {
     bloqueado: enabled && (query.isPending || query.isFetching || !!query.error || query.data?.cadastrado === true),
-    mensagem: !enabled ? "" : query.isPending || query.isFetching ? "Verificando telefone..." : query.error ? "Não foi possível verificar o telefone. Tente novamente." : query.data?.cadastrado ? "Este telefone já está cadastrado neste estabelecimento. Utilize o cadastro existente." : "",
+    mensagem: !enabled ? "" : query.isPending || query.isFetching ? "Verificando telefone..." : query.error ? (String((query.error as Error).message ?? "").startsWith("Muitas tentativas") ? (query.error as Error).message : "Não foi possível verificar o telefone. Tente novamente.") : query.data?.cadastrado ? "Este telefone já está cadastrado neste estabelecimento. Utilize o cadastro existente." : "",
     cadastrado: enabled && query.data?.cadastrado === true,
   };
 }

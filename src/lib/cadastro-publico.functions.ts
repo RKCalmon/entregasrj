@@ -8,11 +8,10 @@ export const verificarTelefoneCadastro = createServerFn({ method: "POST" })
   .inputValidator(z.object({ slug: z.string().min(1).max(80), telefone: z.string().regex(/^\d{10,11}$/) }))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: dep, error: depError } = await supabaseAdmin.from("depositos").select("id").eq("slug", data.slug).eq("ativo", true).maybeSingle();
-    if (depError || !dep) throw new Error("Não foi possível verificar o estabelecimento.");
-    const { data: existe, error } = await supabaseAdmin.rpc("cliente_telefone_cadastrado", { _deposito: dep.id, _telefone: data.telefone });
-    if (error) throw new Error("Não foi possível verificar o telefone. Tente novamente.");
-    return { cadastrado: existe === true };
+    const { cabecalhosDaRequisicao } = await import("./limite-consulta.server");
+    const { verificarTelefonePublico } = await import("./pedido-convidado.server");
+    // Busca pública por telefone: 10/min por IP e 5/min por telefone.
+    return verificarTelefonePublico(supabaseAdmin, await cabecalhosDaRequisicao(), data.slug, data.telefone);
   });
 
 /**

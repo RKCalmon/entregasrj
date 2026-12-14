@@ -62,7 +62,7 @@ export function mapearCandidatos(rows: Array<Record<string, unknown>>): Candidat
   return [...porChave.values()];
 }
 
-// ---- Token de escolha do login (HMAC-SHA256 de "contaId|exp", Web Crypto) ----
+// ---- Token de escolha do login (R26: "alvo|exp" cifrado com AES-GCM, Web Crypto) ----
 
 const codificador = new TextEncoder();
 
@@ -82,35 +82,49 @@ function deBase64Url(texto: string): Uint8Array<ArrayBuffer> | null {
   }
 }
 
+const ROTULO_CHAVE_TOKEN = "entregas:login-candidato:aes-gcm:v1";
+const TAMANHO_IV = 12; // 96 bits
+const TAMANHO_TAG = 16; // tag do GCM (128 bits)
+
 /**
- * Chave HMAC derivada do segredo do servidor (a chave de serviço): HMAC(segredo, rótulo).
- * O segredo em si nunca assina nada nem sai daqui.
+ * Chave AES-256-GCM derivada do segredo do servidor (a chave de serviço): HMAC(segredo,
+ * rótulo próprio do token). O segredo em si nunca cifra nada nem sai daqui.
  */
 async function chaveDoToken(segredo: string): Promise<CryptoKey> {
   const base = await crypto.subtle.importKey("raw", codificador.encode(segredo), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const derivada = await crypto.subtle.sign("HMAC", base, codificador.encode("entregas:login-candidato:v1"));
-  return crypto.subtle.importKey("raw", derivada, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
-}
-
-/** Token opaco "<base64url(contaId|exp)>.<base64url(hmac)>", válido por 10 minutos. */
-export async function assinarTokenLogin(contaId: string, segredo: string, agora = Date.now()): Promise<string> {
-  const corpo = codificador.encode(`${contaId}|${agora + VALIDADE_TOKEN_LOGIN_MS}`);
-  const assinatura = new Uint8Array(await crypto.subtle.sign("HMAC", await chaveDoToken(segredo), corpo));
-  return `${paraBase64Url(corpo)}.${paraBase64Url(assinatura)}`;
+  const derivada = await crypto.subtle.sign("HMAC", base, codificador.encode(ROTULO_CHAVE_TOKEN));
+  return crypto.subtle.importKey("raw", derivada, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 
 /**
- * Conta do token, ou nulo se ele foi alterado, venceu ou foi assinado com outra chave.
- * A assinatura é conferida por crypto.subtle.verify (comparação em tempo constante).
+ * Token opaco "<base64url(iv)>.<base64url(AES-GCM("alvo|exp"))>", válido por 10 minutos.
+ * IV aleatório de 96 bits por token; o alvo (uuid da conta ou "cpf:<dígitos>") e o prazo só
+ * existem dentro do texto cifrado. O GCM autentica: qualquer alteração é recusada.
+ */
+export async function assinarTokenLogin(contaId: string, segredo: string, agora = Date.now()): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(TAMANHO_IV));
+  const corpo = codificador.encode(`${contaId}|${agora + VALIDADE_TOKEN_LOGIN_MS}`);
+  const cifra = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await chaveDoToken(segredo), corpo));
+  return `${paraBase64Url(iv)}.${paraBase64Url(cifra)}`;
+}
+
+/**
+ * Alvo do token, ou nulo se ele foi alterado, venceu ou foi cifrado com outra chave. A tag do
+ * GCM é conferida pelo crypto.subtle.decrypt (comparação em tempo constante); o prazo vem de
+ * dentro do texto cifrado.
  */
 export async function lerTokenLogin(token: string, segredo: string, agora = Date.now()): Promise<string | null> {
   const partes = String(token ?? "").split(".");
   if (partes.length !== 2) return null;
-  const corpo = deBase64Url(partes[0]);
-  const assinatura = deBase64Url(partes[1]);
-  if (!corpo || !assinatura || !corpo.length || assinatura.length !== 32) return null;
-  const valido = await crypto.subtle.verify("HMAC", await chaveDoToken(segredo), assinatura, corpo);
-  if (!valido) return null;
+  const iv = deBase64Url(partes[0]);
+  const cifra = deBase64Url(partes[1]);
+  if (!iv || !cifra || iv.length !== TAMANHO_IV || cifra.length <= TAMANHO_TAG) return null;
+  let corpo: ArrayBuffer;
+  try {
+    corpo = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, await chaveDoToken(segredo), cifra);
+  } catch {
+    return null;
+  }
   const [contaId, exp, ...resto] = new TextDecoder().decode(corpo).split("|");
   if (resto.length || !contaId || !/^\d+$/.test(exp ?? "")) return null;
   return Number(exp) >= agora ? contaId : null;
@@ -119,16 +133,18 @@ export async function lerTokenLogin(token: string, segredo: string, agora = Date
 // ---- Limite de tentativas ----
 
 /**
- * IP de quem chama, pelos cabeçalhos: primeiro salto do x-forwarded-for, depois
- * cf-connecting-ip e x-real-ip. Sem nenhum, "desconhecido" (o limite vale assim mesmo).
+ * IP de quem chama (R25): cf-connecting-ip (gravado pelo Cloudflare, não pelo cliente), depois
+ * x-real-ip, depois o ÚLTIMO salto do x-forwarded-for (o Cloudflare acrescenta o IP real ao fim
+ * de qualquer valor mandado pelo cliente; o primeiro salto é forjável). Sem nenhum,
+ * "desconhecido" (o limite vale assim mesmo).
  */
 export function ipDaRequisicao(headers: Headers | undefined | null): string {
-  const primeiro = headers?.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = primeiro || headers?.get("cf-connecting-ip")?.trim() || headers?.get("x-real-ip")?.trim();
+  const ultimo = headers?.get("x-forwarded-for")?.split(",").map((v) => v.trim()).filter(Boolean).pop();
+  const ip = headers?.get("cf-connecting-ip")?.trim() || headers?.get("x-real-ip")?.trim() || ultimo;
   return ip ? ip.slice(0, 64) : "desconhecido";
 }
 
-/** Chave do limite: "ip:<ip>:<acao>", "cel:<dígitos>:<acao>" ou "conta:<id>:<acao>". */
+/** Chave do limite: "ip:<ip>:<acao>", "cel:<dígitos>:<acao>" ou "conta:<e-mail de acesso>:<acao>". */
 export function chaveDeLimite(tipo: "ip" | "cel" | "conta", valor: string, acao: string): string {
   return `${tipo}:${tipo === "cel" ? valor.replace(/\D/g, "") : valor}:${acao}`;
 }

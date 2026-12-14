@@ -1,12 +1,14 @@
 import { expect, test } from 'bun:test';
-import { clienteDoCelular, enderecoSalvoDoCliente, identificacaoDoCelular } from '../src/lib/pedido-convidado.server';
+import { clienteDoCelular, enderecoSalvoDoCliente, identificacaoDoCelular, registrarPedidoConvidado, taxaDoPedidoConvidado, verificarTelefonePublico } from '../src/lib/pedido-convidado.server';
 
 const LOJA = 'loja';
 const E1 = '11111111-1111-4111-8111-111111111111';
 const E_OUTRO = '22222222-2222-4222-8222-222222222222';
 
-function adminDePedido() {
+function adminDePedido(extra: Record<string, any[]> = {}) {
+  const inseridos: Array<{ table: string; row: any }> = [];
   const t: Record<string, any[]> = {
+    ...extra,
     clientes: [
       { id: 'c-zap', deposito_id: LOJA, ativo: true, nome: 'Outra Pessoa', telefone: '21900000000', whatsapp: '21988875050', created_at: '2020-01-01',
         cep: '1', logradouro: 'Rua Z, 9', numero: '9', complemento: 'casa', bairro: 'Zona', cidade: 'C', uf: 'RJ', ponto_referencia: 'p', pode_pedir_app: true },
@@ -19,6 +21,8 @@ function adminDePedido() {
     ],
   };
   return {
+    inseridos,
+    rpc: async (fn: string) => ({ data: fn === 'entregas_disponiveis' ? true : null, error: null }),
     from(table: string) {
       const filtros: Array<(r: any) => boolean> = [];
       const linhas = () => (t[table] ?? []).filter((r) => filtros.every((f) => f(r)));
@@ -28,9 +32,10 @@ function adminDePedido() {
         in: (k: string, vs: unknown[]) => { filtros.push((r) => vs.includes(r[k])); return chain; },
         or: (expr: string) => {
           const valores = [...expr.matchAll(/(\w+)\.eq\.(\d+)/g)].map((m) => [m[1], m[2]]);
-          filtros.push((r) => valores.some(([k, v]) => r[k] === v));
+          if (valores.length) filtros.push((r) => valores.some(([k, v]) => r[k] === v));
           return chain;
         },
+        insert: async (row: any) => { inseridos.push({ table, row }); return { error: null }; },
         maybeSingle: async () => ({ data: linhas()[0] ?? null, error: null }),
         then: (done: any) => Promise.resolve({ data: linhas(), error: null }).then(done),
       };
@@ -67,6 +72,78 @@ test('endereço salvo é completado no servidor só se for do cliente daquele ce
   });
   await expect(enderecoSalvoDoCliente(admin, LOJA, cliente, E_OUTRO)).rejects.toThrow('Você não tem permissão para isso.');
   await expect(enderecoSalvoDoCliente(admin, 'outra-loja', cliente, E1)).rejects.toThrow('Você não tem permissão para isso.');
+  // Minor 6: o principal também confere a loja do cadastro (deposito_id agora é lido).
+  expect(cliente.deposito_id).toBe(LOJA);
+  await expect(enderecoSalvoDoCliente(admin, 'outra-loja', cliente, 'principal')).rejects.toThrow('Você não tem permissão para isso.');
   await expect(enderecoSalvoDoCliente(admin, LOJA, { ...cliente, logradouro: null }, 'principal')).rejects.toThrow('Você não tem permissão para isso.');
   await expect(enderecoSalvoDoCliente(admin, LOJA, cliente, 'nao-e-uuid')).rejects.toThrow('Você não tem permissão para isso.');
+});
+
+// ---- R24: taxa do pedido pelo link calculada no servidor ----
+const CONFIG = {
+  deposito_id: LOJA, taxa_entrega_padrao: 6, distancia_maxima_km: 0,
+  faixa_1_km: 2, faixa_1_taxa: 4, faixa_2_km: 5, faixa_2_taxa: 9, faixa_3_km: 0, faixa_3_taxa: 0,
+  cep: '20000001', logradouro: 'Rua da Loja', numero: '1', bairro: 'Centro', cidade: 'Rio', uf: 'RJ',
+};
+const PRODUTO = '33333333-3333-4333-8333-333333333333';
+
+function pedido(extra: Record<string, unknown>) {
+  return { slug: 'loja-slug', celular: '21988875050', itens: [{ produto_id: PRODUTO, quantidade: 2, preco: 10 }],
+    taxa_entrega: 0, forma_pagamento: 'pix' as const, troco_para: 0, ...extra };
+}
+function adminDoEnvio(config: Record<string, unknown> = CONFIG) {
+  return adminDePedido({
+    depositos: [{ id: LOJA, slug: 'loja-slug', ativo: true }],
+    produtos: [{ id: PRODUTO, deposito_id: LOJA, ativo: true, mostrar_app: true, vendas_pausada: false, descricao: 'Água', unidade: 'un', preco_venda: 10, preco_loja: 12, categoria_id: null, subcategoria_id: null }],
+    categorias: [],
+    empresa_config: [config],
+  });
+}
+
+test('enviarPedidoConvidado com enderecoId grava a taxa do servidor (endereço completo), não a do navegador', async () => {
+  const admin = adminDoEnvio();
+  const destinos: any[] = [];
+  // 3 km pelo endereço completo salvo: faixa 2 (R$ 9); o navegador mandou 0.
+  const calcular = async (_origem: any, destino: any) => { destinos.push(destino); return 3; };
+  const res = await registrarPedidoConvidado(admin, pedido({ enderecoId: E1 }), calcular);
+  expect(destinos[0]).toMatchObject({ logradouro: 'Av. B, 100', numero: '100', cep: '2', cidade: 'Rio' });
+  const [{ row }] = admin.inseridos.filter((i) => i.table === 'pedidos_app');
+  expect(row.taxa_entrega).toBe(9);
+  expect(row.total).toBe(29);
+  expect(row.cliente_numero).toBe('100');
+  expect(res).toEqual({ ok: true, total: 29, taxa_entrega: 9 });
+});
+
+test('endereço novo: a taxa também sai do servidor', async () => {
+  const admin = adminDoEnvio();
+  await registrarPedidoConvidado(admin, pedido({ taxa_entrega: 4, endereco: { logradouro: 'Rua Longe', numero: '5', bairro: 'X', cidade: 'Rio', uf: 'RJ' } }), async () => 4.5);
+  expect(admin.inseridos.find((i) => i.table === 'pedidos_app')?.row.taxa_entrega).toBe(9);
+});
+
+test('fora da área: recusado, sem pedido', async () => {
+  const admin = adminDoEnvio();
+  await expect(registrarPedidoConvidado(admin, pedido({ enderecoId: E1 }), async () => 50)).rejects.toThrow('fora da área');
+  expect(admin.inseridos).toEqual([]);
+});
+
+test('sem geocodificação: taxa padrão da loja; padrão zero com faixas: a maior faixa; zero só quando a loja não cobra', async () => {
+  const nulo = async () => null;
+  expect(await taxaDoPedidoConvidado(CONFIG, { logradouro: 'Rua A' }, nulo)).toBe(6);
+  expect(await taxaDoPedidoConvidado({ ...CONFIG, taxa_entrega_padrao: 0 }, { logradouro: 'Rua A' }, nulo)).toBe(9);
+  // Loja sem faixas nem limite: a taxa padrão vale sem distância (zero = entrega grátis pela loja).
+  const semFaixas = { ...CONFIG, faixa_1_km: 0, faixa_2_km: 0, taxa_entrega_padrao: 0 };
+  expect(await taxaDoPedidoConvidado(semFaixas, { logradouro: 'Rua A' }, nulo)).toBe(0);
+  await expect(taxaDoPedidoConvidado(CONFIG, { logradouro: null }, nulo)).rejects.toThrow('Confirme o endereço');
+});
+
+test('verificarTelefoneCadastro (minor 5): limite de 10/min por IP e 5/min por telefone, com a mesma mensagem', async () => {
+  const chaves: string[] = [];
+  const admin = { ...adminDoEnvio(), rpc: async (fn: string, args: any) => {
+    if (fn === 'consumir_limite') { chaves.push(args._chave); return { data: args._chave.startsWith('cel:') ? chaves.filter((c) => c === args._chave).length <= 5 : true, error: null }; }
+    return { data: fn === 'cliente_telefone_cadastrado', error: null };
+  } };
+  const h = new Headers({ 'cf-connecting-ip': '203.0.113.7' });
+  for (let i = 0; i < 5; i++) expect(await verificarTelefonePublico(admin, h, 'loja-slug', '21988875050')).toEqual({ cadastrado: true });
+  await expect(verificarTelefonePublico(admin, h, 'loja-slug', '21988875050')).rejects.toThrow('Muitas tentativas. Aguarde um minuto e tente de novo.');
+  expect(chaves.slice(0, 2)).toEqual(['ip:203.0.113.7:telefone', 'cel:21988875050:telefone']);
 });

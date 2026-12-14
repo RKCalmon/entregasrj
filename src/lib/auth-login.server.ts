@@ -87,23 +87,25 @@ export async function candidatosDoIdentificador(admin: any, digits: string, segr
 }
 
 /**
- * Entra com a escolha (token) e a senha: confere o token, limita as tentativas por conta
- * (5/min), acha o e-mail de acesso pelo admin e faz o login num cliente anônimo do servidor
+ * Entra com a escolha (token) e a senha: confere o token, acha o e-mail de acesso pelo admin,
+ * limita as tentativas por conta (5/min, chave pelo e-mail de acesso) e faz o login num cliente anônimo do servidor
  * (sem sessão guardada). Devolve só os tokens da sessão; o navegador chama setSession.
  * Senha errada, conta inexistente ou token inválido: a mesma mensagem genérica.
  */
 export async function entrarComToken(admin: any, anonimo: any, segredo: string, token: string, senha: string): Promise<{ access_token: string; refresh_token: string }> {
   const alvo = await lerTokenLogin(token, segredo);
   if (!alvo) throw new Error('Sua escolha expirou. Informe o CPF ou celular de novo.');
-  await consumirLimites(admin, [{ chave: chaveDeLimite('conta', alvo, 'entrar'), max: LIMITE_POR_ALVO }]);
   let email: string | null = null;
   if (alvo.startsWith('cpf:')) {
     email = `${alvo.slice(4)}@gestao.local`;
   } else {
     const { data, error } = await admin.auth.admin.getUserById(alvo);
-    email = !error && data?.user?.email ? data.user.email : null;
+    email = !error && data?.user?.email ? String(data.user.email).toLowerCase() : null;
   }
+  // Conta que não existe mais: recusa sem login (o limite por IP já contou a tentativa).
   if (!email) throw new Error(MSG_LOGIN_RECUSADO);
+  // Um balde por conta, pelo e-mail de acesso: o token do CPF e o do celular contam juntos.
+  await consumirLimites(admin, [{ chave: chaveDeLimite('conta', email, 'entrar'), max: LIMITE_POR_ALVO }]);
   const { data: sessao, error } = await anonimo.auth.signInWithPassword({ email, password: senha });
   if (error || !sessao?.session?.access_token || !sessao.session.refresh_token) throw new Error(MSG_LOGIN_RECUSADO);
   return { access_token: sessao.session.access_token, refresh_token: sessao.session.refresh_token };

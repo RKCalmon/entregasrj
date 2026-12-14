@@ -11,7 +11,7 @@ function adminComLimite(respostas: Record<string, { data: unknown; error: unknow
 
 test('busca pública conta por IP (10/min) e por celular (5/min)', async () => {
   const admin = adminComLimite();
-  await exigirLimiteDaBusca(admin, new Headers({ 'x-forwarded-for': '1.2.3.4, 10.0.0.1' }), '(21) 98887-5050', 'login');
+  await exigirLimiteDaBusca(admin, new Headers({ 'x-forwarded-for': '6.6.6.6, 1.2.3.4' }), '(21) 98887-5050', 'login');
   expect(admin.chamadas).toEqual([
     { fn: 'consumir_limite', args: { _chave: 'ip:1.2.3.4:login', _max: 10, _janela_seg: 60 } },
     { fn: 'consumir_limite', args: { _chave: 'cel:21988875050:login', _max: 5, _janela_seg: 60 } },
