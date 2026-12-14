@@ -5,7 +5,7 @@ import { quantidadeDigitada } from '@/lib/loja-visual'
 /**
  * Contador − número + da loja.
  * - `linha`: 48px, fundo tinta e texto branco (linha do produto no depósito).
- * - `mini`: 44px com borda na cor da linha (itens do carrinho).
+ * - `mini`: 44px (botões de 44×44) com contorno interno na cor da linha, que não come altura dos botões (itens do carrinho).
  * Com `onDigitar`, o número vira um campo numérico de 16px (o iOS não dá zoom); o rascunho só vale
  * enquanto o campo está em foco, e o valor vazio (0) só é enviado ao sair do campo.
  */
@@ -28,8 +28,8 @@ export function Contador({
   const linha = tamanho === 'linha'
   const caixa = linha
     ? 'h-12 rounded-xl bg-[var(--loja-tinta)] text-white'
-    : 'h-11 rounded-xl border-[1.5px] border-[var(--loja-linha)] bg-[var(--loja-papel)] text-[var(--loja-tinta)]'
-  const botao = (linha ? 'w-[42px]' : 'w-10') + ' grid h-full shrink-0 place-items-center rounded-xl'
+    : 'h-11 rounded-xl shadow-[inset_0_0_0_1.5px_var(--loja-linha)] bg-[var(--loja-papel)] text-[var(--loja-tinta)]'
+  const botao = (linha ? 'w-[42px]' : 'w-11') + ' grid h-full shrink-0 place-items-center rounded-xl'
   const remove = !linha && quantidade <= 1
   const MenosIcone = remove ? Trash2 : Minus
   return (

@@ -28,6 +28,27 @@ describe('Ajustes do visual do cliente', () => {
     // O nome recebe foco só por código: sem o contorno azul de item clicável.
     expect(ler('src/styles-loja.css')).toContain('.loja h1[tabindex="-1"]:focus-visible')
   })
+  test('a ação do cabeçalho pode encolher e cortar o texto', () => {
+    const cabecalho = ler('src/components/loja/CabecalhoLoja.tsx')
+    expect(cabecalho).toContain('<div className="min-w-0 max-w-full">{acao}</div>')
+    expect(cabecalho.includes('<div className="shrink-0">{acao}</div>')).toBe(false)
+  })
+  test('a tela de pedido não guarda função de remover sem uso', () => {
+    expect(ler('src/routes/portal.pedido.tsx').includes('function removeItem(')).toBe(false)
+  })
+  test('os botões do contador mini têm 44px', () => {
+    const contador = ler('src/components/loja/Contador.tsx')
+    expect(contador).toContain("(linha ? 'w-[42px]' : 'w-11')")
+  })
+  test('as telas de erro do cardápio usam o tema da loja', () => {
+    const slug = ler('src/routes/$slug.tsx')
+    expect(slug).toMatch(/notFoundComponent: \(\) => <TemaLoja estilo="cardapio">/)
+    expect(slug).toMatch(/errorComponent: \(\{ reset \}\) => <TemaLoja estilo="cardapio">/)
+  })
+  test('a folha do carrinho, fora de .loja, tem o mesmo contorno de foco', () => {
+    const css = ler('src/styles-loja.css')
+    expect(css).toMatch(/html:has\(\.loja\) \.loja-folha :focus-visible[^{]*\{\s*outline: 2\.5px solid #2453D6;\s*outline-offset: 2px;/)
+  })
   test('movimento reduzido alcança a folha e os diálogos em portal', () => {
     const css = ler('src/styles-loja.css').replace(/\/\*[\s\S]*?\*\//g, '')
     const bloco = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))

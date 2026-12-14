@@ -62,7 +62,7 @@ export function CabecalhoLoja({
           </h1>
           {slogan && <p className="mt-1 text-sm text-[var(--loja-apagado)]">{slogan}</p>}
         </div>
-        {acao && <div className="shrink-0">{acao}</div>}
+        {acao && <div className="min-w-0 max-w-full">{acao}</div>}
       </div>
       {fatos.length > 0 && (
         <ul className="m-0 mt-3.5 flex list-none flex-wrap gap-x-3.5 gap-y-1.5 p-0 text-sm text-[var(--loja-tinta)]">

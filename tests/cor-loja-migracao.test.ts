@@ -23,10 +23,12 @@ describe('migração 0065 (cor da loja)', () => {
     expect(sql).toContain('REVOKE ALL ON FUNCTION public.cardapio_publico(text) FROM PUBLIC, anon, authenticated;')
     expect(sql).toContain('GRANT EXECUTE ON FUNCTION public.cardapio_publico(text) TO anon, authenticated;')
   })
-  test('journal tem a 0065 e o when é o maior', () => {
+  test('journal tem a 0065 depois de todas as anteriores', () => {
     const e = journal.entries.find((x) => x.tag === '0065_cor_da_loja')
     expect(e?.idx).toBe(65)
     expect(e!.when).toBe(1797192500000)
-    expect(Math.max(...journal.entries.map((x) => x.when))).toBe(e!.when)
+    // Migrações futuras (idx > 65) podem vir depois; só as anteriores precisam ser mais antigas.
+    const anteriores = journal.entries.filter((x) => x.idx < 65).map((x) => x.when)
+    expect(e!.when).toBeGreaterThan(Math.max(...anteriores))
   })
 })

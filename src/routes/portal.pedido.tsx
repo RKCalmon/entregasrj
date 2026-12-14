@@ -549,9 +549,6 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       return { ...c, [id]: { ...cur, qtd: q } };
     });
   }
-  function removeItem(id: string) {
-    setCart((c) => { const { [id]: _, ...rest } = c; return rest; });
-  }
 
   function escolherFormaPagamento(value: string) {
     setFormaPagto(value);
