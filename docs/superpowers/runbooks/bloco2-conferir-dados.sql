@@ -6,7 +6,8 @@
 --   item      o que foi conferido;
 --   resultado a contagem (ou true/false);
 --   pare_se   a condição de parada, escrita por extenso;
---   situacao  OK, PARE ou INFO (INFO = só contagem, nunca para);
+--   situacao  OK, PARE ou INFO (INFO = só contagem, nunca para; na ordem 6, "INFO — Ryan confirma
+--             a lista" pede a confirmação do Ryan no passo A1b do runbook);
 --   detalhe   até 20 exemplos (loja e número da venda, forma, id...), para achar as linhas no app.
 -- Nenhuma linha grava nada: só SELECT. Pode rodar quantas vezes quiser.
 WITH
@@ -28,9 +29,10 @@ total_zero AS (
   SELECT v.id, v.numero, v.deposito_id, v.total FROM public.vendas v
    WHERE v.status = 'finalizada' AND v.total <= 0
 ),
+-- Caixa aberto: a conta do caixa muda com o bloco, então todos fecham antes (B0 do runbook).
 caixas_abertos AS (
   SELECT s.deposito_id, count(*) AS n FROM public.caixa_sessoes s
-   WHERE s.status = 'aberta' GROUP BY s.deposito_id HAVING count(*) > 1
+   WHERE s.status = 'aberta' GROUP BY s.deposito_id
 ),
 -- Dinheiro de entrega que a 0059 vai gravar como "na rua": venda de entrega finalizada em
 -- dinheiro, com movimento de caixa, cuja entrega não está "entregue" (inclusive cancelada).
@@ -106,10 +108,10 @@ linhas(ordem, item, resultado, pare_se, parar, detalhe) AS (
          (SELECT string_agg(f.tipo || ' ' || quote_literal(f.forma) || ': ' || f.n, '; ' ORDER BY f.tipo, f.forma)
             FROM (SELECT tipo, forma, count(*) AS n FROM formas_fiado GROUP BY tipo, forma) f)
   UNION ALL
-  SELECT 4, 'Lojas com mais de um caixa aberto',
+  SELECT 4, 'Lojas com caixa aberto (feche todos antes de aplicar)',
          (SELECT count(*) FROM caixas_abertos)::text, 'maior que 0',
          EXISTS (SELECT 1 FROM caixas_abertos),
-         (SELECT string_agg(l.nome || ': ' || c.n || ' abertos', '; ' ORDER BY l.nome)
+         (SELECT string_agg(l.nome || ': ' || c.n || ' aberto(s)', '; ' ORDER BY l.nome)
             FROM caixas_abertos c JOIN lojas l ON l.id = c.deposito_id)
   UNION ALL
   SELECT 5, 'Entregas em dinheiro não "entregue" que vão ficar "na rua" (na_rua = true)',
@@ -120,8 +122,8 @@ linhas(ordem, item, resultado, pare_se, parar, detalhe) AS (
             FROM (SELECT * FROM na_rua ORDER BY numero LIMIT 20) n JOIN lojas l ON l.id = n.deposito_id)
   UNION ALL
   SELECT 6, 'Vendas finalizadas sem movimento de caixa ou sem débito de fiado (não podem ser canceladas depois da 0062)',
-         (SELECT count(*) FROM sem_lancamento)::text, 'maior que 0 (até o Ryan decidir cada uma)',
-         EXISTS (SELECT 1 FROM sem_lancamento),
+         (SELECT count(*) FROM sem_lancamento)::text, 'nunca: maior que 0 pede a confirmação do Ryan (A1b)',
+         false,
          (SELECT string_agg(l.nome || ' #' || s.numero || ' (' || coalesce(s.forma, 'sem forma') || ')', '; ' ORDER BY l.nome, s.numero)
             FROM (SELECT * FROM sem_lancamento ORDER BY numero DESC LIMIT 20) s JOIN lojas l ON l.id = s.deposito_id)
   UNION ALL
@@ -171,7 +173,9 @@ linhas(ordem, item, resultado, pare_se, parar, detalhe) AS (
             FROM (SELECT * FROM fiado_com_taxa ORDER BY numero LIMIT 20) f JOIN lojas l ON l.id = f.deposito_id)
 )
 SELECT ordem, item, resultado, pare_se,
-       CASE WHEN pare_se LIKE 'nunca%' THEN 'INFO' WHEN parar THEN 'PARE' ELSE 'OK' END AS situacao,
+       CASE WHEN ordem = 6 AND resultado <> '0' THEN 'INFO — Ryan confirma a lista'
+            WHEN ordem = 6 THEN 'OK'
+            WHEN pare_se LIKE 'nunca%' THEN 'INFO' WHEN parar THEN 'PARE' ELSE 'OK' END AS situacao,
        detalhe
 FROM linhas
 ORDER BY ordem, item COLLATE "C";

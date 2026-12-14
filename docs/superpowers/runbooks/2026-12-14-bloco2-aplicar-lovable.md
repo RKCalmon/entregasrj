@@ -19,7 +19,7 @@ Onde fica o SQL editor: no Lovable, **Database → Manage**. Todo SQL abaixo é 
 
 ## Parte 0 — no seu computador
 
-### 0.1 O Bloco 1 está aplicado e juntado, e a `main` não trouxe migração nova
+### 0.1 O Bloco 1 está aplicado e juntado, e a `main` não trouxe nada novo
 
 No PowerShell:
 
@@ -32,14 +32,16 @@ git diff --stat caixa-fiado-estoque...origin/main -- drizzle/migrations
 ```
 
 - **Bloco 1:** a primeira linha tem que dizer `Bloco 1 está na main.` (o merge `6ad4836`). Se disser `PARE`, pare: o Bloco 2 só vai depois do Bloco 1.
-- **Commits na `main` que o branch não tem.** Em 14/12/2026 eram 16: o merge do Bloco 1 (`6ad4836`), a regeneração dos tipos pelo Lovable (`339c038 Work in progress`) e o Bloco 4, fase 1 (de `31143d2` a `c80fd86`).
-- **Migrações:** em 14/12/2026 a única migração na `main` que o branch não tinha era a `0065_cor_da_loja` (Bloco 4), já aplicada no Lovable. Ela vem depois das do bloco (`0057` a `0064`) e não precisa de renumeração.
-  - Se aparecer outra migração nova com número entre `0057` e `0064`, **pare**: as do bloco precisam ser renumeradas. Peça isso ao Claude. Ao renumerar, mudam também os `when` do `meta/_journal.json` (`1797191000000` a `1797191700000`), que aparecem na trava 3 e no registro do B1, no A0, no D1 e no passo 13 de `bloco2-voltar.sql`, os hashes do B1 e as contagens de linhas.
-  - Se aparecer outra migração depois da `0065`, mande a lista ao Claude antes de seguir: a trava 3 do B1 só aceita a `0065` depois da `0056`.
+- **Os dois últimos comandos têm que vir vazios.** A `main` de 14/12/2026 (o Bloco 1, a regeneração dos tipos `339c038` e o Bloco 4, fase 1, até `c80fd86`, com a migração `0065_cor_da_loja`, já aplicada no Lovable) já foi juntada ao branch no commit `bea9e57` (passo 0.2). O `meta/_journal.json` ficou na ordem `0056`, `0057` … `0064`, `0065`.
+- **Se vier algum commit**, a `main` mudou depois de 14/12/2026. Faça o passo 0.2 de novo (com o Claude).
+  - Se aparecer migração nova com número entre `0057` e `0064`, **pare**: as do bloco precisam ser renumeradas. Peça isso ao Claude. Ao renumerar, mudam também os `when` do `meta/_journal.json` (`1797191000000` a `1797191700000`), que aparecem na trava 3 e no registro do B1, no A0, no D1 e no passo 13 de `bloco2-voltar.sql`, os hashes do B1 e as contagens de linhas.
+  - Se aparecer migração depois da `0065`, mande a lista ao Claude antes de seguir: a trava 3 do B1 só aceita a `0065` depois da `0056`.
 
-### 0.2 Trazer a `main` para o branch
+### 0.2 Trazer a `main` para o branch (já feito)
 
-O branch do bloco precisa ter tudo o que já está na `main` antes do merge da parte D. Peça ao Claude, que faz isto e confere:
+**Feito em 14/12/2026, no commit `bea9e57`** (merge de `origin/main` em `c80fd86`). Depois do merge passaram `bun test` (555 testes), `tsc`, o build, todos os testes SQL e `scripts/db-local/concorrencia.sh`. Os hashes do B1 já são os do branch com a `main` juntada.
+
+Só refaça este passo se o 0.1 mostrar commits novos na `main`. Peça ao Claude, que faz o merge e confere:
 
 ```powershell
 git switch caixa-fiado-estoque
@@ -48,12 +50,12 @@ export PATH="$HOME/.bun/bin:$PATH"   # (no Git Bash)
 bun test
 bunx tsc --noEmit
 bash scripts/db-local/reset.sh
-bash scripts/db-local/test.sh tests/acessos.sql tests/caixa-fiado-estoque.sql tests/caixa-fiado-estoque-gravacao-direta.sql tests/cor-loja.sql
+bash scripts/db-local/test.sh
+bash scripts/db-local/volta-reaplicar.sh
 ```
 
-- O `meta/_journal.json` vai dar conflito (as duas pontas acrescentaram entradas no fim). Fica na ordem `0056`, `0057` … `0064`, `0065`.
-- Se o merge der outro conflito ou algum teste falhar, pare e chame o Claude.
-- **Os hashes do B1 não mudam com o merge** (os oito arquivos do bloco não mudam). Se mudarem, o Claude atualiza o B1.
+- Se o merge der conflito ou algum teste falhar (fora `cargos-defaults` e `entrega-avisos`, ver Notas), pare e chame o Claude.
+- **Os hashes do B1 só mudam se um dos oito arquivos do bloco mudar.** Se mudarem, o Claude atualiza o B1.
 
 ### 0.3 Não publicar o build local
 
@@ -112,7 +114,7 @@ Esperado:
 
 Abra `docs/superpowers/runbooks/bloco2-conferir-dados.sql`, copie o arquivo inteiro, cole no SQL editor e rode. Sai uma tabela com uma linha por conferência. A coluna `situacao` diz `OK`, `PARE` ou `INFO`; `pare_se` diz a condição por extenso; `detalhe` dá até 20 exemplos (loja e número da venda).
 
-Siga só com todas as linhas `OK` ou `INFO`. Para cada `PARE`:
+Siga só com todas as linhas `OK` ou `INFO` (e, se a ordem 6 pedir, com a confirmação do A1b). Para cada `PARE`:
 
 | ordem | O que é | O que fazer |
 |---|---|---|
@@ -120,12 +122,24 @@ Siga só com todas as linhas `OK` ou `INFO`. Para cada `PARE`:
 | 1 | Venda finalizada com total zero ou negativo. A `0059` grava um pagamento com o total, e pagamento zero é recusado. | Mande a lista ao Claude. O banco já tem uma regra contra isso desde antes; se aparecer, é dado mexido à mão. |
 | 2 | Venda finalizada com forma de pagamento fora de dinheiro, pix, débito, crédito e fiado (ou vazia). A `0059` para com "Forma de pagamento desconhecida". | Mande o `detalhe` ao Claude, que diz a forma certa de cada uma. Não corrija sozinho. |
 | 3 | Lançamento de fiado com forma fora da lista. A `0061` para. | Igual ao item 2. |
-| 4 | Loja com mais de um caixa aberto. A `0060` para (passa a valer um caixa aberto por loja). | Feche no app os caixas a mais. Feche todos no B0 de qualquer jeito. |
+| 4 | Loja com caixa aberto. A conta do caixa muda com o bloco (só o dinheiro conta na gaveta), e um caixa aberto antes e fechado depois misturaria as duas regras. O B1 recusa. | Feche no app o caixa de todas as lojas (B0). Na conferência de antes da janela isto pode vir `PARE`; no B0, passo 4, tem que vir `OK`. |
 | 5 | Entrega em dinheiro, de venda finalizada, que não está "entregue" (pendente, em rota ou cancelada). A `0059` grava esse dinheiro como "na rua com o entregador", fora do esperado na gaveta. Se a entrega for marcada como entregue só depois do bloco, o dinheiro entra no caixa que estiver aberto como "dinheiro de entrega de caixa anterior", mesmo que o entregador já o tenha devolvido há dias. | Para cada venda do `detalhe`, no app atual: se o dinheiro já voltou, marque a entrega como **entregue**; se a entrega não aconteceu, **cancele a venda**. Rode o A1 de novo até vir `0`. |
-| 6 | Venda finalizada sem o lançamento que o cancelamento novo estorna: sem movimento de caixa (o app antigo não gravava movimento quando não havia caixa aberto) ou, no fiado, sem o débito do cliente. Depois da `0062` essas vendas **não podem ser canceladas** ("O movimento de caixa da venda #N não foi encontrado para estornar."). | Mostre a lista ao Ryan. Toda venda que ainda possa precisar de cancelamento tem que ser cancelada agora, no app atual. As outras podem seguir assim. Siga só depois de o Ryan confirmar a lista. |
 | 7 | Venda aberta com item (comanda, mesa ou entrega ainda não finalizada). | Finalize ou cancele cada uma no app atual antes da janela (B0). |
 
-As linhas `INFO` (ordem 8 e 9) são só contagens, para comparar com o B3:
+A ordem 6 nunca vem `PARE`. Com `0` ela vem `OK`; com mais que `0` ela vem `INFO — Ryan confirma a lista` e pede o passo A1b.
+
+### A1b. O Ryan confirma a lista da ordem 6
+
+A ordem 6 lista vendas finalizadas sem o lançamento que o cancelamento novo estorna: sem movimento de caixa (o app antigo não gravava movimento quando não havia caixa aberto) ou, no fiado, sem o débito do cliente. Depois da `0062` essas vendas **não podem ser canceladas** ("O movimento de caixa da venda #N não foi encontrado para estornar."). O `detalhe` mostra até 20 (loja, número e forma).
+
+1. Mostre a lista ao Ryan.
+2. Toda venda que ainda possa precisar de cancelamento é cancelada agora, no app atual.
+3. As outras seguem assim.
+4. **O Ryan confirma por escrito** (no chat, por exemplo "pode seguir com as vendas #...") antes do B1. Anote a confirmação.
+
+Se a ordem 6 vier `OK`, pule este passo.
+
+As linhas `INFO` das ordens 8 e 9 são só contagens, para comparar com o B3:
 
 - **8, backfill:** quantas vendas com taxa de serviço vão ter o total trocado (o total passa a incluir a taxa; o número antigo fica guardado em `_bloco2_antes`), quantas vendas finalizadas ganham uma linha de pagamento, quantos movimentos de caixa ganham a forma, quantos pagamentos de fiado sem forma viram `sem_forma` (não entram em fechamento nenhum), quantos caixas fechados têm o resumo e o esperado recalculados (o esperado antigo também fica em `_bloco2_antes`), quantos movimentos de estoque ganham o motivo e quantas entregas abertas de pedido do app mantêm a taxa do pedido.
 - **9, fiado com taxa de serviço:** o pagamento novo é gravado com o total já com a taxa, e o débito antigo do cliente fica como está. Se uma dessas vendas for cancelada depois do bloco, o crédito de estorno é o do pagamento e pode passar do débito antigo. Para o total mudar, a `0059` desliga o gatilho `validar_autorizacao_fiado_venda` só durante esse passo, dentro da transação; ele volta ligado antes do fim. Se vier mais que `0`, mostre a lista ao Ryan.
@@ -220,7 +234,7 @@ order by loja, pessoa;
    - finalize ou cancele as vendas abertas com item (A1, ordem 7);
    - resolva as entregas em dinheiro do A1, ordem 5;
    - **feche o caixa de todas as lojas.** A conta do caixa muda com o bloco (só o dinheiro conta na gaveta). Um caixa aberto antes e fechado depois misturaria as duas regras. Depois do merge, cada loja abre um caixa novo, já com o código novo.
-4. Rode o A1 de novo. Tem que vir sem `PARE`, e as ordens 5 e 7 com `0`.
+4. Rode o A1 de novo. Tem que vir sem `PARE` (as ordens 4, 5 e 7 com `0`). Se a ordem 6 vier `INFO — Ryan confirma a lista`, a lista tem que ser a mesma que o Ryan confirmou no A1b; se mudou, confirme de novo.
 5. A janela tem que ser curta: faça B1 a D em seguida, sem pausa.
 
 **Por que o banco vai primeiro:**
@@ -268,7 +282,7 @@ BEGIN
       RAISE EXCEPTION 'O histórico do drizzle não está na 0056 (com ou sem a 0065). Nada foi alterado.';
     END IF;
   END IF;
-  -- Trava 4: os dados que as migrações recusariam (a mesma conferência do passo A1).
+  -- Trava 4: os dados que as migrações recusariam ou mudariam (a mesma conferência do passo A1).
   IF EXISTS (SELECT 1 FROM public.vendas WHERE status = 'finalizada' AND total <= 0) THEN
     RAISE EXCEPTION 'Há venda finalizada com total zero ou negativo (A1, item 1). Nada foi alterado.';
   END IF;
@@ -282,9 +296,18 @@ BEGIN
                 AND NOT (tipo = 'credito' AND venda_id IS NULL AND btrim(forma_pagamento) = '')) THEN
     RAISE EXCEPTION 'Há lançamento de fiado com forma de pagamento fora da lista (A1, item 3). Nada foi alterado.';
   END IF;
-  IF EXISTS (SELECT 1 FROM public.caixa_sessoes WHERE status = 'aberta'
-              GROUP BY deposito_id HAVING count(*) > 1) THEN
-    RAISE EXCEPTION 'Há loja com mais de um caixa aberto (A1, item 4). Nada foi alterado.';
+  IF EXISTS (SELECT 1 FROM public.caixa_sessoes WHERE status = 'aberta') THEN
+    RAISE EXCEPTION 'Há caixa aberto (A1, item 4): feche o caixa de todas as lojas (B0). Nada foi alterado.';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.vendas v JOIN public.entregas e ON e.venda_id = v.id
+              WHERE v.tipo = 'entrega' AND v.status = 'finalizada' AND v.forma_pagamento = 'dinheiro'
+                AND e.status <> 'entregue'
+                AND EXISTS (SELECT 1 FROM public.caixa_movimentos m WHERE m.venda_id = v.id AND m.tipo = 'venda')) THEN
+    RAISE EXCEPTION 'Há entrega em dinheiro que não está entregue (A1, item 5). Nada foi alterado.';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.vendas v WHERE v.status = 'aberta'
+              AND EXISTS (SELECT 1 FROM public.venda_itens i WHERE i.venda_id = v.id)) THEN
+    RAISE EXCEPTION 'Há venda aberta com item (A1, item 7). Nada foi alterado.';
   END IF;
 END $aplicar$;
 
@@ -300,7 +323,7 @@ BEGIN
     FROM (VALUES
       ('a4747fdd378e0148959cb810f5c8bcf8f4dcf870c7cad66f4354e56bcd0b5540', 1797191000000::bigint),
       ('cd27251cad7820861d29d2d053187ab9dcdcc41f8d57c88b6d415e1e75f8976d', 1797191100000::bigint),
-      ('090a61a15a8a506ace2356fa29a2ee4551429786ba0ac580965fa8db2c6c9e8e', 1797191200000::bigint),
+      ('0928a5b30a52c2c2a8f8daf58b355c6355baf02934b48b5aadaf19e3ec74cfbc', 1797191200000::bigint),
       ('f3e6cdfdd85fa4ff06426a3349a9fa1ddf4cd40ef54f1eeede8fb3bb8a38f697', 1797191300000::bigint),
       ('9479dfe837d9df8b66cef426eb543b65dbd4d631f0c45c42ff0fb3a03a619063', 1797191400000::bigint),
       ('511e6b0589fa0c1d02e9659d27aab5b491c645331e77b57da9c999624ceb454c', 1797191500000::bigint),
@@ -349,6 +372,8 @@ $nomes = '0057_autorizacao_gerente', '0058_venda_aberta', '0059_pagamento_dividi
 $partes = foreach ($n in $nomes) {
   "-- ==== $n.sql ====`n" + [IO.File]::ReadAllText("$repo\drizzle\migrations\$n.sql", $utf8).Replace("`r`n", "`n") + "`n"
 }
+$inicio = $inicio.Replace("`r`n", "`n")
+$fim = $fim.Replace("`r`n", "`n")
 $sql = $inicio + ($partes -join "`n") + $fim
 $saida = "$env:TEMP\bloco2-aplicar.sql"
 [IO.File]::WriteAllText($saida, $sql, $utf8)
@@ -359,7 +384,7 @@ Set-Clipboard -Value $sql
 "Montado: $saida ($((Get-Content $saida).Count) linhas). Já está copiado: cole no SQL editor."
 ```
 
-Esperado: `Montado: ...\bloco2-aplicar.sql (2705 linhas)`. O SQL já fica na área de transferência.
+Esperado: `Montado: ...\bloco2-aplicar.sql (2725 linhas)`. O SQL já fica na área de transferência.
 
 O mesmo comando grava `%TEMP%\bloco2-reaplicar.sql`, que só é usado no passo D1, se for preciso. Não rode esse arquivo agora.
 
@@ -369,7 +394,7 @@ O mesmo comando grava `%TEMP%\bloco2-reaplicar.sql`, que só é usado no passo D
 |---|---|
 | `0057_autorizacao_gerente.sql` | `a4747fdd378e0148959cb810f5c8bcf8f4dcf870c7cad66f4354e56bcd0b5540` |
 | `0058_venda_aberta.sql` | `cd27251cad7820861d29d2d053187ab9dcdcc41f8d57c88b6d415e1e75f8976d` |
-| `0059_pagamento_dividido.sql` | `090a61a15a8a506ace2356fa29a2ee4551429786ba0ac580965fa8db2c6c9e8e` |
+| `0059_pagamento_dividido.sql` | `0928a5b30a52c2c2a8f8daf58b355c6355baf02934b48b5aadaf19e3ec74cfbc` |
 | `0060_caixa_fechamento.sql` | `f3e6cdfdd85fa4ff06426a3349a9fa1ddf4cd40ef54f1eeede8fb3bb8a38f697` |
 | `0061_fiado.sql` | `9479dfe837d9df8b66cef426eb543b65dbd4d631f0c45c42ff0fb3a03a619063` |
 | `0062_desfazer_venda.sql` | `511e6b0589fa0c1d02e9659d27aab5b491c645331e77b57da9c999624ceb454c` |
@@ -382,14 +407,16 @@ Os arquivos montados também têm hash fixo. Para conferir, no PowerShell:
 Get-FileHash "$env:TEMP\bloco2-aplicar.sql", "$env:TEMP\bloco2-reaplicar.sql" | Format-Table Hash, Path
 ```
 
-Esperado: `fa13e1de36737499a154ef4be65cd25941946c449c5c50d89cf40e739253bc6d` para `bloco2-aplicar.sql` e `34c310485369ee2a654ccd14f29777c53af1e46e4aeefc1e53b186f9f7497c5c` para `bloco2-reaplicar.sql` (2656 linhas). Se algum hash não bater, um dos oito arquivos mudou depois de 14/12/2026 (ou o merge do passo 0.2 o mudou): peça ao Claude para atualizar os hashes e as contagens antes de usar.
+Esperado: `c90e1a97970bfbcc4f5c19225896298fe8c0a5df09e5dc9a2cef4e82be1706a8` para `bloco2-aplicar.sql` e `eeebe440f3684fb4af8f0d4c12240e46cb4cbb650b01216653abab6d8ed4f44d` para `bloco2-reaplicar.sql` (2667 linhas). Se algum hash não bater, um dos oito arquivos mudou depois de 14/12/2026: peça ao Claude para atualizar os hashes e as contagens antes de usar.
+
+O comando troca toda quebra de linha por LF antes de gravar, então o hash é o mesmo com o comando colado no console ou salvo num `.ps1` (conferido nos dois jeitos, com quebras CRLF e LF).
 
 O que o SQL montado faz, numa transação só:
 
 - **Trava 1:** recusa se qualquer parte do Bloco 2 já existir.
 - **Trava 2:** recusa se o Bloco 1 não estiver aplicado.
 - **Trava 3:** se o histórico do drizzle existe, ele tem que ir até a `0056` e não ter nada do Bloco 2; depois da `0056` só aceita a `0065`.
-- **Trava 4:** repete as paradas do A1 (ordens 1 a 4), com a mensagem que diz qual item do A1 olhar.
+- **Trava 4:** repete as paradas do A1 (ordens 1 a 5 e 7: inclusive qualquer caixa aberto), com a mensagem que diz qual item do A1 olhar. A ordem 6 não para (é a confirmação do A1b).
 - As oito migrações, em ordem, com os backfills.
 - O registro das oito no histórico do drizzle (só se ele existir), para o Lovable não as rodar de novo.
 - **Conferência final:** as funções novas existem e as antigas sumiram; os gatilhos de proteção existem; a equipe não grava mais direto em `vendas`; a FK do fiado é `RESTRICT`; toda venda finalizada tem pagamento e todo caixa fechado tem resumo; e há pelo menos um Master (desde o Bloco 1 são dois: o seu e o do Roberto). Se algo faltar, nada é gravado.
@@ -420,7 +447,7 @@ Resultado:
 |---|---|---|
 | acl_padrao | 2 | `f61a2065696a62f59505747699aca157` |
 | coluna | 473 | `be66e02e4a870f92c6774402fc757ed9` |
-| funcao | 113 | `502d35573a4e0b84971c83b7da1d2349` |
+| funcao | 113 | `7591ceb6fb3a5e3b4327504713f3a407` |
 | gatilho | 91 | `d6e85a79824c6cb4a8bf477317abcd18` |
 | grant_coluna | 75 | `4dcf9b38395d96f2b09d755922450ccf` |
 | grant_funcao | 175 | `7ca5446f7037d3bc128da856323a0671` |
@@ -438,7 +465,7 @@ Resultado:
 2. Confira os backfills (só leitura):
 
 ```sql
-select 'vendas com o total antigo guardado' as item, count(*)::text as valor from public._bloco2_antes where tabela = 'vendas'
+select 'vendas com o total antigo guardado' as item, count(*)::text as valor from public._bloco2_antes where tabela = 'vendas' and coluna = 'total'
 union all select 'caixas com o esperado antigo guardado', count(*)::text from public._bloco2_antes where tabela = 'caixa_sessoes'
 union all select 'vendas finalizadas sem pagamento (tem que ser 0)', count(*)::text from public.vendas v
   where v.status = 'finalizada' and not exists (select 1 from public.venda_pagamentos p where p.venda_id = v.id)
@@ -585,7 +612,8 @@ Leve estas duas, e mande as respostas ao Claude:
 - a FK `cliente_lancamentos_cliente_id_fkey` volta a `ON DELETE CASCADE`;
 - devolve à equipe os privilégios de gravação das tabelas e as políticas "Equipe opera a loja ativa", exatamente como eram;
 - **não** recria o índice único da `0029` (um movimento de caixa por venda): uma venda paga em partes tem um movimento por parte, e o índice recusaria;
-- tira do histórico do drizzle as linhas da `0057` à `0064`.
+- tira do histórico do drizzle as linhas da `0057` à `0064`;
+- **cria a tabela `_bloco2_pos_voltar`, que fica** (só o dono lê): a lista das vendas com taxa de serviço cujo total já inclui a taxa (as gravadas com o bloco no ar). A `0059` a consulta para não somar a taxa a elas de novo, se o bloco for aplicado outra vez.
 
 Não apaga dados do negócio (vendas, itens, caixa, fiado, estoque, cortesias, entregas). O que fica como o bloco deixou está no cabeçalho do script. Principalmente:
 
@@ -594,6 +622,8 @@ Não apaga dados do negócio (vendas, itens, caixa, fiado, estoque, cortesias, e
 - perdem-se as linhas de `venda_pagamentos` e as colunas novas (forma e "na rua" dos movimentos, resumo congelado do caixa, motivo do estoque, chave do pagamento de fiado).
 
 Roda numa transação e pode ser rodado de novo.
+
+**Aplicar o bloco de novo depois da volta: só com o Claude antes.** Não rode o B1 por conta própria. A `_bloco2_pos_voltar` evita a taxa somada duas vezes, mas o uso com o bloco no ar deixa dados que o B1 recusa de propósito: as vendas `misto` param a trava 4 (forma fora da lista), e uma venda paga em partes tem mais de um movimento de caixa, que a `0059` não sabe ligar sozinha aos pagamentos. No teste local, o B1 depois da volta parou nesses dois pontos sem gravar nada. O Claude prepara o passo dos dados antes.
 
 Ordem:
 
@@ -644,28 +674,56 @@ Ordem:
    Esperado, e só isto:
 
    - `só antes:  indice | caixa_movimentos.caixa_movimentos_venda_unica_idx | 16f56337e5f87fead37c9fab11ceb3b4` (o índice da `0029`, que não volta de propósito);
+   - as cinco linhas `só depois` da tabela `_bloco2_pos_voltar`, que fica de propósito:
+     - `coluna | _bloco2_pos_voltar.venda_id | 2883950085bee29eee69919eb4f29298`
+     - `grant_tabela | _bloco2_pos_voltar -> service_role | b4008b34b7b3db1404361617247524af`
+     - `indice | _bloco2_pos_voltar._bloco2_pos_voltar_pkey | b1e8f46cf179ae85435c86eadc628aff`
+     - `restricao | _bloco2_pos_voltar._bloco2_pos_voltar_pkey | bb4799e4be8576aecca056aee80f7f2e`
+     - `rls | _bloco2_pos_voltar | 9ad0df808f24634d8d50dab797cef265`
    - **se** apareceu o `WARNING` do passo 2, também o par `restricao | caixa_movimentos.caixa_movimentos_tipo_check` (antes sem e depois com `NOT VALID`).
 
    Qualquer outra diferença: mande a saída ao Claude.
 
 ## Teste feito no banco local
 
-Tudo no Docker local (`supabase_db_entregas-local`), em 14/12/2026. O Lovable não foi tocado.
+Tudo no Docker local (`supabase_db_entregas-local`), em 14/12/2026, no branch já com a `main` juntada (`bea9e57`). O Lovable não foi tocado.
 
-- **Banco de antes:** recriado só até a `0056`, mais a `0065`. O resumo do export é igual ao resumo que o Lovable deu no B3 do Bloco 1, mais os quatro objetos da `0065` (coluna `cor_destaque`, a regra do hex, o grant da coluna e a função `cardapio_publico`). Esse export é o `bloco2-estado-local-antes.csv`.
+- **Banco de antes:** recriado só até a `0056`, mais a `0065`. O export é byte a byte o `bloco2-estado-local-antes.csv`. O resumo é igual ao que o Lovable deu no B3 do Bloco 1, mais os quatro objetos da `0065` (coluna `cor_destaque`, a regra do hex, o grant da coluna e a função `cardapio_publico`).
 - **Dados de legado** gravados no banco de antes, como o app antigo gravava: um caixa fechado (esperado 88), uma mesa finalizada com taxa de serviço, uma mesa cancelada com taxa, uma entrega em dinheiro pendente, um pagamento de fiado sem forma e o histórico do drizzle simulado (as 57 linhas do Lovable mais a da `0065`).
-- **`bloco2-conferir-dados.sql`:** tudo `OK` no banco limpo. Com dados ruins de propósito (venda com forma `cheque`, mesa aberta com item, segundo caixa aberto, a entrega pendente), deu `PARE` nas ordens 2, 4, 5, 6 e 7, com a venda certa no `detalhe`.
-- **Travas do B1**, uma de cada vez, sobre esse banco: o histórico sem a `0065` passa; com a `0065` passa; com uma linha do bloco, uma linha depois da `0065` ou sem a `0056`, recusa. Sem a tabela `super_admins` recusa (Bloco 1). Rodar o B1 duas vezes: a segunda é recusada pela trava 1.
-- **B1 rodado no banco de antes:** sem erro. Backfill: 6 pagamentos, 2 vendas com a taxa somada, 1 caixa com resumo, 1 pagamento de fiado com `sem_forma`. Histórico do drizzle com 66 linhas (57 + `0065` + 8). O export ficou igual ao do banco recriado do zero com as oito migrações, mais os objetos da `0065`.
-- **Uso com o código novo** depois do B1 (pagamento dividido, cancelamento, mesa com taxa, pagamento de fiado, sangria, ajuste de estoque, produto novo) e **depois o `bloco2-reaplicar.sql`:** dados e export idênticos aos de antes de reaplicar.
-- **Achado e corrigido:** reaplicar a `0059` somava de novo a taxa de serviço ao total das vendas novas (22 virava 24). A `0059` agora só mexe em vendas sem pagamento gravado, e `tests/caixa-fiado-estoque.sql` tem um teste para isso.
-- **`bloco2-voltar.sql` depois desse uso:** sem erro, com o `WARNING` do `NOT VALID` (havia estornos). Comparado com o antes: só o índice da `0029` e o par da regra `caixa_movimentos_tipo_check`, e as duas linhas de resumo deles. Histórico do drizzle de volta a 58 linhas. Os números antigos voltaram (mesa 20 e 15, esperado do caixa 88, forma do fiado vazia). Rodado de novo, nada mudou.
-- **`bloco2-voltar.sql` num banco recriado do zero, sem uso:** sem erro e sem `WARNING`. A única diferença para o antes é o índice da `0029` (resumo `indice` 103, hash `465e71f7a44f3d308543715b5507f305`).
-- **Testes SQL** no banco recriado do zero (`reset.sh`): passam todos os de `tests/*.sql`, menos `cargos-defaults` e `entrega-avisos` (ver Notas).
+- **`bloco2-conferir-dados.sql`:**
+  - com o legado: `PARE` na ordem 4 (os caixas abertos do seed) e na 5 (a entrega pendente), o resto `OK`/`INFO`;
+  - com uma venda pix sem movimento de caixa: a ordem 6 veio `INFO — Ryan confirma a lista`, com a venda no `detalhe`;
+  - na rodada anterior, com dados ruins de propósito (forma `cheque`, mesa aberta com item), `PARE` nas ordens 2 e 7.
+- **Travas do B1**, uma de cada vez:
+  - o histórico do drizzle sem a `0065` passa, e com a `0065` também;
+  - com uma linha do bloco, uma linha depois da `0065` ou sem a `0056`, recusa;
+  - sem `super_admins`, recusa (Bloco 1);
+  - com caixa aberto, com a entrega em dinheiro pendente ou com venda aberta com item, recusa (A1, itens 4, 5 e 7);
+  - depois de fechar os caixas e marcar a entrega como entregue (o B0), passa;
+  - rodar o B1 duas vezes: a segunda é recusada pela trava 1.
+- **O SQL montado do B1** tem o mesmo hash montado de quatro jeitos: `.ps1` com quebras CRLF, `.ps1` com LF, e o texto colado (CRLF e LF).
+- **B1 rodado no banco de antes:** sem erro. Backfill: 6 pagamentos, 2 vendas com a taxa somada, os caixas fechados com resumo, 1 pagamento de fiado com `sem_forma`. Histórico do drizzle com 66 linhas (57 + `0065` + 8). O export ficou igual ao do banco recriado do zero (`reset.sh`, com a `0065`).
+- **Uso com o código novo** depois do B1 (abrir caixa, pagamento dividido, cancelamento, mesa com taxa, pagamento de fiado, sangria, ajuste de estoque, produto novo). Na rodada anterior, o `bloco2-reaplicar.sql` depois desse uso deixou dados e export idênticos.
+- **`bloco2-voltar.sql` depois desse uso:**
+  - sem erro, com o `WARNING` do `NOT VALID` (havia estornos);
+  - comparado com o antes, só o esperado: o índice da `0029`, o par da regra `caixa_movimentos_tipo_check` e as cinco linhas da `_bloco2_pos_voltar` (com a mesa dividida, total 22 com a taxa);
+  - histórico do drizzle de volta a 58 linhas;
+  - os números antigos voltaram (mesa 20 e 15);
+  - rodado de novo, nada mudou.
+- **B1 depois da volta (com o uso acima):** recusado sem gravar nada. Primeiro pela trava 4 (a venda `misto`); com a forma trocada à mão, pela `0059` (duas partes da venda dividida com movimento de caixa). Por isso aplicar de novo depois da volta é só com o Claude.
+- **Achados e corrigidos:**
+  - rodar a `0059` de novo somava a taxa de serviço outra vez às vendas novas (22 virava 24). Agora a `0059` só mexe em vendas sem pagamento gravado;
+  - depois da volta, sem `venda_pagamentos`, a mesma venda pareceria antiga. Agora a volta a guarda em `_bloco2_pos_voltar`, e a `0059` a marca como "já com a taxa".
+  - Testes: `tests/caixa-fiado-estoque.sql` (os dois casos) e `scripts/db-local/volta-reaplicar.sh` (venda com taxa → volta → as oito de novo → total 22, numa transação desfeita no fim). Com a `0059` antiga, o script falha com "total 24.00".
+- **`bloco2-voltar.sql` num banco recriado do zero, sem uso:** sem erro e sem `WARNING`. As únicas diferenças para o antes são o índice da `0029` e as cinco linhas da `_bloco2_pos_voltar` (vazia). O resumo `indice` fica 104, com hash `4ac0120cb136733ed031c888a38d14fe`.
+- **Testes** no banco recriado do zero (`reset.sh`):
+  - passam todos os de `tests/*.sql`, menos `cargos-defaults` e `entrega-avisos` (ver Notas);
+  - passam também `scripts/db-local/volta-reaplicar.sh` e `scripts/db-local/concorrencia.sh`.
 
 ## Notas
 
 - **Quem deixa de autorizar.** A lista de responsáveis (e quem pode autorizar) passou a vir só do nível na loja (`admin` ou `gerente`) ou do Master. Pessoas reconhecidas antes só pelo CPF (cadastro de funcionário de gestão sem conta ligada) ou só pelo cargo do perfil saem da lista. O A3 mostra quem são, e o A5 do Bloco 1 resolve.
 - **Tipos do Lovable.** O Lovable regenera `src/integrations/supabase/types.ts` depois do push (passo D5). Só então os casts `TODO(tipos do Lovable)` podem sair (passo D6).
 - **Testes SQL que falham e não são do bloco.** `tests/cargos-defaults.sql` ("division by zero") e `tests/entrega-avisos.sql` ("No finalized delivery and subscribed courier available to verify reminders") foram escritos pelo Lovable e falham com os dados do seed local, porque precisam de uma loja e de uma entrega reais. Já falhavam antes do Bloco 1 e não têm relação com este bloco.
+- **Correções da `0059` antes da aplicação.** O bloco não foi aplicado em lugar nenhum, então a `0059` foi corrigida no próprio arquivo (hash novo no B1): ela não soma a taxa de serviço de novo às vendas que já a têm (com pagamento gravado, ou listadas em `_bloco2_pos_voltar` depois de uma volta).
 - **Nunca rodar `drizzle-kit push` nem `generate`.** O `drizzle/schema.ts` está vazio, e o drizzle mandaria apagar tudo.
