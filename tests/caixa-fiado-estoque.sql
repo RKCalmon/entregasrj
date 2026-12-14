@@ -896,6 +896,21 @@ select pg_temp.esperar(pg_temp.erro($q$do $d$ declare v uuid; s uuid; m uuid; r 
     if (select total from public.vendas where id = v) <> 71.50 then raise exception 'backfill somou a taxa duas vezes'; end if;
   end $d$$q$) is null,
   'finalizar: backfill soma a taxa de serviço ao total uma vez, guarda o antes e liga o movimento');
+select pg_temp.esperar(pg_temp.erro($q$do $d$ declare v uuid; c uuid; begin
+    -- Vendas gravadas pelo código novo (com venda_pagamentos) já têm a taxa no total: rodar a
+    -- 0059 de novo (D1 do runbook) não soma a taxa outra vez, nem na finalizada nem na cancelada.
+    insert into public.vendas (tipo, status, subtotal, total, taxa_servico, forma_pagamento, finalizada_em, deposito_id)
+      values ('mesa', 'finalizada', 20, 22, 2, 'pix', now(), '00000000-0000-0000-0000-0000000000a1') returning id into v;
+    insert into public.venda_pagamentos (venda_id, deposito_id, forma, valor) values (v, '00000000-0000-0000-0000-0000000000a1', 'pix', 22);
+    insert into public.vendas (tipo, status, subtotal, total, taxa_servico, forma_pagamento, finalizada_em, deposito_id)
+      values ('mesa', 'cancelada', 30, 33, 3, 'pix', now(), '00000000-0000-0000-0000-0000000000a1') returning id into c;
+    insert into public.venda_pagamentos (venda_id, deposito_id, forma, valor, estornado_em) values (c, '00000000-0000-0000-0000-0000000000a1', 'pix', 33, now());
+    perform public.bloco2_migrar_pagamentos();
+    if (select total from public.vendas where id = v) <> 22 then raise exception 'finalizada nova ganhou a taxa de novo'; end if;
+    if (select total from public.vendas where id = c) <> 33 then raise exception 'cancelada nova ganhou a taxa de novo'; end if;
+    if exists (select 1 from public._bloco2_antes where id in (v, c)) then raise exception '_bloco2_antes guardou venda nova'; end if;
+  end $d$$q$) is null,
+  'finalizar: backfill de novo não soma a taxa às vendas que já têm pagamento');
 select pg_temp.esperar(pg_temp.erro($q$do $d$ declare s uuid; e uuid; l uuid; m uuid; begin
     select id into s from public.caixa_sessoes where deposito_id = '00000000-0000-0000-0000-0000000000a1' and status = 'aberta';
     insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, deposito_id)
