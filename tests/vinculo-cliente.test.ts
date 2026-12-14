@@ -1,8 +1,8 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { cadastrosDoCliente } from '../src/lib/vinculo-cliente.shared';
 
 const base = { cpf: null, telefone: null, whatsapp: null, portal_usuario_id: null };
-const conta = { userId: 'eu', cpf: '11111111111', celularLogin: null };
+const conta = { userId: 'eu', cpf: '11111111111', celularLogin: null, telefones: ['21999990000'] };
 
 test('conta por CPF: liga só o cadastro com o mesmo CPF; o achado pelo celular dele só lista a loja (R15)', () => {
   const r = cadastrosDoCliente([
@@ -45,7 +45,7 @@ test('identidadeDaConta: CPF do perfil ou, sem ele, o do e-mail <cpf>@; celular 
   expect(identidadeDaConta({ email: null, cpf: null })).toEqual({ cpf: null, celular: null });
 });
 
-function adminDaSincronizacao(clientes: any[]) {
+function adminDaSincronizacao(clientes: any[], funcionarios: any[] = []) {
   const filtros: string[] = [];
   const ligados: string[] = [];
   const lojasGravadas: string[] = [];
@@ -60,7 +60,8 @@ function adminDaSincronizacao(clientes: any[]) {
           return Promise.resolve({ data: clientes.filter((r) => conds.some(([k, v]) => String(r[k] ?? '') === v)), error: null });
         },
         update: () => ({ in: (_k: string, ids: string[]) => ({ is: async () => { ligados.push(...ids); return { error: null }; } }) }),
-        eq: () => Promise.resolve({ data: [], error: null }),
+        // Telefones da equipe da conta (funcionarios.user_id); usuario_depositos começa vazio.
+        eq: (k: string, v: string) => Promise.resolve({ data: table === 'funcionarios' ? funcionarios.filter((f) => f[k] === v) : [], error: null }),
         upsert: async (rows: any[]) => { lojasGravadas.push(...rows.map((r) => r.deposito_id)); return { error: null }; },
       };
       return chain;
@@ -72,7 +73,7 @@ test('sincronização: conta por CPF com profiles.cpf vazio usa o CPF do e-mail 
   const admin = adminDaSincronizacao([
     { ...base, id: 'a', deposito_id: 'L1', cpf: '12345678901', telefone: '21999990000' },
     { ...base, id: 'b', deposito_id: 'L2', telefone: '21999990000' },
-  ]);
+  ], [{ user_id: 'eu', telefone: '(21) 99999-0000', whatsapp: null }]);
   const r = await sincronizarLojasDaConta(admin, 'eu', { email: '12345678901@gestao.local', cpf: null });
   expect(admin.filtros[0]).toBe('cpf.eq.12345678901,portal_usuario_id.eq.eu');
   expect(admin.ligados).toEqual(['a']);  // o achado pelo celular dele (b) só lista a loja (R15)
@@ -89,4 +90,55 @@ test('sincronização: conta por celular continua achando pelo celular do login;
   const vazio = adminDaSincronizacao([]);
   expect(await sincronizarLojasDaConta(vazio, 'eu', { email: 'outro@exemplo.com', cpf: null })).toEqual({ depositos: [] });
   expect(vazio.filtros).toEqual([]);
+});
+
+// ---- D1 (decisões do Ryan): CPF sozinho não prova a identidade; CPF mais celular prova ----
+describe('D1: cadastro com o CPF da conta só é ligado se o celular também for da conta', () => {
+  const vitima = { userId: 'eu', cpf: '11111111111', celularLogin: null, telefones: ['21999990000'] };
+
+  test('CPF igual e celular diferente: não liga nem lista a loja', () => {
+    const r = cadastrosDoCliente([
+      { ...base, id: 'estranho', deposito_id: 'L2', cpf: '111.111.111-11', telefone: '21977776666' },
+    ], vitima);
+    expect(r.ligar).toEqual([]);
+    expect(r.lojas).toEqual([]);
+    expect(r.recusados).toEqual(['estranho']);
+  });
+
+  test('CPF igual e celular (telefone ou whatsapp, só dígitos) igual: liga', () => {
+    const r = cadastrosDoCliente([
+      { ...base, id: 'a', deposito_id: 'L1', cpf: '11111111111', telefone: '(21) 99999-0000' },
+      { ...base, id: 'b', deposito_id: 'L2', cpf: '11111111111', telefone: '21900000000', whatsapp: '21999990000' },
+    ], vitima);
+    expect(r.ligar).toEqual(['a', 'b']);
+    expect(r.lojas.sort()).toEqual(['L1', 'L2']);
+  });
+
+  test('CPF igual e cadastro sem celular nenhum: liga (cadastro da equipe sem telefone)', () => {
+    const r = cadastrosDoCliente([{ ...base, id: 'a', deposito_id: 'L1', cpf: '11111111111' }],
+      { ...vitima, telefones: [] });
+    expect(r.ligar).toEqual(['a']);
+    expect(r.lojas).toEqual(['L1']);
+  });
+
+  test('sincronização: celulares da conta vêm do login, dos cadastros já dela e da equipe dela', async () => {
+    const admin = adminDaSincronizacao([
+      // já da conta (vínculo salvo): o whatsapp dele é um celular da conta
+      { ...base, id: 'meu', deposito_id: 'L1', cpf: '11111111111', whatsapp: '21944443333', portal_usuario_id: 'eu' },
+      // outro cadastro com o mesmo CPF e o whatsapp da conta: liga
+      { ...base, id: 'mesmo-cel', deposito_id: 'L2', cpf: '11111111111', telefone: '21944443333' },
+      // mesmo CPF e o celular da equipe da conta: liga
+      { ...base, id: 'cel-equipe', deposito_id: 'L3', cpf: '11111111111', telefone: '21922221111' },
+      // mesmo CPF, sem celular: liga
+      { ...base, id: 'sem-cel', deposito_id: 'L4', cpf: '11111111111' },
+      // mesmo CPF e celular de outra pessoa (cadastro feito por um estranho): nem liga nem lista
+      { ...base, id: 'estranho', deposito_id: 'L5', cpf: '11111111111', telefone: '21900001111' },
+      // o celular do estranho não puxa a loja dele pelo segundo salto
+      { ...base, id: 'do-estranho', deposito_id: 'L6', telefone: '21900001111' },
+    ], [{ user_id: 'eu', telefone: '21922221111', whatsapp: null }]);
+    const r = await sincronizarLojasDaConta(admin, 'eu', { email: '11111111111@gestao.local', cpf: '11111111111' });
+    expect(admin.ligados.sort()).toEqual(['cel-equipe', 'mesmo-cel', 'sem-cel']);
+    expect(r.depositos.sort()).toEqual(['L1', 'L2', 'L3', 'L4']);
+    expect(admin.filtros.join(' ')).not.toContain('21900001111');
+  });
 });

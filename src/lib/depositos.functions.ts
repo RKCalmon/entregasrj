@@ -210,7 +210,9 @@ export const alterarStatusDeposito = createServerFn({ method: "POST" })
  *
  * O vínculo é sempre de CLIENTE e nunca de funcionário (cadastrosDoCliente):
  * - liga à conta (portal_usuario_id, que dá o nível cliente) só o cadastro que bate direto
- *   com a identidade da conta: o CPF do perfil ou o celular do login (conta por celular);
+ *   com a identidade da conta: o CPF do perfil ou o celular do login (conta por celular).
+ *   Pelo CPF, só se o celular do cadastro também é da conta ou se ele não tem celular (D1);
+ *   com outro celular, ele não é ligado nem listado;
  * - o achado só pelo celular de outro cadastro (segundo salto) entra apenas na lista de
  *   lojas (usuario_depositos), sem nível;
  * - cadastros de outra conta, ou com outro CPF, não são tomados.
