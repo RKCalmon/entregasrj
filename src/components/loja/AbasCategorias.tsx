@@ -18,7 +18,7 @@ export function AbasCategorias({
     if (!aba) return
     const esquerda = aba.offsetLeft - 16
     if (aba.offsetLeft < el.scrollLeft || aba.offsetLeft + aba.offsetWidth > el.scrollLeft + el.clientWidth) {
-      el.scrollTo({ left: Math.max(0, esquerda), behavior: 'smooth' })
+      el.scrollTo({ left: Math.max(0, esquerda), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
     }
   }, [ativa])
   return (
