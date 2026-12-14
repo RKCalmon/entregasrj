@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { autorizacaoOperacaoSchema, MOTIVOS_AUTORIZACAO, ROTULO_MOTIVO } from "../src/lib/autorizacao.shared";
+import { autorizacaoOperacaoSchema, gerenteAprovaSemCodigo, MOTIVOS_AUTORIZACAO, ROTULO_MOTIVO, rotuloTotalMenor } from "../src/lib/autorizacao.shared";
 
 const id = "00000000-0000-4000-8000-000000000001";
 
@@ -35,9 +35,25 @@ describe("Autorização do gerente", () => {
   test("recusa motivo desconhecido", () => {
     expect(autorizacaoOperacaoSchema.safeParse({ kind: "venda", id, action: "cancelar", motivos: ["outro"] }).success).toBe(false);
   });
-  test("tem um rótulo para cada um dos cinco motivos", () => {
-    expect(Object.keys(ROTULO_MOTIVO).length).toBe(5);
+  test("tem um rótulo para cada um dos seis motivos", () => {
+    expect(Object.keys(ROTULO_MOTIVO).length).toBe(6);
     expect(Object.keys(ROTULO_MOTIVO).sort()).toEqual([...MOTIVOS_AUTORIZACAO].sort());
     expect(ROTULO_MOTIVO.desconto_acima_limite).toBe("Desconto acima do limite");
+    expect(ROTULO_MOTIVO.total_menor_que_original).toBe("Total menor que o da venda original");
+  });
+  test("aceita o total mínimo autorizado da venda reaberta", () => {
+    const r = autorizacaoOperacaoSchema.safeParse({ kind: "venda", id, action: "finalizar", motivos: ["total_menor_que_original"], valores: { total_minimo: 16 } });
+    expect(r.success && r.data.valores).toEqual({ total_minimo: 16 });
+    expect(autorizacaoOperacaoSchema.safeParse({ kind: "venda", id, action: "finalizar", motivos: ["total_menor_que_original"], valores: { total_minimo: -1 } }).success).toBe(false);
+  });
+  test("rótulo do total menor mostra o total original e o novo", () => {
+    const r = rotuloTotalMenor(51, 16).replace(/\u00a0/g, " ");
+    expect(r).toBe("Total menor que o da venda original (R$ 51,00 → R$ 16,00)");
+  });
+  test("o gerente pula o código só quando todos os motivos são de aprovação própria", () => {
+    expect(gerenteAprovaSemCodigo(["total_menor_que_original"], true)).toBe(true);
+    expect(gerenteAprovaSemCodigo(["fiado_acima_limite", "total_menor_que_original"], true)).toBe(true);
+    expect(gerenteAprovaSemCodigo(["total_menor_que_original"], false)).toBe(false);
+    expect(gerenteAprovaSemCodigo(["desconto_acima_limite", "total_menor_que_original"], true)).toBe(false);
   });
 });

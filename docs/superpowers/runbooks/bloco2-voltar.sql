@@ -668,6 +668,7 @@ DROP FUNCTION IF EXISTS public.venda_item_adicionar(uuid,uuid,text,numeric);
 DROP FUNCTION IF EXISTS public.venda_item_quantidade(uuid,numeric);
 DROP FUNCTION IF EXISTS public.venda_item_remover(uuid);
 DROP FUNCTION IF EXISTS public.venda_lancar(uuid,uuid,uuid,jsonb);
+DROP FUNCTION IF EXISTS public.venda_tem_lancamentos(uuid);
 
 -- 7. Colunas e tabelas novas do bloco.
 ALTER TABLE public.caixa_autorizacoes DROP COLUMN IF EXISTS valores;
@@ -686,6 +687,7 @@ ALTER TABLE public.vendas DROP COLUMN IF EXISTS cancelada_sessao_id;
 ALTER TABLE public.vendas DROP COLUMN IF EXISTS cancelada_em;
 ALTER TABLE public.vendas DROP COLUMN IF EXISTS taxa_calculada_em;
 ALTER TABLE public.vendas DROP COLUMN IF EXISTS taxa_entrega_calculada;
+ALTER TABLE public.vendas DROP COLUMN IF EXISTS total_original;
 DROP TABLE IF EXISTS public._bloco2_antes;
 DROP TABLE IF EXISTS public.venda_pagamentos;
 

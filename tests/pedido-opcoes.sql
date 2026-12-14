@@ -1234,6 +1234,28 @@ select pg_temp.esperar(
   'junção: vincular_pedido_app grava a taxa do pedido como o Bloco 2 e o retrato do Bloco 3');
 select pg_temp.esperar(public.cardapio_publico('loja-um') ? 'corDestaque' and public.cardapio_publico('loja-um') ? 'opcoes',
   'junção: cardapio_publico traz corDestaque (Bloco 4) e opcoes (Bloco 3)');
+-- Residuais e polimento do Bloco 2 (1d35e57): total menor da venda reaberta, caixa que não fecha
+-- com venda reaberta e a correção "editar" que recusa motivo novo sem o responsável.
+select pg_temp.esperar(
+  strpos(pg_get_functiondef('public.venda_calcular(uuid,jsonb,numeric,numeric,boolean,uuid)'::regprocedure), 'total_menor_que_original') > 0
+  and strpos(pg_get_functiondef('public.venda_calcular(uuid,jsonb,numeric,numeric,boolean,uuid)'::regprocedure), $t$'total_original', v_original$t$) > 0
+  and strpos(pg_get_functiondef('public.venda_calcular(uuid,jsonb,numeric,numeric,boolean,uuid)'::regprocedure), 'public.venda_baixas_estoque(v.id)') > 0,
+  'junção: venda_calcular traz o total menor que o original (Bloco 2) e os avisos pelo retrato (Bloco 3)');
+select pg_temp.esperar(
+  strpos(pg_get_functiondef('public.caixa_corrigir_autorizado(text,uuid,uuid,jsonb,text)'::regprocedure), 'Esta correção precisa do gerente para o valor') > 0
+  and strpos(pg_get_functiondef('public.caixa_corrigir_autorizado(text,uuid,uuid,jsonb,text)'::regprocedure), 'NOT public.sou_responsavel(_operador_id,_deposito_id)') > 0
+  and strpos(pg_get_functiondef('public.caixa_corrigir_autorizado(text,uuid,uuid,jsonb,text)'::regprocedure), $t$status='aberta',total_original=v.total$t$) > 0
+  and strpos(pg_get_functiondef('public.caixa_corrigir_autorizado(text,uuid,uuid,jsonb,text)'::regprocedure), 'jsonb_to_recordset(v_novos)') > 0,
+  'junção: caixa_corrigir_autorizado recusa motivo novo sem o responsável e guarda total_original (Bloco 2), com o retrato (Bloco 3)');
+select pg_temp.esperar(
+  strpos(pg_get_functiondef('public.finalizar_venda(uuid,jsonb,numeric,numeric,boolean,text)'::regprocedure), 'total_minimo') > 0,
+  'junção: finalizar_venda prende o código do gerente ao total mínimo (Bloco 2)');
+select pg_temp.esperar(
+  strpos(pg_get_functiondef('public.fechar_caixa(uuid,numeric,text,text)'::regprocedure), 'Vendas reabertas') > 0
+  and strpos(pg_get_functiondef('public.caixa_calcular(uuid)'::regprocedure), 'vendas_reabertas') > 0
+  and strpos(pg_get_functiondef('public.venda_reabrir_direto(uuid)'::regprocedure), 'total_original=v.total') > 0
+  and strpos(pg_get_functiondef('public.venda_reabrir_direto(uuid)'::regprocedure), 'no login dele') > 0,
+  'junção: fechar_caixa, caixa_calcular e o Voltar são os do polimento do Bloco 2');
 
 -- ===================== LEITURA =====================
 -- As escolhas chegam a "Meus pedidos" (Task 8): cliente_historico() devolve o retrato de cada item.

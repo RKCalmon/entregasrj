@@ -7,6 +7,7 @@ export const MOTIVOS_AUTORIZACAO = [
   "fiado_acima_limite",
   "cancelamento",
   "fechamento_entrega_na_rua",
+  "total_menor_que_original",
 ] as const;
 export type MotivoAutorizacao = (typeof MOTIVOS_AUTORIZACAO)[number];
 
@@ -17,17 +18,36 @@ export const ROTULO_MOTIVO: Record<MotivoAutorizacao, string> = {
   fiado_acima_limite: "Fiado acima do limite",
   cancelamento: "Cancelamento de venda finalizada",
   fechamento_entrega_na_rua: "Fechamento com entrega na rua",
+  total_menor_que_original: "Total menor que o da venda original",
 };
 
 /**
  * Valores que o gerente autoriza junto com os motivos: finalizar_venda recusa um desconto maior,
- * uma taxa de entrega menor ou um saldo devedor do fiado (depois da venda) maior que estes (0059).
+ * uma taxa de entrega menor, um saldo devedor do fiado (depois da venda) maior ou, na venda
+ * reaberta, um total menor (total_minimo) que estes (0059).
  */
 export const valoresAutorizadosSchema = z.object({
   desconto: z.number().finite().min(0).optional(),
   taxa_entrega: z.number().finite().min(0).optional(),
   fiado: z.number().finite().min(0).optional(),
+  total_minimo: z.number().finite().min(0).optional(),
 }).strict();
+
+/** Motivos que o gerente (ou diretor, ou Master) aprova na própria venda: o banco ainda os devolve
+ *  para ele, mas autorizacao_consumir aprova e audita sem código. Os de desconto e taxa já não voltam. */
+const MOTIVOS_DO_PROPRIO_GERENTE: readonly MotivoAutorizacao[] = ["fiado_acima_limite", "total_menor_que_original"];
+
+/** O gerente finaliza sem o diálogo do código quando todos os motivos são da aprovação própria. */
+export function gerenteAprovaSemCodigo(motivos: readonly MotivoAutorizacao[], souGerente: boolean): boolean {
+  return souGerente && motivos.every((m) => MOTIVOS_DO_PROPRIO_GERENTE.includes(m));
+}
+
+const reais = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/** "Total menor que o da venda original (R$ X → R$ Y)": o total da última finalização e o novo. */
+export function rotuloTotalMenor(original: number, novo: number): string {
+  return `${ROTULO_MOTIVO.total_menor_que_original} (${reais(original)} → ${reais(novo)})`;
+}
 export type ValoresAutorizados = z.infer<typeof valoresAutorizadosSchema>;
 
 /** Campos da operação autorizada, sem a regra de combinação (o zod 3 não estende um schema refinado). */

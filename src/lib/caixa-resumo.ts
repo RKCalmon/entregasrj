@@ -8,6 +8,8 @@ import { supabase } from "@/integrations/supabase/client";
 export type FormaCaixa = "dinheiro" | "pix" | "debito" | "credito";
 export type EntregaNaRua = { venda_id: string; numero: number; entregador: string | null; valor: number; status: string };
 export type ComandaAbertaResumo = { venda_id: string; numero: number; mesa_numero: number | null; total: number };
+/** Venda reaberta (Voltar ou correção "reabrir") ainda pendente: de qualquer tipo, mesmo sem item. */
+export type VendaReabertaResumo = ComandaAbertaResumo & { tipo: string; total_original: number | null };
 
 export type CaixaResumo = {
   sessao_id: string;
@@ -36,6 +38,8 @@ export type CaixaResumo = {
   qtd_cancelamentos: number;
   qtd_cortesias: number;
   comandas_abertas: ComandaAbertaResumo[];
+  /** Bloqueiam o fechamento até serem finalizadas ou canceladas com o gerente (0060). */
+  vendas_reabertas: VendaReabertaResumo[];
 };
 
 type Cru = Record<string, unknown>;
@@ -81,6 +85,10 @@ export function normalizarCaixaResumo(raw: unknown): CaixaResumo {
     qtd_cortesias: num(r.qtd_cortesias),
     comandas_abertas: lista(r.comandas_abertas).map((c) => ({
       venda_id: String(c.venda_id), numero: num(c.numero), mesa_numero: numOuNulo(c.mesa_numero), total: num(c.total),
+    })),
+    vendas_reabertas: lista(r.vendas_reabertas).map((c) => ({
+      venda_id: String(c.venda_id), numero: num(c.numero), tipo: String(c.tipo ?? ""), mesa_numero: numOuNulo(c.mesa_numero),
+      total: num(c.total), total_original: numOuNulo(c.total_original),
     })),
   };
 }

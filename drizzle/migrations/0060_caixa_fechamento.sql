@@ -45,6 +45,19 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION public.venda_dinheiro_na_rua(uuid) FROM PUBLIC, anon, authenticated;
 
+-- 4b) Interna: a venda já teve lançamento (pagamento, movimento de caixa ou fiado). Aberta com
+--     lançamento é venda reaberta (Voltar ou correção "reabrir"): não some no fechamento e o
+--     bloqueia até ser finalizada ou cancelada com o gerente.
+CREATE OR REPLACE FUNCTION public.venda_tem_lancamentos(_venda uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+  SELECT EXISTS (SELECT 1 FROM public.venda_pagamentos WHERE venda_id = _venda)
+      OR EXISTS (SELECT 1 FROM public.caixa_movimentos WHERE venda_id = _venda)
+      OR EXISTS (SELECT 1 FROM public.cliente_lancamentos WHERE venda_id = _venda)
+$$;
+REVOKE ALL ON FUNCTION public.venda_tem_lancamentos(uuid) FROM PUBLIC, anon, authenticated;
+
 -- 5) Interna: as contas do caixa, sempre ao vivo. Os movimentos antigos sem forma (gravados
 --    pelos caminhos que mudam nas Tasks 8 e 9) recebem a forma pela mesma regra do backfill da
 --    0059; "sem_forma" não entra em conta nenhuma.
@@ -54,7 +67,7 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
 AS $$
 DECLARE
   s public.caixa_sessoes%rowtype;
-  d jsonb; pf jsonb; est jsonb; fr jsonb; rua jsonb; cmd jsonb; outros jsonb;
+  d jsonb; pf jsonb; est jsonb; fr jsonb; rua jsonb; cmd jsonb; reab jsonb; outros jsonb;
   v_esperado numeric(12,2);
   v_rua_total numeric(12,2);
 BEGIN
@@ -145,7 +158,9 @@ BEGIN
    WHERE v.sessao_caixa_id = s.id AND v.deposito_id = s.deposito_id AND v.status = 'finalizada'
      AND public.venda_dinheiro_na_rua(v.id);
 
-  -- Comandas abertas (balcão ou mesa com item), só enquanto o caixa está aberto.
+  -- Comandas abertas (balcão ou mesa com item) e vendas reabertas (aberta com lançamento já
+  -- feito: Voltar ou correção "reabrir", de qualquer tipo, com ou sem item), só enquanto o caixa
+  -- está aberto. As duas bloqueiam o fechamento; a reaberta só aparece na sua lista.
   IF s.status = 'aberta' THEN
     SELECT COALESCE(jsonb_agg(jsonb_build_object('venda_id', v.id, 'numero', v.numero, 'mesa_numero', v.mesa_numero,
                                                  'total', t.total) ORDER BY v.numero, v.id), '[]'::jsonb)
@@ -153,9 +168,19 @@ BEGIN
       FROM public.vendas v
       JOIN LATERAL (SELECT count(*) AS n, round(COALESCE(sum(i.quantidade * i.preco_unitario), 0), 2)::numeric(12,2) AS total
                       FROM public.venda_itens i WHERE i.venda_id = v.id) t ON t.n > 0
-     WHERE v.deposito_id = s.deposito_id AND v.status = 'aberta' AND v.tipo IN ('balcao', 'mesa');
+     WHERE v.deposito_id = s.deposito_id AND v.status = 'aberta' AND v.tipo IN ('balcao', 'mesa')
+       AND NOT public.venda_tem_lancamentos(v.id);
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('venda_id', v.id, 'numero', v.numero, 'tipo', v.tipo,
+                                                 'mesa_numero', v.mesa_numero, 'total', t.total,
+                                                 'total_original', v.total_original) ORDER BY v.numero, v.id), '[]'::jsonb)
+      INTO reab
+      FROM public.vendas v
+      CROSS JOIN LATERAL (SELECT round(COALESCE(sum(i.quantidade * i.preco_unitario), 0), 2)::numeric(12,2) AS total
+                            FROM public.venda_itens i WHERE i.venda_id = v.id) t
+     WHERE v.deposito_id = s.deposito_id AND v.status = 'aberta' AND public.venda_tem_lancamentos(v.id);
   ELSE
     cmd := '[]'::jsonb;
+    reab := '[]'::jsonb;
   END IF;
 
   SELECT jsonb_build_object(
@@ -178,7 +203,7 @@ BEGIN
     'qtd_vendas', outros->'qtd_vendas',
     'qtd_cancelamentos', (SELECT count(*) FROM public.vendas v WHERE v.cancelada_sessao_id = s.id),
     'qtd_cortesias', (SELECT count(*) FROM public.cortesias c WHERE c.sessao_caixa_id = s.id),
-    'comandas_abertas', cmd);
+    'comandas_abertas', cmd, 'vendas_reabertas', reab);
 END;
 $$;
 REVOKE ALL ON FUNCTION public.caixa_calcular(uuid) FROM PUBLIC, anon, authenticated;
@@ -339,6 +364,7 @@ DECLARE
   s public.caixa_sessoes%rowtype;
   r jsonb;
   v_lista text;
+  v_reabertas int;
   v_numero int;
   v_contado numeric(12,2);
   v_agora timestamptz := now();
@@ -363,9 +389,7 @@ BEGIN
   DELETE FROM public.vendas v
    WHERE v.deposito_id = s.deposito_id AND v.status = 'aberta'
      AND NOT EXISTS (SELECT 1 FROM public.venda_itens i WHERE i.venda_id = v.id)
-     AND NOT EXISTS (SELECT 1 FROM public.venda_pagamentos p WHERE p.venda_id = v.id)
-     AND NOT EXISTS (SELECT 1 FROM public.caixa_movimentos m WHERE m.venda_id = v.id)
-     AND NOT EXISTS (SELECT 1 FROM public.cliente_lancamentos l WHERE l.venda_id = v.id);
+     AND NOT public.venda_tem_lancamentos(v.id);
   -- 4) Comandas abertas bloqueiam.
   SELECT string_agg('#' || v.numero || CASE WHEN v.tipo = 'mesa' AND v.mesa_numero IS NOT NULL
                                             THEN ' (mesa ' || v.mesa_numero || ')' ELSE '' END,
@@ -373,9 +397,20 @@ BEGIN
     INTO v_lista
     FROM public.vendas v
    WHERE v.deposito_id = s.deposito_id AND v.status = 'aberta' AND v.tipo IN ('balcao', 'mesa')
-     AND EXISTS (SELECT 1 FROM public.venda_itens i WHERE i.venda_id = v.id);
+     AND EXISTS (SELECT 1 FROM public.venda_itens i WHERE i.venda_id = v.id)
+     AND NOT public.venda_tem_lancamentos(v.id);
   IF v_lista IS NOT NULL THEN
     RAISE EXCEPTION 'Há comandas abertas: %. Finalize ou cancele antes de fechar.', v_lista;
+  END IF;
+  -- 4b) Venda reaberta pendente bloqueia, de qualquer tipo e mesmo sem item: o Voltar estornou
+  --     o dinheiro dela neste caixa, e só finalizar de novo ou cancelar com o gerente a encerra.
+  SELECT string_agg('#' || v.numero, ', ' ORDER BY v.numero), count(*)
+    INTO v_lista, v_reabertas
+    FROM public.vendas v
+   WHERE v.deposito_id = s.deposito_id AND v.status = 'aberta' AND public.venda_tem_lancamentos(v.id);
+  IF v_lista IS NOT NULL THEN
+    RAISE EXCEPTION '% %: finalize ou cancele (com o gerente) antes de fechar o caixa.',
+      CASE WHEN v_reabertas = 1 THEN 'Venda reaberta' ELSE 'Vendas reabertas' END, v_lista;
   END IF;
   -- 5) Dinheiro de entrega na rua: só com o gerente (a sessão já está travada).
   r := public.caixa_calcular(s.id);

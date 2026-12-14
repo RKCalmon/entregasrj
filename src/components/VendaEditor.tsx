@@ -26,7 +26,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { calcularTotaisVenda, type ParteDePagamento } from "@/lib/venda-totais.shared";
 import { PagamentoDividido } from "@/components/PagamentoDividido";
 import { AutorizacaoGerenteDialog, type ReferenciasAutorizacao } from "@/components/AutorizacaoGerenteDialog";
-import type { MotivoAutorizacao, ValoresAutorizados } from "@/lib/autorizacao.shared";
+import { gerenteAprovaSemCodigo, type MotivoAutorizacao, type ValoresAutorizados } from "@/lib/autorizacao.shared";
 import { PREFIXO_OTIMISTA, adicionarItemOtimista, avisoEstoque, desfazerItemOtimista, type ExtraItem, type ItemVenda, type ModoPreco } from "@/lib/venda-otimista";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { estadoDoCatalogo, temEscolhas, useCatalogoOpcoesEquipe } from "@/lib/opcoes-catalogo";
@@ -443,8 +443,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   function seguirFinalizacao(c: ConferenciaFinalizacao) {
     // O gerente (ou diretor, ou Master) aprova a própria venda: o banco não pede o código dele.
-    // Só o fiado acima do limite volta como motivo para ele; os de desconto e taxa já não voltam.
-    const gerenteAprova = isAdminOrManager && c.motivos.every((m) => m === "fiado_acima_limite");
+    // Só o fiado acima do limite e o total menor da venda reaberta voltam como motivo para ele.
+    const gerenteAprova = gerenteAprovaSemCodigo(c.motivos, isAdminOrManager);
     if (c.motivos.length > 0 && !gerenteAprova) {
       const calculada = (venda as any)?.taxa_entrega_calculada;
       setAutorizacao({
@@ -454,11 +454,14 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
           desconto: Number(c.desconto),
           ...(vendaTipo === "entrega" ? { taxa_entrega: Number(c.taxa_entrega) } : {}),
           ...(c.motivos.includes("fiado_acima_limite") && c.fiado ? { fiado: Number(c.fiado.depois) } : {}),
+          // Venda reaberta com total menor: o código vale só para este total (ou maior).
+          ...(c.motivos.includes("total_menor_que_original") ? { total_minimo: Number(c.total) } : {}),
         },
         referencias: {
           limiteDesconto: Number(c.limite_desconto),
           taxaCalculada: calculada == null ? null : Number(calculada),
           fiado: c.fiado ? { saldo: Number(c.fiado.saldo), limite: Number(c.fiado.limite), depois: Number(c.fiado.depois) } : null,
+          totalOriginal: c.total_original == null ? null : Number(c.total_original),
         },
       });
       return;
@@ -587,7 +590,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       try {
         // Vazia e não apagada: a venda já teve pagamento (reaberta pelo "Voltar"). Ela fica aberta.
         if (!(await descartarRascunho(id))) {
-          toast.warning(`A venda #${(venda as any)?.numero ?? ""} já teve pagamento e não foi apagada: ela continua aberta. `
+          toast.warning(`Venda reaberta #${(venda as any)?.numero ?? ""}: finalize ou cancele (com o gerente) antes de fechar o caixa. `
+            + "Ela já teve pagamento e continua aberta; aparece em Caixa, em \"Vendas reabertas\". "
             + "Para encerrá-la, abra a venda e use Cancelar venda (pede o motivo e a autorização do gerente).", { duration: 10_000 });
         }
       } catch (err: any) {

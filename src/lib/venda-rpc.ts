@@ -105,6 +105,8 @@ export type ConferenciaFinalizacao = {
   /** Só quando há parte fiado. Limite 0 é sem limite. */
   fiado: { saldo: number; limite: number; depois: number } | null;
   avisos_estoque: Array<{ produto_id: string; descricao: string; pedido: number; estoque: number }>;
+  /** Venda reaberta: o total da última finalização (abaixo dele, motivo total_menor_que_original). */
+  total_original: number | null;
 };
 
 type DadosFinalizacao = { pagamentos: ParteDePagamento[]; desconto: number; taxaEntrega: number; cobrarServico: boolean };

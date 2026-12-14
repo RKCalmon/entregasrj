@@ -124,7 +124,7 @@ Siga só com todas as linhas `OK` ou `INFO` (e, se a ordem 6 pedir, com a confir
 | 3 | Lançamento de fiado com forma fora da lista. A `0061` para. | Igual ao item 2. |
 | 4 | Loja com caixa aberto. A conta do caixa muda com o bloco (só o dinheiro conta na gaveta), e um caixa aberto antes e fechado depois misturaria as duas regras. O B1 recusa. | Feche no app o caixa de todas as lojas (B0). Na conferência de antes da janela isto pode vir `PARE`; no B0, passo 4, tem que vir `OK`. |
 | 5 | Entrega em dinheiro, de venda finalizada, que não está "entregue" (pendente, em rota ou cancelada). A `0059` grava esse dinheiro como "na rua com o entregador", fora do esperado na gaveta. Se a entrega for marcada como entregue só depois do bloco, o dinheiro entra no caixa que estiver aberto como "dinheiro de entrega de caixa anterior", mesmo que o entregador já o tenha devolvido há dias. | Para cada venda do `detalhe`, no app atual: se o dinheiro já voltou, marque a entrega como **entregue**; se a entrega não aconteceu, **cancele a venda**. Rode o A1 de novo até vir `0`. |
-| 7 | Venda aberta com item (comanda, mesa ou entrega ainda não finalizada). | Finalize ou cancele cada uma no app atual antes da janela (B0). |
+| 7 | Venda aberta com item ou com lançamento (comanda, mesa, entrega ainda não finalizada ou venda reaberta, com movimento de caixa ou fiado). | Finalize ou cancele cada uma no app atual antes da janela (B0); a venda reaberta, o gerente cancela. |
 
 A ordem 6 nunca vem `PARE`. Com `0` ela vem `OK`; com mais que `0` ela vem `INFO — Ryan confirma a lista` e pede o passo A1b.
 
@@ -231,7 +231,7 @@ order by loja, pessoa;
 1. **Com o Roberto:** do passo B1 até o fim da parte D (código publicado pelo Lovable), ele **não usa o Lovable**. Nada de pedir mudanças no chat do Lovable, nem editar ou publicar. Uma mudança dele nessa janela pode criar migração ou commit na `main` no meio do caminho. Espere o OK dele.
 2. **Com as lojas fechadas.** Do B2 até o fim da parte D, o app publicado é o antigo com o banco novo, e o app antigo **não registra venda nenhuma**: ele grava a venda direto na tabela, e o banco novo só deixa as funções gravarem (ver parte C). Escolha um horário sem movimento.
 3. **Antes do B1, no app atual:**
-   - finalize ou cancele as vendas abertas com item (A1, ordem 7);
+   - finalize ou cancele as vendas abertas com item ou com lançamento (A1, ordem 7; as reabertas, o gerente cancela);
    - resolva as entregas em dinheiro do A1, ordem 5;
    - **feche o caixa de todas as lojas.** A conta do caixa muda com o bloco (só o dinheiro conta na gaveta). Um caixa aberto antes e fechado depois misturaria as duas regras. Depois do merge, cada loja abre um caixa novo, já com o código novo.
 4. Rode o A1 de novo. Tem que vir sem `PARE` (as ordens 4, 5 e 7 com `0`). Se a ordem 6 vier `INFO — Ryan confirma a lista`, a lista tem que ser a mesma que o Ryan confirmou no A1b; se mudou, confirme de novo.
@@ -306,8 +306,10 @@ BEGIN
     RAISE EXCEPTION 'Há entrega em dinheiro que não está entregue (A1, item 5). Nada foi alterado.';
   END IF;
   IF EXISTS (SELECT 1 FROM public.vendas v WHERE v.status = 'aberta'
-              AND EXISTS (SELECT 1 FROM public.venda_itens i WHERE i.venda_id = v.id)) THEN
-    RAISE EXCEPTION 'Há venda aberta com item (A1, item 7). Nada foi alterado.';
+              AND (EXISTS (SELECT 1 FROM public.venda_itens i WHERE i.venda_id = v.id)
+                   OR EXISTS (SELECT 1 FROM public.caixa_movimentos m WHERE m.venda_id = v.id)
+                   OR EXISTS (SELECT 1 FROM public.cliente_lancamentos l WHERE l.venda_id = v.id))) THEN
+    RAISE EXCEPTION 'Há venda aberta com item ou com lançamento (A1, item 7). Nada foi alterado.';
   END IF;
 END $aplicar$;
 
@@ -321,12 +323,12 @@ BEGIN
     INSERT INTO drizzle.__drizzle_migrations (hash, created_at)
     SELECT v.hash, v.criado
     FROM (VALUES
-      ('46f4d9d594eb37c16a10c2ccb1fddcee0382884ab0d5593ab3749a07cd0f5864', 1797191000000::bigint),
+      ('c0803380323f57324449ab28ccab464b42e588784159346dcf22780f020660bb', 1797191000000::bigint),
       ('eaf888387b057ece9b884b568ab9b4cd803c6deeca59c54a70855eb51496fd58', 1797191100000::bigint),
-      ('2c3db02de47b74ef9931a7b8804552eb4d41567b1615df9d6d303fb2f0a7888f', 1797191200000::bigint),
-      ('a49b02ad631810031f93cae37518798ec515e310596036f75add9debb0e90e21', 1797191300000::bigint),
+      ('574d58af24a5a60cd18dcfe95a1fc294b0a4ea19acc536629d0e10e14d9d8d0f', 1797191200000::bigint),
+      ('80e5baa86c182cebfa9706908f4ef6af402be6afe1b1c4c22efc727da252bcb1', 1797191300000::bigint),
       ('9479dfe837d9df8b66cef426eb543b65dbd4d631f0c45c42ff0fb3a03a619063', 1797191400000::bigint),
-      ('28ff47d4b7fd241f0c2d11ceae46daf855c497510c7acc1a65d572fd740f1dd7', 1797191500000::bigint),
+      ('dbc26409ddfc40a5be9559dbf16800556d3eb2d3a763bf61b3d5215b73f582ca', 1797191500000::bigint),
       ('e8706c8ff50fa305f4fcd42aee30fa03cb8ecd05581ccc08162ccd6b7c8821dd', 1797191600000::bigint),
       ('f44421b26b400e0948651b591c66427b561430ff0fe5b4bca07311fd095c318c', 1797191700000::bigint)
     ) AS v(hash, criado)
@@ -384,7 +386,7 @@ Set-Clipboard -Value $sql
 "Montado: $saida ($((Get-Content $saida).Count) linhas). Já está copiado: cole no SQL editor."
 ```
 
-Esperado: `Montado: ...\bloco2-aplicar.sql (2794 linhas)`. O SQL já fica na área de transferência.
+Esperado: `Montado: ...\bloco2-aplicar.sql (2899 linhas)`. O SQL já fica na área de transferência.
 
 O mesmo comando grava `%TEMP%\bloco2-reaplicar.sql`, que só é usado no passo D1, se for preciso. Não rode esse arquivo agora.
 
@@ -392,12 +394,12 @@ O mesmo comando grava `%TEMP%\bloco2-reaplicar.sql`, que só é usado no passo D
 
 | migração | SHA-256 |
 |---|---|
-| `0057_autorizacao_gerente.sql` | `46f4d9d594eb37c16a10c2ccb1fddcee0382884ab0d5593ab3749a07cd0f5864` |
+| `0057_autorizacao_gerente.sql` | `c0803380323f57324449ab28ccab464b42e588784159346dcf22780f020660bb` |
 | `0058_venda_aberta.sql` | `eaf888387b057ece9b884b568ab9b4cd803c6deeca59c54a70855eb51496fd58` |
-| `0059_pagamento_dividido.sql` | `2c3db02de47b74ef9931a7b8804552eb4d41567b1615df9d6d303fb2f0a7888f` |
-| `0060_caixa_fechamento.sql` | `a49b02ad631810031f93cae37518798ec515e310596036f75add9debb0e90e21` |
+| `0059_pagamento_dividido.sql` | `574d58af24a5a60cd18dcfe95a1fc294b0a4ea19acc536629d0e10e14d9d8d0f` |
+| `0060_caixa_fechamento.sql` | `80e5baa86c182cebfa9706908f4ef6af402be6afe1b1c4c22efc727da252bcb1` |
 | `0061_fiado.sql` | `9479dfe837d9df8b66cef426eb543b65dbd4d631f0c45c42ff0fb3a03a619063` |
-| `0062_desfazer_venda.sql` | `28ff47d4b7fd241f0c2d11ceae46daf855c497510c7acc1a65d572fd740f1dd7` |
+| `0062_desfazer_venda.sql` | `dbc26409ddfc40a5be9559dbf16800556d3eb2d3a763bf61b3d5215b73f582ca` |
 | `0063_estoque.sql` | `e8706c8ff50fa305f4fcd42aee30fa03cb8ecd05581ccc08162ccd6b7c8821dd` |
 | `0064_somente_leitura.sql` | `f44421b26b400e0948651b591c66427b561430ff0fe5b4bca07311fd095c318c` |
 
@@ -407,9 +409,9 @@ Os arquivos montados também têm hash fixo. Para conferir, no PowerShell:
 Get-FileHash "$env:TEMP\bloco2-aplicar.sql", "$env:TEMP\bloco2-reaplicar.sql" | Format-Table Hash, Path
 ```
 
-Esperado: `d9e2c1300d7c78e735f05e2f6c00bf004c9858cb16cb5009187f1ce2135d81f1` para `bloco2-aplicar.sql` e `8a80956e4c61810efc37080141932a639f9de4f3b6c32b76ee73aef97934016c` para `bloco2-reaplicar.sql` (2736 linhas). Se algum hash não bater, um dos oito arquivos mudou depois de 14/12/2026: peça ao Claude para atualizar os hashes e as contagens antes de usar.
+Esperado: `0cd6acb6320d133644a769112849c7ef51e9e11bea962b8f5d014ac8cfa2f27f` para `bloco2-aplicar.sql` e `de64a8b1f130adf8e39368eeadc346d51ec833c874cb826ad03dfa905dbe301e` para `bloco2-reaplicar.sql` (2839 linhas). Se algum hash não bater, um dos oito arquivos mudou depois de 14/12/2026: peça ao Claude para atualizar os hashes e as contagens antes de usar.
 
-O comando troca toda quebra de linha por LF antes de gravar, então o hash é o mesmo com o comando colado no console ou salvo num `.ps1` (conferido nos dois jeitos, com quebras CRLF e LF).
+O comando troca toda quebra de linha por LF antes de gravar, então o hash é o mesmo com o comando colado no console ou salvo num `.ps1` (conferido nos dois jeitos, com quebras CRLF e LF). Se salvar o bloco do B1 num `.ps1`, salve como "UTF-8 com BOM": sem o BOM, o Windows PowerShell 5.1 lê o arquivo como ANSI, e o hash e os acentos quebram. Colar no console não tem esse problema.
 
 O que o SQL montado faz, numa transação só:
 
@@ -446,21 +448,21 @@ Resultado:
 | objeto | quantidade | hash |
 |---|---|---|
 | acl_padrao | 2 | `f61a2065696a62f59505747699aca157` |
-| coluna | 473 | `be66e02e4a870f92c6774402fc757ed9` |
-| funcao | 113 | `7966bba2130d125e1f122550573648bc` |
+| coluna | 474 | `89a334966a25b919eb36855c27bcaf63` |
+| funcao | 114 | `3f7ca4552cbf71038d2fcef83f9fb181` |
 | gatilho | 91 | `d6e85a79824c6cb4a8bf477317abcd18` |
 | grant_coluna | 75 | `4dcf9b38395d96f2b09d755922450ccf` |
-| grant_funcao | 175 | `7ca5446f7037d3bc128da856323a0671` |
+| grant_funcao | 176 | `bbe61c70be40f4a860a375355c1b354e` |
 | grant_tabela | 123 | `ad4ff54b3b933b2dbc16b7ffc72b4ec5` |
 | indice | 114 | `741260a3f1f765d5d1a2661e31a3b1b7` |
 | politica | 60 | `71725c202f802e7c51dfe6c9d4f3e624` |
 | publicacao | 26 | `9d7fe35d6f29fa8073c701ce38cfbc96` |
-| restricao | 168 | `51fde6784170a9ec0e50abb8094b5f1c` |
+| restricao | 168 | `5ac42054011256c0a9eff6158d3f7794` |
 | rls | 41 | `cf7b00d633dc759ff421e5248fc504a7` |
 | tipo | 2 | `eaa81d217f0ccc3e2c88325d55db766d` |
 | visao | 2 | `b61f9dfba4c2f00fe3024dfb4e137bdb` |
 
-   Baixe esse resultado também, como `bloco2-estado-lovable-depois.csv`, e confira a contagem como no A2, passo 3 (com `-Delimiter ';'`): para o banco com o bloco, os dois números dão `1480`.
+   Baixe esse resultado também, como `bloco2-estado-lovable-depois.csv`, e confira a contagem como no A2, passo 3 (com `-Delimiter ';'`): para o banco com o bloco, os dois números dão `1483`.
 
 2. Confira os backfills (só leitura):
 
@@ -553,7 +555,7 @@ Faça depois que o Lovable publicar o merge e antes da parte E.
 
    Se `do_bloco2` passar de 8, o Lovable rodou as migrações de novo ao sincronizar. Isso sozinho não é problema: no teste local, rodar as oito de novo, em ordem, sobre o banco já migrado (e já com vendas, cancelamentos, fiado e ajustes feitos pelo código novo) não mudou nada, nem o export nem os dados. O que decide é o passo 2.
 
-2. Rode `bloco1-exportar-estado.sql` (sem limite de linhas, como no A2). As linhas `0-resumo` têm que bater com a tabela do B3. Baixe como `bloco2-estado-lovable-depois-da-sincronizacao.csv` e confira a contagem de linhas como no A2, passo 3 (`1480`).
+2. Rode `bloco1-exportar-estado.sql` (sem limite de linhas, como no A2). As linhas `0-resumo` têm que bater com a tabela do B3. Baixe como `bloco2-estado-lovable-depois-da-sincronizacao.csv` e confira a contagem de linhas como no A2, passo 3 (`1483`).
 
 3. **Se bateu:** siga para o passo 3 da parte D (recarregar os aparelhos).
 
@@ -727,4 +729,12 @@ Tudo no Docker local (`supabase_db_entregas-local`), em 14/12/2026, no branch j�
 - **Testes SQL que falham e não são do bloco.** `tests/cargos-defaults.sql` ("division by zero") e `tests/entrega-avisos.sql` ("No finalized delivery and subscribed courier available to verify reminders") foram escritos pelo Lovable e falham com os dados do seed local, porque precisam de uma loja e de uma entrega reais. Já falhavam antes do Bloco 1 e não têm relação com este bloco.
 - **Correções da `0059` antes da aplicação.** O bloco não foi aplicado em lugar nenhum, então a `0059` foi corrigida no próprio arquivo (hash novo no B1): ela não soma a taxa de serviço de novo às vendas que já a têm (com pagamento gravado, ou listadas em `_bloco2_pos_voltar` depois de uma volta).
 - **Correções da revisão final, antes da aplicação.** Ainda sem aplicação em lugar nenhum, a `0057`, a `0058`, a `0059`, a `0060` e a `0062` foram corrigidas no próprio arquivo (nenhuma migração nova): venda reaberta pelo "Voltar" só cancela com motivo e código do gerente e nunca é apagada (descartar e fechar o caixa); trava do cliente no fiado; código do fiado preso ao saldo autorizado; taxa do pedido do app como taxa calculada; auditoria da aprovação do próprio gerente; `abrir_caixa` com `FOR NO KEY UPDATE`. Mudaram os cinco hashes do B1, os hashes e as contagens dos arquivos montados e, no B3, só o hash da linha `funcao` (mesmas quantidades). Nenhuma função ou assinatura nova: o `bloco2-voltar.sql` não muda e continua devolvendo as definições de antes do bloco.
+- **Residuais do "Voltar" e da correção (decisão do Ryan), antes da aplicação.** Ainda sem aplicação em lugar nenhum, a `0057`, a `0059`, a `0060` e a `0062` foram corrigidas no próprio arquivo (nenhuma migração nova):
+  - o "Voltar" continua livre, mas grava em `vendas.total_original` (coluna nova da `0059`) o total que estorna; finalizar de novo com total menor pede o código do gerente (motivo `total_menor_que_original`), preso ao total que ele viu (`valores.total_minimo`). O gerente aprova a própria venda, com auditoria;
+  - o caixa não fecha com venda reaberta pendente (aberta com pagamento, movimento de caixa ou fiado, de qualquer tipo, com ou sem item). A mensagem lista todas, e o resumo do caixa as traz em `vendas_reabertas` (função interna nova `venda_tem_lancamentos`, da `0060`);
+  - a correção "editar" do caixa recusa fiado ou desconto acima do limite, taxa de entrega reduzida e total menor quando quem opera não é gerente, salvo o mesmo motivo que a venda já tinha, com valor não pior. O caminho é "Voltar" e finalizar, onde o código fica preso ao valor.
+
+  No polimento final: a mensagem do "Voltar" sem dinheiro na gaveta manda o gerente fazer a correção no login dele, e a ordem 7 do A1 e a trava 4 do B1 passam a parar também com venda aberta que tem movimento de caixa ou lançamento de fiado (venda reaberta no app atual: o gerente a cancela antes da janela).
+
+  Mudaram quatro hashes do B1 (`0057`, `0059`, `0060`, `0062`), os hashes e as contagens dos arquivos montados e, no B3, as linhas `coluna`, `funcao`, `grant_funcao` e `restricao` (o CSV com o bloco passou de 1480 para 1483 linhas). O `bloco2-voltar.sql` ganhou duas linhas: apaga a função `venda_tem_lancamentos` e a coluna `vendas.total_original`. Ida e volta refeitas no banco local: export do bloco igual ao do `reset.sh`; depois do uso (inclusive "Voltar" com total menor e venda reaberta cancelada), a volta deixou só as diferenças esperadas e o histórico do drizzle em 58 linhas; a segunda volta não mudou nada.
 - **Nunca rodar `drizzle-kit push` nem `generate`.** O `drizzle/schema.ts` está vazio, e o drizzle mandaria apagar tudo.

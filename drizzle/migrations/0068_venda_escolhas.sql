@@ -9,8 +9,10 @@
 --   muda o que volta.
 -- - caixa_corrigir_autorizado: na edição da venda, a linha com item_id mantém o retrato, a embalagem
 --   e as unidades do banco; o item novo passa por item_preco_calcular. O preço do gerente vale.
--- Os corpos recriados aqui são os finais do Bloco 2 (0058, 0059 e 0062, depois da revisão final),
--- inclusive a trava do cliente do fiado na correção; só mudam os pontos do Bloco 3 descritos acima.
+-- Os corpos recriados aqui são os finais do Bloco 2 (0058, 0059 e 0062, depois da revisão final e
+-- do polimento 1d35e57), inclusive a trava do cliente do fiado na correção, o total menor que o da
+-- venda original (vendas.total_original) em venda_calcular e, na correção, a recusa de motivo novo
+-- sem o responsável e o total_original do "reabrir"; só mudam os pontos do Bloco 3 descritos acima.
 -- Idempotente.
 
 -- 1) O que a venda tira do estoque, pelo retrato. Interna (SECURITY INVOKER, sem grant).
@@ -236,7 +238,8 @@ END;
 $function$;
 REVOKE ALL ON FUNCTION public.venda_estornar(uuid, uuid, uuid, text, text, boolean) FROM PUBLIC, anon, authenticated;
 
--- 6) Avisos de estoque em unidades, pelo retrato (mesma assinatura e corpo do Bloco 2).
+-- 6) Avisos de estoque em unidades, pelo retrato (mesma assinatura e corpo final do Bloco 2, com o
+--    motivo total_menor_que_original e o total_original da 0059).
 CREATE OR REPLACE FUNCTION public.venda_calcular(_venda uuid, _pagamentos jsonb, _desconto numeric, _taxa_entrega numeric, _cobrar_servico boolean, _operador uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -256,6 +259,7 @@ DECLARE
   v_saldo numeric(12,2); v_limite_fiado numeric(12,2);
   v_fiado_json jsonb := 'null'::jsonb;
   v_avisos jsonb;
+  v_original numeric(12,2);
 BEGIN
   SELECT * INTO v FROM public.vendas WHERE id = _venda;
   IF NOT FOUND THEN RAISE EXCEPTION 'Venda não encontrada neste estabelecimento.'; END IF;
@@ -328,6 +332,15 @@ BEGIN
     v_motivos := v_motivos || 'fiado_acima_limite'::text;
   END IF;
 
+  -- Total menor que o da última finalização: a venda aberta reaberta (total_original gravado
+  -- pelo Voltar ou pela correção "reabrir") ou a finalizada que a correção "editar" refaz (o
+  -- total dela). Vale para o responsável também: autorizacao_consumir aprova e audita.
+  v_original := CASE WHEN v.status = 'finalizada' THEN v.total
+                     WHEN v.status = 'aberta' THEN v.total_original END;
+  IF v_original IS NOT NULL AND v_total < v_original THEN
+    v_motivos := v_motivos || 'total_menor_que_original'::text;
+  END IF;
+
   -- Avisos de estoque: o pedido passa do estoque do sistema (não bloqueia). Em unidades, pelo
   -- retrato (Bloco 3): o engradado conta as unidades dele e a opção ligada a produto conta junto.
   SELECT COALESCE(jsonb_agg(jsonb_build_object('produto_id', pr.id, 'descricao', pr.descricao,
@@ -341,13 +354,14 @@ BEGIN
     'subtotal', v_subtotal, 'desconto', v_desconto, 'taxa_entrega', v_taxa, 'taxa_servico', v_servico,
     'total', v_total, 'pago', v_pago, 'falta', v_total - v_pago, 'troco', v_troco,
     'limite_desconto', v_limite, 'desconto_efetivo', v_efetivo, 'motivos', to_jsonb(v_motivos),
-    'fiado', v_fiado_json, 'avisos_estoque', v_avisos);
+    'fiado', v_fiado_json, 'avisos_estoque', v_avisos, 'total_original', v_original);
 END;
 $function$;
 REVOKE ALL ON FUNCTION public.venda_calcular(uuid, jsonb, numeric, numeric, boolean, uuid) FROM PUBLIC, anon, authenticated;
 
 -- 7) Correção autorizada: a edição da venda preserva o retrato das linhas existentes.
---    Corpo final da 0062 (com a trava do cliente do fiado depois do caixa, revisão final do Bloco 2).
+--    Corpo final da 0062 (com a trava do cliente do fiado depois do caixa, a recusa dos motivos que o
+--    código da correção não cobre e o total_original do "reabrir", residuais e polimento do Bloco 2).
 CREATE OR REPLACE FUNCTION public.caixa_corrigir_autorizado(_token_hash text, _operador_id uuid, _deposito_id uuid, _dados jsonb, _motivo text)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -359,7 +373,8 @@ DECLARE a public.caixa_autorizacoes%rowtype; v public.vendas%rowtype; m public.c
  s public.caixa_sessoes%rowtype; l public.cliente_lancamentos%rowtype; j jsonb; oldjson jsonb; newjson jsonb;
  v_tipo text; v_registro uuid; v_sessao uuid; cliente uuid; c jsonb; v_total numeric(12,2); v_pago numeric(12,2);
  v_formas text[]; v_recebido numeric; v_descricao text; v_forma text; v_novo_lanc uuid; v_novo_mov uuid;
- v_esperado numeric(12,2);
+ v_esperado numeric(12,2); v_motivos text[]; v_barrados text; v_fiado_antes numeric(12,2); v_fiado_novo numeric(12,2);
+ v_pct numeric; v_efetivo_antes numeric(12,2); v_reducao_antes numeric(12,2); v_acima_antes boolean;
  it public.venda_itens%rowtype; pc jsonb; v_novos jsonb:='[]'::jsonb; v_usados uuid[]:='{}'; v_obs text;
 BEGIN
  -- 1) Qual registro o código cobre (sem travar o código ainda).
@@ -441,6 +456,13 @@ BEGIN
     cliente:=NULLIF(_dados->>'cliente_id','')::uuid;
     IF cliente IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.clientes WHERE id=cliente AND deposito_id=_deposito_id) THEN RAISE EXCEPTION 'Cliente de outro depósito ou não encontrado.'; END IF;
     IF cliente IS NULL AND EXISTS(SELECT 1 FROM jsonb_array_elements(_dados->'pagamentos') x WHERE x->>'forma'='fiado') THEN RAISE EXCEPTION 'Selecione o cliente para a venda no fiado.'; END IF;
+    -- A venda como estava: fiado ativo e se o desconto efetivo já passava do limite.
+    SELECT COALESCE(sum(valor),0) INTO v_fiado_antes FROM public.venda_pagamentos
+     WHERE venda_id=v.id AND forma='fiado' AND estornado_em IS NULL;
+    SELECT desconto_limite_pct INTO v_pct FROM public.empresa_config WHERE deposito_id=_deposito_id LIMIT 1;
+    v_reducao_antes:=CASE WHEN v.taxa_entrega_calculada IS NULL THEN 0 ELSE greatest(v.taxa_entrega_calculada-COALESCE(v.taxa_entrega,0),0) END;
+    v_efetivo_antes:=COALESCE(v.desconto,0)+v_reducao_antes;
+    v_acima_antes:=v_efetivo_antes > round(COALESCE(v.subtotal,0)*COALESCE(v_pct,10)/100,2);
     -- Desfaz o lançado, troca os itens e lança de novo.
     -- Sem a conferência por parte: a venda é relançada logo abaixo e só o resultado final conta.
     PERFORM public.venda_estornar(v.id, s.id, _operador_id, 'correcao', 'Correção autorizada da venda #'||v.numero||': '||_motivo, false);
@@ -466,6 +488,34 @@ BEGIN
       RAISE EXCEPTION 'A soma dos pagamentos (R$ %) não bate com o total (R$ %).',
         replace(to_char(v_pago, 'FM999999999990.00'), '.', ','), replace(to_char(v_total, 'FM999999999990.00'), '.', ',');
     END IF;
+    -- Motivos que o código da correção não cobre (ele não traz valores): só o responsável, ou o
+    -- mesmo motivo que a venda já tinha, com valor não pior.
+    IF NOT public.sou_responsavel(_operador_id,_deposito_id) THEN
+      v_motivos:=ARRAY(SELECT jsonb_array_elements_text(c->'motivos'));
+      SELECT COALESCE(sum((x->>'valor')::numeric),0) INTO v_fiado_novo FROM jsonb_array_elements(_dados->'pagamentos') x WHERE x->>'forma'='fiado';
+      IF 'fiado_acima_limite'=ANY(v_motivos) AND cliente IS NOT DISTINCT FROM v.cliente_id AND v_fiado_novo<=v_fiado_antes THEN
+        v_motivos:=array_remove(v_motivos,'fiado_acima_limite');
+      END IF;
+      IF 'desconto_acima_limite'=ANY(v_motivos) AND v_acima_antes AND COALESCE(v.desconto,0)>0
+         AND (c->>'desconto')::numeric<=COALESCE(v.desconto,0) THEN
+        v_motivos:=array_remove(v_motivos,'desconto_acima_limite');
+      END IF;
+      IF 'taxa_entrega_reduzida'=ANY(v_motivos) AND v_acima_antes AND v_reducao_antes>0
+         AND (c->>'taxa_entrega')::numeric>=COALESCE(v.taxa_entrega,0) THEN
+        v_motivos:=array_remove(v_motivos,'taxa_entrega_reduzida');
+      END IF;
+      SELECT string_agg(CASE t.mot
+               WHEN 'desconto_acima_limite' THEN 'Desconto acima do limite'
+               WHEN 'taxa_entrega_reduzida' THEN 'Taxa de entrega reduzida'
+               WHEN 'fiado_acima_limite' THEN 'Fiado acima do limite'
+               WHEN 'total_menor_que_original' THEN 'Total menor que o da venda original' END, ', ' ORDER BY t.ord)
+        INTO v_barrados
+        FROM unnest(ARRAY['desconto_acima_limite','taxa_entrega_reduzida','fiado_acima_limite','total_menor_que_original']) WITH ORDINALITY AS t(mot, ord)
+       WHERE t.mot=ANY(v_motivos);
+      IF v_barrados IS NOT NULL THEN
+        RAISE EXCEPTION 'Esta correção precisa do gerente para o valor (%). Use "Voltar" no cupom e finalize de novo com a autorização do gerente, ou peça ao gerente para fazer a correção.', v_barrados;
+      END IF;
+    END IF;
     UPDATE public.vendas SET subtotal=(c->>'subtotal')::numeric, desconto=(c->>'desconto')::numeric,
            taxa_entrega=(c->>'taxa_entrega')::numeric, taxa_servico=(c->>'taxa_servico')::numeric,
            total=v_total, valor_recebido=v_recebido, updated_at=now()
@@ -484,7 +534,7 @@ BEGIN
   ELSE
     -- A venda volta à tela de venda: os itens permanecem, os valores lançados são estornados.
     PERFORM public.venda_estornar(v.id, s.id, _operador_id, 'reabertura', 'Reabertura autorizada da venda #'||v.numero||': '||_motivo);
-    UPDATE public.vendas SET status='aberta',subtotal=0,total=0,taxa_servico=0,finalizada_em=NULL,valor_recebido=NULL,updated_at=now() WHERE id=v.id;
+    UPDATE public.vendas SET status='aberta',total_original=v.total,subtotal=0,total=0,taxa_servico=0,finalizada_em=NULL,valor_recebido=NULL,updated_at=now() WHERE id=v.id;
   END IF;
   SELECT to_jsonb(vs)||jsonb_build_object('itens',(SELECT jsonb_agg(to_jsonb(i)) FROM public.venda_itens i WHERE venda_id=vs.id),
                                           'pagamentos',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.created_at, p.id) FROM public.venda_pagamentos p WHERE p.venda_id=vs.id))
