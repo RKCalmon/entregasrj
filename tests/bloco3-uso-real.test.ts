@@ -31,3 +31,12 @@ describe('estoque do sistema conta em unidades (spec §3)', () => {
     expect(tela.includes('avisoEstoque(Number(i.quantidade)')).toBe(false);
   });
 });
+
+describe('tela da venda: a lista de produtos não cobre o Desconto', () => {
+  test('a grade de produtos e itens não encolhe abaixo do conteúdo (quem rola é o diálogo)', () => {
+    const tela = ler('src/components/VendaEditor.tsx');
+    expect(tela).toContain('max-h-[92vh] p-3 overflow-y-auto flex flex-col');
+    expect(tela).toContain('<div className="grid md:grid-cols-2 gap-3 mt-2 shrink-0">');
+    expect(tela).not.toContain('gap-3 mt-2 flex-1 min-h-0');
+  });
+});

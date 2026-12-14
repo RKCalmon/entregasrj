@@ -668,7 +668,9 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid md:grid-cols-2 gap-3 mt-2 flex-1 min-h-0">
+          {/* shrink-0: com min-h-0 a coluna encolhia no diálogo de altura máxima e a lista de
+              produtos (h-52) passava por cima do Desconto; agora quem rola é o diálogo. */}
+          <div className="grid md:grid-cols-2 gap-3 mt-2 shrink-0">
             <div>
               <Label>Buscar produto</Label>
               <Input placeholder="Digite código ou descrição..." value={busca} onChange={(e) => setBusca(e.target.value)} />
