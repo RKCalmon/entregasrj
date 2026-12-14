@@ -10,12 +10,16 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { AutorizacaoGerenteDialog } from "@/components/AutorizacaoGerenteDialog";
+import { useAuth } from "@/hooks/useAuth";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { ThermalHeader, ThermalFooter } from "@/components/ThermalIdentity";
-import { Printer, FileText, MessageCircle, Download, ArrowLeft } from "lucide-react";
+import { Printer, FileText, MessageCircle, Download, ArrowLeft, Ban } from "lucide-react";
 import { createReceiptPdf, downloadReceiptPdf } from "@/lib/receiptPdf";
 import { RECEIPT_WHATSAPP_MESSAGE } from "@/lib/receipt-whatsapp.shared";
 import { useServerFn } from "@tanstack/react-start";
@@ -28,7 +32,7 @@ import { reabrirVendaDireto } from "@/lib/cash-corrections.functions";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { buscarEquipeResumoParaNomes } from "@/lib/equipe-resumo";
-import { buscarPagamentosDaVenda } from "@/lib/venda-rpc";
+import { buscarPagamentosDaVenda, cancelarVenda } from "@/lib/venda-rpc";
 import { ROTULO_FORMA } from "@/lib/venda-totais.shared";
 
 
@@ -59,6 +63,11 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
   const [compartilhando, setCompartilhando] = useState(false);
   const [whatsappError, setWhatsappError] = useState("");
   const [reabrindo, setReabrindo] = useState(false);
+  const { isAdminOrManager } = useAuth();
+  // Cancelar a venda finalizada: pede o motivo; quem não é gerente pede também o código dele.
+  const [cancelando, setCancelando] = useState<"motivo" | "autorizacao" | null>(null);
+  const [motivoCancelamento, setMotivoCancelamento] = useState("");
+  const [gravandoCancelamento, setGravandoCancelamento] = useState(false);
   const nfceOn = !!(empresa as any)?.nfce_habilitado;
 
   const { data: venda } = useQuery({
@@ -114,6 +123,34 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
       appMessage.error(e?.message ?? "Não foi possível voltar para a venda.");
     } finally {
       setReabrindo(false);
+    }
+  }
+
+  function confirmarMotivoCancelamento() {
+    if (motivoCancelamento.trim().length < 3) return appMessage.error("Informe o motivo do cancelamento.");
+    if (isAdminOrManager) void gravarCancelamento(null);
+    else setCancelando("autorizacao");
+  }
+
+  // Uma transação no banco estorna caixa, fiado, pagamentos e estoque (cancelar_venda, 0062).
+  async function gravarCancelamento(token: string | null) {
+    if (!vendaId) return;
+    setGravandoCancelamento(true);
+    try {
+      await cancelarVenda(vendaId, { motivo: motivoCancelamento.trim(), autorizacao: token });
+      setCancelando(null);
+      setMotivoCancelamento("");
+      appMessage.success("Venda cancelada. Caixa, fiado e estoque foram estornados.");
+      qc.invalidateQueries({ queryKey: ["recibo", vendaId] });
+      qc.invalidateQueries({ queryKey: ["vendas"] });
+      qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
+      qc.invalidateQueries({ queryKey: ["produtos_ativos"] });
+      onClose();
+    } catch (e) {
+      setCancelando("motivo");
+      appMessage.error(e instanceof Error ? e.message : "Não foi possível cancelar a venda.");
+    } finally {
+      setGravandoCancelamento(false);
     }
   }
 
@@ -285,6 +322,9 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
             )}
             <Button onClick={imprimir} className="flex-1" size="sm"><Printer className="h-4 w-4 mr-2" />Imprimir</Button>
             <Button variant="secondary" onClick={prepararWhatsApp} disabled={!v || !empresa || gerandoPdf} className="flex-1" size="sm"><MessageCircle className="h-4 w-4 mr-2" />WhatsApp</Button>
+            {v?.status === "finalizada" && (
+              <Button variant="destructive" onClick={() => setCancelando("motivo")} disabled={gravandoCancelamento} className="flex-1" size="sm"><Ban className="h-4 w-4 mr-2" />Cancelar venda</Button>
+            )}
             {nfceOn && v?.status === "finalizada" && (
               <Button variant="secondary" onClick={() => setConfirmarNfce(true)} disabled={emitindo} size="sm" className="flex-1 whitespace-nowrap">
                 <FileText className="h-4 w-4 mr-2" />{emitindo ? "Emitindo..." : "Emitir NFC-e"}
@@ -327,6 +367,32 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {cancelando === "motivo" && vendaId && (
+        <Dialog open onOpenChange={(open) => { if (!open && !gravandoCancelamento) setCancelando(null); }}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Cancelar venda nº {v?.numero}</DialogTitle>
+              <DialogDescription>O dinheiro, o fiado e o estoque desta venda são estornados no caixa aberto agora.</DialogDescription>
+            </DialogHeader>
+            <Label htmlFor="cancelamento-motivo">Motivo</Label>
+            <Textarea id="cancelamento-motivo" value={motivoCancelamento} onChange={(e) => setMotivoCancelamento(e.target.value)} autoFocus disabled={gravandoCancelamento} />
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={() => setCancelando(null)} disabled={gravandoCancelamento}>Voltar</Button>
+              <Button variant="destructive" className="flex-1" onClick={confirmarMotivoCancelamento} disabled={gravandoCancelamento}>{gravandoCancelamento ? "Cancelando..." : "Cancelar venda"}</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {cancelando === "autorizacao" && vendaId && (
+        <AutorizacaoGerenteDialog
+          alvo={{ kind: "venda", id: vendaId, action: "cancelar" }}
+          motivos={["cancelamento"]}
+          onAutorizado={(token) => void gravarCancelamento(token)}
+          onClose={() => setCancelando("motivo")}
+        />
+      )}
 
       <AlertDialog open={confirmarNfce} onOpenChange={(o) => !o && setConfirmarNfce(false)}>
         <AlertDialogContent className="max-w-sm">

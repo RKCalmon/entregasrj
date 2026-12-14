@@ -64,7 +64,7 @@ export const applyCashCorrection = createServerFn({ method: "POST" }).middleware
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.rpc("caixa_corrigir_autorizado", { _token_hash: tokenHash, _operador_id: context.userId, _deposito_id: depositoId, _dados: data.dados, _motivo: data.motivo });
     if (error) {
-      const safe = /autoriz|estabelecimento|registro|responsável|motivo|Venda|venda|caixa|Produto|produto|Cliente|cliente|Forma|forma|Quantidade|quantidade|Valores|valores|Movimento|movimento|Recebimento|recebimento|fiado|NFC-e/.test(error.message);
+      const safe = /autoriz|estabelecimento|registro|responsável|motivo|Venda|venda|caixa|Produto|produto|Cliente|cliente|Forma|forma|Quantidade|quantidade|Valores|valores|Movimento|movimento|Recebimento|recebimento|fiado|NFC-e|pagamento|desconto|Taxa|taxa|item|estorn|entrega/.test(error.message);
       throw new Error(safe ? error.message : "Não foi possível aplicar a correção. Nenhum registro foi alterado.");
     }
     try {

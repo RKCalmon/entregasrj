@@ -20,7 +20,7 @@ import { emitirNfce } from "@/lib/nfce.functions";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { fiadoAutorizado } from "@/lib/fiado.shared";
 import type { Endereco } from "@/lib/distancia-entrega";
-import { adicionarItem, atualizarVenda, conferirFinalizacao, criarVenda, descartarRascunho, finalizarVenda, mudarQuantidade, removerItem, type ConferenciaFinalizacao } from "@/lib/venda-rpc";
+import { adicionarItem, atualizarVenda, cancelarVenda, conferirFinalizacao, criarVenda, descartarRascunho, finalizarVenda, mudarQuantidade, removerItem, type ConferenciaFinalizacao } from "@/lib/venda-rpc";
 import { calcularTotaisVenda, type ParteDePagamento } from "@/lib/venda-totais.shared";
 import { PagamentoDividido } from "@/components/PagamentoDividido";
 import { AutorizacaoGerenteDialog, type ReferenciasAutorizacao } from "@/components/AutorizacaoGerenteDialog";
@@ -405,8 +405,11 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   async function cancelar() {
     if (!currentVendaId) return onClose();
     if (!confirm("Cancelar esta venda?")) return;
-    const { error } = await supabase.rpc("cancelar_venda", { _venda_id: currentVendaId });
-    if (error) return toast.error(error.message);
+    try {
+      await cancelarVenda(currentVendaId, {});
+    } catch (err) {
+      return toast.error(err instanceof Error ? err.message : "Não foi possível cancelar a venda.");
+    }
     toast.success("Venda cancelada");
     qc.invalidateQueries({ queryKey: ["vendas"] });
     onClose();

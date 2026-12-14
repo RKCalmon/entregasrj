@@ -10,7 +10,9 @@ import { partesParaRpc, type ParteDePagamento } from "./venda-totais.shared";
 
 // TODO(Task 11): as funções da 0058 e da 0059 entram nos tipos gerados na regeneração.
 type FnVendaAberta = "venda_criar" | "venda_item_adicionar" | "venda_item_quantidade" | "venda_item_remover"
-  | "venda_atualizar" | "venda_descartar_rascunho" | "venda_conferir_finalizacao" | "finalizar_venda";
+  | "venda_atualizar" | "venda_descartar_rascunho" | "venda_conferir_finalizacao" | "finalizar_venda"
+  // cancelar_venda mudou de assinatura na 0062 (motivo e código do gerente).
+  | "cancelar_venda";
 type Rpc = {
   rpc: (fn: FnVendaAberta, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
 };
@@ -77,6 +79,17 @@ export function conferirFinalizacao(vendaId: string, p: DadosFinalizacao): Promi
 export function finalizarVenda(vendaId: string, p: DadosFinalizacao & { autorizacao?: string | null }): Promise<{ venda_id: string; total: number; troco: number }> {
   return chamar<{ venda_id: string; total: number; troco: number }>("finalizar_venda", {
     ...argsFinalizacao(vendaId, p), _autorizacao: p.autorizacao ?? null,
+  });
+}
+
+/**
+ * Cancela a venda (0062). Aberta: sem motivo nem código. Finalizada: motivo e, para quem não é
+ * gerente, o código do gerente (motivo "cancelamento"); estorna caixa, fiado, pagamentos e
+ * estoque numa transação só. Já cancelada: não faz nada.
+ */
+export async function cancelarVenda(vendaId: string, p: { motivo?: string; autorizacao?: string | null }): Promise<void> {
+  await chamar<string>("cancelar_venda", {
+    _venda_id: vendaId, _motivo: p.motivo ?? null, _autorizacao: p.autorizacao ?? null,
   });
 }
 

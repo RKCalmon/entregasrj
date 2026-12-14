@@ -14,7 +14,7 @@
 # Diferente do test.sh, aqui há COMMIT de verdade (duas sessões precisam se ver). Por isso cada
 # caso limpa o que gravou no começo e no fim. Se algo travar no meio, rode
 # `bash scripts/db-local/reset.sh`. Nada aqui toca o banco remoto.
-# Os casos são acrescentados nas Tasks 4, 6 e 8.
+# Os casos são acrescentados nas Tasks 4, 6, 8 e 9.
 set -uo pipefail
 
 CONTAINER="supabase_db_entregas-local"
@@ -246,9 +246,72 @@ SQL
   limpar_sessoes_caixa1
 }
 
+# O gerente cancela a mesma venda finalizada em duas sessões (clique duplo, duas abas): um
+# conjunto de estornos só (caixa, pagamentos, estoque). A segunda espera a trava da venda, vê a
+# venda já cancelada e devolve o id sem gravar nada. Usa a sessão do seed (aberta) da L1.
+GERENTE1="00000000-0000-0000-0000-0000000000b2"
+VENDA_CANC="00000000-0000-0000-0000-00000000c901"
+PROD_CANC="00000000-0000-0000-0000-00000000c902"
+limpar_cancelar() {
+  psql_db <<SQL
+delete from public.estoque_movimentos where venda_id = '$VENDA_CANC' or produto_id = '$PROD_CANC';
+delete from public.caixa_movimentos where venda_id = '$VENDA_CANC';
+delete from public.caixa_auditoria where registro_id = '$VENDA_CANC';
+delete from public.vendas where id = '$VENDA_CANC';
+delete from public.produtos where id = '$PROD_CANC';
+SQL
+}
+
+caso_cancelar() {
+  echo "== caso cancelar"
+  limpar_cancelar
+  limpar_sessoes_caixa1
+  psql_db <<SQL
+insert into public.produtos (id, codigo, descricao, preco_venda, preco_custo, estoque_atual, deposito_id)
+  values ('$PROD_CANC', 'CONCCAN', 'Cerveja', 8, 4, 50, '$L1');
+insert into public.vendas (id, tipo, status, sessao_caixa_id, deposito_id)
+  values ('$VENDA_CANC', 'balcao', 'aberta', '$SESSAO_SEED', '$L1');
+insert into public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
+  values ('$VENDA_CANC', '$PROD_CANC', 1, 8, '$L1');
+SQL
+  ativar_loja "$CAIXA1" "$L1"
+  ativar_loja "$GERENTE1" "$L1"
+  { echo "begin;"; como "$CAIXA1";
+    echo "select public.finalizar_venda('$VENDA_CANC', '[{\"forma\":\"pix\",\"valor\":4},{\"forma\":\"dinheiro\",\"valor\":4}]'::jsonb);";
+    echo "commit;"; } | psql_db >/dev/null
+  rodar_duas "$(como "$GERENTE1")" "public.cancelar_venda('$VENDA_CANC', 'clique duplo')"
+  echo "sessão A: $(tr '\n' ' ' <"$SAIDA_A")"
+  echo "sessão B: $(tr '\n' ' ' <"$SAIDA_B")"
+  conferir "a venda ficou cancelada" "cancelada" \
+    "select status from public.vendas where id = '$VENDA_CANC';"
+  conferir "um estorno por pagamento (2)" "2" \
+    "select count(*) from public.caixa_movimentos where venda_id = '$VENDA_CANC' and tipo = 'estorno';"
+  conferir "os 2 pagamentos estornados" "2" \
+    "select count(*) from public.venda_pagamentos where venda_id = '$VENDA_CANC' and estornado_em is not null;"
+  conferir "estoque devolvido uma vez (50)" "50" \
+    "select estoque_atual::int from public.produtos where id = '$PROD_CANC';"
+  conferir "um movimento de estoque de cancelamento" "1" \
+    "select count(*) from public.estoque_movimentos where venda_id = '$VENDA_CANC' and motivo = 'cancelamento';"
+  conferir "uma auditoria de cancelamento" "1" \
+    "select count(*) from public.caixa_auditoria where registro_id = '$VENDA_CANC' and acao = 'cancelar';"
+  local ok=0 f
+  for f in "$SAIDA_A" "$SAIDA_B"; do
+    if grep -q -- "$VENDA_CANC" "$f"; then ok=$((ok + 1)); fi
+  done
+  if [ "$ok" = 2 ]; then
+    echo "ok: cancelar (as duas sessões devolveram o id; a segunda não gravou nada)"
+  else
+    echo "FALHOU: cancelar (sessões que devolveram o id: $ok; esperado 2)" >&2
+    FALHAS=$((FALHAS + 1))
+  fi
+  rm -f "$SAIDA_A" "$SAIDA_B"
+  limpar_cancelar
+  limpar_sessoes_caixa1
+}
+
 CASOS=("$@")
 if [ "${#CASOS[@]}" -eq 0 ]; then
-  CASOS=(abrir finalizar fechar fiado)
+  CASOS=(abrir finalizar fechar fiado cancelar)
 fi
 
 for c in "${CASOS[@]}"; do

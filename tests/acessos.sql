@@ -1220,7 +1220,7 @@ select pg_temp.esperar(pg_temp.tenta($q$select public.definir_entregas_habilitad
 select pg_temp.esperar(pg_temp.tenta($q$select public.venda_reabrir_direto('00000000-0000-0000-0000-000000000a12')$q$) = '00000',
                        'funções: caixa1 reabre venda pelo Voltar');
 select pg_temp.como('gerente1', 'L1');
-select pg_temp.esperar(pg_temp.tenta($q$select public.cancelar_venda('00000000-0000-0000-0000-000000000a12')$q$) = '00000',
+select pg_temp.esperar(pg_temp.tenta($q$select public.cancelar_venda('00000000-0000-0000-0000-000000000a12', 'teste de acesso')$q$) = '00000',
                        'funções: gerente1 cancela venda');
 select pg_temp.como('postgres');
 

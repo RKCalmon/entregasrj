@@ -1,13 +1,33 @@
 import { describe, expect, test } from "bun:test";
 import { correctionTotals, saleCorrectionSchema, movementCorrectionSchema } from "../src/lib/cash-correction-rules";
 
-const sale = { itens: [{ produto_id: "00000000-0000-4000-8000-000000000001", quantidade: 3, preco_unitario: 15 }], cliente_id: null, forma_pagamento: "dinheiro" as const, desconto: 5, taxa_entrega: 10, servico: true, valor_recebido: 100, observacoes: "" };
+const sale = {
+  itens: [{ produto_id: "00000000-0000-4000-8000-000000000001", quantidade: 3, preco_unitario: 15 }],
+  cliente_id: null,
+  pagamentos: [{ forma: "dinheiro" as const, valor: 50, recebido: 100 }],
+  desconto: 5,
+  taxa_entrega: 10,
+  servico: false,
+  observacoes: "",
+};
 describe("Correções integradas no caixa", () => {
-  test("recalcula itens, desconto, entrega e serviço", () => {
-    expect(correctionTotals(sale)).toEqual({ subtotal: 45, total: 50, servico: 5, pagar: 55 });
+  test("total da mesa com serviço: 65 + 10% = 71,50 (mesma conta de calcularTotaisVenda)", () => {
+    expect(correctionTotals({ ...sale, itens: [{ ...sale.itens[0], quantidade: 1, preco_unitario: 65 }], desconto: 0, taxa_entrega: 0, servico: true }).total).toBe(71.5);
+  });
+  test("recalcula itens, desconto e entrega", () => {
+    expect(correctionTotals(sale, "entrega")).toEqual({ subtotal: 45, desconto: 5, taxaServico: 0, total: 50 });
+  });
+  test("serviço é 10% de (subtotal − desconto), só em mesa", () => {
+    expect(correctionTotals({ ...sale, taxa_entrega: 0, servico: true }, "mesa")).toEqual({ subtotal: 45, desconto: 5, taxaServico: 4, total: 44 });
+  });
+  test("pagamentos: recusa lista vazia e aceita duas partes", () => {
+    expect(saleCorrectionSchema.safeParse({ ...sale, pagamentos: [] }).success).toBe(false);
+    expect(saleCorrectionSchema.safeParse({ ...sale, pagamentos: [{ forma: "pix", valor: 20 }, { forma: "dinheiro", valor: 30, recebido: 50 }] }).success).toBe(true);
   });
   test("fiado exige cliente", () => {
-    expect(saleCorrectionSchema.safeParse({ ...sale, forma_pagamento: "fiado" }).success).toBe(false);
+    const r = saleCorrectionSchema.safeParse({ ...sale, pagamentos: [{ forma: "fiado", valor: 50 }] });
+    expect(r.success).toBe(false);
+    expect(r.success ? "" : r.error.issues[0]?.message).toBe("Selecione o cliente para a venda no fiado.");
   });
   test("quantidades devem ser positivas", () => {
     expect(saleCorrectionSchema.safeParse({ ...sale, itens: [{ ...sale.itens[0], quantidade: 0 }] }).success).toBe(false);

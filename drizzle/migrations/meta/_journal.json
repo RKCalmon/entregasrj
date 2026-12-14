@@ -435,6 +435,13 @@
       "when": 1797191400000,
       "tag": "0061_fiado",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797191500000,
+      "tag": "0062_desfazer_venda",
+      "breakpoints": true
     }
   ]
 }

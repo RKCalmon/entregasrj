@@ -72,7 +72,12 @@ BEGIN
   IF (SELECT finalizada_em FROM public.vendas WHERE id = v_venda) IS NOT NULL THEN RAISE EXCEPTION 'A reabertura não limpou a data de finalização.'; END IF;
   IF (SELECT taxa_servico FROM public.vendas WHERE id = v_venda) <> 0 THEN RAISE EXCEPTION 'A reabertura não removeu a taxa de serviço.'; END IF;
   IF (SELECT estoque_atual FROM public.produtos WHERE id = v_prod) <> v_estoque THEN RAISE EXCEPTION 'A reabertura não devolveu os produtos ao estoque.'; END IF;
-  IF (SELECT count(*) FROM public.caixa_movimentos WHERE venda_id = v_venda AND tipo = 'venda') <> 0 THEN RAISE EXCEPTION 'A reabertura não removeu a venda do caixa.'; END IF;
+  -- O movimento da venda continua no livro; um estorno compensa (nada é apagado).
+  IF (SELECT count(*) FROM public.caixa_movimentos WHERE venda_id = v_venda AND tipo = 'venda') <> 1 THEN RAISE EXCEPTION 'A reabertura apagou o movimento da venda do caixa.'; END IF;
+  IF (SELECT count(*) FROM public.caixa_movimentos e JOIN public.caixa_movimentos o ON o.id = e.estorno_de
+       WHERE e.venda_id = v_venda AND e.tipo = 'estorno' AND o.tipo = 'venda' AND e.valor = o.valor) <> 1 THEN RAISE EXCEPTION 'A reabertura não lançou o estorno que compensa a venda no caixa.'; END IF;
+  IF EXISTS (SELECT 1 FROM public.venda_pagamentos WHERE venda_id = v_venda AND estornado_em IS NULL) THEN RAISE EXCEPTION 'A reabertura não estornou os pagamentos da venda.'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.estoque_movimentos WHERE venda_id = v_venda AND motivo = 'reabertura') THEN RAISE EXCEPTION 'A reabertura não devolveu o estoque com motivo reabertura.'; END IF;
   SELECT count(*) INTO v_itens FROM public.venda_itens WHERE venda_id = v_venda;
   IF v_itens <> 1 THEN RAISE EXCEPTION 'A reabertura deveria manter os itens para edição (% encontrados).', v_itens; END IF;
   IF (SELECT usado_em FROM public.caixa_autorizacoes WHERE token_hash = v_tok) IS NULL THEN RAISE EXCEPTION 'A reabertura não marcou a autorização como usada.'; END IF;
