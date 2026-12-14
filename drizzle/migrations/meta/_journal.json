@@ -400,6 +400,13 @@
       "when": 1797190700000,
       "tag": "0056_funcoes_nascem_fechadas",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797192500000,
+      "tag": "0065_cor_da_loja",
+      "breakpoints": true
     }
   ]
 }

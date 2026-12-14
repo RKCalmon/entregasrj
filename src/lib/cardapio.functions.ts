@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { CardapioPublico } from './cardapio';
+import { lerCoresDasLojas } from './cor-loja';
 
 export const carregarCardapio = createServerFn({ method: 'GET' })
   .inputValidator(z.object({ slug: z.string().min(1).max(60) }))
@@ -33,7 +34,8 @@ export const carregarConfigCardapio = createServerFn({ method: 'GET' })
     if (error) throw new Error('Não foi possível consultar o cardápio.');
     const { data: dep, error: depError } = await context.supabase.from('depositos').select('slug').eq('id', data.deposito).single();
     if (depError) throw new Error('Não foi possível consultar o endereço da loja.');
-    return { slug: config.cardapio_slug ?? dep.slug, precos: config.cardapio_precos as 'loja' | 'estoque' | 'ambos' };
+    const cor = (await lerCoresDasLojas(context.supabase, [data.deposito]))[data.deposito] ?? null;
+    return { slug: config.cardapio_slug ?? dep.slug, precos: config.cardapio_precos as 'loja' | 'estoque' | 'ambos', cor };
   });
 
 export const salvarConfigCardapio = createServerFn({ method: 'POST' })

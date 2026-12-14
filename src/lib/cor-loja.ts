@@ -51,3 +51,36 @@ export function cssCorDaLoja(cor: unknown, estilo: EstiloLoja): string {
   const p = paletaDaLoja(valida, estilo)
   return `html{--loja-cor:${p.cor};--loja-sobre-cor:${p.sobreCor};--loja-cor-texto:${p.corTexto}}`
 }
+
+/** Cliente Supabase sem tipo: types.ts não conhece cor_destaque (mesmo padrão de empresa-publica.ts). */
+export type ClienteSemTipo = { from: (tabela: string) => any }
+
+/** Cores das lojas por id. Tolerante: com erro (coluna ainda inexistente) devolve {} e nunca lança. */
+export async function lerCoresDasLojas(
+  cliente: ClienteSemTipo,
+  ids: string[],
+): Promise<Record<string, string | null>> {
+  if (ids.length === 0) return {}
+  try {
+    const { data, error } = await cliente.from('empresa_config').select('deposito_id, cor_destaque').in('deposito_id', ids)
+    if (error || !Array.isArray(data)) return {}
+    const mapa: Record<string, string | null> = {}
+    for (const linha of data as Array<{ deposito_id: string; cor_destaque: unknown }>) {
+      mapa[linha.deposito_id] = normalizarCorLoja(linha.cor_destaque)
+    }
+    return mapa
+  } catch {
+    return {}
+  }
+}
+
+/** Grava a cor da loja; exige uma linha devolvida antes de dar sucesso. */
+export async function salvarCorLoja(cliente: ClienteSemTipo, depositoId: string, cor: string | null): Promise<void> {
+  if (cor !== null && normalizarCorLoja(cor) !== cor) throw new Error('Cor inválida.')
+  const { data, error } = await cliente
+    .from('empresa_config')
+    .update({ cor_destaque: cor })
+    .eq('deposito_id', depositoId)
+    .select('deposito_id')
+  if (error || !Array.isArray(data) || data.length === 0) throw new Error('Não foi possível salvar a cor da loja.')
+}
