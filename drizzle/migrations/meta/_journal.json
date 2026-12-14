@@ -344,6 +344,62 @@
       "when": 1797183899905,
       "tag": "0048_corrigir_geracao_codigo_produto",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797190000000,
+      "tag": "0049_niveis_acesso",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797190100000,
+      "tag": "0050_perfil_protegido",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797190200000,
+      "tag": "0051_politicas_por_nivel",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797190300000,
+      "tag": "0052_funcoes_permissoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797190400000,
+      "tag": "0053_limite_consultas",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797190500000,
+      "tag": "0054_sou_entregador",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797190600000,
+      "tag": "0055_storage_por_nivel",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797190700000,
+      "tag": "0056_funcoes_nascem_fechadas",
+      "breakpoints": true
     }
   ]
 }

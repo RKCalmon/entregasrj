@@ -20,7 +20,7 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { BackToPortal } from "@/components/BackToPortal";
 import { TrackingButton } from "@/components/TrackingButton";
-import { pedidoVisivel, totalExibidoPedido } from "@/lib/meus-pedidos";
+import { pedidosDoHistorico, totalExibidoPedido } from "@/lib/meus-pedidos";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { pedidoAppSemVendaVisivel } from "@/lib/pedido-app-visibilidade";
 
@@ -146,16 +146,13 @@ function MeusPedidos() {
     enabled: !!user?.id && !!depositoId,
     queryFn: async () => {
       if (!user || !depositoId) return [];
-      const cli = await buscarClienteDoUsuario(user.id, user.email, "id", depositoId);
-      if (!cli?.id) return [];
-      const { data, error } = await supabase
-        .from("vendas")
-        .select("id, numero, tipo, status, total, taxa_entrega, taxa_servico, desconto, finalizada_em, created_at, forma_pagamento, itens:venda_itens(quantidade, preco_unitario, observacoes, produto:produtos(descricao)), entrega:entregas(id,status, entregador:funcionarios(nome))")
-        .eq("cliente_id", cli.id)
-        .eq("deposito_id", depositoId)
-        .order("created_at", { ascending: false });
+      // Compras do cliente na loja ativa (inclusive abertas), com o primeiro nome do entregador,
+      // pela função do banco: o cliente não lê funcionarios.
+      // TODO(Task 11): cliente_historico (0051) entra nos tipos gerados na regeneração.
+      const rpc = supabase as unknown as { rpc: (fn: "cliente_historico") => PromiseLike<{ data: unknown; error: Error | null }> };
+      const { data, error } = await rpc.rpc("cliente_historico");
       if (error) throw error;
-      return (data ?? []).filter(pedidoVisivel);
+      return pedidosDoHistorico(data);
     },
   });
 

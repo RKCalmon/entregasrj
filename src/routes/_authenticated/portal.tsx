@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { Menu, User, ShoppingBag, Wallet, LogOut, Home, ShoppingCart, Warehouse, Check, Truck, MapPin } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
@@ -13,6 +12,7 @@ import { AtivarAvisosPush } from "@/components/AtivarAvisosPush";
 import { EntregadorNotifier } from "@/components/EntregadorNotifier";
 import { EntregadorGpsProvider } from "@/components/EntregadorGpsProvider";
 import { TraccarWelcome } from "@/components/TraccarWelcome";
+import { sairDaConta } from "@/lib/sessao";
 
 
 export const Route = createFileRoute("/_authenticated/portal")({
@@ -57,7 +57,8 @@ function PortalLayout() {
 
 
   async function sair() {
-    await supabase.auth.signOut();
+    // Apaga a inscrição de avisos deste aparelho antes do signOut (não bloqueia a saída).
+    await sairDaConta();
     navigate({ to: "/auth", replace: true });
   }
 

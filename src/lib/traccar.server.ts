@@ -6,9 +6,10 @@ export async function sincronizarTraccarUsuario(userId: string, forcarParada = f
   const { data: dispositivo, error } = await supabaseAdmin.from("entregador_traccar").select("enabled,notification_token").eq("user_id", userId).maybeSingle();
   if (error) return { estado: "falha" as const };
   if (!dispositivo?.enabled) return { estado: "desativado" as const };
-  const { data: cliente, error: roleError } = await supabaseAdmin.rpc("has_role", { _user_id: userId, _role: "cliente" });
-  const { data: funcs, error: funcError } = await supabaseAdmin.from("funcionarios").select("id,deposito_id,cargos!inner(nome)").eq("user_id", userId).eq("ativo", true).ilike("cargos.nome", "entregador");
-  if (roleError || funcError || cliente || !funcs?.length) return { estado: "falha" as const };
+  // Só cadastros em que a pessoa é entregador na loja do cadastro (nivel_usuario), em qualquer loja dela.
+  const { vinculosDeEntregador } = await import("./acesso.server");
+  const funcs = await vinculosDeEntregador(supabaseAdmin, userId).catch(() => null);
+  if (!funcs?.length) return { estado: "falha" as const };
   const { count, error: countError } = await supabaseAdmin.from("entregas").select("id", { count: "exact", head: true }).in("entregador_id", funcs.map(f => f.id)).eq("status", "em_rota");
   if (countError) return { estado: "falha" as const };
   const comando = forcarParada ? "positionStop" : comandoTraccar(count ?? 0);

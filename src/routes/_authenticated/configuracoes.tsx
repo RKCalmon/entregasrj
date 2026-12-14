@@ -5,6 +5,7 @@ import { useQueryClient, useQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { MSG_SEM_PERMISSAO } from "@/lib/acesso.shared";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { 
@@ -24,6 +25,7 @@ import { Label } from "@/components/ui/label";
 import { EnderecoFields, type EnderecoData, emptyEndereco } from "@/components/EnderecoFields";
 import { formatCNPJ, formatPhone, isValidCNPJ, onlyDigits } from "@/lib/validators";
 import { toast } from "sonner";
+import { caminhoDaImagemDaLoja } from "@/lib/imagens-loja";
 import { Textarea } from "@/components/ui/textarea";
 import { Upload, ShieldAlert, Megaphone, CalendarIcon, Lock, Pencil, Trash2 } from "lucide-react";
 import { DivulgacaoDialog } from "@/components/DivulgacaoDialog";
@@ -65,7 +67,7 @@ export const Route = createFileRoute("/_authenticated/configuracoes")({
 });
 
 function ConfiguracoesPage() {
-  const { profile, loading, isMaster: isSuperAdmin } = useAuth();
+  const { loading, isMaster: isSuperAdmin, isAdminOrManager } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { data: empresa } = useEmpresa();
@@ -87,7 +89,8 @@ function ConfiguracoesPage() {
   const [uploading, setUploading] = useState(false);
   const [divulgacaoOpen, setDivulgacaoOpen] = useState(false);
 
-  const isMaster = !!profile && (profile as any).roles?.includes("admin");
+  // Configurações da loja: admin, gerente ou Master (empresa_config só o gerente grava, 0051).
+  const podeConfigurar = isAdminOrManager;
 
   useEffect(() => {
     if (!empresa) return;
@@ -114,7 +117,7 @@ function ConfiguracoesPage() {
   }, [empresa]);
 
   if (loading) return null;
-  if (!isMaster) {
+  if (!podeConfigurar) {
     return (
       <div className="max-w-xl mx-auto mt-16">
         <Card>
@@ -122,7 +125,7 @@ function ConfiguracoesPage() {
             <ShieldAlert className="h-10 w-10 mx-auto text-destructive" />
             <h2 className="text-lg font-semibold">Acesso restrito</h2>
             <p className="text-sm text-muted-foreground">
-              Esta área é exclusiva do usuário Master (Diretor).
+              Esta área é exclusiva do gerente e do diretor da loja.
             </p>
             <Button variant="outline" onClick={() => navigate({ to: "/" })}>Voltar ao painel</Button>
           </CardContent>
@@ -134,9 +137,10 @@ function ConfiguracoesPage() {
   async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    let path: string;
+    try { path = caminhoDaImagemDaLoja(depositoId, "logo", file.name); }
+    catch (err) { return toast.error((err as Error).message); }
     setUploading(true);
-    const ext = file.name.split(".").pop() || "png";
-    const path = `logo-${Date.now()}.${ext}`;
     const { error } = await supabase.storage.from("empresa").upload(path, file, { upsert: true });
     if (error) { setUploading(false); return toast.error("Falha no upload: " + error.message); }
     const { data } = await supabase.storage.from("empresa").createSignedUrl(path, 60 * 60 * 24 * 365 * 5);
@@ -149,7 +153,7 @@ function ConfiguracoesPage() {
   async function handleSave() {
     if (cnpj && !isValidCNPJ(cnpj)) return toast.error("CNPJ inválido");
     setSaving(true);
-    const { error } = await supabase
+    const { data: gravadas, error } = await supabase
       .from("empresa_config")
       .update({
         razao_social: razaoSocial || null,
@@ -169,9 +173,12 @@ function ConfiguracoesPage() {
         mensagem_fale_conosco: mensagemFaleConosco.trim() || null,
         slogan: slogan.trim() || null,
       } as any)
-      .eq("deposito_id", depositoId!);
+      .eq("deposito_id", depositoId!)
+      .select("deposito_id");
     setSaving(false);
     if (error) return toast.error("Erro ao salvar: " + error.message);
+    // Sem linha devolvida, o RLS não deixou gravar (sem erro).
+    if (!gravadas?.length) return toast.error(MSG_SEM_PERMISSAO);
     qc.invalidateQueries({ queryKey: ["empresa_config"] });
     toast.success("Configurações salvas");
   }
@@ -179,13 +186,16 @@ function ConfiguracoesPage() {
   async function handleSaveBloqueio() {
     setSavingBloqueio(true);
     const value = dataLimite ? format(dataLimite, "yyyy-MM-dd") : null;
-    const { error } = await supabase
+    const { data: bloqueioGravado, error } = await supabase
       .from("empresa_config")
       .update({ data_limite_acesso: value } as any)
-      .eq("deposito_id", depositoId!);
+      .eq("deposito_id", depositoId!)
+      .select("deposito_id");
     setSavingBloqueio(false);
-    if (error) return toast.error("Erro ao salvar: " + error.message);
+    if (error) return toast.error(error.code === "42501" ? MSG_SEM_PERMISSAO : "Erro ao salvar: " + error.message);
+    if (!bloqueioGravado?.length) return toast.error(MSG_SEM_PERMISSAO);
     qc.invalidateQueries({ queryKey: ["empresa_config"] });
+    qc.invalidateQueries({ queryKey: ["empresa_config_publica"] });
     toast.success(value ? "Data de bloqueio atualizada" : "Bloqueio removido");
   }
 
@@ -198,7 +208,7 @@ function ConfiguracoesPage() {
           <TabsTrigger value="empresa">Empresa</TabsTrigger>
           <TabsTrigger value="mensagens">Mensagens</TabsTrigger>
           <TabsTrigger value="cardapio">Cardápio</TabsTrigger>
-          <TabsTrigger value="bloqueio">Bloqueio do sistema</TabsTrigger>
+          {isSuperAdmin && <TabsTrigger value="bloqueio">Bloqueio do sistema</TabsTrigger>}
           {isSuperAdmin && <TabsTrigger value="nfce">NFC-e</TabsTrigger>}
           {isSuperAdmin && <TabsTrigger value="depositos">Clientes</TabsTrigger>}
         </TabsList>
@@ -293,6 +303,8 @@ function ConfiguracoesPage() {
           </div>
         </TabsContent>
 
+        {/* Só o Master altera data_limite_acesso (gatilho de 0051). */}
+        {isSuperAdmin && (
         <TabsContent value="bloqueio" className="space-y-6 pt-4">
           <Card>
             <CardHeader>
@@ -333,6 +345,7 @@ function ConfiguracoesPage() {
             </CardContent>
           </Card>
         </TabsContent>
+        )}
       </Tabs>
 
       <DivulgacaoDialog open={divulgacaoOpen} onOpenChange={setDivulgacaoOpen} />

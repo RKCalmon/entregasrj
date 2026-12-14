@@ -2,6 +2,8 @@ import { EMPRESA_COLUNAS } from "@/lib/empresa-colunas";
 import { format } from "date-fns";
 import { center, dotted, money, row, sep, type ThermalEmpresa } from "./thermalPrint";
 import { supabase } from "@/integrations/supabase/client";
+import { buscarEquipeResumo } from "@/lib/equipe-resumo";
+import { nomeDoOperador } from "@/lib/operador-caixa";
 
 export type CaixaReportData = {
   sessao: any;
@@ -147,15 +149,10 @@ export async function fetchCaixaReport(sessaoId: string): Promise<CaixaReportDat
     .from("vendas").select("id, total, forma_pagamento, status, taxa_servico, taxa_entrega")
     .eq("sessao_caixa_id", sessaoId).eq("status", "finalizada");
   const { data: empresa } = await supabase.from("empresa_config").select(EMPRESA_COLUNAS).eq("deposito_id", sessao?.deposito_id ?? "").maybeSingle();
-  let abertoPorNome: string | null = null;
-  let fechadoPorNome: string | null = null;
-  if (sessao?.aberto_por) {
-    const { data } = await supabase.from("profiles").select("nome").eq("id", sessao.aberto_por).maybeSingle();
-    abertoPorNome = data?.nome ?? null;
-  }
-  if (sessao?.fechado_por) {
-    const { data } = await supabase.from("profiles").select("nome").eq("id", sessao.fechado_por).maybeSingle();
-    fechadoPorNome = data?.nome ?? null;
-  }
+  // A equipe só lê o próprio perfil (0051): o nome de outro operador vem da visão resumida
+  // da equipe da loja ativa (equipe_resumo); sem nome visível, "Master" ou "Ex-funcionário".
+  const equipe = sessao?.aberto_por || sessao?.fechado_por ? await buscarEquipeResumo() : [];
+  const abertoPorNome = sessao?.aberto_por ? await nomeDoOperador(sessao.aberto_por, equipe) : null;
+  const fechadoPorNome = sessao?.fechado_por ? await nomeDoOperador(sessao.fechado_por, equipe) : null;
   return { sessao, movimentos: movimentos ?? [], vendas: vendas ?? [], empresa, abertoPorNome, fechadoPorNome };
 }

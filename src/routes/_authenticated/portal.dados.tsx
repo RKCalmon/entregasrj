@@ -4,8 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
-import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
-import { buscarFuncionarioDoUsuario } from "@/lib/meu-funcionario";
+import { meusDadosFn } from "@/lib/pedido.functions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCPF, formatPhone } from "@/lib/validators";
 import { BackToPortal } from "@/components/BackToPortal";
@@ -34,26 +33,22 @@ function MeusDados() {
   const { depositoId } = useDepositoAtual();
   const qc = useQueryClient();
   const salvar = useServerFn(salvarMeuCadastro);
+  const carregarMeusDados = useServerFn(meusDadosFn);
   const [form, setForm] = useState<CadastroClienteForm | null>(null);
   const [salvando, setSalvando] = useState(false);
 
-  const { data: cliente, isLoading } = useQuery({
-    queryKey: ["meu-cliente", user?.id, depositoId],
+  // O cadastro ligado à conta, escolhido no servidor pela mesma regra da tela do pedido
+  // (cliente que pode pedir, senão o cadastro da equipe, senão o próprio cadastro de cliente).
+  const { data: meus, isLoading, error } = useQuery({
+    queryKey: ["meus-dados", user?.id, depositoId],
     enabled: !!user?.id && !!depositoId,
-    queryFn: () => user ? buscarClienteDoUsuario(user.id, user.email, "*", depositoId) : null,
+    queryFn: () => carregarMeusDados({ data: { depositoId: depositoId! } }),
   });
+  const cliente = meus?.tipo === "cliente" ? meus.cliente : null;
 
-  // Quem não é cliente (ex.: entregador) tem o cadastro na equipe.
-  const { data: funcionario, isLoading: carregandoFuncionario } = useQuery({
-    queryKey: ["meu-funcionario", user?.id, depositoId],
-    enabled: !!user?.id && !!depositoId && !isLoading && !cliente?.id,
-    queryFn: () => user ? buscarFuncionarioDoUsuario(user.id, user.email, depositoId) : null,
-  });
-
-  if (isLoading || (!cliente?.id && carregandoFuncionario)) {
-    return <p className="text-sm text-muted-foreground">Carregando...</p>;
-  }
-  if (!cliente?.id && funcionario?.id) return <DadosFuncionario f={funcionario} />;
+  if (isLoading) return <p className="text-sm text-muted-foreground">Carregando...</p>;
+  if (error) return <p role="alert" className="text-sm text-destructive">Não foi possível carregar seus dados. Tente novamente.</p>;
+  if (meus?.tipo === "funcionario") return <DadosFuncionario f={meus.funcionario} />;
   if (!cliente?.id) return <p className="text-sm text-muted-foreground">Cadastro não encontrado. Procure o atendente.</p>;
 
   const c: any = cliente;

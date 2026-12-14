@@ -2,13 +2,14 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { correctionTargetSchema, saleCorrectionSchema, movementCorrectionSchema } from "./cash-correction-rules";
+import { exigirNivel } from "./acesso.server";
 
-async function operatorDepot(client: any, userId: string) {
-  const { data: depositoId, error } = await client.rpc("deposito_ativo", { _user_id: userId });
-  if (error || !depositoId) throw new Error("Selecione um estabelecimento antes de continuar.");
+/** Só a equipe da loja ativa opera correções; tudo fica limitado a essa loja. */
+async function operatorDepot(client: Parameters<typeof exigirNivel>[0], userId: string) {
+  const { depositoId } = await exigirNivel(client, "equipe", userId);
   const { data: responsaveis, error: listError } = await client.rpc("caixa_responsaveis", { _deposito_id: depositoId });
   if (listError) throw new Error("Não foi possível consultar os responsáveis.");
-  return { depositoId: depositoId as string, responsaveis: (responsaveis ?? []) as Array<{ id: string; nome: string; cargo: string }> };
+  return { depositoId, responsaveis: (responsaveis ?? []) as Array<{ id: string; nome: string; cargo: string }> };
 }
 export const listCashApprovers = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   return (await operatorDepot(context.supabase, context.userId)).responsaveis;
@@ -19,7 +20,10 @@ export const authorizeCashCorrection = createServerFn({ method: "POST" }).middle
     const { depositoId, responsaveis } = await operatorDepot(context.supabase, context.userId);
     if (!responsaveis.some((r) => r.id === data.responsavelId)) throw new Error("O responsável não tem permissão neste estabelecimento.");
     // Verify the supervisor through Auth, on a separate non-persistent client. Never replace the operator session.
-    const { data: profile } = await context.supabase.from("profiles").select("email").eq("id", data.responsavelId).maybeSingle();
+    // O e-mail de acesso do responsável vem pelo cliente de serviço: a equipe não lê perfis de
+    // outras pessoas (0051). Só depois de conferir que ele é responsável desta loja, acima.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: profile } = await supabaseAdmin.from("profiles").select("email").eq("id", data.responsavelId).maybeSingle();
     if (!profile?.email) throw new Error("O responsável não possui acesso cadastrado.");
     const { createClient } = await import("@supabase/supabase-js");
     const url = process.env["SUPABASE_URL"];
@@ -34,7 +38,6 @@ export const authorizeCashCorrection = createServerFn({ method: "POST" }).middle
     const { data: auth, error: authError } = await authClient.auth.signInWithPassword({ email: profile.email, password: data.senha });
     if (authError || auth.user?.id !== data.responsavelId) throw new Error("Senha incorreta ou acesso indisponível. Confira a senha do responsável.");
     await authClient.auth.signOut({ scope: "local" });
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: version, error: versionError } = await supabaseAdmin.rpc("caixa_registro_versao", { _tipo: data.kind, _id: data.id, _deposito_id: depositoId });
     if (versionError || !version) throw new Error("Registro não encontrado neste estabelecimento.");
     const token = crypto.randomUUID() + crypto.randomUUID();
@@ -53,8 +56,7 @@ export const authorizeCashCorrection = createServerFn({ method: "POST" }).middle
 export const reabrirVendaDireto = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(z.object({ vendaId: z.string().uuid() }))
   .handler(async ({ data, context }) => {
-    const { data: depositoId, error } = await context.supabase.rpc("deposito_ativo", { _user_id: context.userId });
-    if (error || !depositoId) throw new Error("Selecione um estabelecimento antes de continuar.");
+    await exigirNivel(context.supabase, "equipe", context.userId);
     const { error: rpcError } = await context.supabase.rpc("venda_reabrir_direto", { _venda: data.vendaId });
     // As mensagens da função são sempre em português e seguras para exibir.
     if (rpcError) throw new Error(rpcError.message);

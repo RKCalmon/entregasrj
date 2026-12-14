@@ -36,7 +36,7 @@ function PortalHome() {
 
   const whatsappEmpresa = (empresa?.whatsapp ?? "").replace(/\D/g, "");
   const template =
-    (empresa as any)?.mensagem_fale_conosco?.trim() ||
+    empresa?.mensagem_fale_conosco?.trim() ||
     "Olá {nome}, estou precisando de ajuda, favor me retornar assim que possível";
   const mensagemFinal = template
     .replace(/\{nome\}/gi, empresaNome)

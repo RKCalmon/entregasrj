@@ -15,6 +15,7 @@ import { Plus, Pencil, Trash2, Search, KeyRound, MessageCircle } from "lucide-re
 import { toast } from "sonner";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { useServerFn } from "@tanstack/react-start";
+import { AdicionarCelularAoAcesso } from "@/components/AdicionarCelularAoAcesso";
 import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto, editarCadastroSistema } from "@/lib/usuarios.functions";
 import { atualizarTelefone } from '@/lib/cadastro-contatos.shared';
 import { useAuth } from "@/hooks/useAuth";
@@ -28,6 +29,7 @@ import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useTelefoneCliente } from "@/hooks/useTelefoneCliente";
 import { telefoneClienteMudou } from "@/lib/telefone-cliente";
 import { MENSAGEM_BOAS_VINDAS_PADRAO, montarMensagemBoasVindas, linkWhatsAppBoasVindas } from "@/lib/boas-vindas";
+import { MSG_SEM_PERMISSAO } from "@/lib/acesso.shared";
 
 export const Route = createFileRoute("/_authenticated/clientes")({
   head: () => ({ meta: [
@@ -60,6 +62,8 @@ const empty = {
 
 function ClientesPage() {
   const qc = useQueryClient();
+  // Equipe (caixa) cadastra clientes; editar, excluir, criar o acesso e gravar a mensagem de
+  // boas-vindas (empresa_config) são só do gerente, admin ou Master no servidor e no banco.
   const { isAdminOrManager, canRegister } = useAuth();
   const criarAuth = useServerFn(criarUsuarioAuth);
   const resetSenha = useServerFn(resetarSenhaUsuario);
@@ -68,6 +72,8 @@ function ClientesPage() {
   const dupConfirm = useDuplicateConfirm();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  // Cadastro aberto na edição já ligado a uma conta (mostra "Adicionar celular ao acesso").
+  const [contaLigada, setContaLigada] = useState(false);
   const [form, setForm] = useState({ ...empty });
   const [telefoneOriginal, setTelefoneOriginal] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -99,13 +105,17 @@ function ClientesPage() {
 
   async function salvarMensagem() {
     if (!depositoId) return;
+    if (!isAdminOrManager) return appMessage.error(MSG_SEM_PERMISSAO);
     setSavingMsg(true);
-    const { error } = await supabase
+    const { data: gravadas, error } = await supabase
       .from("empresa_config")
       .update({ mensagem_boas_vindas: msgBoasVindas.trim() || MENSAGEM_BOAS_VINDAS_PADRAO } as any)
-      .eq("deposito_id", depositoId);
+      .eq("deposito_id", depositoId)
+      .select("deposito_id");
     setSavingMsg(false);
     if (error) return appMessage.error("Não foi possível salvar a mensagem. Tente novamente.");
+    // Sem linha devolvida, o RLS não deixou gravar (sem erro).
+    if (!gravadas?.length) return appMessage.error(MSG_SEM_PERMISSAO);
     qc.invalidateQueries({ queryKey: ["empresa_config"] });
     appMessage.success("Mensagem de boas-vindas salva.");
   }
@@ -157,6 +167,7 @@ function ClientesPage() {
   function startNew() {
     setTelefoneOriginal(null);
     setEditId(null);
+    setContaLigada(false);
     setForm({ ...empty });
     setEnderecosExtras([]);
     setOpen(true);
@@ -166,6 +177,7 @@ function ClientesPage() {
     const { data } = await supabase.from("clientes").select("*").eq("id", c.id).single();
     if (!data) return;
     setEditId(c.id);
+    setContaLigada(!!data.portal_usuario_id);
     setTelefoneOriginal(data.telefone ?? "");
     setForm({
       nome: data.nome,
@@ -248,7 +260,10 @@ function ClientesPage() {
 
     // Novas contas recebem uma senha provisória individual; contas existentes mantêm a senha.
     const acessoCelular = payload.telefone || payload.whatsapp;
-    if (!editId && (payload.cpf || acessoCelular)) {
+    if (!editId && !isAdminOrManager) {
+      // A conta de acesso é criada só por gerente (servidor); o cliente também pode se cadastrar no app.
+      toast.success("Cliente cadastrado. A conta de acesso ao app é criada pelo gerente.");
+    } else if (!editId && (payload.cpf || acessoCelular)) {
       try {
         const acesso = await criarAuth({ data: { cpf: payload.cpf || undefined, telefone: acessoCelular || undefined, nome: payload.nome, role: "cliente" } });
         appMessage.success(acesso.senhaProvisoria
@@ -277,10 +292,12 @@ function ClientesPage() {
   }
 
   async function remove(c: Cliente) {
-    if (!confirm(`Excluir ${c.nome}? Isso removerá todo o histórico (fiado, conta de acesso, etc.).`)) return;
+    if (!confirm(`Excluir ${c.nome}? Se ele tiver histórico de fiado ou de compras, será desativado em vez de apagado, e o histórico fica.`)) return;
     try {
-      await excluirCompleto({ data: { clienteId: c.id, cpf: c.cpf || undefined, telefone: onlyDigits(c.telefone ?? "") || onlyDigits(c.whatsapp ?? "") || undefined } });
-      toast.success("Cadastro removido completamente");
+      const resultado = await excluirCompleto({ data: { clienteId: c.id, cpf: c.cpf || undefined, telefone: onlyDigits(c.telefone ?? "") || onlyDigits(c.whatsapp ?? "") || undefined } });
+      // D3: com histórico, o servidor desativa o cliente e diz por quê.
+      if (resultado.desativado && resultado.mensagem) appMessage.success(resultado.mensagem);
+      else toast.success("Cadastro removido completamente");
       qc.invalidateQueries({ queryKey: ["clientes"] });
     } catch (e: any) {
       toast.error(e.message);
@@ -313,9 +330,11 @@ function ClientesPage() {
             <p className="text-xs text-muted-foreground">
               Use {"{cliente}"} no texto para incluir o nome do cliente. Ela é enviada pelo botão "Boas Vindas" de cada cadastro.
             </p>
-            <Button size="sm" variant="outline" onClick={salvarMensagem} disabled={savingMsg}>
-              {savingMsg ? "Salvando..." : "Salvar mensagem"}
-            </Button>
+            {isAdminOrManager && (
+              <Button size="sm" variant="outline" onClick={salvarMensagem} disabled={savingMsg}>
+                {savingMsg ? "Salvando..." : "Salvar mensagem"}
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -344,7 +363,10 @@ function ClientesPage() {
               {!isLoading && filtered.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Nenhum cliente.</TableCell></TableRow>}
               {filtered.map((c) => (
                 <TableRow key={c.id}>
-                  <TableCell className="font-medium">{c.nome}</TableCell>
+                  <TableCell className="font-medium">
+                    {c.nome}
+                    {!c.ativo && <span className="ml-2 text-xs font-normal text-muted-foreground">(inativo)</span>}
+                  </TableCell>
                   <TableCell className="font-mono text-xs">{c.cpf ? formatCPF(c.cpf) : "-"}</TableCell>
                   <TableCell>{c.telefone ? formatPhone(c.telefone) : "-"}</TableCell>
                   <TableCell>{c.cidade ?? "-"}</TableCell>
@@ -354,13 +376,15 @@ function ClientesPage() {
                       <Button size="sm" variant="outline" title="Enviar mensagem de boas-vindas pelo WhatsApp" onClick={() => boasVindas(c)}>
                         <MessageCircle className="h-4 w-4 mr-1" /> Boas Vindas
                       </Button>
-                      <Button size="icon" variant="ghost" onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
                       {isAdminOrManager && (
-                        <Button size="icon" variant="ghost" title="Redefinir senha provisória" onClick={() => reset(c)}>
-                          <KeyRound className="h-4 w-4 text-warning" />
-                        </Button>
+                        <>
+                          <Button size="icon" variant="ghost" onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
+                          <Button size="icon" variant="ghost" title="Redefinir senha provisória" onClick={() => reset(c)}>
+                            <KeyRound className="h-4 w-4 text-warning" />
+                          </Button>
+                          <Button size="icon" variant="ghost" onClick={() => remove(c)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                        </>
                       )}
-                      <Button size="icon" variant="ghost" onClick={() => remove(c)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -394,6 +418,11 @@ function ClientesPage() {
                 <Label>WhatsApp</Label>
                 <Input value={formatPhone(form.whatsapp)} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} />
               </div>
+              {editId && contaLigada && isAdminOrManager && (
+                <div className="col-span-12">
+                  <AdicionarCelularAoAcesso tabela="clientes" cadastroId={editId} celular={form.telefone || form.whatsapp} />
+                </div>
+              )}
 
             </div>
 

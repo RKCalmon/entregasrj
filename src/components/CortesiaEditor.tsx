@@ -69,7 +69,7 @@ export function CortesiaEditor({ open, tipo, registro, onClose, onSaved }: Props
   const { data: clientes = [] } = useQuery({
     queryKey: ["clientes_ativos"],
     queryFn: async () => {
-      const { data } = await supabase.from("clientes").select("id, nome").order("nome");
+      const { data } = await supabase.from("clientes").select("id, nome").eq("ativo", true).order("nome");
       return data ?? [];
     },
     staleTime: 30_000,

@@ -22,3 +22,28 @@ export function totalExibidoPedido(pedido: Pedido): number {
   return Math.max(0, subtotal + Number(pedido.taxa_entrega || 0)
     + Number(pedido.taxa_servico || 0) - Number(pedido.desconto || 0));
 }
+type LinhaHistorico = {
+  id: string; numero: number; tipo: string; status: string;
+  total: number | string | null; taxa_entrega: number | string | null; taxa_servico: number | string | null;
+  desconto: number | string | null; forma_pagamento: string | null; finalizada_em: string | null; created_at: string;
+  itens?: { descricao: string | null; quantidade: number | string; preco_unitario: number | string; observacoes: string | null }[] | null;
+  entrega?: { id: string; status: string; entregador_primeiro_nome: string | null } | null;
+};
+
+/**
+ * Compras do cliente pela função cliente_historico() (inclusive as vendas abertas), no formato
+ * que "Meus pedidos" já usava: itens com produto.descricao e a entrega com entregador.nome
+ * (só o primeiro nome). Rascunhos vazios saem (pedidoVisivel).
+ */
+export function pedidosDoHistorico(dados: unknown) {
+  const linhas = (Array.isArray(dados) ? dados : []) as LinhaHistorico[];
+  return linhas.map((v) => ({
+    ...v,
+    itens: (v.itens ?? []).map((i) => ({
+      quantidade: i.quantidade, preco_unitario: i.preco_unitario, observacoes: i.observacoes, produto: { descricao: i.descricao },
+    })),
+    entrega: v.entrega
+      ? { id: v.entrega.id, status: v.entrega.status, entregador: v.entrega.entregador_primeiro_nome ? { nome: v.entrega.entregador_primeiro_nome } : null }
+      : null,
+  })).filter(pedidoVisivel);
+}

@@ -27,6 +27,10 @@ BEGIN
    LIMIT 1;
   IF v_resp IS NULL THEN RAISE EXCEPTION 'O teste precisa de um depósito com caixa aberto e um responsável (gestor, diretor ou gerente) cadastrado.'; END IF;
 
+  -- finalizar_venda exige equipe logada na loja da venda (0052): emula o responsável logado
+  -- só nas chamadas a ela; caixa_corrigir_autorizado segue como o servidor (sem sessão).
+  UPDATE public.profiles SET deposito_ativo_id = v_dep WHERE id = v_resp;
+
   SELECT id, estoque_atual INTO v_prod, v_estoque
     FROM public.produtos
    WHERE deposito_id = v_dep AND estoque_atual >= 2
@@ -38,7 +42,9 @@ BEGIN
     VALUES ('balcao', 'aberta', v_dep, v_sessao) RETURNING id INTO v_venda;
   INSERT INTO public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
     VALUES (v_venda, v_prod, 2, 5, v_dep);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_resp, 'role', 'authenticated')::text, true);
   PERFORM public.finalizar_venda(v_venda, 'dinheiro', 0, 0);
+  PERFORM set_config('request.jwt.claims', '', true);
 
   SELECT status, total INTO v_status, v_total FROM public.vendas WHERE id = v_venda;
   IF v_status <> 'finalizada' OR v_total <> 10 THEN RAISE EXCEPTION 'A venda de teste não finalizou como esperado (% / R$ %).', v_status, v_total; END IF;
@@ -86,7 +92,9 @@ BEGIN
     VALUES ('entrega', 'aberta', v_dep, v_sessao) RETURNING id INTO v_venda2;
   INSERT INTO public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
     VALUES (v_venda2, v_prod, 1, 5, v_dep);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_resp, 'role', 'authenticated')::text, true);
   PERFORM public.finalizar_venda(v_venda2, 'dinheiro', 0, 0);
+  PERFORM set_config('request.jwt.claims', '', true);
   INSERT INTO public.entregas (venda_id, deposito_id, status) VALUES (v_venda2, v_dep, 'entregue');
   v_tok := md5(random()::text || clock_timestamp()::text) || md5(random()::text || clock_timestamp()::text);
   INSERT INTO public.caixa_autorizacoes (token_hash, operador_id, responsavel_id, deposito_id, registro_id, tipo, acao, versao)

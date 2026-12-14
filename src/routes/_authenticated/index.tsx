@@ -4,6 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, Package, Truck, Briefcase, ShoppingCart, AlertTriangle, Wallet, TrendingUp } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { buscarEquipeResumo } from "@/lib/equipe-resumo";
+import { chaveDaRota, itensDeMenuPermitidos } from "@/lib/acesso.shared";
 
 export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
@@ -20,7 +22,9 @@ export const Route = createFileRoute("/_authenticated/")({
 });
 
 function Dashboard() {
-  const { profile } = useAuth();
+  const { profile, nivel, isMaster, isEntregador } = useAuth();
+  // Os cards seguem o menu: a equipe não vê o card "Equipe" (spec §8), só gerente, admin e Master.
+  const permitidos = itensDeMenuPermitidos(nivel, isMaster, isEntregador);
 
   const { data: stats } = useQuery({
     queryKey: ["dashboard-stats"],
@@ -40,7 +44,8 @@ function Dashboard() {
         supabase.from("clientes").select("id", { count: "exact", head: true }),
         supabase.from("produtos").select("id", { count: "exact", head: true }),
         supabase.from("fornecedores").select("id", { count: "exact", head: true }),
-        supabase.from("funcionarios").select("id", { count: "exact", head: true }),
+        // A equipe não lê funcionarios (0051): conta pela visão resumida da loja ativa.
+        buscarEquipeResumo(),
         supabase
           .from("produtos")
           .select("id, descricao, estoque_atual, estoque_minimo, unidade")
@@ -96,7 +101,7 @@ function Dashboard() {
         clientes: clientes.count ?? 0,
         produtos: produtos.count ?? 0,
         fornecedores: fornecedores.count ?? 0,
-        funcionarios: funcionarios.count ?? 0,
+        funcionarios: funcionarios.length,
         estoqueBaixo: baixo,
         faturamentoDias: dias,
         totalFaturamento,
@@ -116,7 +121,7 @@ function Dashboard() {
     { label: "Equipe", value: stats?.funcionarios ?? 0, icon: Briefcase, to: "/equipe", isMoney: false },
     { label: "Fiado / a receber", value: stats?.totalReceber ?? 0, icon: Wallet, to: "/fiado", isMoney: true },
     { label: "Vendas no mês", value: stats?.totalVendasMes ?? 0, icon: TrendingUp, to: "/relatorios", isMoney: true },
-  ];
+  ].filter((c) => permitidos.has(chaveDaRota(c.to) ?? ""));
 
   return (
     <div className="space-y-6">

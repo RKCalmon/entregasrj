@@ -20,6 +20,7 @@ import { findDuplicates } from "@/lib/duplicateCheck";
 import { useDuplicateConfirm } from "@/components/DuplicateConfirm";
 import { useAuth } from "@/hooks/useAuth";
 import { useServerFn } from "@tanstack/react-start";
+import { AdicionarCelularAoAcesso } from "@/components/AdicionarCelularAoAcesso";
 import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto, editarCadastroSistema } from "@/lib/usuarios.functions";
 import { atualizarTelefone } from '@/lib/cadastro-contatos.shared';
 
@@ -66,6 +67,8 @@ function EquipePage() {
   const dupConfirm = useDuplicateConfirm();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  // Cadastro aberto na edição já ligado a uma conta (mostra "Adicionar celular ao acesso").
+  const [contaLigada, setContaLigada] = useState(false);
   const [form, setForm] = useState({ ...empty });
   const [search, setSearch] = useState("");
 
@@ -99,6 +102,7 @@ function EquipePage() {
 
   function startNew() {
     setEditId(null);
+    setContaLigada(false);
     setForm({ ...empty });
     setOpen(true);
   }
@@ -107,6 +111,7 @@ function EquipePage() {
     const { data } = await supabase.from("funcionarios").select("*").eq("id", f.id).single();
     if (!data) return;
     setEditId(f.id);
+    setContaLigada(!!data.user_id && data.ativo === true);
     setForm({
       nome: data.nome,
       cpf: formatCPF(data.cpf ?? ""),
@@ -304,6 +309,11 @@ function EquipePage() {
                 <Label>E-mail</Label>
                 <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
               </div>
+              {editId && contaLigada && isAdminOrManager && (
+                <div className="col-span-12">
+                  <AdicionarCelularAoAcesso tabela="funcionarios" cadastroId={editId} celular={form.telefone || form.whatsapp} />
+                </div>
+              )}
             </div>
 
             <div>

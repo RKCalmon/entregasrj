@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { erroCriacaoAcesso } from "@/lib/cadastro-senha";
 import { trocarSenhaPropria } from "@/lib/usuarios.functions";
 import { useAuth } from "@/hooks/useAuth";
+import { ehNivelDeEquipe } from "@/lib/acesso.shared";
 import { PasswordInput } from "@/components/PasswordInput";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -26,14 +27,15 @@ export const Route = createFileRoute("/_authenticated/trocar-senha")({
 function TrocarSenhaPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { profile, refetchProfile } = useAuth();
+  const { profile, refetchProfile, nivel, isMaster } = useAuth();
   const trocar = useServerFn(trocarSenhaPropria);
   const [atual, setAtual] = useState("");
   const [p1, setP1] = useState("");
   const [p2, setP2] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const isStaff = (profile?.roles ?? []).some((r) => ["admin", "manager", "staff"].includes(r));
+  // Regra forte para equipe e Master (o servidor confere de novo, por cadastro de funcionário ativo).
+  const isStaff = isMaster || ehNivelDeEquipe(nivel);
 
   function validarLocal(p: string): string | null {
     if (isStaff) {

@@ -35,3 +35,26 @@ describe("compartilhar rastreio pelo WhatsApp", () => {
   it("envia ao telefone do cliente com DDI", () => expect(rastreioWhatsAppUrl("https://x/r", "(22) 99999-1234")).toBe("https://wa.me/5522999991234?text=Acompanhe%20sua%20entrega%3A%20https%3A%2F%2Fx%2Fr"));
   it("sem telefone deixa escolher o contato", () => expect(rastreioWhatsAppUrl("https://x/r", null)).toBe("https://wa.me/?text=Acompanhe%20sua%20entrega%3A%20https%3A%2F%2Fx%2Fr"));
 });
+import { aceitePendenteEntregador } from "../src/lib/tracking.shared";
+describe("aviso de nova entrega ao entregador", () => {
+  const entrega = { id: "e1", deposito_id: "d1", destinatario: "Cliente A", logradouro: "Rua C", numero: "3", complemento: null, bairro: "Centro", cidade: "Cidade", venda: { numero: 6 } };
+  it("mantém o número do endereço e traz o número do pedido à parte", () => {
+    const aviso = aceitePendenteEntregador(entrega, { nome_fantasia: " Loja Fantasia ", logo_url: "https://x/logo.png" }, { nome: "Loja Um" });
+    expect(aviso.numero).toBe("3");
+    expect(aviso.pedidoNumero).toBe(6);
+    expect(aviso.depositoNome).toBe("Loja Fantasia");
+    expect(aviso.depositoLogo).toBe("https://x/logo.png");
+    expect("venda" in aviso).toBe(false);
+  });
+  it("aceita a venda em lista e sem configuração da loja", () => {
+    const aviso = aceitePendenteEntregador({ ...entrega, venda: [{ numero: 9 }] }, undefined, { nome: "Loja Um" });
+    expect(aviso.pedidoNumero).toBe(9);
+    expect(aviso.depositoNome).toBe("Loja Um");
+    expect(aviso.depositoLogo).toBeNull();
+  });
+  it("sem venda nem loja usa valores neutros", () => {
+    const aviso = aceitePendenteEntregador({ ...entrega, venda: null }, undefined, undefined);
+    expect(aviso.pedidoNumero).toBeNull();
+    expect(aviso.depositoNome).toBe("Estabelecimento");
+  });
+});

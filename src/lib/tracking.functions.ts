@@ -1,8 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { gpsSchema, trackingTokenSchema, type TrackingView } from "./tracking.shared";
-import { STATUS_ENTREGAS_ATIVAS, STATUS_HISTORICO_ENTREGAS } from "./entregador.shared";
+import { aceitePendenteEntregador, gpsSchema, trackingTokenSchema, type TrackingView } from "./tracking.shared";
+import { STATUS_ENTREGAS_ATIVAS } from "./entregador.shared";
+import { exigirNivel, vinculosDeEntregador } from "./acesso.server";
+import { entregasConcluidasDaEquipe, entregasEmRotaDaEquipe, exigirEquipeDaLoja } from "./entregas-equipe.server";
 
 const entregaSchema = z.object({ entregaId: z.string().uuid() });
 
@@ -47,18 +49,9 @@ export const listarEntregasEquipe = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ depositoId: z.string().uuid() }))
   .handler(async ({ context, data: filtro }) => {
-    const { data: clienteRole } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
-    const { data: funcs } = await context.supabase.from("funcionarios")
-      .select("id,cargos(nome)").eq("user_id", context.userId).eq("deposito_id", filtro.depositoId).eq("ativo", true);
-    const cargos = (funcs ?? []).map(f => String((Array.isArray(f.cargos) ? f.cargos[0] : f.cargos)?.nome ?? "").toLowerCase());
-    const soEntregador = cargos.length > 0 && cargos.every(c => c.includes("entregador"));
-    if (clienteRole || soEntregador) throw new Error("Você não tem permissão para ver as entregas da equipe.");
-    const { data, error } = await context.supabase.from("entregas")
-      .select("id,status,destinatario,entregue_em,created_at,entregador:funcionarios!entregas_entregador_id_fkey(nome),venda:vendas(numero,taxa_entrega)")
-      .eq("deposito_id", filtro.depositoId).in("status", STATUS_HISTORICO_ENTREGAS)
-      .order("entregue_em", { ascending: false });
-    if (error) throw new Error("Não foi possível carregar as entregas da equipe.");
-    return data ?? [];
+    // O caixa não lê funcionarios: os nomes vêm pelo cliente de serviço, depois da conferência.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    return entregasConcluidasDaEquipe({ usuario: context.supabase, admin: supabaseAdmin, userId: context.userId }, filtro.depositoId);
   });
 
 /** Entregas em rota do estabelecimento com o link de rastreamento ativo, para a
@@ -67,25 +60,8 @@ export const listarEntregasEmRotaEquipe = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ depositoId: z.string().uuid() }))
   .handler(async ({ context, data: filtro }) => {
-    const { data: clienteRole } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
-    const { data: funcs } = await context.supabase.from("funcionarios")
-      .select("id,cargos(nome)").eq("user_id", context.userId).eq("deposito_id", filtro.depositoId).eq("ativo", true);
-    const cargos = (funcs ?? []).map(f => String((Array.isArray(f.cargos) ? f.cargos[0] : f.cargos)?.nome ?? "").toLowerCase());
-    const soEntregador = cargos.length > 0 && cargos.every(c => c.includes("entregador"));
-    if (clienteRole || soEntregador) throw new Error("Você não tem permissão para acompanhar as entregas.");
-    const { data, error } = await context.supabase.from("entregas")
-      .select("id,destinatario,entregador:funcionarios!entregas_entregador_id_fkey(nome),venda:vendas(numero)")
-      .eq("deposito_id", filtro.depositoId).eq("status", "em_rota");
-    if (error) throw new Error("Não foi possível carregar as entregas em andamento.");
-    if (!data?.length) return [];
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: rastreios } = await supabaseAdmin.from("entrega_rastreios").select("entrega_id,token").in("entrega_id", data.map(e => e.id)).eq("ativo", true);
-    const tokens = new Map((rastreios ?? []).map(r => [r.entrega_id, r.token as string]));
-    return data.map(e => {
-      const ent = Array.isArray(e.entregador) ? e.entregador[0] : e.entregador;
-      const venda = Array.isArray(e.venda) ? e.venda[0] : e.venda;
-      return { id: e.id, destinatario: e.destinatario, entregador: ent?.nome ?? "Entregador", numero: venda?.numero ?? null, token: tokens.get(e.id) ?? null };
-    });
+    return entregasEmRotaDaEquipe({ usuario: context.supabase, admin: supabaseAdmin, userId: context.userId }, filtro.depositoId);
   });
 
 export const alterarStatusEntregador = createServerFn({ method: "POST" })
@@ -111,13 +87,15 @@ export const atualizarGpsEntrega = createServerFn({ method: "POST" })
 export const prepararDestinoRastreio = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth]).inputValidator(entregaSchema)
   .handler(async ({ data, context }) => {
-    const { data: clienteRole, error: roleError } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
-    if (roleError || clienteRole) throw new Error("Você não tem permissão para preparar este rastreamento.");
-    const { data: ehEntregador } = await context.supabase.rpc("entregador_da_entrega", { _entrega: data.entregaId });
+    // Entregador DESTA entrega (nivel_usuario na loja da entrega, em qualquer loja dele) ou
+    // equipe da loja ativa, que só alcança entregas da própria loja.
+    const { data: ehEntregador, error: entregadorError } = await context.supabase.rpc("entregador_da_entrega", { _entrega: data.entregaId });
+    if (entregadorError) throw new Error("Não foi possível conferir o seu acesso. Tente novamente.");
+    const equipe = ehEntregador ? null : await exigirNivel(context.supabase, "equipe", context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     // O entregador pode atender outro estabelecimento além do selecionado.
-    const leitor = ehEntregador ? supabaseAdmin : context.supabase;
-    const { data: ent, error } = await leitor.from("entregas").select("id,status,logradouro,numero,bairro,cidade,uf,cep,rastreio:entrega_rastreios(destino_consultado)").eq("id", data.entregaId).maybeSingle();
+    const consulta = (ehEntregador ? supabaseAdmin : context.supabase).from("entregas").select("id,status,logradouro,numero,bairro,cidade,uf,cep,rastreio:entrega_rastreios(destino_consultado)").eq("id", data.entregaId);
+    const { data: ent, error } = await (equipe ? consulta.eq("deposito_id", equipe.depositoId) : consulta).maybeSingle();
     if (error || !ent || ent.status !== "em_rota") return { preparado: false };
     const rastreio = Array.isArray(ent.rastreio) ? ent.rastreio[0] : ent.rastreio;
     if (!rastreio || rastreio.destino_consultado) return { preparado: !!rastreio };
@@ -159,11 +137,10 @@ export const responderEntregaEntregador = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Cadastros em que a pessoa é entregador (nivel_usuario na loja de cada cadastro), em todas as lojas dela. */
 async function entregadorFuncionarios(userId: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data } = await supabaseAdmin.from("funcionarios")
-    .select("id,deposito_id,cargos!inner(nome)").eq("user_id", userId).eq("ativo", true).ilike("cargos.nome", "entregador");
-  return { supabaseAdmin, funcs: data ?? [] };
+  return { supabaseAdmin, funcs: await vinculosDeEntregador(supabaseAdmin, userId) };
 }
 
 /** Entregas aguardando o aceite do entregador em TODOS os estabelecimentos dele,
@@ -187,12 +164,11 @@ export const listarAceitesPendentesEntregador = createServerFn({ method: "POST" 
       : [{ data: [] }, { data: [] }];
     return {
       funcionarios: funcs.map(f => ({ id: f.id, depositoId: f.deposito_id })),
-      pendentes: (data ?? []).map(e => {
-        const cfg = (cfgs ?? []).find(c => c.deposito_id === e.deposito_id);
-        const dep = (deps ?? []).find(d => d.id === e.deposito_id);
-        const venda = Array.isArray(e.venda) ? e.venda[0] : e.venda;
-        return { ...e, numero: venda?.numero ?? null, depositoNome: cfg?.nome_fantasia?.trim() || dep?.nome || "Estabelecimento", depositoLogo: cfg?.logo_url ?? null };
-      }),
+      pendentes: (data ?? []).map(e => aceitePendenteEntregador(
+        e,
+        (cfgs ?? []).find(c => c.deposito_id === e.deposito_id),
+        (deps ?? []).find(d => d.id === e.deposito_id),
+      )),
     };
   });
 

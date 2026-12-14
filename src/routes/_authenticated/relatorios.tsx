@@ -14,6 +14,7 @@ import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 import { ReciboDialog } from "@/components/ReciboDialog";
 import { ReportActions } from "@/components/ReportActions";
 import { calcularTotaisEstoque } from "@/lib/estoque-report";
+import { buscarEquipeResumoParaNomes, nomesPorFuncionario } from "@/lib/equipe-resumo";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
   head: () => ({ meta: [
@@ -151,13 +152,15 @@ function RelatoriosPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("entregas")
-        .select("id, status, entregue_em, created_at, destinatario, entregador:funcionarios(nome), venda:vendas!inner(id, numero, total, forma_pagamento, finalizada_em, cliente:clientes(nome))")
+        .select("id, status, entregue_em, created_at, destinatario, entregador_id, venda:vendas!inner(id, numero, total, forma_pagamento, finalizada_em, cliente:clientes(nome))")
         .eq("status", "entregue")
         .gte("entregue_em", periodo.ini)
         .lte("entregue_em", periodo.fim)
         .order("entregue_em", { ascending: false });
       if (error) throw error;
-      return data ?? [];
+      // A equipe não lê funcionarios (0051): o nome do entregador vem de equipe_resumo.
+      const nomes = nomesPorFuncionario(await buscarEquipeResumoParaNomes());
+      return (data ?? []).map((e) => ({ ...e, entregador: e.entregador_id ? { nome: nomes.get(e.entregador_id) ?? null } : null }));
     },
   });
 

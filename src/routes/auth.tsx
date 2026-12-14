@@ -13,8 +13,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { appMessage } from "@/components/AppMessage";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useServerFn } from "@tanstack/react-start";
-import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
-import { emailDeIdentificador } from "@/lib/auth-login.shared";
+import { entrarComCandidato, resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
 import { erroSenhaCadastro } from "@/lib/cadastro-senha";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
@@ -48,6 +47,7 @@ function AuthPage() {
   const navigate = useNavigate();
   const { data: empresa } = useEmpresa();
   const resolver = useServerFn(resolverLoginIdentificador);
+  const entrarServidor = useServerFn(entrarComCandidato);
   const cadastrar = useServerFn(cadastrarClientePublico);
   const [loading, setLoading] = useState(false);
   const [candidatos, setCandidatos] = useState<CandidatoLogin[]>([]);
@@ -120,10 +120,14 @@ function AuthPage() {
     });
   }, [navigate]);
 
-  async function entrarComEmail(email: string, senha: string) {
-    const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
-    if (error) {
-      appMessage.error("CPF/celular ou senha incorretos. Verifique e tente novamente.");
+  // O login termina no servidor (escolha opaca + senha); o navegador só recebe a sessão.
+  async function entrarComToken(token: string, senha: string) {
+    try {
+      const sessao = await entrarServidor({ data: { token, senha } });
+      const { error } = await supabase.auth.setSession(sessao);
+      if (error) throw error;
+    } catch (err: any) {
+      appMessage.error(err?.message || "CPF/celular ou senha incorretos. Verifique e tente novamente.");
       return false;
     }
     navigate({ to: "/" });
@@ -137,11 +141,11 @@ function AuthPage() {
       limparDepositoSelecionado();
       const res = await resolver({ data: { identificador } });
       // O mesmo celular pode pertencer a mais de um cadastro: o usuário escolhe o seu.
-      if (res.candidatos && res.candidatos.length > 1) {
+      if (res.candidatos.length > 1) {
         setCandidatos(res.candidatos);
         return;
       }
-      await entrarComEmail(res.email as string, password);
+      await entrarComToken(res.candidatos[0].token, password);
     } catch (err: any) {
       const msg = err?.message || "";
       if (msg.includes("não encontrado")) {
@@ -158,7 +162,7 @@ function AuthPage() {
     setCandidatos([]);
     setLoading(true);
     try {
-      await entrarComEmail(c.email || emailDeIdentificador(c.identificador, c.tipo), password);
+      await entrarComToken(c.token, password);
     } finally {
       setLoading(false);
     }
@@ -471,7 +475,7 @@ function AuthPage() {
           <div className="space-y-2">
             {candidatos.map((c) => (
               <Button
-                key={c.identificador}
+                key={c.token}
                 type="button"
                 variant="outline"
                 className="w-full justify-between"
@@ -480,7 +484,7 @@ function AuthPage() {
               >
                 <span className="text-left">
                   <span className="block font-semibold">{c.nome || "Cliente"}</span>
-                  <span className="block text-xs text-muted-foreground">{c.deposito_nome}</span>
+                  <span className="block text-xs text-muted-foreground">{c.loja}</span>
                 </span>
                 <ArrowRight className="h-4 w-4" />
               </Button>

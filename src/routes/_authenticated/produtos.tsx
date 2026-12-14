@@ -14,6 +14,7 @@ import { Plus, Pencil, Trash2, Search, AlertTriangle, Upload, ImageIcon } from "
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import { caminhoDaImagemDaLoja } from "@/lib/imagens-loja";
 import { formatCurrency } from "@/lib/validators";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
@@ -198,9 +199,10 @@ function ProdutosPage() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    let path: string;
+    try { path = caminhoDaImagemDaLoja(depositoId, "produtos", file.name); }
+    catch (err) { return toast.error((err as Error).message); }
     setEnviandoImg(true);
-    const ext = file.name.split(".").pop() || "jpg";
-    const path = `produtos/${depositoId ?? "geral"}/${Date.now()}.${ext}`;
     const { error } = await supabase.storage.from("empresa").upload(path, file, { upsert: true });
     if (error) { setEnviandoImg(false); return toast.error("Falha ao enviar a imagem: " + error.message); }
     const { data } = await supabase.storage.from("empresa").createSignedUrl(path, 60 * 60 * 24 * 365 * 10);

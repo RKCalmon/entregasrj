@@ -5,22 +5,23 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
-import { buscarFuncionarioDoUsuario } from "@/lib/meu-funcionario";
-import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
-import { limparDepositoSelecionado, getDepositoSelecionado, subscribeDeposito } from "@/hooks/depositoStore";
+import { limparDepositoSelecionado, getDepositoSelecionado, setDepositoSelecionado, subscribeDeposito } from "@/hooks/depositoStore";
 import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { filtrarProdutosDaTag, decisaoDeAberturaDaTag } from "@/lib/produtos-tags";
 import { useDisponibilidadeEntregas } from "@/hooks/useDisponibilidadeEntregas";
-import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
+import { useCatalogoRefresh } from "@/hooks/useRealtimeRefresh";
 import { AvisoEntregas } from "@/components/AvisoEntregas";
 import { AtivarAvisosPush } from "@/components/AtivarAvisosPush";
 import { MENSAGEM_ENTREGAS_PAUSADAS, podeReceberEntregas } from "@/lib/disponibilidade-entregas";
-import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
+import { entrarComCandidato, resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
 import { emailDeIdentificador } from "@/lib/auth-login.shared";
 import { erroSenhaCadastro } from "@/lib/cadastro-senha";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
 import { identificarCelularPedido, enviarPedidoConvidado } from "@/lib/pedido-convidado.functions";
+import { enviarPedidoCliente, meuSolicitantePedidoFn } from "@/lib/pedido.functions";
+import { bloqueioDoPedido, type SolicitanteDaTela } from "@/lib/pedido.shared";
+import { sincronizarDepositosCliente } from "@/lib/depositos.functions";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +35,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { MSG_FORA_DA_AREA, criarTravaDeEnvio, dialogoTaxaMudou, type TaxaMudou } from "@/lib/taxa-mudou.shared";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { DocumentoInput } from "@/components/DocumentoInput";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
@@ -58,6 +70,19 @@ import { useTelefoneCadastro } from "@/hooks/useTelefoneCadastro";
 import { buscarCEP } from "@/lib/api/brasil";
 import { toast } from "sonner";
 
+/** R27: o servidor recusou porque a taxa vista não é a calculada; a tela já guardou a certa. */
+class TaxaMudouError extends Error {
+  constructor(mensagem: string, readonly taxa: TaxaMudou) {
+    super(mensagem);
+    this.name = "TaxaMudouError";
+  }
+}
+
+/** Chave da taxa confirmada pelo servidor: o endereço salvo pelo id; o novo pelo conteúdo. */
+function chaveTaxaConvidado(e: { enderecoId?: string; cep: string | null; logradouro: string | null; numero: string | null; bairro: string | null; cidade: string | null; uf: string | null }): string {
+  return e.enderecoId ?? JSON.stringify([e.cep, e.logradouro, e.numero, e.bairro, e.cidade, e.uf]);
+}
+
 class ForaDaAreaError extends Error {
   constructor() {
     super("fora_da_area");
@@ -65,8 +90,19 @@ class ForaDaAreaError extends Error {
   }
 }
 
+/** Visitante do pedido pelo link: celular, primeiro nome e endereços resumidos. */
+type Convidado = { celular: string; nome: string; enderecos: Array<{ id: string; resumo: string }> };
+
+type AvaliacaoTaxa = ReturnType<typeof avaliarTaxaEntrega>;
+
 interface EnderecoEntrega {
   id?: string; // undefined = endereço principal do cadastro
+  /** Usuário logado: o endereço principal do cadastro (cliente ou equipe), lido no servidor. */
+  principal?: boolean;
+  /** Usuário logado (cliente), endereço novo: o servidor salva na lista dele depois do pedido. */
+  salvar?: boolean;
+  /** Pedido pelo link: endereço salvo, completado no servidor (o navegador só tem o resumo). */
+  enderecoId?: string;
   rotulo?: string | null;
   cep: string | null;
   logradouro: string | null;
@@ -158,12 +194,21 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   }
   const carregarDados = useServerFn(listarPortalPedidoDados);
   const resolver = useServerFn(resolverLoginIdentificador);
+  const entrarServidor = useServerFn(entrarComCandidato);
   const cadastrar = useServerFn(cadastrarClientePublico);
   const identificarCelular = useServerFn(identificarCelularPedido);
   const enviarConvidado = useServerFn(enviarPedidoConvidado);
+  const enviarCliente = useServerFn(enviarPedidoCliente);
+  const carregarSolicitante = useServerFn(meuSolicitantePedidoFn);
+  const sincronizarDepositos = useServerFn(sincronizarDepositosCliente);
   // Pedido pelo link do estabelecimento sem login: cliente identificado só pelo celular.
-  const [convidado, setConvidado] = useState<{ celular: string; cliente: any } | null>(null);
-  const [convidadoOpcoes, setConvidadoOpcoes] = useState<any[]>([]);
+  // O servidor devolve só o primeiro nome e os endereços resumidos (rua · bairro).
+  const [convidado, setConvidado] = useState<Convidado | null>(null);
+  // R27: taxas devolvidas pelo servidor (pedido pelo link ou logado), mostradas e usadas no reenvio.
+  const [taxasServidor, setTaxasServidor] = useState<Record<string, number>>({});
+  const [pedidoEnviadoResumo, setPedidoEnviadoResumo] = useState<{ taxa_entrega: number; total: number } | null>(null);
+  // D2: a taxa mudou no servidor; o diálogo pede a confirmação antes de reenviar.
+  const [taxaMudou, setTaxaMudou] = useState<(TaxaMudou & { endereco: EnderecoEntrega; convidado?: Convidado | null }) | null>(null);
 
   const [view, setView] = useState<View>({ kind: "categorias" });
   const [tagAtual, setTagAtual] = useState<{ id: string; nome: string; modo_preco: string } | null>(null);
@@ -176,7 +221,8 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   const [identStep, setIdentStep] = useState<IdentStep>("phone");
   const [identTelefone, setIdentTelefone] = useState("");
   const [identSenha, setIdentSenha] = useState("");
-  const [identEmail, setIdentEmail] = useState(""); // e-mail sintético resolvido
+  const [identEmail, setIdentEmail] = useState(""); // e-mail da conta recém-cadastrada (login no navegador)
+  const [identToken, setIdentToken] = useState(""); // escolha opaca da busca (login no servidor)
   const [identCandidatos, setIdentCandidatos] = useState<CandidatoLogin[]>([]);
   const [identLoading, setIdentLoading] = useState(false);
   const [cad, setCad] = useState({ ...emptyCadastro });
@@ -188,7 +234,6 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     ...emptyEndereco, ponto_referencia: "", rotulo: "",
   });
   const [novoCepLoading, setNovoCepLoading] = useState(false);
-  const [salvandoEndereco, setSalvandoEndereco] = useState(false);
 
   // 1) Dados públicos para catálogo (funciona logado ou não)
   const { data: dadosPublicos, isLoading: loadingPub } = useQuery({
@@ -197,14 +242,11 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   });
   const depositoAtual = (dadosPublicos as any)?.deposito ?? null;
   const telefoneCadastro = useTelefoneCadastro(depositoAtual?.slug, cad.telefone, identOpen && identStep === "cadastro");
-  const telefoneIdentificacao = useTelefoneCadastro(depositoAtual?.slug, identTelefone, identOpen && identStep === "phone");
   const { data: disponivel, refetch: conferirDisponibilidade } = useDisponibilidadeEntregas(depositoAtual?.id);
 
-  // Tempo real: catálogo, tags e disponibilidade de entregas atualizam na hora.
-  useRealtimeRefresh(
-    ["produtos", "produto_tags", "tags", "empresa_config", "caixa_sessoes"],
-    [["portal-pedido-publico"], ["disponibilidade-entregas"]],
-  );
+  // Tempo real: catálogo, tags e disponibilidade de entregas atualizam na hora, pelo aviso
+  // sem dados do canal catalogo:<loja> (cliente e visitante não leem essas tabelas).
+  useCatalogoRefresh(depositoAtual?.id, [["portal-pedido-publico"], ["disponibilidade-entregas"]]);
   const todosDepositos: Array<{ id: string; nome: string; slug: string; logo_url?: string | null }> =
     (dadosPublicos as any)?.depositos ?? [];
 
@@ -313,51 +355,62 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
 
 
 
-  // 2) Info do cliente autenticado (se houver)
+  // 2) Quem pede (usuário logado) e os endereços dele nesta loja, pela mesma regra do envio
+  //    (R30): cliente ligado à conta com permissão de app; senão, o cadastro da equipe.
   const qc = useQueryClient();
-  const { data: clienteInfo } = useQuery({
-    queryKey: ["portal-cliente-info", user?.id, depositoAtual?.id],
-    enabled: !!user?.id && !!depositoAtual?.id,
+  // Antes, a mesma sincronização de lojas do portal (sincronizarDepositosCliente): o cadastro
+  // achado pelo CPF ou pelo celular de login, ainda não ligado à conta, passa a valer aqui.
+  // Uma vez por conta na página. A falha não vira "sem cadastro": a consulta tenta de novo e,
+  // se continuar falhando, a tela mostra a falha com "Tentar novamente" (bloqueioDoPedido).
+  const sincronizacao = useQuery({
+    queryKey: ["sincronizar-depositos-cliente", user?.id],
+    enabled: !!user?.id,
+    staleTime: Infinity,
+    retry: 2,
     queryFn: async () => {
-      if (!user || !depositoAtual?.id) return null;
-      const cliente = await buscarClienteDoUsuario(user.id, user.email, "*", depositoAtual.id);
-      if (cliente?.id) return cliente;
-      // Quem não é cliente (ex.: entregador) usa o endereço do cadastro da equipe.
-      const funcionario = await buscarFuncionarioDoUsuario(user.id, user.email);
-      if (funcionario?.id) return { ...(funcionario as any), id: undefined, cpf: null, pode_pedir_app: true };
-      return cliente;
+      await sincronizarDepositos({});
+      void qc.invalidateQueries({ queryKey: ["portal-meus-depositos"] });
+      void qc.invalidateQueries({ queryKey: ["meus_depositos"] });
+      return true;
     },
   });
-
-  // 3) Endereços adicionais do cliente
-  const clienteId = (clienteInfo as any)?.id as string | undefined;
-  const { data: enderecosExtrasLogado = [], refetch: refetchEnderecos } = useQuery({
-    queryKey: ["portal-enderecos", clienteId],
-    enabled: !!clienteId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("cliente_enderecos" as any)
-        .select("*")
-        .eq("cliente_id", clienteId!)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as any[];
-    },
+  const solicitanteQuery = useQuery({
+    queryKey: ["portal-solicitante", user?.id, depositoAtual?.id],
+    enabled: !!user?.id && !!depositoAtual?.id && sincronizacao.isSuccess,
+    queryFn: () => carregarSolicitante({ data: { depositoId: depositoAtual!.id } }),
   });
+  const solicitante = solicitanteQuery.data;
+  const solicitanteOk = solicitante?.ok ? (solicitante as Extract<SolicitanteDaTela, { ok: true }>) : null;
+  const bloqueio = user ? bloqueioDoPedido({
+    sincronizacaoFalhou: sincronizacao.isError,
+    solicitanteFalhou: solicitanteQuery.isError && !solicitante,
+    solicitante,
+  }) : null;
 
   const enderecosDisponiveis: EnderecoEntrega[] = useMemo(() => {
     const list: EnderecoEntrega[] = [];
-    const ci: any = !user && convidado ? convidado.cliente : clienteInfo;
-    const enderecosExtras: any[] = !user && convidado ? (convidado.cliente.enderecos ?? []) : enderecosExtrasLogado;
+    if (!user && convidado) {
+      // Endereço salvo do pedido pelo link: só rua e bairro; a cidade da loja ajuda a estimar a taxa.
+      for (const e of convidado.enderecos) {
+        const [logradouro, bairro] = e.resumo.split(" · ");
+        list.push({
+          id: e.id, enderecoId: e.id, rotulo: e.resumo,
+          cep: null, logradouro: logradouro || null, numero: null, complemento: null, bairro: bairro || null,
+          cidade: enderecoDeposito?.cidade ?? null, uf: enderecoDeposito?.uf ?? null, ponto_referencia: null,
+        });
+      }
+      return list;
+    }
+    const ci = solicitanteOk?.principal ?? null;
     if (ci?.logradouro) {
       list.push({
-        rotulo: "Endereço principal",
+        rotulo: "Endereço principal", principal: true,
         cep: ci.cep ?? null, logradouro: ci.logradouro ?? null, numero: ci.numero ?? null,
         complemento: ci.complemento ?? null, bairro: ci.bairro ?? null, cidade: ci.cidade ?? null,
         uf: ci.uf ?? null, ponto_referencia: ci.ponto_referencia ?? null,
       });
     }
-    for (const e of enderecosExtras) {
+    for (const e of solicitanteOk?.extras ?? []) {
       list.push({
         id: e.id, rotulo: e.rotulo ?? null,
         cep: e.cep, logradouro: e.logradouro, numero: e.numero,
@@ -366,15 +419,15 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       });
     }
     return list;
-  }, [clienteInfo, enderecosExtrasLogado, convidado, user]);
+  }, [solicitanteOk, convidado, user, enderecoDeposito]);
 
   // Calcula antes de abrir o carrinho; mudanças de endereço/faixas não reutilizam taxas antigas.
-  const { data: avaliacoes = {}, isFetching: calculandoTaxa } = useQuery({
+  const { data: avaliacoesCalculadas = {}, isFetching: calculandoTaxa } = useQuery({
     queryKey: ["portal-taxas-enderecos", depositoAtual?.id, enderecoDeposito,
       enderecosDisponiveis, faixasEntrega, taxaEntrega, distanciaMaximaKm],
     enabled: !!depositoAtual && enderecosDisponiveis.length > 0,
     queryFn: async () => {
-      const resultados: Record<string, ReturnType<typeof avaliarTaxaEntrega>> = {};
+      const resultados: Record<string, AvaliacaoTaxa> = {};
       for (const [idx, endereco] of enderecosDisponiveis.entries()) {
         const distancia = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
           ? await calcularDistanciaKm(enderecoDeposito, endereco) : null;
@@ -385,6 +438,12 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       return resultados;
     },
   });
+  // Taxa confirmada pelo servidor vale sobre a estimativa do navegador (R27).
+  const avaliacoes: Record<string, AvaliacaoTaxa> = { ...avaliacoesCalculadas };
+  for (const [idx, e] of enderecosDisponiveis.entries()) {
+    const confirmada = taxasServidor[chaveTaxaConvidado(e)];
+    if (confirmada !== undefined) avaliacoes[e.id ?? `principal-${idx}`] = { status: "disponivel", taxa: confirmada, fora: false };
+  }
   const primeiroEndereco = enderecosDisponiveis[0];
   const taxaAtual = primeiroEndereco
     ? avaliacoes[primeiroEndereco.id ?? "principal-0"]
@@ -483,8 +542,9 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     if (value !== "dinheiro") setTrocoPara("");
   }
 
-  // Envia o pedido para pedidos_app + notificacoes (requer usuário autenticado)
-  async function enviarPedidoAutenticado(endereco: EnderecoEntrega, convidadoForcado?: { celular: string; cliente: any } | null) {
+  // Envia o pedido pelo servidor: pelo link (visitante) ou do usuário logado (cliente ou equipe).
+  // taxaConfirmada: reenvio do diálogo "A taxa de entrega mudou" (D2), com a taxa nova do servidor.
+  async function enviarPedidoAutenticado(endereco: EnderecoEntrega, convidadoForcado?: Convidado | null, taxaConfirmada?: number) {
     const conv = convidadoForcado ?? convidado;
     const disponibilidade = await conferirDisponibilidade();
     if (!podeReceberEntregas(disponibilidade.data === true)) throw new Error(MENSAGEM_ENTREGAS_PAUSADAS);
@@ -494,83 +554,99 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     if (formaPagto === "dinheiro" && trocoPara === "") throw new Error("Informe o valor para troco (pode ser R$ 0,00).");
 
     if (conv && depositoAtual?.slug) {
-      const distanciaC = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
-        ? await calcularDistanciaKm(enderecoDeposito, endereco) : null;
-      const avalC = avaliarTaxaEntrega(distanciaC, faixasEntrega, taxaEntrega, distanciaMaximaKm);
-      if (avalC.status === "fora") { setForaAreaOpen(true); throw new ForaDaAreaError(); }
-      if (avalC.status !== "disponivel") {
-        throw new Error("Não foi possível calcular a taxa de entrega. Confira o endereço e tente novamente.");
+      // R24/R27: o servidor calcula a taxa sobre o endereço completo. O navegador manda a taxa
+      // que mostrou (a confirmada pelo servidor, se houver, ou a estimativa); sem estimativa,
+      // o servidor decide e devolve a taxa para o cliente conferir.
+      const chave = chaveTaxaConvidado(endereco);
+      let esperada: number | null = taxaConfirmada ?? taxasServidor[chave] ?? null;
+      if (esperada === null) {
+        const distanciaC = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
+          ? await calcularDistanciaKm(enderecoDeposito, endereco) : null;
+        const avalC = avaliarTaxaEntrega(distanciaC, faixasEntrega, taxaEntrega, distanciaMaximaKm);
+        // Endereço novo (completo): "fora" do navegador vale. O salvo só tem rua e bairro aqui.
+        if (avalC.status === "fora" && !endereco.enderecoId) { setForaAreaOpen(true); throw new ForaDaAreaError(); }
+        esperada = avalC.status === "disponivel" ? avalC.taxa : null;
       }
-      await enviarConvidado({ data: {
-        slug: depositoAtual.slug, celular: conv.celular, cliente_id: conv.cliente.id,
-        endereco: {
+      const res = await enviarConvidado({ data: {
+        slug: depositoAtual.slug, celular: conv.celular,
+        // Endereço salvo vai só pelo identificador; o novo vai completo.
+        ...(endereco.enderecoId ? { enderecoId: endereco.enderecoId } : { endereco: {
           cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
           complemento: endereco.complemento, bairro: endereco.bairro, cidade: endereco.cidade,
           uf: endereco.uf, ponto_referencia: endereco.ponto_referencia,
-        },
+        } }),
         itens: itensParaPedido(cart),
-        taxa_entrega: Number(avalC.taxa || 0),
+        taxa_esperada: esperada,
         forma_pagamento: formaPagto as "dinheiro" | "pix" | "debito" | "credito",
         troco_para: troco,
       } });
-      return;
+      if (!res.ok) {
+        setTaxasServidor((prev) => ({ ...prev, [chave]: res.taxa_entrega }));
+        throw new TaxaMudouError(res.mensagem, { anterior: esperada, nova: res.taxa_entrega, total: res.total });
+      }
+      return { taxa_entrega: res.taxa_entrega, total: res.total };
     }
 
-    // Precisa recarregar clienteInfo se acabou de logar
+    // Logado (cliente, ou funcionário pedindo para si): o servidor confere loja, permissão,
+    // preços e calcula a taxa sobre o endereço completo (R24/R27). O navegador manda a taxa que
+    // mostrou (a confirmada pelo servidor, se houver, ou a estimativa).
     const { data: { user: uNow } } = await supabase.auth.getUser();
     if (!uNow) throw new Error("Sessão não encontrada.");
     if (!depositoAtual?.id) throw new Error("Selecione o estabelecimento.");
-    const ci = await buscarClienteDoUsuario(uNow.id, uNow.email, "id, nome, telefone", depositoAtual.id);
-    if (!ci?.id && profile?.roles?.includes("cliente")) throw new Error("Não foi possível localizar seu cadastro neste estabelecimento. Tente novamente.");
-
-    // Distância entre estabelecimento e o endereço escolhido: define a taxa (faixas) e a área atendida.
-    const distancia = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
-      ? await calcularDistanciaKm(enderecoDeposito, endereco) : null;
-    const avaliacao = avaliarTaxaEntrega(distancia, faixasEntrega, taxaEntrega, distanciaMaximaKm);
-    if (avaliacao.status === "fora") {
-      setForaAreaOpen(true);
-      throw new ForaDaAreaError();
+    const chave = chaveTaxaConvidado(endereco);
+    let esperada: number | null = taxaConfirmada ?? taxasServidor[chave] ?? null;
+    if (esperada === null) {
+      const distancia = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
+        ? await calcularDistanciaKm(enderecoDeposito, endereco) : null;
+      const avaliacao = avaliarTaxaEntrega(distancia, faixasEntrega, taxaEntrega, distanciaMaximaKm);
+      if (avaliacao.status === "fora") {
+        setForaAreaOpen(true);
+        throw new ForaDaAreaError();
+      }
+      esperada = avaliacao.status === "disponivel" ? avaliacao.taxa : null;
     }
-    if (avaliacao.status !== "disponivel") {
-      throw new Error("Não foi possível calcular a taxa de entrega. Confira o endereço e tente novamente.");
+    const res = await enviarCliente({ data: {
+      depositoId: depositoAtual.id,
+      // Endereço salvo vai pelo identificador (o servidor lê o completo); o novo vai completo.
+      ...(endereco.principal ? { enderecoId: "principal" } : endereco.id ? { enderecoId: endereco.id } : { endereco: {
+        cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
+        complemento: endereco.complemento, bairro: endereco.bairro, cidade: endereco.cidade,
+        uf: endereco.uf, ponto_referencia: endereco.ponto_referencia,
+      } }),
+      ...(!endereco.principal && !endereco.id && endereco.salvar ? { salvarEndereco: { rotulo: endereco.rotulo ?? null } } : {}),
+      itens: itensParaPedido(cart),
+      formaPagamento: formaPagto as "dinheiro" | "pix" | "debito" | "credito",
+      trocoPara: troco,
+      taxaEsperada: esperada,
+    } });
+    if (!res.ok) {
+      setTaxasServidor((prev) => ({ ...prev, [chave]: res.taxa_entrega }));
+      throw new TaxaMudouError(res.mensagem, { anterior: esperada, nova: res.taxa_entrega, total: res.total });
     }
-    const taxaPedido = avaliacao.taxa;
-    const totalPedido = subtotal + Number(taxaPedido || 0);
-
-    const itensJson = itensParaPedido(cart);
-    const { error } = await supabase.from("pedidos_app").insert({
-      cliente_id: ci.id ?? null, cliente_nome: ci.nome ?? "Cliente", cliente_telefone: ci.telefone ?? null,
-      cliente_cep: endereco.cep, cliente_logradouro: endereco.logradouro, cliente_numero: endereco.numero,
-      cliente_complemento: endereco.complemento, cliente_bairro: endereco.bairro, cliente_cidade: endereco.cidade,
-      cliente_uf: endereco.uf, cliente_ponto_referencia: endereco.ponto_referencia,
-      itens: itensJson, total: totalPedido, taxa_entrega: Number(taxaPedido || 0), status: "pendente",
-      forma_pagamento: formaPagto, troco_para: troco,
-      ...(depositoAtual?.id ? { deposito_id: depositoAtual.id } : {}),
-    } as any);
-    if (error) throw new Error(error.message);
-    const trocoMsg = formaPagto === "dinheiro"
-      ? (troco > 0 ? ` — Troco para ${fmt(troco)}` : " — Sem troco")
-      : "";
-    await supabase.from("notificacoes").insert({
-      tipo: "novo_pedido_app", titulo: "Novo pedido pelo App",
-      mensagem: `${ci.nome ?? "Cliente"} enviou um pedido de ${fmt(totalPedido)} (${formaPagto.toUpperCase()}${trocoMsg}).`,
-      ...(depositoAtual?.id ? { deposito_id: depositoAtual.id } : {}),
-    } as any);
+    return { taxa_entrega: res.taxa_entrega, total: res.total };
   }
 
-  const submittingRef = useRef(false);
+  // Trava contra envio duplo; "Confirmar e enviar" a solta sem o atraso do envio anterior.
+  const travaEnvioRef = useRef(criarTravaDeEnvio());
   const [pedidoEnviadoOpen, setPedidoEnviadoOpen] = useState(false);
+  function fecharPedidoEnviado() {
+    setPedidoEnviadoOpen(false);
+    if (user) navigate({ to: "/portal/pedidos" });
+  }
   const enviarMut = useMutation({
-    mutationFn: async ({ endereco, convidado: convForcado }: { endereco: EnderecoEntrega; convidado?: { celular: string; cliente: any } | null }) => {
-      if (submittingRef.current) throw new Error("Já enviando...");
-      submittingRef.current = true;
+    mutationFn: async ({ endereco, convidado: convForcado, taxaConfirmada }: { endereco: EnderecoEntrega; convidado?: Convidado | null; taxaConfirmada?: number }) => {
+      if (!travaEnvioRef.current.tentar()) throw new Error("Já enviando...");
       try {
-        await enviarPedidoAutenticado(endereco, convForcado);
+        return await enviarPedidoAutenticado(endereco, convForcado, taxaConfirmada);
       } finally {
-        setTimeout(() => { submittingRef.current = false; }, 1500);
+        travaEnvioRef.current.soltarDepois();
       }
     },
-    onSuccess: () => {
+    onSuccess: (resumo) => {
+      setPedidoEnviadoResumo(resumo ?? null);
+      // R31: o servidor tornou a loja do pedido a loja ativa; a tela acompanha.
+      if (user && depositoAtual?.id) setDepositoSelecionado(depositoAtual.id);
+      void qc.invalidateQueries({ queryKey: ["portal-solicitante"] });
       void qc.invalidateQueries({ queryKey: ["meus-pedidos-app"] });
       void qc.invalidateQueries({ queryKey: ["meus-pedidos"] });
       toast.success("Pedido enviado!");
@@ -580,20 +656,34 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       setTagAtual(null);
       setAddrOpen(false);
       setIdentOpen(false);
-      if (!user) {
-        setView({ kind: "categorias" });
-        setPedidoEnviadoOpen(true);
-        return;
-      }
-      navigate({ to: "/portal/pedidos" });
+      // Mostra a taxa e o total gravados; logado, ao fechar vai para "Meus pedidos".
+      setView({ kind: "categorias" });
+      setPedidoEnviadoOpen(true);
     },
 
-    onError: (err: any) => {
+    onError: (err: any, variaveis) => {
       if (err instanceof ForaDaAreaError) return; // dialog already shown
+      // D2: taxa diferente da vista → diálogo de confirmação, não toast.
+      if (err instanceof TaxaMudouError) {
+        setTaxaMudou({ ...err.taxa, endereco: variaveis.endereco, convidado: variaveis.convidado });
+        return;
+      }
+      // Endereço salvo recusado pelo servidor por estar fora da área: o mesmo diálogo do navegador.
+      if (err?.message === MSG_FORA_DA_AREA) { setForaAreaOpen(true); return; }
       toast.error(err?.message ?? "Erro ao enviar o pedido");
     },
 
   });
+
+  // D2: "Confirmar e enviar" reenvia com taxa_esperada = a taxa nova do servidor.
+  function confirmarTaxaNova() {
+    if (!taxaMudou) return;
+    const { endereco, convidado: conv, nova } = taxaMudou;
+    setTaxaMudou(null);
+    travaEnvioRef.current.soltarAgora();
+    enviarMut.mutate({ endereco, convidado: conv, taxaConfirmada: nova });
+  }
+  const dialogoTaxa = taxaMudou ? dialogoTaxaMudou(taxaMudou, fmt) : null;
 
   // Valida entradas de pagamento antes de abrir a identificação
   function validarAntesDeEnviar(): boolean {
@@ -655,6 +745,12 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     }));
   }
 
+  // Endereço novo já conferido pelo servidor (taxa mudou): o cartão mostra a taxa dele, não a estimativa.
+  const taxaNovoEndereco: number | undefined = taxasServidor[chaveTaxaConvidado({
+    cep: onlyDigits(novoEnd.cep), logradouro: novoEnd.logradouro, numero: novoEnd.numero,
+    bairro: novoEnd.bairro, cidade: novoEnd.cidade, uf: novoEnd.uf,
+  })];
+
   async function salvarNovoEnderecoEEnviar() {
     const req = (v: string) => v && v.trim().length > 0;
     if (!req(novoEnd.cep) || !req(novoEnd.logradouro) || !req(novoEnd.numero) ||
@@ -663,45 +759,14 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       toast.error("Preencha todos os campos do endereço, incluindo o ponto de referência.");
       return;
     }
-    // Quem não é cliente (ex.: entregador) envia o pedido com o endereço informado,
-    // sem salvar na lista de endereços do cliente.
-    if (!clienteId || !user) {
-      enviarMut.mutate({ endereco: {
-        rotulo: novoEnd.rotulo || null,
-        cep: onlyDigits(novoEnd.cep), logradouro: novoEnd.logradouro, numero: novoEnd.numero,
-        complemento: novoEnd.complemento || null, bairro: novoEnd.bairro,
-        cidade: novoEnd.cidade, uf: novoEnd.uf, ponto_referencia: novoEnd.ponto_referencia,
-      } });
-      return;
-    }
-    setSalvandoEndereco(true);
-    try {
-      const { data, error } = await supabase.from("cliente_enderecos" as any).insert({
-        cliente_id: clienteId,
-        rotulo: novoEnd.rotulo || null,
-        cep: onlyDigits(novoEnd.cep),
-        logradouro: novoEnd.logradouro,
-        numero: novoEnd.numero,
-        complemento: novoEnd.complemento || null,
-        bairro: novoEnd.bairro,
-        cidade: novoEnd.cidade,
-        uf: novoEnd.uf,
-        ponto_referencia: novoEnd.ponto_referencia,
-      }).select().single();
-      if (error) throw new Error(error.message);
-      await refetchEnderecos();
-      const salvo = data as any;
-      enviarMut.mutate({ endereco: {
-        id: salvo.id, rotulo: salvo.rotulo,
-        cep: salvo.cep, logradouro: salvo.logradouro, numero: salvo.numero,
-        complemento: salvo.complemento, bairro: salvo.bairro, cidade: salvo.cidade,
-        uf: salvo.uf, ponto_referencia: salvo.ponto_referencia,
-      } });
-    } catch (err: any) {
-      toast.error(err?.message ?? "Não foi possível salvar o endereço.");
-    } finally {
-      setSalvandoEndereco(false);
-    }
+    // Endereço novo vai completo. Cliente logado: o servidor o salva na lista dele depois do
+    // pedido (na loja do pedido). Quem não é cliente (ex.: entregador) só envia, sem salvar.
+    enviarMut.mutate({ endereco: {
+      rotulo: novoEnd.rotulo || null, salvar: !!user && solicitanteOk?.tipo === "cliente",
+      cep: onlyDigits(novoEnd.cep), logradouro: novoEnd.logradouro, numero: novoEnd.numero,
+      complemento: novoEnd.complemento || null, bairro: novoEnd.bairro,
+      cidade: novoEnd.cidade, uf: novoEnd.uf, ponto_referencia: novoEnd.ponto_referencia,
+    } });
   }
 
   // Pedido pelo link: o telefone é informado ao abrir o carrinho, antes da forma de pagamento.
@@ -712,8 +777,8 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     setIdentTelefone("");
     setIdentSenha("");
     setIdentEmail("");
+    setIdentToken("");
     setCad({ ...emptyCadastro });
-    setConvidadoOpcoes([]);
     setIdentOpen(true);
   }
 
@@ -752,12 +817,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
           setIdentStep("cadastro");
           return;
         }
-        if (res.clientes.length > 1) {
-          setConvidadoOpcoes(res.clientes);
-          setIdentStep("escolher");
-          return;
-        }
-        escolherConvidado(digits, res.clientes[0]);
+        escolherConvidado({ celular: digits, nome: res.nome, enderecos: res.enderecos });
       } catch (err: any) {
         toast.error(err?.message ?? "Não foi possível verificar o celular.");
       } finally {
@@ -767,13 +827,14 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     }
     try {
       const res = await resolver({ data: { identificador: digits } });
-      if (!res.email && res.candidatos && res.candidatos.length > 1) {
+      if (res.candidatos.length > 1) {
         // O mesmo celular pertence a mais de um cadastro: o cliente escolhe o seu.
         setIdentCandidatos(res.candidatos);
         setIdentStep("escolher");
         return;
       }
-      setIdentEmail(res.email as string);
+      setIdentEmail("");
+      setIdentToken(res.candidatos[0].token);
       setIdentStep("login");
     } catch (err: any) {
       if (String(err?.message ?? "").includes("não encontrado")) {
@@ -787,12 +848,9 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     }
   }
 
-  function escolherConvidado(celular: string, cliente: any) {
-    if (cliente.pode_pedir_app === false) {
-      toast.error("A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o estabelecimento.");
-      return;
-    }
-    setConvidado({ celular, cliente });
+  // pode_pedir_app é conferido pelo servidor no envio (a busca não devolve o cadastro).
+  function escolherConvidado(conv: Convidado) {
+    setConvidado(conv);
     setIdentOpen(false);
     // Telefone confirmado: segue no carrinho para escolher a forma de pagamento.
     if (view.kind !== "carrinho") setView({ kind: "carrinho" });
@@ -803,8 +861,15 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     setIdentLoading(true);
     try {
       limparDepositoSelecionado();
-      const { error } = await supabase.auth.signInWithPassword({ email: identEmail, password: identSenha });
-      if (error) { toast.error("Senha incorreta."); return; }
+      if (identToken) {
+        // Escolha da busca: o login termina no servidor e só a sessão volta.
+        const sessao = await entrarServidor({ data: { token: identToken, senha: identSenha } });
+        const { error } = await supabase.auth.setSession(sessao);
+        if (error) { toast.error("Não foi possível entrar."); return; }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: identEmail, password: identSenha });
+        if (error) { toast.error("Senha incorreta."); return; }
+      }
       toast.success("Bem-vindo!");
       setIdentOpen(false);
       navigate({ to: "/selecionar-deposito", replace: true });
@@ -850,10 +915,9 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       if (depositoAtual?.slug) {
         const celular = onlyDigits(cad.telefone).length >= 10 ? onlyDigits(cad.telefone) : onlyDigits(cad.whatsapp);
         const ident = await identificarCelular({ data: { slug: depositoAtual.slug, celular } });
-        const novo = ident.encontrado ? ident.clientes.find((c: any) => c.id === res?.cliente_id) ?? ident.clientes[ident.clientes.length - 1] : null;
-        if (!novo) throw new Error("Cadastro feito, mas não foi possível localizar. Tente novamente.");
+        if (!ident.encontrado) throw new Error("Cadastro feito, mas não foi possível localizar. Tente novamente.");
         setCad({ ...cad, senha: "", confirmarSenha: "" });
-        setConvidado({ celular, cliente: novo });
+        setConvidado({ celular, nome: ident.nome, enderecos: ident.enderecos });
         toast.success("Cadastro realizado!");
         setIdentOpen(false);
         if (view.kind !== "carrinho") setView({ kind: "carrinho" });
@@ -866,6 +930,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       if (res?.novaConta === false) {
         toast.success("Cadastro realizado! Entre com sua senha atual.");
         setIdentStep("login");
+        setIdentToken("");
         setIdentEmail(email);
         setCad({ ...cad, senha: "", confirmarSenha: "" });
         return;
@@ -889,12 +954,21 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     // se cliente autenticado sem permissão, informar (fluxo original)
   }, []);
 
-  if (!authLoading && user && clienteInfo && (clienteInfo as any).pode_pedir_app === false) {
+  if (!authLoading && user && bloqueio) {
     return (
       <div className="max-w-2xl mx-auto p-4 space-y-3">
         <Link to="/portal"><Button variant="outline" className="w-full"><ArrowLeft className="h-4 w-4 mr-2" /> Voltar</Button></Link>
-        <Card><CardContent className="p-6 text-center text-sm text-muted-foreground">
-          A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o estabelecimento para liberar.
+        <Card><CardContent className="p-6 text-center text-sm text-muted-foreground space-y-3">
+          <p>{bloqueio.mensagem}</p>
+          {bloqueio.tipo === "falha" && (
+            <Button
+              variant="outline"
+              onClick={() => { void (sincronizacao.isError ? sincronizacao.refetch() : solicitanteQuery.refetch()); }}
+              disabled={sincronizacao.isFetching || solicitanteQuery.isFetching}
+            >
+              Tentar novamente
+            </Button>
+          )}
         </CardContent></Card>
       </div>
     );
@@ -1347,7 +1421,6 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                     placeholder="(00) 00000-0000"
                     autoFocus
                   />
-                  {telefoneIdentificacao.cadastrado && <p role="status" className="text-sm text-primary">Telefone já cadastrado. Continue para utilizar seu cadastro existente.</p>}
                 </div>
               </div>
               <DialogFooter>
@@ -1368,33 +1441,22 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                 Este celular está cadastrado em mais de um nome. Escolha o seu para continuar.
               </p>
               <div className="space-y-2">
-                {convidadoOpcoes.map((c) => (
+                {identCandidatos.map((c) => (
                   <Button
-                    key={c.id}
-                    type="button"
-                    variant="outline"
-                    className="w-full justify-start text-left"
-                    disabled={identLoading}
-                    onClick={() => escolherConvidado(onlyDigits(identTelefone), c)}
-                  >
-                    <span className="font-semibold">{c.nome || "Cliente"}</span>
-                  </Button>
-                ))}
-                {convidadoOpcoes.length === 0 && identCandidatos.map((c) => (
-                  <Button
-                    key={c.identificador}
+                    key={c.token}
                     type="button"
                     variant="outline"
                     className="w-full justify-between text-left"
                     disabled={identLoading}
                     onClick={() => {
-                      setIdentEmail(c.email || emailDeIdentificador(c.identificador, c.tipo));
+                      setIdentEmail("");
+                      setIdentToken(c.token);
                       setIdentStep("login");
                     }}
                   >
                     <span>
                       <span className="block font-semibold">{c.nome || "Cliente"}</span>
-                      <span className="block text-xs text-muted-foreground">{c.deposito_nome}</span>
+                      <span className="block text-xs text-muted-foreground">{c.loja}</span>
                     </span>
                   </Button>
                 ))}
@@ -1502,7 +1564,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
 
 
       {/* Confirmação de endereço de entrega */}
-      <Dialog open={addrOpen} onOpenChange={(v) => !enviarMut.isPending && !salvandoEndereco && setAddrOpen(v)}>
+      <Dialog open={addrOpen} onOpenChange={(v) => !enviarMut.isPending && setAddrOpen(v)}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           {addrStep === "select" && (
             <>
@@ -1528,18 +1590,24 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                         <MapPin className="h-4 w-4 mt-0.5 text-primary shrink-0" />
                         <div className="flex-1 text-sm">
                           {e.rotulo && <p className="font-semibold">{e.rotulo}</p>}
+                          {/* Endereço salvo do pedido pelo link: o navegador só tem o resumo (rua · bairro). */}
+                          {!e.enderecoId && <>
                           <p>{e.logradouro}, {e.numero}{e.complemento ? ` — ${e.complemento}` : ""}</p>
                           <p className="text-muted-foreground">{e.bairro} — {e.cidade}/{e.uf}{e.cep ? ` — CEP ${formatCEP(e.cep)}` : ""}</p>
                           {e.ponto_referencia && <p className="text-xs text-muted-foreground">Ref: {e.ponto_referencia}</p>}
+                          </>}
                         </div>
                       </div>
                       {!aval && <p className="text-xs text-muted-foreground">Calculando taxa de entrega...</p>}
-                      {aval?.fora && <p className="text-sm font-semibold text-destructive">Seu endereço está fora da área de entrega.</p>}
-                      {aval?.status === "indisponivel" && <p className="text-sm text-destructive">Não foi possível calcular a taxa. Confira o endereço.</p>}
+                      {aval?.fora && !e.enderecoId && <p className="text-sm font-semibold text-destructive">Seu endereço está fora da área de entrega.</p>}
+                      {(aval?.status === "indisponivel" || (aval?.fora && e.enderecoId)) && (e.enderecoId
+                        ? <p className="text-sm text-muted-foreground">A taxa de entrega será confirmada ao enviar.</p>
+                        : <p className="text-sm text-destructive">Não foi possível calcular a taxa. Confira o endereço.</p>)}
                       {aval?.status === "disponivel" && <p className="text-sm">Taxa de entrega: <strong>{fmt(aval.taxa)}</strong></p>}
                       <Button
                         className="w-full"
-                        disabled={enviarMut.isPending || aval?.status !== "disponivel"}
+                        // Endereço salvo do pedido pelo link: o servidor decide a taxa (R27), a estimativa não bloqueia.
+                        disabled={enviarMut.isPending || (!e.enderecoId && aval?.status !== "disponivel")}
                         onClick={() => enviarMut.mutate({ endereco: e })}
                       >
                         Confirmar endereço
@@ -1641,14 +1709,17 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                   </div>
                 </div>
               </div>
+              {taxaNovoEndereco !== undefined && (
+                <p className="text-sm">Taxa de entrega: <strong>{fmt(taxaNovoEndereco)}</strong></p>
+              )}
               <DialogFooter>
                 <Button variant="outline" onClick={() => setAddrStep("select")}
-                  disabled={enviarMut.isPending || salvandoEndereco}>
+                  disabled={enviarMut.isPending}>
                   Voltar
                 </Button>
                 <Button onClick={salvarNovoEnderecoEEnviar}
-                  disabled={enviarMut.isPending || salvandoEndereco}>
-                  {(enviarMut.isPending || salvandoEndereco) ? "Enviando..." : "Salvar endereço e enviar pedido"}
+                  disabled={enviarMut.isPending}>
+                  {enviarMut.isPending ? "Enviando..." : "Salvar endereço e enviar pedido"}
                 </Button>
               </DialogFooter>
             </>
@@ -1656,17 +1727,40 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
         </DialogContent>
       </Dialog>
 
-      <Dialog open={pedidoEnviadoOpen} onOpenChange={setPedidoEnviadoOpen}>
+      <Dialog open={pedidoEnviadoOpen} onOpenChange={(aberto) => { if (!aberto) fecharPedidoEnviado(); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Pedido enviado!</DialogTitle>
           </DialogHeader>
           <p className="text-sm">Seu pedido foi recebido.</p>
+          {pedidoEnviadoResumo && (
+            <p className="text-sm">
+              Taxa de entrega: <strong>{fmt(pedidoEnviadoResumo.taxa_entrega)}</strong> · Total: <strong>{fmt(pedidoEnviadoResumo.total)}</strong>
+            </p>
+          )}
           <DialogFooter>
-            <Button onClick={() => setPedidoEnviadoOpen(false)}>OK</Button>
+            <Button onClick={fecharPedidoEnviado}>OK</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={!!dialogoTaxa} onOpenChange={(aberto) => { if (!aberto) setTaxaMudou(null); }}>
+        <AlertDialogContent className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{dialogoTaxa?.titulo}</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-1 text-sm">
+                <p>Taxa de entrega: {dialogoTaxa?.taxaAnterior} → <strong>{dialogoTaxa?.taxaNova}</strong></p>
+                <p>Novo total: <strong>{dialogoTaxa?.total}</strong></p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{dialogoTaxa?.voltar}</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmarTaxaNova} disabled={enviarMut.isPending}>{dialogoTaxa?.confirmar}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog open={foraAreaOpen} onOpenChange={setForaAreaOpen}>
         <DialogContent className="max-w-md">

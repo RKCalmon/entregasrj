@@ -74,7 +74,7 @@ export function EntregadorNotifier() {
       </div>}
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2"><Truck className="h-5 w-5 text-primary" />Nova entrega para você</DialogTitle>
-        <DialogDescription>Você foi selecionado para a entrega do pedido #{pendente?.numero ?? ""}. Aceita fazer esta entrega?</DialogDescription>
+        <DialogDescription>Você foi selecionado para a entrega do pedido #{pendente?.pedidoNumero ?? ""}. Aceita fazer esta entrega?</DialogDescription>
       </DialogHeader>
       {pendente && <div className="text-sm space-y-1">
         <p className="font-medium">{pendente.destinatario}</p>
