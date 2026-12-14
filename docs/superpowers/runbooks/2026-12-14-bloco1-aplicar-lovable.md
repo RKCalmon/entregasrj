@@ -8,9 +8,9 @@ Arquivos usados (todos em `docs/superpowers/runbooks/`):
 
 - `bloco1-exportar-estado.sql`: só leitura. Lista políticas, grants, funções, gatilhos, colunas, índices, restrições, visões, tipos e a publicação do realtime, com um resumo por seção no topo.
 - `bloco1-estado-local-antes.csv`: o resultado desse export no banco local recriado só até a `0048`. É a referência do "antes".
-- `bloco1-voltar.sql`: desfaz as migrações `0049` a `0054` (ver "Se der problema").
+- `bloco1-voltar.sql`: desfaz as migrações `0049` a `0056` (ver "Se der problema").
 
-As migrações do bloco são seis, em `drizzle/migrations/`: `0049_niveis_acesso`, `0050_perfil_protegido`, `0051_politicas_por_nivel`, `0052_funcoes_permissoes`, `0053_limite_consultas` e `0054_sou_entregador`.
+As migrações do bloco são oito, em `drizzle/migrations/`: `0049_niveis_acesso`, `0050_perfil_protegido`, `0051_politicas_por_nivel`, `0052_funcoes_permissoes`, `0053_limite_consultas`, `0054_sou_entregador`, `0055_storage_por_nivel` (imagens da loja no storage por nível) e `0056_funcoes_nascem_fechadas` (função nova não nasce aberta para todos).
 
 Onde fica o SQL editor: no Lovable, **Database → Manage**. Todo SQL abaixo é para colar lá, a menos que o passo diga PowerShell.
 
@@ -33,7 +33,7 @@ git diff --stat seguranca-acessos...origin/main
   - rode `git diff --stat seguranca-acessos...origin/main -- drizzle/migrations`.
     - Se houver migração nova com número `0049` ou maior, **pare**: as do bloco precisam ser renumeradas antes. Peça isso ao Claude. Ao renumerar, os números `when` do `meta/_journal.json` mudam, e com eles também:
       - a última migração antes do bloco (`1797183899905`, hoje a `0048`): na trava 3 do B1 e no resultado esperado do A1;
-      - os seis `when` do bloco (`1797190000000` a `1797190500000`): no registro do histórico do B1, no corte `>= 1797190000000` do A1 e do D1 e na lista do passo 7 de `bloco1-voltar.sql` (linhas 927 e 928);
+      - os oito `when` do bloco (`1797190000000` a `1797190700000`): no registro do histórico do B1, no corte `>= 1797190000000` do A1 e do D1 e na lista do passo 7 de `bloco1-voltar.sql` (linhas 964 e 965);
       - os hashes SHA-256 do B1 e a contagem de linhas esperada.
     - Se não houver, o branch ainda precisa ser atualizado com a `main` antes do passo D. Peça isso ao Claude também.
 
@@ -52,7 +52,7 @@ Esperado: `On branch seguranca-acessos`, sem arquivos alterados (a pasta `.claud
 
 ## Parte A — conferir o banco do Lovable
 
-De A1 a A4 é só leitura. O único passo que grava é o A5: ele corrige uma conta de cada vez.
+De A1 a A4 é só leitura. Só gravam a correção de CPF do A3b (uma conta por vez, e só se a consulta achar algo) e o A5, que corrige uma conta de cada vez.
 
 ### A1. O bloco ainda não está lá
 
@@ -70,6 +70,9 @@ union all select 'função nivel_usuario existe', exists (select 1 from pg_proc
             where pronamespace = 'public'::regnamespace and proname = 'nivel_usuario')::text
 union all select 'função sou_entregador existe', exists (select 1 from pg_proc
             where pronamespace = 'public'::regnamespace and proname = 'sou_entregador')::text
+union all select 'política de imagens do bloco existe', exists (select 1 from pg_policies
+            where schemaname = 'storage' and tablename = 'objects'
+              and policyname = 'Equipe envia imagens da loja ativa')::text
 union all select 'histórico do drizzle',
   case when to_regclass('drizzle.__drizzle_migrations') is null then 'não existe'
   else query_to_xml('select count(*) as total, max(created_at) as ultima,
@@ -88,13 +91,13 @@ union all select 'histórico do supabase',
 
 Esperado:
 
-- as seis linhas "existe" com `false`;
+- as sete linhas "existe" com `false`;
 - **histórico do drizzle**: ou `não existe`, ou `ultima` = `1797183899905` (é a `0048`) e `do_bloco1` = `0`;
 - **histórico do supabase**: ou `não existe`, ou `do_bloco1` = `0`.
 
 **Pare** se qualquer "existe" vier `true`, se `do_bloco1` passar de `0` ou se a última do drizzle for outro número. Nesses casos o banco não está no ponto esperado. Mande o resultado ao Claude.
 
-Anote a versão do Postgres e como o histórico apareceu. Isso diz como o Lovable registra as migrações: o `drizzle.config.ts` aponta para `LOVABLE_DB_MIGRATION_URL`, então é provável que ele aplique `drizzle/migrations` com o histórico do drizzle. O script do passo B registra as seis migrações nesse histórico, se ele existir. Assim o Lovable não as roda de novo quando o código chegar à `main`. Se ele rodar mesmo assim, as migrações são idempotentes e o resultado é o mesmo.
+Anote a versão do Postgres e como o histórico apareceu. **Se o histórico do drizzle existir, anote o `total`**: o passo D1 confere que ele cresceu exatamente 8. Isso diz como o Lovable registra as migrações: o `drizzle.config.ts` aponta para `LOVABLE_DB_MIGRATION_URL`, então é provável que ele aplique `drizzle/migrations` com o histórico do drizzle. O script do passo B registra as oito migrações nesse histórico, se ele existir. Assim o Lovable não as roda de novo quando o código chegar à `main`. Se ele rodar mesmo assim, as migrações são idempotentes e o resultado é o mesmo.
 
 ### A2. Exportar o estado atual e comparar com o local
 
@@ -106,14 +109,15 @@ Anote a versão do Postgres e como o histórico apareceu. Isso diz como o Lovabl
 ```powershell
 $csv = Import-Csv "$env:USERPROFILE\Downloads\bloco1-estado-lovable-antes.csv" -Encoding UTF8
 $soma = ($csv | Where-Object { $_.secao -eq '0-resumo' } | Measure-Object -Property detalhe -Sum).Sum
-"Linhas no CSV: $($csv.Count). Esperado: $($soma + 14)"
+"Linhas no CSV: $($csv.Count). Esperado: $($soma + 15)"
 ```
 
-   Os dois números têm que ser iguais: a soma das quantidades do resumo, mais 13 linhas de resumo, mais a linha `versao`. Para o banco de antes do bloco, os dois dão `1299`. Se o CSV tiver menos linhas, o editor cortou o resultado: tire o limite e baixe de novo.
-4. Compare as primeiras linhas (`secao` = `0-resumo`) com esta tabela. As colunas `detalhe` (quantidade) e `hash` têm que bater nas 13 linhas:
+   Os dois números têm que ser iguais: a soma das quantidades do resumo, mais 14 linhas de resumo, mais a linha `versao`. Para o banco de antes do bloco, os dois dão `1302`. Se o CSV tiver menos linhas, o editor cortou o resultado: tire o limite e baixe de novo.
+4. Compare as primeiras linhas (`secao` = `0-resumo`) com esta tabela. As colunas `detalhe` (quantidade) e `hash` têm que bater nas 14 linhas:
 
 | objeto | detalhe | hash |
 |---|---|---|
+| acl_padrao | 2 | `a2401a91165d45f9625dccfbbfe32acd` |
 | coluna | 436 | `35a4e95dfd83c03bd81e451f95d672ac` |
 | funcao | 56 | `ed6648744d82140423e6ddcd011b49ad` |
 | gatilho | 69 | `1d5978a59c59e0c0e73a02f9410f4e96` |
@@ -151,6 +155,8 @@ Mande a saída e o CSV ao Claude. Não siga até a diferença estar explicada.
 
 Uma diferença só de formato, causada por uma versão do Postgres diferente da local (17), também aparece aqui. Quem decide se ela é inofensiva é o Claude, olhando o `detalhe` no CSV.
 
+A seção `acl_padrao` mostra quem ganha EXECUTE numa função nova criada pelo `postgres` (o padrão de todos os schemas e o do schema `public`). Antes do bloco, o esperado é `PUBLIC:EXECUTE` no primeiro e `anon`, `authenticated` e `service_role` no segundo. Se vier diferente, mande ao Claude: a `0056` muda exatamente isso.
+
 ### A3. O CPF do Master aponta para uma pessoa só
 
 A `0049` cria o Master na tabela `super_admins` a partir do perfil com o CPF do Master. Como o CPF já pôde ser editado, confira:
@@ -167,6 +173,58 @@ where regexp_replace(coalesce(p.cpf, ''), '\D', '', 'g') = '12553244738';
 Esperado: **exatamente 1 linha**, com `tem_login` = `true`, e ela é a conta do Master que você usa.
 
 **Pare** se vierem 0 linhas, mais de uma, ou uma conta que não é a do Master. O passo B também recusa sozinho quando não há exatamente uma.
+
+### A3b. CPFs mexidos antes do bloco
+
+Antes do bloco, qualquer conta podia editar o próprio CPF no perfil. Depois dele, o CPF do perfil vira identidade: a `0049` liga a essa conta o cadastro de funcionário com o mesmo CPF (dando o nível do cargo), e, depois do merge, a sincronização liga a ela os cadastros de cliente com esse CPF em todas as lojas. Um CPF trocado no perfil entregaria a uma pessoa o acesso de outra. Esta consulta é só leitura:
+
+```sql
+with perfis as (
+  select p.id, p.nome, p.email, p.cpf, p.created_at,
+         regexp_replace(coalesce(p.cpf, ''), '\D', '', 'g') as cpf_digitos,
+         substring(lower(p.email) from '^(\d{11})@gestao\.local$') as cpf_do_email,
+         lower(p.email) ~ '^tel\d{10,11}@gestao\.local$' as entra_pelo_celular
+  from public.profiles p
+)
+select problema, id, nome, email, cpf, created_at,
+       (select count(*) from public.funcionarios f
+         where regexp_replace(coalesce(f.cpf, ''), '\D', '', 'g') = x.cpf_digitos) as funcionarios_com_esse_cpf,
+       (select count(*) from public.clientes c
+         where regexp_replace(coalesce(c.cpf, ''), '\D', '', 'g') = x.cpf_digitos) as clientes_com_esse_cpf
+from (
+  select '1 CPF do perfil diferente do e-mail de login' as problema, * from perfis
+   where cpf_do_email is not null and cpf_digitos <> '' and cpf_digitos <> cpf_do_email
+  union all
+  select '2 CPF em mais de um perfil', * from perfis
+   where cpf_digitos <> '' and cpf_digitos in (select cpf_digitos from perfis where cpf_digitos <> ''
+                                                group by cpf_digitos having count(*) > 1)
+  union all
+  select '3 conta de celular com CPF', * from perfis
+   where entra_pelo_celular and cpf_digitos <> ''
+) x
+order by problema, cpf, created_at;
+```
+
+Esperado: **0 linhas**. Para cada linha que vier, mostre ao Ryan e decida com ele antes de seguir:
+
+- **`1 CPF do perfil diferente do e-mail de login`:** a conta entra com um CPF (o do e-mail) e o perfil diz outro. O certo é o do e-mail, que é o que a pessoa digita para entrar. Se o Ryan confirmar, volte o perfil ao CPF do login:
+
+  ```sql
+  update public.profiles set cpf = substring(lower(email) from '^(\d{11})@gestao\.local$')
+   where id = '<ID>' and lower(email) ~ '^\d{11}@gestao\.local$'
+  returning id, nome, email, cpf;
+  ```
+
+  Esperado: 1 linha. Se der erro de CPF duplicado (`profiles_cpf_uniq`), outra conta já tem esse CPF: pare e chame o Claude.
+- **`2 CPF em mais de um perfil`:** o mesmo CPF (só os dígitos, com ou sem pontos) está em duas ou mais contas. A `0049` não liga nenhuma delas por CPF, mas a sincronização ligaria os cadastros de cliente à que entrar primeiro. Com o Ryan, descubra de quem é o CPF (normalmente a conta cujo e-mail é `<esse cpf>@gestao.local`) e tire o CPF das outras, uma por vez:
+
+  ```sql
+  update public.profiles set cpf = null where id = '<ID_DA_CONTA_QUE_NAO_E_DONA>' returning id, nome, email, cpf;
+  ```
+
+- **`3 conta de celular com CPF`:** a conta entra pelo celular (`tel...@gestao.local`) e tem um CPF no perfil. Pode ser legítimo (a pessoa informou o próprio CPF), mas também pode ser alguém que digitou o CPF de outra pessoa. Compare o nome e o celular da conta com os cadastros de funcionário e de cliente que têm esse CPF (as duas últimas colunas dizem quantos são). Se o CPF não for dela, tire-o com o mesmo `update ... set cpf = null` do item anterior.
+
+Depois das correções, rode a consulta de novo até ela vir vazia (ou só com linhas do tipo 3 que o Ryan confirmou como legítimas). Rode o A3 de novo também, se alguma correção tocou o CPF do Master.
 
 ### A4. Quem fica sem acesso depois do bloco
 
@@ -206,6 +264,31 @@ order by (nivel_depois = 'SEM ACESSO') desc, loja, pessoa;
 - **A consulta só liga pelo CPF.** Um cadastro de funcionário sem `user_id` só é ligado à conta quando os dois têm o mesmo CPF. Conta sem CPF no perfil (por exemplo, quem entra pelo celular) nunca é ligada sozinha: ela sempre precisa do passo A5.
 - Para cada pessoa real que precisa continuar entrando, use o passo A5. Anote o `user_id` e o `deposito_id` da linha.
 - Quem é só teste pode ficar sem acesso.
+
+**Confira também cada ligação por CPF que a `0049` vai fazer**, e não só as linhas `SEM ACESSO`. A `0049` grava `funcionarios.user_id` em todo cadastro de funcionário que hoje está sem conta e cujo CPF é o de um único perfil. Daí em diante, essa conta tem o nível do cargo naquela loja. Esta consulta (só leitura, a mesma regra da `0049`) lista essas ligações:
+
+```sql
+select d.nome as loja, f.nome as funcionario, f.cpf, c.nome as cargo, f.ativo,
+       p.id as conta_que_sera_ligada, p.nome as nome_da_conta, p.email
+from public.funcionarios f
+join public.depositos d on d.id = f.deposito_id
+left join public.cargos c on c.id = f.cargo_id
+join public.profiles p
+  on regexp_replace(coalesce(p.cpf, ''), '\D', '', 'g') = regexp_replace(f.cpf, '\D', '', 'g')
+where f.user_id is null
+  and regexp_replace(coalesce(f.cpf, ''), '\D', '', 'g') <> ''
+  and (select count(*) from public.profiles p2
+        where regexp_replace(coalesce(p2.cpf, ''), '\D', '', 'g') = regexp_replace(f.cpf, '\D', '', 'g')) = 1
+  and not exists (select 1 from public.funcionarios o where o.user_id = p.id and o.deposito_id = f.deposito_id)
+order by loja, funcionario;
+```
+
+Mostre a lista inteira ao Ryan. **Ele precisa confirmar linha por linha** que `nome_da_conta` e `email` são mesmo da pessoa do cadastro `funcionario`, com o cargo certo. Se alguma não for:
+
+- o CPF do perfil está errado: corrija pelo A3b antes de aplicar; ou
+- o cadastro de funcionário é antigo e não deve dar acesso: desative-o (`update public.funcionarios set ativo = false where id = '<FUNCIONARIO_ID>' returning id, nome, ativo;`, com o id da consulta do A5, passo 2).
+
+Não siga para a parte B com uma ligação que o Ryan não confirmou.
 
 ### A5. Corrigir uma conta sem acesso (SQL, uma pessoa por vez)
 
@@ -290,7 +373,7 @@ No PowerShell, com o branch `seguranca-acessos` aberto (passo 0.3), cole tudo de
 $repo = "$env:USERPROFILE\OneDrive\Área de Trabalho\entregas"
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $inicio = @'
--- Bloco 1: migrações 0049 a 0054 numa transação só. Montado pelo runbook; rodar UMA vez.
+-- Bloco 1: migrações 0049 a 0056 numa transação só. Montado pelo runbook; rodar UMA vez.
 BEGIN;
 DO $aplicar$
 BEGIN
@@ -301,7 +384,9 @@ BEGIN
                  AND proname IN ('nivel_usuario', 'meu_nivel', 'sou_entregador'))
      OR EXISTS (SELECT 1 FROM information_schema.columns
                  WHERE table_schema = 'public' AND table_name = 'cargos' AND column_name = 'nivel')
-     OR EXISTS (SELECT 1 FROM pg_type WHERE typnamespace = 'public'::regnamespace AND typname = 'nivel_acesso') THEN
+     OR EXISTS (SELECT 1 FROM pg_type WHERE typnamespace = 'public'::regnamespace AND typname = 'nivel_acesso')
+     OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects'
+                 AND policyname = 'Equipe envia imagens da loja ativa') THEN
     RAISE EXCEPTION 'O Bloco 1 já existe (inteiro ou em parte) neste banco. Nada foi alterado.';
   END IF;
   -- Trava 2: exatamente um perfil (com login) tem o CPF do Master.
@@ -329,10 +414,12 @@ BEGIN
     FROM (VALUES
       ('28c65b506b6b67a18faf8d161bbd6e2b3190bb3d3eba74cc939c291228a71476', 1797190000000::bigint),
       ('3f799313985a9eded708deb895e39e6959a51e70b27541fba285fe674abaa0e6', 1797190100000::bigint),
-      ('5587bb1c3fb6c124a212c96a88defd62d81846392cf7a7e67317107f35306859', 1797190200000::bigint),
-      ('0a4c6c9998213fad0a8809fc5d16ca6ee3894cc870ffa6d16e839e0285621737', 1797190300000::bigint),
+      ('0a14f9a96b029eafe1df7bb98a01a3f7bef38df92752f00ce3cdc3ae145c7fca', 1797190200000::bigint),
+      ('c9c3a93e820d9ba77f5817a8bcca5eaf65f27a2aef29bc117d25e4354bc9ea98', 1797190300000::bigint),
       ('0a581e8bf52aceafaa6aa0d7176ee7f8881a0eaeeeaacb1edb8fd7f3745fdcc7', 1797190400000::bigint),
-      ('f71ca4d8e095435aeda9a5d09361bae45c57ed3cf45414d2c716b7f769d2c1b5', 1797190500000::bigint)
+      ('f71ca4d8e095435aeda9a5d09361bae45c57ed3cf45414d2c716b7f769d2c1b5', 1797190500000::bigint),
+      ('d3595d6cbda8763c72a42cd0ea37c900af884588bc5b7954d55b8342d285473e', 1797190600000::bigint),
+      ('02ae541f7cab68a71bce230b316dc8cbcf752e0cc4fce46363ccec89396f5a5e', 1797190700000::bigint)
     ) AS v(hash, criado)
     WHERE NOT EXISTS (SELECT 1 FROM drizzle.__drizzle_migrations m WHERE m.created_at = v.criado);
   END IF;
@@ -342,7 +429,10 @@ END $aplicar$;
 DO $aplicar$
 BEGIN
   IF to_regclass('public.super_admins') IS NULL OR to_regclass('public.limites_consulta') IS NULL
-     OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'sou_entregador') THEN
+     OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'sou_entregador')
+     OR (to_regclass('storage.objects') IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects'
+                          AND policyname = 'Equipe envia imagens da loja ativa')) THEN
     RAISE EXCEPTION 'A aplicação não terminou como esperado. Nada foi alterado.';
   END IF;
   IF (SELECT count(*) FROM public.super_admins) <> 1 THEN
@@ -353,32 +443,34 @@ END $aplicar$;
 COMMIT;
 '@
 $nomes = '0049_niveis_acesso', '0050_perfil_protegido', '0051_politicas_por_nivel',
-         '0052_funcoes_permissoes', '0053_limite_consultas', '0054_sou_entregador'
+         '0052_funcoes_permissoes', '0053_limite_consultas', '0054_sou_entregador',
+         '0055_storage_por_nivel', '0056_funcoes_nascem_fechadas'
 $partes = foreach ($n in $nomes) {
   "-- ==== $n.sql ====`n" + [IO.File]::ReadAllText("$repo\drizzle\migrations\$n.sql", $utf8).Replace("`r`n", "`n") + "`n"
 }
 $sql = $inicio + ($partes -join "`n") + $fim
 $saida = "$env:TEMP\bloco1-aplicar.sql"
 [IO.File]::WriteAllText($saida, $sql, $utf8)
-# Versão sem as travas de "ainda não aplicado", só para o passo D1 (repetir as seis em cima do bloco).
-$reaplicar = "-- Bloco 1: as seis migrações de novo, sem as travas. Só para o passo D1.`nBEGIN;`n" + ($partes -join "`n") + $fim
+# Versão sem as travas de "ainda não aplicado", só para o passo D1 (repetir as oito em cima do bloco).
+$reaplicar = "-- Bloco 1: as oito migrações de novo, sem as travas. Só para o passo D1.`nBEGIN;`n" + ($partes -join "`n") + $fim
 [IO.File]::WriteAllText("$env:TEMP\bloco1-reaplicar.sql", $reaplicar, $utf8)
 Set-Clipboard -Value $sql
 "Montado: $saida ($((Get-Content $saida).Count) linhas). Já está copiado: cole no SQL editor."
 ```
 
-Esperado: `Montado: ...\bloco1-aplicar.sql (1717 linhas)`. O SQL já fica na área de transferência.
+Esperado: `Montado: ...\bloco1-aplicar.sql (1858 linhas)`. O SQL já fica na área de transferência.
 
 O mesmo comando grava `%TEMP%\bloco1-reaplicar.sql`, que só é usado no passo D1, se for preciso. Não rode esse arquivo agora.
 
-Os hashes são o SHA-256 de cada arquivo, como o drizzle grava. Se alguma das seis migrações mudar depois de 14/12/2026, peça ao Claude para atualizar os hashes e a contagem de linhas antes de usar.
+Os hashes são o SHA-256 de cada arquivo, como o drizzle grava. Se alguma das oito migrações mudar depois de 14/12/2026, peça ao Claude para atualizar os hashes e a contagem de linhas antes de usar.
 
 ### B2. Rodar no SQL editor
 
 1. Cole no SQL editor (Ctrl+V) e rode uma vez.
-2. Tudo roda numa transação, na ordem 0049 → 0054, junto com o registro no histórico.
+2. Tudo roda numa transação, na ordem 0049 → 0056, junto com o registro no histórico.
 3. Avisos (`NOTICE`) são normais, por exemplo "policy ... does not exist, skipping".
 4. Se aparecer um `WARNING` dizendo que `super_admins` está vazia, algo está errado. A conferência final então recusa tudo.
+5. Se aparecer o `WARNING` "Privilégios padrão do postgres não alterados: rode esta migração como postgres.", o editor não entrou como `postgres`. O resto foi aplicado, mas as funções novas continuam nascendo abertas. Mande o aviso ao Claude, que diz o que rodar.
 
 Resultado:
 
@@ -388,9 +480,9 @@ Resultado:
 
 **Regras desta aplicação:**
 
-- **Uma vez só e inteira:** as seis juntas, em ordem.
+- **Uma vez só e inteira:** as oito juntas, em ordem.
 - **Nunca rode a `0052` sozinha depois.** Ela tira a execução de todas as funções de `public` e devolve só a lista dela, então apagaria os grants da `0053`, da `0054` e de qualquer migração futura.
-- Se um dia precisar repetir, rode as seis de novo, em ordem: é o `bloco1-reaplicar.sql` do passo D1.
+- Se um dia precisar repetir, rode as oito de novo, em ordem: é o `bloco1-reaplicar.sql` do passo D1.
 
 ### B3. Conferir o resultado
 
@@ -398,14 +490,15 @@ Resultado:
 
 | objeto | detalhe | hash |
 |---|---|---|
+| acl_padrao | 2 | `f61a2065696a62f59505747699aca157` |
 | coluna | 442 | `32a419457ba8ed0a16efb449269c9e28` |
-| funcao | 76 | `2ee6bfd5d701ca033f421a26f87c7cd6` |
-| gatilho | 82 | `3a70d26f38cbf3e7a496568d6b31e770` |
+| funcao | 76 | `b3927c6a0c024349fd80227dbef4a800` |
+| gatilho | 82 | `f5f9bcd8b295069994c3ec9e2a2ab52d` |
 | grant_coluna | 74 | `67dbd14c4b12a10140be2b1a8a86f4f9` |
 | grant_funcao | 124 | `623975f9e11c908ee0a8b2708fefa5b7` |
 | grant_tabela | 120 | `783c6ec24924c027bf3c2e34f2334696` |
 | indice | 104 | `51443bf224ba25a4546fca6c686a1b11` |
-| politica | 62 | `5460c47639b1594babdada3daa2a4ab4` |
+| politica | 59 | `3ce8cf99da6829bb23dd4cf04dc044ac` |
 | publicacao | 25 | `7a3a50d7a095160f955bebe0f989084f` |
 | restricao | 147 | `7c2ebd7e659b095eb20ffa00951e49a0` |
 | rls | 39 | `20003de53e4c711fa7c65b42f2c725f2` |
@@ -442,6 +535,11 @@ Até o fim da parte D, o app antigo com o banco novo tem estes problemas conheci
 - **Pedido de cliente logado** fica fora do ar. O app antigo grava o pedido direto pelo navegador, e o banco novo não deixa mais.
 - **Nomes de outras pessoas** (de quem atendeu, de quem lançou, da equipe) podem aparecer vazios ou faltando. O app antigo lê `profiles` direto, e o banco novo só mostra os perfis permitidos pelo nível.
 - **Quem tinha papel global de admin ou gerente, mas tem cargo de equipe na loja,** continua vendo no menu as telas de gestão (o app antigo decide o menu pelo papel global). Ao abrir ou salvar nelas, recebe "Você não tem permissão para isso." ou listas vazias. Isso é o banco novo funcionando.
+- **Entregador cai no layout da equipe** em vez de `/portal`. O `useAuth` antigo descobre o cargo lendo `funcionarios` direto pelo navegador, e o banco novo só deixa o gerente ler essa tabela. Sem o cargo, o app antigo não sabe que a pessoa é entregador. As entregas dele continuam no banco e reaparecem em `/portal/entregas` com o código novo.
+- **Caixa perde o botão "Novo cliente"** (tela Clientes), pelo mesmo motivo: o app antigo só mostra o botão quando lê o cargo "Caixa" em `funcionarios`.
+- **Envio de imagem (logo, categoria, produto) falha no app antigo.** Pela `0055`, a equipe só grava imagens dentro da pasta da loja ativa (`<deposito_id>/...`), e só o gerente grava o logo. O app antigo grava fora dessa pasta. As imagens que já existem continuam aparecendo; com o código novo, trocar uma imagem cria um arquivo novo na pasta da loja (o antigo fica só para leitura).
+- **Caixa não consegue escolher entregador** ao criar ou editar uma entrega: a lista de entregadores do app antigo também vem de `funcionarios`, e chega vazia. Durante a janela, um gerente faz a atribuição.
+- **Contas criadas pelo app antigo durante a janela ficam com `profiles.cpf` vazio.** O cadastro antigo manda o CPF só nos metadados da conta, e o `handle_new_user` novo ignora os metadados (de propósito: assim ninguém se apropria do CPF de outra pessoa). A conta entra normalmente (o login usa o e-mail `<cpf>@gestao.local`), e o código novo já lê o CPF do e-mail quando o perfil está vazio. Mesmo assim, preencha o perfil no passo D, item 3 (o "acerto do CPF").
 
 Se algo grave quebrar aqui, vá para "Se der problema". O código ainda não está na `main`, então basta rodar o script de volta.
 
@@ -495,11 +593,26 @@ Depois do push:
 
 1. **Espere o Lovable sincronizar e publicar.** Confira no Lovable que o último commit apareceu e que o build terminou sem erro.
 2. **D1. Conferir o banco depois da sincronização.** O Lovable pode ter rodado as migrações de novo ao receber o código. Siga o passo D1 abaixo antes de qualquer outra coisa.
-3. **Recarregar o app em todo aparelho.** Avise todo mundo (Roberto, equipe e entregadores) para fechar e abrir de novo o app ou o PWA (no celular, fechar de vez e abrir; no navegador, Ctrl+Shift+R). Até recarregar, o aparelho continua com o código antigo. Faça isso antes da parte E.
-4. **Tipos do banco.** `src/integrations/supabase/types.ts` precisa ser regenerado a partir do banco novo.
+3. **Acerto do CPF das contas criadas na janela** (parte C, último item). Depois do D1, rode no SQL editor:
+
+   ```sql
+   update public.profiles p
+      set cpf = substring(p.email from 1 for 11)
+    where p.cpf is null
+      and p.email ~ '^\d{11}@gestao\.local$'
+      and not exists (select 1 from public.profiles o where o.cpf = substring(p.email from 1 for 11))
+   returning p.id, p.nome, p.email, p.cpf;
+   ```
+
+   - Só alcança perfis sem CPF cujo e-mail de login é `<11 dígitos>@gestao.local`, ou seja, o CPF que a própria pessoa digita para entrar. Contas de celular (`tel...@`) ficam como estão.
+   - Pode vir 0 linhas (ninguém se cadastrou na janela), e está certo.
+   - Depois, rode `select p.id, p.nome, p.email from public.profiles p where p.cpf is null and p.email ~ '^\d{11}@gestao\.local$';`. Tem que vir vazio. Se vier alguma linha, outro perfil já tem aquele CPF: mande ao Claude.
+   - No teste local, uma conta criada como o app antigo cria (e-mail `<cpf>@gestao.local`, CPF só nos metadados) ficou com `profiles.cpf` vazio, e este comando a preencheu com o CPF do e-mail.
+4. **Recarregar o app em todo aparelho.** Avise todo mundo (Roberto, equipe e entregadores) para fechar e abrir de novo o app ou o PWA (no celular, fechar de vez e abrir; no navegador, Ctrl+Shift+R). Até recarregar, o aparelho continua com o código antigo. Faça isso antes da parte E.
+5. **Tipos do banco.** `src/integrations/supabase/types.ts` precisa ser regenerado a partir do banco novo.
    - O Lovable costuma fazer isso sozinho quando ele mesmo cria uma migração. Com a migração aplicada por fora, peça no chat do Lovable: "Regenere `src/integrations/supabase/types.ts` a partir do banco atual, sem mudar mais nada."
    - Se ele não fizer, o Claude pode gerar os tipos a partir do banco local, que tem a mesma estrutura, com `npx supabase@2 gen types typescript --local --workdir scripts/db-local --schema public`.
-5. **Pendências depois da regeneração** (não remover antes): os casts provisórios marcados `TODO(Task 11)` podem sair. São estes:
+6. **Pendências depois da regeneração** (não remover antes): os casts provisórios marcados `TODO(Task 11)` podem sair. São estes:
    - `src/hooks/useAuth.tsx:23`: `meu_nivel`, `sou_master` e `sou_entregador`;
    - `src/hooks/useDepositoAtual.tsx:29`: `nivel_usuario`;
    - `src/lib/acesso.server.ts:10`: `meu_nivel`, `sou_master` etc.;
@@ -514,20 +627,20 @@ Depois do push:
 Faça depois que o Lovable publicar o merge e antes da parte E.
 
 1. Rode de novo a consulta do A1. Agora o esperado é:
-   - as seis linhas "existe" com `true`;
-   - **histórico do drizzle**: `não existe` (como no A1), ou `ultima` = `1797190500000` e `do_bloco1` = `6`, com `total` = o total anotado no A1 mais 6;
+   - as sete linhas "existe" com `true`;
+   - **histórico do drizzle**: `não existe` (como no A1), ou `ultima` = `1797190700000` e `do_bloco1` = `8`, com `total` = o total anotado no A1 mais 8;
    - **histórico do supabase**: `não existe`, ou `do_bloco1` = `0`.
 
-   Se `do_bloco1` passar de 6 no drizzle, ou de 0 no supabase, o Lovable rodou as migrações de novo ao sincronizar. Isso sozinho não é problema. No teste local, rodar as seis de novo, em ordem, sobre o banco já migrado não mudou nada: o export ficou idêntico, e os dados também, inclusive o nível escolhido nos cargos e a linha do Master. O que decide é o passo 2.
+   Se `do_bloco1` passar de 8 no drizzle, ou de 0 no supabase, o Lovable rodou as migrações de novo ao sincronizar. Isso sozinho não é problema. No teste local, rodar as oito de novo, em ordem, sobre o banco já migrado não mudou nada: o export ficou idêntico, e os dados também, inclusive o nível escolhido nos cargos e a linha do Master. O que decide é o passo 2.
 
 2. Rode `bloco1-exportar-estado.sql` (sem limite de linhas, como no A2). As linhas `0-resumo` têm que bater com a tabela do B3. Baixe como `bloco1-estado-lovable-depois-da-sincronizacao.csv` e confira a contagem de linhas como no A2, passo 3 (para o banco com o bloco, os dois números dão `1313`).
 
-3. **Se bateu:** siga para o passo 3 da parte D (recarregar os aparelhos).
+3. **Se bateu:** siga para o passo 3 da parte D (acerto do CPF; depois, recarregar os aparelhos).
 
 4. **Se não bateu**, não siga para a parte E:
    1. Veja o resultado do passo 1.
-   2. **Se as seis "existe" vierem `false`** (o bloco sumiu): as travas do B1 passam. Rode `%TEMP%\bloco1-aplicar.sql` como no B2 e confira de novo os passos 1 e 2.
-   3. **Se o bloco existe** (o caso normal), o `bloco1-aplicar.sql` é recusado pela trava 1 ("O Bloco 1 já existe..."), e isso é o esperado. Rode uma vez o `%TEMP%\bloco1-reaplicar.sql`, montado no B1: são as seis migrações de novo, em ordem, sem as travas, com a mesma conferência final.
+   2. **Se as sete "existe" vierem `false`** (o bloco sumiu): as travas do B1 passam. Rode `%TEMP%\bloco1-aplicar.sql` como no B2 e confira de novo os passos 1 e 2.
+   3. **Se o bloco existe** (o caso normal), o `bloco1-aplicar.sql` é recusado pela trava 1 ("O Bloco 1 já existe..."), e isso é o esperado. Rode uma vez o `%TEMP%\bloco1-reaplicar.sql`, montado no B1: são as oito migrações de novo, em ordem, sem as travas, com a mesma conferência final.
       - Para copiar o arquivo: `Get-Content "$env:TEMP\bloco1-reaplicar.sql" -Raw -Encoding UTF8 | Set-Clipboard` no PowerShell.
       - Depois confira de novo o passo 2.
    4. **Se ainda não bater**, ou se der erro: vá para "Se der problema" (o código já está na `main`, então comece pelo passo 1 de lá) e chame o Claude.
@@ -554,20 +667,21 @@ Anote o resultado de cada linha. Se algo falhar, mande ao Claude antes de qualqu
 
 ## Se der problema (script de volta)
 
-`bloco1-voltar.sql` desfaz as migrações `0049` a `0054`:
+`bloco1-voltar.sql` desfaz as migrações `0049` a `0056`:
 
-- tira as políticas, os gatilhos, as funções, a visão, os índices e a restrição criados pelo bloco;
+- devolve a execução padrão das funções novas (a `0056` a tirou de PUBLIC, anon e authenticated);
+- tira as políticas (inclusive as de imagens no storage, da `0055`), os gatilhos, as funções, a visão, os índices e a restrição criados pelo bloco;
 - apaga as tabelas `super_admins` e `limites_consulta`, a coluna `cargos.nivel` e o tipo `nivel_acesso`;
 - devolve a definição antiga de `has_role`, `is_admin_or_manager`, `is_caixa`, `is_super_admin`, `handle_new_user`, `atualizar_meu_cadastro`, das funções do caixa, fiado, entregador, GPS e Traccar e de `registrar_auditoria`;
-- recria as políticas e os grants de antes;
-- tira as seis linhas do histórico do drizzle.
+- recria as políticas (inclusive as antigas do storage) e os grants de antes;
+- tira as oito linhas do histórico do drizzle.
 
-Não apaga dados do negócio (vendas, clientes, caixa, entregas, fiado). Perdem-se só a linha do Master em `super_admins` (o Master volta a ser reconhecido pelo CPF), as contagens de `limites_consulta` e o nível escolhido em cada cargo. Roda numa transação e pode ser rodado de novo.
+Não apaga dados do negócio (vendas, clientes, caixa, entregas, fiado). Perdem-se só a linha do Master em `super_admins` (o Master volta a ser reconhecido pelo CPF), as contagens de `limites_consulta` e o nível escolhido em cada cargo. As imagens enviadas com o bloco no ar (nas pastas `<deposito_id>/`) ficam no storage. Roda numa transação e pode ser rodado de novo.
 
 Ordem:
 
 1. **Se o código novo já está na `main`**, primeiro desfaça na `main` tudo o que veio com ele. O código novo chama funções que o script apaga.
-   1. Liste os commits feitos na `main` depois do merge do passo D. Por exemplo, a regeneração dos tipos (passo D4) ou a retirada dos casts `TODO(Task 11)` (passo D5):
+   1. Liste os commits feitos na `main` depois do merge do passo D. Por exemplo, a regeneração dos tipos (passo D5) ou a retirada dos casts `TODO(Task 11)` (passo D6):
 
       ```powershell
       cd "$env:USERPROFILE\OneDrive\Área de Trabalho\entregas"
@@ -670,16 +784,16 @@ Ordem:
 
    4. Rode o passo 3 de novo. Ele continua igual, porque estes comandos só mexem em dados, e a coluna volta ao `NOT NULL` de antes.
 
-Teste feito no banco local em 14/12/2026:
+Teste feito no banco local em 14/12/2026. Os quatro primeiros itens foram refeitos depois da revisão final, com as oito migrações; os dois últimos são da primeira rodada (as mudanças da revisão não mexem nesses comandos):
 
-- **Banco completo, com o seed → volta:** o export ficou idêntico ao do banco só até a `0048` (arquivo inteiro igual, byte a byte). As contagens de vendas, itens, clientes, fiado, entregas, caixa, funcionários, cargos, perfis e produtos não mudaram.
+- **Banco completo, com o seed → volta:** o export ficou idêntico ao do banco só até a `0048` (arquivo inteiro igual, byte a byte). As contagens de vendas, itens, clientes, fiado, entregas, caixa, funcionários, cargos, perfis, produtos e arquivos do storage não mudaram.
 - **Volta rodada duas vezes:** mesmo resultado.
 - **Banco até a `0048` montado com fim de linha LF, como o do Lovable:**
   - deu o mesmo export do banco local;
   - a aplicação montada pelo B1 rodou sem erro e deu o mesmo export do banco completo;
   - uma segunda aplicação foi recusada pela trava 1;
   - a volta deixou o banco idêntico ao de antes, com o histórico do drizzle de volta à `0048`.
-- **As seis rodadas de novo sobre o banco já migrado** (o arquivo `bloco1-reaplicar.sql` e também os seis arquivos puros, como o Lovable faria): sem erro, export idêntico e dados iguais, inclusive o nível alterado de um cargo, a linha do Master e as contagens de `limites_consulta`. O `bloco1-aplicar.sql` foi recusado pela trava 1.
+- **As oito rodadas de novo sobre o banco já migrado** (o arquivo `bloco1-reaplicar.sql` e também os oito arquivos puros, como o Lovable faria): sem erro, export idêntico e dados iguais, inclusive o nível alterado de um cargo, a linha do Master e as contagens de `limites_consulta`. O `bloco1-aplicar.sql` foi recusado pela trava 1.
 - **Passo A5:** corrigiu uma conta sem acesso antes de aplicar (cargo Diretor, virou `admin` depois do bloco) e duas depois (ligando um cadastro existente e criando um novo).
 - **Volta com contas criadas durante o bloco:** apareceu o `WARNING` de `profiles.deposito_id`. Os comandos do passo 4 deram os papéis e a loja, e o export voltou a ficar idêntico ao de antes.
 
@@ -693,7 +807,7 @@ Teste feito no banco local em 14/12/2026:
 
 ## Regras que ficam para depois
 
-- **Funções novas.** Toda função nova leva `REVOKE ALL ... FROM PUBLIC, anon` e um `GRANT EXECUTE` explícito, e entra na lista permitida de `tests/acessos.sql`.
+- **Funções novas.** Toda função nova leva `REVOKE ALL ... FROM PUBLIC, anon, authenticated` e um `GRANT EXECUTE` explícito (a `service_role`, se for só do servidor), e entra na lista permitida de `tests/acessos.sql`. Desde a `0056`, a função que esquecer o `GRANT` nasce fechada para o navegador.
 - **Tabelas novas.** Toda tabela operacional nova usa as políticas por nível. As duas regras estão no `AGENTS.md`.
 - **Nunca reaplicar a `0052` sozinha** (ver B2).
 - **Nunca rodar `drizzle-kit push` nem `generate`.** O `drizzle/schema.ts` está vazio, e o drizzle mandaria apagar tudo.
