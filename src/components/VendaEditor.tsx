@@ -51,6 +51,10 @@ const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curren
 export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreated, onVendaFinalizada, draft }: Props) {
   const qc = useQueryClient();
   const creatingVendaRef = useRef<Promise<string | null> | null>(null);
+  // Muda a cada fechamento: uma criação que termina depois de fechar descarta a própria venda.
+  const aberturaRef = useRef(0);
+  // Venda criada por este editor desde que abriu (o efeito de abertura limpa createdVendaIdRef).
+  const criadaRef = useRef<string | null>(null);
   const createdVendaIdRef = useRef<string | null>(null);
   const [createdVendaId, setCreatedVendaId] = useState<string | null>(null);
   const currentVendaId = vendaId ?? createdVendaId;
@@ -69,7 +73,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const emitirNfceFn = useServerFn(emitirNfce);
   const calcularTaxaFn = useServerFn(calcularTaxaEntregaVenda);
   // Taxa da entrega da equipe: calculada no servidor depois que a entrega é gravada.
-  const [taxaEstado, setTaxaEstado] = useState<"ok" | "calculando" | "fora" | "sugerida">("ok");
+  const [taxaEstado, setTaxaEstado] = useState<"ok" | "calculando" | "fora" | "sugerida" | "erro">("ok");
   const taxaPedidaRef = useRef<string | null>(null);
   // Chamadas de item em andamento: a consulta só é recarregada quando a última termina.
   const pendentesRef = useRef(0);
@@ -115,7 +119,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     staleTime: 30_000,
   });
 
-  const taxaPendente = taxaEstado === "calculando" || taxaEstado === "fora";
+  const taxaPendente = taxaEstado === "calculando" || taxaEstado === "fora" || taxaEstado === "erro";
 
   /**
    * Taxa da entrega da equipe pela faixa de distância, calculada no servidor sobre o endereço
@@ -131,7 +135,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       setTaxaEstado(r.calculada ? "ok" : "sugerida");
     } catch (err: any) {
       const fora = err?.message === MSG_FORA_DA_AREA;
-      setTaxaEstado(fora ? "fora" : "ok");
+      setTaxaEstado(fora ? "fora" : "erro");
       toast.error(fora ? "Fora da área de entrega" : (err?.message ?? "Não foi possível calcular a taxa de entrega."));
     } finally {
       qc.invalidateQueries({ queryKey: ["venda", id] });
@@ -233,6 +237,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     if (creatingVendaRef.current) return creatingVendaRef.current;
     creatingVendaRef.current = (async () => {
       // O banco põe o caixa aberto, o vendedor e a loja; a taxa calculada nunca vem daqui.
+      const abertura = aberturaRef.current;
       let id: string;
       try {
         id = await criarVenda({
@@ -245,13 +250,23 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
         toast.error(err?.message ?? "Erro ao iniciar venda");
         return null;
       }
+      criadaRef.current = id;
+      // Fechou enquanto criava: não liga a entrega e descarta o rascunho.
+      if (abertura !== aberturaRef.current) {
+        await descartarRascunho(id).catch(() => {});
+        criadaRef.current = null;
+        return null;
+      }
       try {
         await onVendaCreated?.(id);
       } catch (err: any) {
         await descartarRascunho(id).catch(() => {});
+        criadaRef.current = null;
         toast.error(err?.message ?? "Erro ao vincular a venda");
         return null;
       }
+      // Fechou durante o onVendaCreated: o handleClose (que espera esta criação) descarta.
+      if (abertura !== aberturaRef.current) return null;
       createdVendaIdRef.current = id;
       setCreatedVendaId(id);
       qc.invalidateQueries({ queryKey: ["vendas"] });
@@ -316,7 +331,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   async function finalizar() {
     if (finalizando) return;
-    if (taxaPendente) return toast.error(taxaEstado === "fora" ? "Fora da área de entrega" : "Aguarde o cálculo da taxa de entrega.");
+    if (taxaPendente) return toast.error(taxaEstado === "fora" ? "Fora da área de entrega"
+      : taxaEstado === "erro" ? "Não foi possível calcular a taxa de entrega. Tente de novo." : "Aguarde o cálculo da taxa de entrega.");
     if (!currentVendaId) return toast.error("Adicione itens à venda");
     if (itens.length === 0) return toast.error("Adicione itens à venda");
     if (total <= 0) return toast.error("Venda com valor R$ 0,00 não pode ser finalizada");
@@ -381,10 +397,18 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   async function handleClose() {
     const finalized = wasFinalized;
-    // Não registra vendas vazias (R$ 0,00): se nada foi adicionado, remove o rascunho.
-    if (!finalized && currentVendaId && (venda as any)?.status === "aberta" && itens.length === 0) {
+    aberturaRef.current += 1;
+    // Criação em andamento: espera terminar (o onVendaCreated em curso conclui) antes de descartar.
+    const criando = creatingVendaRef.current;
+    if (criando) await criando.catch(() => null);
+    const id = currentVendaId ?? criadaRef.current;
+    // Não registra vendas vazias (R$ 0,00): se nada foi adicionado, remove o rascunho. Sem a
+    // venda carregada, só descarta a que este editor criou; o banco recusa venda com item.
+    const vazia = venda ? (venda as any).status === "aberta" && itens.length === 0 : !!id && id === criadaRef.current;
+    criadaRef.current = null;
+    if (!finalized && id && vazia) {
       try {
-        await descartarRascunho(currentVendaId);
+        await descartarRascunho(id);
       } catch (err: any) {
         toast.error(err?.message ?? "Não foi possível descartar a venda vazia.");
       }
@@ -527,6 +551,14 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                 <CurrencyInput value={taxaEntrega} onChange={setTaxaEntrega} disabled={!canEdit || taxaEstado === "calculando"} />
                 {taxaEstado === "calculando" && <p className="text-xs text-muted-foreground mt-1">Calculando...</p>}
                 {taxaEstado === "fora" && <p className="text-xs text-destructive mt-1">Fora da área de entrega</p>}
+                {taxaEstado === "erro" && currentVendaId && (
+                  <p className="text-xs text-destructive mt-1">
+                    Taxa não calculada.{" "}
+                    <button type="button" className="underline" onClick={() => { taxaPedidaRef.current = null; void recalcularTaxa(currentVendaId); }}>
+                      Tentar de novo
+                    </button>
+                  </p>
+                )}
                 {taxaEstado === "sugerida" && <p className="text-xs text-muted-foreground mt-1">Taxa padrão da loja (distância não calculada)</p>}
               </div>
             )}

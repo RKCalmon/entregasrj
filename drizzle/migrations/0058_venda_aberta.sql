@@ -275,3 +275,10 @@ BEGIN
 END; $$;
 REVOKE ALL ON FUNCTION public.vincular_pedido_app(uuid, uuid, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.vincular_pedido_app(uuid, uuid, jsonb) TO authenticated;
+
+-- 11) Backfill: venda de pedido do app ainda aberta na aplicação mantém a taxa que o cliente
+--     confirmou. Com taxa_calculada_em preenchido, a tela não recalcula a taxa. Só pega linhas
+--     ainda não migradas.
+UPDATE public.vendas SET taxa_calculada_em = now()
+ WHERE status = 'aberta' AND tipo = 'entrega' AND taxa_calculada_em IS NULL
+   AND id IN (SELECT venda_id FROM public.pedidos_app WHERE venda_id IS NOT NULL);
