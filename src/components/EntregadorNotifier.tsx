@@ -8,6 +8,7 @@ import { appMessage } from "@/components/AppMessage";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Truck, MapPin } from "lucide-react";
+import { linhasDasEscolhas } from "@/lib/opcoes.shared";
 
 const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -85,7 +86,13 @@ export function EntregadorNotifier() {
         {pedido.error && <p className="text-destructive">Não foi possível carregar o pedido.</p>}
         {pedido.data && <>
           {pedido.data.itens.length === 0 && <p className="text-muted-foreground">Pedido ainda sem itens.</p>}
-          {pedido.data.itens.map((i, n) => <p key={n} className="flex justify-between gap-2"><span>{i.quantidade}x {i.descricao}</span><span>{moeda(i.subtotal)}</span></p>)}
+          {pedido.data.itens.map((i, n) => {
+            const linhas = linhasDasEscolhas(i.escolhas, i.observacoes);
+            return <div key={n}>
+              <p className="flex justify-between gap-2"><span>{i.quantidade}x {i.descricao}</span><span>{moeda(i.subtotal)}</span></p>
+              {linhas.length > 0 && <ul className="pl-3 text-xs text-muted-foreground">{linhas.map((l, k) => <li key={k}>{l}</li>)}</ul>}
+            </div>;
+          })}
           <p className="flex justify-between border-t pt-1"><span>Taxa de entrega</span><span>{moeda(pedido.data.taxa)}</span></p>
           <p className="flex justify-between font-bold"><span>Total</span><span>{moeda(pedido.data.total)}</span></p>
           {pedido.data.formaPagamento && <p>Pagamento: {pedido.data.formaPagamento}{pedido.data.valorRecebido ? ` (troco para ${moeda(pedido.data.valorRecebido)})` : ""}</p>}

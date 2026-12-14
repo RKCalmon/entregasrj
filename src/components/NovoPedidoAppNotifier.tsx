@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ShoppingCart, Truck } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { pedidosAppPendentesOptions } from "@/lib/pedidos-app-pendentes";
+import { linhasDoItemPedido, pedidosAppPendentesOptions } from "@/lib/pedidos-app-pendentes";
 
 interface Pedido {
   id: string;
@@ -153,11 +153,15 @@ export function NovoPedidoAppNotifier() {
             </div>
 
             <div className="border rounded-md divide-y max-h-56 overflow-auto">
-              {current.itens.map((it, i) => (
+              {current.itens.map((it, i) => { const linhas = linhasDoItemPedido(it); return (
                 <div key={i} className="p-2 flex items-center justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium truncate">{it.descricao}</p>
-                    {(it as any).sem_gelo && <p className="text-xs font-semibold text-primary">(sem gelo)</p>}
+                    {linhas.length > 0 && (
+                      <ul className="pl-3 text-xs text-muted-foreground">
+                        {linhas.map((l, n) => <li key={n}>{l}</li>)}
+                      </ul>
+                    )}
                     <p className="text-xs text-muted-foreground">
                       {it.quantidade} {it.unidade} × {fmt(it.preco)}
                     </p>
@@ -166,7 +170,7 @@ export function NovoPedidoAppNotifier() {
                     {fmt(it.preco * it.quantidade)}
                   </span>
                 </div>
-              ))}
+              ); })}
             </div>
 
             <div className="flex items-center justify-between border-t pt-2">

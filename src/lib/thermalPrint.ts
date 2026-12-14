@@ -1,4 +1,5 @@
 import logoSistema from "@/assets/logo-entregas-preta-fundo-transparente.png.asset.json";
+import { linhasDasEscolhas, type RetratoEscolhas } from "./opcoes.shared";
 // Helpers para impressão em impressora térmica (80 colunas)
 
 export const COLS = 80;
@@ -67,6 +68,8 @@ export const thermalReceiptStyles = `
   .thermal-receipt th:nth-child(3), .thermal-receipt td:nth-child(3) { width: 23%; text-align: right; }
   .thermal-receipt th:last-child, .thermal-receipt td:last-child { width: 23%; text-align: right; }
   .thermal-receipt td { vertical-align: top; padding: 2px 0; }
+  .thermal-receipt .receipt-escolhas td { width: auto; text-align: left; padding: 0 0 2px; font-size: 10px; }
+  .thermal-receipt .receipt-escolha { padding-left: 3mm; }
   .thermal-receipt .receipt-row { display: flex; justify-content: space-between; gap: 6px; }
   .thermal-receipt .receipt-row > span { min-width: 0; }
   .thermal-receipt .receipt-row span:last-child { text-align: right; }
@@ -82,6 +85,30 @@ export const thermalReceiptStyles = `
   .thermal-receipt .receipt-footer .receipt-footer-brand { font-size: 14px; }
   .thermal-receipt .receipt-footer .receipt-footer-phone { font-size: 12px; }
 `;
+
+export type ItemDoCupom = {
+  descricao: string; quantidade: number; preco_unitario: number;
+  escolhas?: RetratoEscolhas | null; observacoes?: string | null;
+};
+
+/**
+ * As linhas da tabela de itens do cupom (tbody): descrição, quantidade, unitário e total, e
+ * abaixo, numa linha da largura toda do cupom, as escolhas e a observação recuadas, em texto
+ * menor e sem valor (o acréscimo já está no preco_unitario). O cupom na tela, a impressão e o
+ * PDF do WhatsApp saem deste mesmo markup.
+ */
+export function cupomItensHtml(itens: ItemDoCupom[]): string {
+  return itens.map((i) => {
+    const qtd = Number(i.quantidade);
+    const unitario = Number(i.preco_unitario);
+    const linha = `<tr><td>${escapeHtml(String(i.descricao ?? ""))}</td><td>${qtd}</td>`
+      + `<td>${escapeHtml(money(unitario))}</td><td>${escapeHtml(money(qtd * unitario))}</td></tr>`;
+    const linhas = linhasDasEscolhas(i.escolhas ?? null, i.observacoes);
+    if (linhas.length === 0) return linha;
+    return `${linha}<tr class="receipt-escolhas"><td colspan="4">`
+      + linhas.map((l) => `<p class="receipt-escolha">${escapeHtml(l)}</p>`).join("") + "</td></tr>";
+  }).join("");
+}
 
 export type ThermalEmpresa = {
   nome_fantasia?: string | null; razao_social?: string | null; cnpj?: string | null;

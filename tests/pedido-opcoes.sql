@@ -1188,6 +1188,36 @@ select pg_temp.esperar(
 select pg_temp.esperar(public.cardapio_publico('loja-um') ? 'corDestaque' and public.cardapio_publico('loja-um') ? 'opcoes',
   'junção: cardapio_publico traz corDestaque (Bloco 4) e opcoes (Bloco 3)');
 
+-- ===================== LEITURA =====================
+-- As escolhas chegam a "Meus pedidos" (Task 8): cliente_historico() devolve o retrato de cada item.
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('balcao', '00000000-0000-0000-0000-0000000000e1') as leit_venda \gset
+select pg_temp.lancar(:'leit_venda', 'b30000000001', pg_temp.massa1(), 1, null, 'sem cebola') as leit_item \gset
+select pg_temp.como('clienteA', 'L1');
+select public.cliente_historico() as leit_hist \gset
+select pg_temp.como('postgres');
+select pg_temp.esperar(
+  (select count(*) = 1
+     from jsonb_array_elements(:'leit_hist'::jsonb) v, jsonb_array_elements(v->'itens') i
+    where v->>'id' = :'leit_venda'
+      and jsonb_typeof(i->'escolhas') = 'object'
+      and i->'escolhas' = (select escolhas from public.venda_itens where id = :'leit_item')
+      and i->>'observacoes' = 'sem cebola'
+      and (i->>'preco_unitario')::numeric = 39.90),
+  'leitura: cliente_historico() devolve o item da massa com escolhas não nulas, a observação e 39,90');
+select pg_temp.esperar(
+  (select bool_and(i ? 'escolhas')
+     from jsonb_array_elements(:'leit_hist'::jsonb) v, jsonb_array_elements(v->'itens') i),
+  'leitura: todo item de cliente_historico() traz a chave escolhas (nula no item sem opções)');
+select pg_temp.esperar(
+  (select prosecdef from pg_proc where oid = to_regprocedure('public.cliente_historico()'))
+  and has_function_privilege('authenticated', 'public.cliente_historico()', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.cliente_historico()', 'EXECUTE'),
+  'leitura: cliente_historico() continua SECURITY DEFINER, só para authenticated');
+select pg_temp.esperar(
+  strpos(pg_get_functiondef('public.entregador_minhas_entregas(boolean)'::regprocedure), 'venda_itens') = 0,
+  'leitura: entregador_minhas_entregas não devolve itens (os itens do entregador vêm de verPedidoEntregador)');
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');

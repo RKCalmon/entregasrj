@@ -21,6 +21,7 @@ import { ptBR } from "date-fns/locale";
 import { BackToPortal } from "@/components/BackToPortal";
 import { TrackingButton } from "@/components/TrackingButton";
 import { pedidosDoHistorico, totalExibidoPedido } from "@/lib/meus-pedidos";
+import { linhasDoItemPedido } from "@/lib/pedidos-app-pendentes";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { pedidoAppSemVendaVisivel } from "@/lib/pedido-app-visibilidade";
 
@@ -256,9 +257,12 @@ function MeusPedidos() {
               </div>
               <ul className="text-sm border-t pt-2 space-y-0.5">
                 {(p.itens ?? []).map((i: any, idx: number) => (
-                  <li key={idx} className="flex justify-between">
-                    <span className="truncate">{Number(i.quantidade)}x {i.descricao ?? "—"}</span>
-                    <span className="text-muted-foreground">{fmt(Number(i.quantidade) * Number(i.preco))}</span>
+                  <li key={idx}>
+                    <div className="flex justify-between">
+                      <span className="truncate">{Number(i.quantidade)}x {i.descricao ?? "—"}</span>
+                      <span className="text-muted-foreground">{fmt(Number(i.quantidade) * Number(i.preco))}</span>
+                    </div>
+                    <LinhasEscolhas linhas={linhasDoItemPedido(i)} />
                   </li>
                 ))}
               </ul>
@@ -302,9 +306,12 @@ function MeusPedidos() {
                 </div>
                 <ul className="text-sm border-t pt-2 space-y-0.5">
                   {(p.itens ?? []).map((i: any, idx: number) => (
-                    <li key={idx} className="flex justify-between">
-                      <span className="truncate">{Number(i.quantidade)}x {i.produto?.descricao ?? "—"}{i.observacoes ? ` ${i.observacoes}` : ""}</span>
-                      <span className="text-muted-foreground">{fmt(Number(i.quantidade) * Number(i.preco_unitario))}</span>
+                    <li key={idx}>
+                      <div className="flex justify-between">
+                        <span className="truncate">{Number(i.quantidade)}x {i.produto?.descricao ?? "—"}</span>
+                        <span className="text-muted-foreground">{fmt(Number(i.quantidade) * Number(i.preco_unitario))}</span>
+                      </div>
+                      <LinhasEscolhas linhas={i.linhas ?? []} />
                     </li>
                   ))}
                 </ul>
@@ -336,4 +343,10 @@ function MeusPedidos() {
       </AlertDialog>
     </div>
   );
+}
+
+/** As escolhas e a observação do item, recuadas e em texto menor, abaixo dele. */
+function LinhasEscolhas({ linhas }: { linhas: string[] }) {
+  if (linhas.length === 0) return null;
+  return <ul className="pl-4 text-xs text-muted-foreground">{linhas.map((l, n) => <li key={n}>{l}</li>)}</ul>;
 }
