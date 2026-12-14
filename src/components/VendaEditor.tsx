@@ -23,7 +23,7 @@ import { fiadoAutorizado } from "@/lib/fiado.shared";
 import type { Endereco } from "@/lib/distancia-entrega";
 import { adicionarItem, atualizarVenda, cancelarVenda, conferirFinalizacao, criarVenda, descartarRascunho, finalizarVenda, mudarObservacao, mudarQuantidade, removerItem, vendaTemLancamentos, type ConferenciaFinalizacao } from "@/lib/venda-rpc";
 import { useAuth } from "@/hooks/useAuth";
-import { calcularTotaisVenda, type ParteDePagamento } from "@/lib/venda-totais.shared";
+import { calcularTotaisVenda, parteInicialDaVenda, type ParteDePagamento } from "@/lib/venda-totais.shared";
 import { PagamentoDividido } from "@/components/PagamentoDividido";
 import { AutorizacaoGerenteDialog, type ReferenciasAutorizacao } from "@/components/AutorizacaoGerenteDialog";
 import { gerenteAprovaSemCodigo, type MotivoAutorizacao, type ValoresAutorizados } from "@/lib/autorizacao.shared";
@@ -241,6 +241,13 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       if (draft && !vendaId) setTaxaEntrega(Number(draft.taxaEntrega ?? 0));
     }
   }, [vendaId, open, draft?.tipo, draft?.sessaoCaixaId, draft?.mesaNumero, draft?.clienteId, draft?.taxaEntrega, draft?.autoCreate]);
+
+  // Venda aberta com forma já gravada (pedido do app pago no PIX, cartão ou dinheiro com troco):
+  // o pagamento começa nela. Roda depois do efeito de abertura acima, que zera para dinheiro.
+  const formaGravada = (venda as any)?.status === "aberta" ? (venda as any)?.forma_pagamento ?? null : null;
+  useEffect(() => {
+    if (open && formaGravada) setPartes((atual) => (atual.length > 1 ? atual : [parteInicialDaVenda(venda as any, total)]));
+  }, [open, vendaId, venda?.id, formaGravada]);
 
   // A entrega nasce junto com a venda (a taxa é calculada no servidor sobre o endereço gravado);
   // fechar sem item descarta o rascunho e a entrega pendente.

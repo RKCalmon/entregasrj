@@ -17,6 +17,19 @@ export const ROTULO_FORMA: Record<FormaPagamento, string> = {
   fiado: "Fiado",
 };
 
+/**
+ * A primeira parte do pagamento de uma venda aberta: a forma já gravada nela (a do pedido do app,
+ * que vincular_pedido_app copia, com o troco em valor_recebido), senão dinheiro. Fiado nunca vem
+ * sozinho: exige escolher o cliente autorizado na tela.
+ */
+export function parteInicialDaVenda(venda: { forma_pagamento?: string | null; valor_recebido?: number | string | null } | null | undefined,
+                                    total: number): ParteDePagamento {
+  const forma = venda?.forma_pagamento as FormaPagamento | null | undefined;
+  if (!forma || forma === "fiado" || !FORMAS_PAGAMENTO.includes(forma)) return { forma: "dinheiro", valor: total };
+  const recebido = Number(venda?.valor_recebido ?? 0);
+  return forma === "dinheiro" && recebido > 0 ? { forma, valor: total, recebido } : { forma, valor: total };
+}
+
 const centavos = (n: number) => Math.round(Number(n || 0) * 100);
 const reais = (c: number) => c / 100;
 
