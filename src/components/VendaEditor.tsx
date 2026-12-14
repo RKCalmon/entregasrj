@@ -34,7 +34,7 @@ import { linhasDasEscolhas, rotuloPrecoBalcao } from "@/lib/opcoes.shared";
 import { EscolhasSheet, OBSERVACAO_MAX, retratoDaPrevia } from "@/components/EscolhasSheet";
 import { calcularTaxaEntregaVenda } from "@/lib/taxa-venda.functions";
 import { MSG_FORA_DA_AREA } from "@/lib/taxa-mudou.shared";
-import { comandaCozinhaLigada, imprimirComandaCozinha, itensParaCozinha } from "@/lib/comanda-cozinha";
+import { botaoEnviarCozinha, comandaCozinhaLigada, imprimirComandaCozinha, itensParaCozinha } from "@/lib/comanda-cozinha";
 
 interface Props {
   vendaId: string | null;
@@ -285,6 +285,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       categoria_imprime_cozinha: i.produto?.categoria?.imprime_cozinha === true,
       descricao: i.produto?.descricao ?? "", escolhas: null, observacoes: null,
     }))).length;
+  const botaoCozinha = botaoEnviarCozinha(vendaStatus, pendentesCozinha);
   // Pré-visualização (a mesma conta do banco); quem confere e grava é finalizar_venda.
   const totais = calcularTotaisVenda({ subtotal, desconto: Number(desconto || 0), taxaEntrega: Number(taxaEntrega || 0), cobrarServico: taxaServico, tipo: vendaTipo });
   const total = totais.total;
@@ -824,15 +825,20 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
           )}
 
           {comandaLigada && currentVendaId && (vendaStatus === "aberta" || vendaStatus === "finalizada") && (
-            <div className="flex gap-2 mt-2 shrink-0">
-              <Button variant="secondary" className="flex-1" onClick={() => void enviarCozinha(currentVendaId, false)}
-                      disabled={imprimindoCozinha || finalizando || pendentesCozinha === 0}>
-                <ChefHat className="h-4 w-4 mr-2" />Enviar para a cozinha
-              </Button>
-              <Button variant="outline" onClick={() => void enviarCozinha(currentVendaId, true)} disabled={imprimindoCozinha || finalizando}>
-                Reimprimir comanda
-              </Button>
-            </div>
+            <>
+              {botaoCozinha.aviso && <p className="mt-2 text-xs text-warning" role="status">{botaoCozinha.aviso}</p>}
+              <div className="flex gap-2 mt-2 shrink-0">
+                {botaoCozinha.mostrar && (
+                  <Button variant="secondary" className="flex-1" onClick={() => void enviarCozinha(currentVendaId, false)}
+                          disabled={imprimindoCozinha || finalizando || !botaoCozinha.ligado}>
+                    <ChefHat className="h-4 w-4 mr-2" />{botaoCozinha.rotulo}
+                  </Button>
+                )}
+                <Button variant="outline" className={botaoCozinha.mostrar ? undefined : "flex-1"} onClick={() => void enviarCozinha(currentVendaId, true)} disabled={imprimindoCozinha || finalizando}>
+                  Reimprimir comanda
+                </Button>
+              </div>
+            </>
           )}
 
           <div className="flex gap-2 mt-2 shrink-0">

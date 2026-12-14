@@ -22,12 +22,14 @@ mock.module("@/integrations/supabase/client", () => ({
       : tabela === "empresa_config" ? { comanda_cozinha: comandaDaLoja, nome_fantasia: "Loja Um" }
       : tabela === "funcionarios" ? { nome: "Caixa Um" } : null),
     rpc: async (fn: string, args: Record<string, unknown>) => {
+      // Quem lançou vem de equipe_resumo (a equipe não lê funcionarios).
+      if (fn === "equipe_resumo") return { data: [{ id: "f1", nome: "Caixa Um", user_id: "u1" }], error: null };
       rpcs.push({ fn, args }); eventos.push("rpc");
       return { data: separado, error: null };
     },
   },
 }));
-const { itensParaCozinha, comandaCozinhaHtml, imprimirComandaCozinha } = await import("../src/lib/comanda-cozinha");
+const { botaoEnviarCozinha, itensParaCozinha, comandaCozinhaHtml, imprimirComandaCozinha } = await import("../src/lib/comanda-cozinha");
 
 const retratoMassa: RetratoEscolhas = {
   v: 1, preco_base: 29.9, embalagem: null, regra_sabores: null, acrescimo: 10,
@@ -120,8 +122,8 @@ describe("imprimirComandaCozinha", () => {
   }
   const vendaCom = (itens: unknown[]) => ({
     id: "v1", numero: 45, tipo: "balcao", mesa_numero: null, deposito_id: "d1", vendedor_id: "u1",
-    itens: itens.map((i: any) => ({
-      id: i.id, quantidade: i.quantidade, cozinha_qtd: i.cozinha_qtd, escolhas: i.escolhas, observacoes: i.observacoes,
+    itens: itens.map((i: any): any => ({
+      id: i.id, created_at: null, quantidade: i.quantidade, cozinha_qtd: i.cozinha_qtd, escolhas: i.escolhas, observacoes: i.observacoes,
       produto: { descricao: i.descricao, categoria: { imprime_cozinha: i.categoria_imprime_cozinha } },
     })),
   });
@@ -166,6 +168,43 @@ describe("imprimirComandaCozinha", () => {
     vendaLida = vendaCom([{ ...massa, cozinha_qtd: 3 }]);
     expect(await imprimirComandaCozinha("v1", { todos: true })).toBe(true);
     expect(frames[0].srcdoc).toContain("3x Monte sua massa");
+    expect(frames[0].srcdoc).toContain("REIMPRESSÃO");
     expect(rpcs).toHaveLength(0);
+  });
+
+  test("a comanda normal não diz reimpressão e traz quem lançou pelo equipe_resumo", async () => {
+    const frames = falsoNavegador();
+    vendaLida = vendaCom([massa]);
+    separado = [{ id: "m", quantidade: 2, descricao: "Monte sua massa", escolhas: null, observacoes: null }];
+    expect(await imprimirComandaCozinha("v1", {})).toBe(true);
+    expect(frames[0].srcdoc).not.toContain("REIMPRESSÃO");
+    expect(frames[0].srcdoc).toContain("Caixa Um");
+  });
+
+  test("reimprimir segue a ordem de lançamento dos itens", async () => {
+    const frames = falsoNavegador();
+    const venda = vendaCom([{ ...massa, id: "b", descricao: "Segunda" }, { ...massa, id: "a", descricao: "Primeira" }]);
+    venda.itens[0].created_at = "2026-12-14T10:00:02+00:00";
+    venda.itens[1].created_at = "2026-12-14T10:00:01+00:00";
+    vendaLida = venda;
+    expect(await imprimirComandaCozinha("v1", { todos: true })).toBe(true);
+    const html = frames[0].srcdoc;
+    expect(html.indexOf("Primeira")).toBeLessThan(html.indexOf("Segunda"));
+  });
+});
+
+describe("botão Enviar para a cozinha", () => {
+  test("aberta: sempre à vista, ligado só com pendente", () => {
+    expect(botaoEnviarCozinha("aberta", 0)).toMatchObject({ mostrar: true, ligado: false, aviso: null });
+    expect(botaoEnviarCozinha("aberta", 2)).toMatchObject({ mostrar: true, ligado: true, rotulo: "Enviar para a cozinha (2)" });
+  });
+  test("finalizada: some sem pendente; com pendente (correção) aparece com o aviso", () => {
+    expect(botaoEnviarCozinha("finalizada", 0).mostrar).toBe(false);
+    const b = botaoEnviarCozinha("finalizada", 1);
+    expect(b).toMatchObject({ mostrar: true, ligado: true, rotulo: "Enviar para a cozinha (1)" });
+    expect(b.aviso).toContain("correção");
+  });
+  test("cancelada: não aparece", () => {
+    expect(botaoEnviarCozinha("cancelada", 1).mostrar).toBe(false);
   });
 });
