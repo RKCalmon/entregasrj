@@ -542,13 +542,16 @@ BEGIN
  -- cadastro, que este mesmo cliente edita aqui.
  -- D1: CPF sozinho não prova a identidade. O cadastro de outra loja com o CPF da conta só entra
  -- se não tem celular nenhum ou se o telefone/whatsapp dele (só dígitos) é um celular da
- -- conta: o do login e os dos cadastros já dela (clientes e funcionarios), lidos antes da
- -- alteração. Com outro celular, pode ser de um estranho que usou o CPF: fica fora.
+ -- conta: o do login e os de auth.users.raw_app_meta_data->'telefones' (I1: app_metadata só o
+ -- servidor grava). Nunca os telefones dos cadastros, que o cliente edita aqui e a equipe edita
+ -- na loja: um celular posto ali não amplia o que a conta reivindica. Com outro celular, pode
+ -- ser de um estranho que usou o CPF: fica fora.
  -- D3: cadastro inativo sem vínculo (cliente desativado em vez de apagado) também fica fora.
  SELECT coalesce(array_agg(DISTINCT d), '{}') INTO telefones_conta FROM (
    SELECT celular AS d
-   UNION ALL SELECT regexp_replace(coalesce(v,''),'\D','','g') FROM public.clientes cl, LATERAL (VALUES (cl.telefone),(cl.whatsapp)) t(v) WHERE cl.portal_usuario_id=auth.uid()
-   UNION ALL SELECT regexp_replace(coalesce(v,''),'\D','','g') FROM public.funcionarios f, LATERAL (VALUES (f.telefone),(f.whatsapp)) t(v) WHERE f.user_id=auth.uid()
+   UNION ALL SELECT regexp_replace(coalesce(t.v,''),'\D','','g') FROM auth.users u,
+     LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(u.raw_app_meta_data->'telefones')='array' THEN u.raw_app_meta_data->'telefones' ELSE '[]'::jsonb END) t(v)
+     WHERE u.id=auth.uid()
  ) s WHERE length(d) >= 10;
  SELECT array_agg(id ORDER BY id) INTO ids FROM public.clientes alvo WHERE
  alvo.id=c.id OR alvo.portal_usuario_id=auth.uid() OR
@@ -569,6 +572,23 @@ BEGIN
  END LOOP;
  RETURN true;
 END; $$;
+
+-- 7b) I1: celulares das contas que já existem, uma vez, em app_metadata.telefones (o servidor
+--     grava os das contas novas). Só as contas ainda sem a chave: os telefones e whatsapps dos
+--     cadastros de cliente e de funcionário ligados a cada conta no momento da aplicação, só
+--     dígitos com DDD. Depois disso, editar um cadastro não muda mais os celulares da conta.
+UPDATE auth.users u
+   SET raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('telefones', t.lista)
+  FROM (
+    SELECT s.uid, jsonb_agg(DISTINCT s.d ORDER BY s.d) AS lista FROM (
+      SELECT c.portal_usuario_id AS uid, regexp_replace(coalesce(x.v,''),'\D','','g') AS d
+        FROM public.clientes c, LATERAL (VALUES (c.telefone),(c.whatsapp)) x(v) WHERE c.portal_usuario_id IS NOT NULL
+      UNION ALL
+      SELECT f.user_id, regexp_replace(coalesce(x.v,''),'\D','','g')
+        FROM public.funcionarios f, LATERAL (VALUES (f.telefone),(f.whatsapp)) x(v) WHERE f.user_id IS NOT NULL
+    ) s WHERE length(s.d) >= 10 GROUP BY s.uid
+  ) t
+ WHERE u.id = t.uid AND NOT (coalesce(u.raw_app_meta_data, '{}'::jsonb) ? 'telefones');
 
 -- 8) Aviso de catálogo (0051): baixa de estoque de cada venda não avisa as telas públicas.
 --    Em produtos, uma alteração só de estoque_atual/updated_at não avisa, a não ser que o

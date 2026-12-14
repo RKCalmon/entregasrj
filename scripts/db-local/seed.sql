@@ -162,5 +162,20 @@ insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values
   ('00000000-0000-0000-0000-0000000000c1','https://push.teste/clienteA','p256dh-a','auth-a'),
   ('00000000-0000-0000-0000-0000000000b3','https://push.teste/caixa1','p256dh-c','auth-c');
 
+-- I1: celulares de cada conta em app_metadata.telefones, como 0052 (7b) faz com as contas que
+-- já existem ao ser aplicada (o seed cria as contas depois das migrações).
+UPDATE auth.users u
+   SET raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('telefones', t.lista)
+  FROM (
+    SELECT s.uid, jsonb_agg(DISTINCT s.d ORDER BY s.d) AS lista FROM (
+      SELECT c.portal_usuario_id AS uid, regexp_replace(coalesce(x.v,''),'\D','','g') AS d
+        FROM public.clientes c, LATERAL (VALUES (c.telefone),(c.whatsapp)) x(v) WHERE c.portal_usuario_id IS NOT NULL
+      UNION ALL
+      SELECT f.user_id, regexp_replace(coalesce(x.v,''),'\D','','g')
+        FROM public.funcionarios f, LATERAL (VALUES (f.telefone),(f.whatsapp)) x(v) WHERE f.user_id IS NOT NULL
+    ) s WHERE length(s.d) >= 10 GROUP BY s.uid
+  ) t
+ WHERE u.id = t.uid AND NOT (coalesce(u.raw_app_meta_data, '{}'::jsonb) ? 'telefones');
+
 -- Auditoria gerada pelo próprio seed não interessa aos testes.
 delete from public.auditoria;

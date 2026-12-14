@@ -1650,10 +1650,12 @@ update public.profiles set cpf = '66666666666', email = 'clienteA@teste.local' w
 
 -- ===== SEÇÃO: D1, CPF sozinho não prova a identidade =====
 -- atualizar_meu_cadastro só liga e sincroniza o cadastro de outra loja com o CPF da conta se o
--- telefone ou o whatsapp dele também é um celular da conta (o do login, o dos cadastros já
--- dela ou o da equipe dela), ou se ele não tem celular nenhum. Com outro celular, ele pode ser
--- de um estranho que usou o CPF de outra pessoa: fica fora.
+-- telefone ou o whatsapp dele também é um celular da conta (o do login ou um de
+-- app_metadata.telefones, I1), ou se ele não tem celular nenhum. Com outro celular, ele pode
+-- ser de um estranho que usou o CPF de outra pessoa: fica fora.
 select pg_temp.como('postgres');
+select pg_temp.esperar((select raw_app_meta_data->'telefones' = '["11981000001"]'::jsonb from auth.users where id = pg_temp.pessoa('clienteA')),
+                       'I1: a conta tem em app_metadata.telefones os celulares dos cadastros dela no seed (0052 7b)');
 insert into public.clientes (id, nome, cpf, telefone, deposito_id) values
   ('00000000-0000-0000-0000-0000000000ef', 'Outra Pessoa', '666.666.666-66', '11977770000', '00000000-0000-0000-0000-0000000000a2');
 select pg_temp.como('clienteA', 'L1');
@@ -1672,7 +1674,7 @@ select pg_temp.como('postgres');
 select pg_temp.esperar((select portal_usuario_id = pg_temp.pessoa('clienteA') and nome = 'Cliente A D1 b'
                           from public.clientes where id = '00000000-0000-0000-0000-0000000000ef'),
                        'D1: cadastro com o CPF da conta e sem celular é ligado e sincronizado');
--- O whatsapp (formatado) é o celular de um cadastro já da conta: é ligado.
+-- O whatsapp (formatado) é um celular de app_metadata.telefones da conta: é ligado.
 update public.clientes set portal_usuario_id = null, nome = 'Outra Pessoa', telefone = '11977770000', whatsapp = '(11) 98100-0001'
  where id = '00000000-0000-0000-0000-0000000000ef';
 select pg_temp.como('clienteA', 'L1');
@@ -1680,8 +1682,9 @@ select public.atualizar_meu_cadastro('{"nome":"Cliente A D1 c","telefone":"11981
 select pg_temp.como('postgres');
 select pg_temp.esperar((select portal_usuario_id = pg_temp.pessoa('clienteA') and nome = 'Cliente A D1 c'
                           from public.clientes where id = '00000000-0000-0000-0000-0000000000ef'),
-                       'D1: cadastro com o CPF da conta e o celular de um cadastro dela (só dígitos) é ligado');
--- O celular é o do cadastro de funcionário da conta (inativo, em outra loja): é ligado.
+                       'D1: cadastro com o CPF da conta e um celular de app_metadata.telefones (só dígitos) é ligado');
+-- I1: o celular é o de um cadastro de funcionário da conta (inativo, em outra loja), que a
+-- equipe edita e que não está em app_metadata.telefones: não é ligado.
 update public.clientes set portal_usuario_id = null, nome = 'Outra Pessoa', telefone = '11955550000', whatsapp = null
  where id = '00000000-0000-0000-0000-0000000000ef';
 insert into public.funcionarios (id, nome, cpf, telefone, deposito_id, user_id, ativo) values
@@ -1689,10 +1692,31 @@ insert into public.funcionarios (id, nome, cpf, telefone, deposito_id, user_id, 
 select pg_temp.como('clienteA', 'L1');
 select public.atualizar_meu_cadastro('{"nome":"Cliente A D1 d","telefone":"11981000001"}'::jsonb);
 select pg_temp.como('postgres');
-select pg_temp.esperar((select portal_usuario_id = pg_temp.pessoa('clienteA') and nome = 'Cliente A D1 d'
+select pg_temp.esperar((select portal_usuario_id is null and nome = 'Outra Pessoa'
                           from public.clientes where id = '00000000-0000-0000-0000-0000000000ef'),
-                       'D1: cadastro com o CPF da conta e o celular da equipe da conta é ligado');
+                       'I1: cadastro com o CPF da conta e o celular de um funcionário dela (editável) não é ligado');
 delete from public.funcionarios where id = '00000000-0000-0000-0000-0000000000df';
+-- I1: o cliente troca o próprio celular para o celular do cadastro de outra loja: nem nessa
+-- chamada nem na seguinte o cadastro é puxado (app_metadata.telefones não muda).
+update public.clientes set telefone = '11966660000' where id = '00000000-0000-0000-0000-0000000000ef';
+select pg_temp.como('clienteA', 'L1');
+select public.atualizar_meu_cadastro('{"nome":"Cliente A I1","telefone":"11966660000"}'::jsonb);
+select public.atualizar_meu_cadastro('{"nome":"Cliente A I1 b","telefone":"11966660000"}'::jsonb);
+select pg_temp.como('postgres');
+select pg_temp.esperar((select portal_usuario_id is null and nome = 'Outra Pessoa' and telefone = '11966660000'
+                          from public.clientes where id = '00000000-0000-0000-0000-0000000000ef'),
+                       'I1: o cliente trocar o próprio celular não amplia o que a conta reivindica');
+select pg_temp.esperar((select raw_app_meta_data->'telefones' = '["11981000001"]'::jsonb from auth.users where id = pg_temp.pessoa('clienteA')),
+                       'I1: atualizar_meu_cadastro não grava o celular novo em app_metadata.telefones');
+-- I1: a equipe preenche, no cadastro já ligado à conta, o celular de outro cadastro: idem.
+update public.clientes set telefone = '11981000001', whatsapp = '11944440000' where id = '00000000-0000-0000-0000-0000000000e1';
+update public.clientes set telefone = '11944440000' where id = '00000000-0000-0000-0000-0000000000ef';
+select pg_temp.como('clienteA', 'L1');
+select public.atualizar_meu_cadastro('{"nome":"Cliente A I1 c","telefone":"11981000001","whatsapp":"11944440000"}'::jsonb);
+select pg_temp.como('postgres');
+select pg_temp.esperar((select portal_usuario_id is null and nome = 'Outra Pessoa'
+                          from public.clientes where id = '00000000-0000-0000-0000-0000000000ef'),
+                       'I1: a equipe preencher o celular de um cadastro já ligado não amplia o que a conta reivindica');
 -- D3: cadastro desativado (cliente "excluído" com histórico) não volta a ser ligado.
 update public.clientes set portal_usuario_id = null, nome = 'Desativado', telefone = null, whatsapp = null, ativo = false
  where id = '00000000-0000-0000-0000-0000000000ef';
