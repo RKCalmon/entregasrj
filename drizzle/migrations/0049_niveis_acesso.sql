@@ -94,6 +94,13 @@ WHERE regexp_replace(COALESCE(p.cpf, ''), '\D', '', 'g') = '12553244738'
   AND EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p.id)
 ON CONFLICT DO NOTHING;
 
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.super_admins) THEN
+    RAISE WARNING 'super_admins está vazia: nenhum perfil com o CPF do Master foi encontrado. Cadastre o Master antes de usar o painel de estabelecimentos.';
+  END IF;
+END $$;
+
 CREATE OR REPLACE FUNCTION public.is_super_admin(_user_id uuid)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
@@ -171,7 +178,9 @@ AS $$
       WHEN 'admin' THEN public.nivel_na_loja_ativa(_user_id) = 'admin'
       WHEN 'manager' THEN public.nivel_na_loja_ativa(_user_id) = 'gerente'
       WHEN 'staff' THEN public.nivel_na_loja_ativa(_user_id) IN ('equipe', 'entregador')
-      WHEN 'cliente' THEN public.nivel_na_loja_ativa(_user_id) = 'cliente'
+      -- Sem nível na loja ativa (vínculo sem cadastro de cliente) conta como cliente:
+      -- os bloqueios "NOT has_role(uid, 'cliente')" das políticas não podem falhar aberto.
+      WHEN 'cliente' THEN COALESCE(public.nivel_na_loja_ativa(_user_id) = 'cliente', true)
       ELSE false
     END, false)
 $$;

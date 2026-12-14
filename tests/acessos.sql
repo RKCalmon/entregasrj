@@ -438,6 +438,65 @@ select pg_temp.esperar((select string_agg(nome || '=' || nivel::text, ',' order 
                           from public.cargos where deposito_id = '00000000-0000-0000-0000-0000000000a9')
   = 'Atendente=equipe,Auxiliar de Serviços Gerais=equipe,Caixa=equipe,Diretor=admin,Entregador=entregador,Gerente=gerente',
                        'cargos da loja nova com o nível do mapeamento');
+
+-- R3: vínculo em usuario_depositos sem cadastro de cliente com portal_usuario_id
+-- (nível NULL) conta como cliente e não passa nos bloqueios de equipe.
+insert into public.usuario_depositos (user_id, deposito_id)
+  values (pg_temp.pessoa('clienteB'), '00000000-0000-0000-0000-0000000000a2');
+select pg_temp.como('clienteB', 'L2');
+select pg_temp.esperar(public.nivel_usuario(pg_temp.pessoa('clienteB'), '00000000-0000-0000-0000-0000000000a2') is null
+                       and public.has_role(pg_temp.pessoa('clienteB'), 'cliente'),
+                       'vínculo sem cadastro de cliente (nível NULL): has_role cliente é true');
+select pg_temp.esperar(not public.has_role(pg_temp.pessoa('clienteB'), 'staff')
+                       and not public.is_admin_or_manager(pg_temp.pessoa('clienteB')),
+                       'vínculo sem cadastro de cliente: não é staff nem admin/gerente');
+select pg_temp.esperar(pg_temp.afeta('update public.clientes set nome = nome') = 0,
+                       'vínculo sem cadastro de cliente não altera clientes pela política da equipe');
+select pg_temp.como('master', 'L1');
+select pg_temp.esperar(not public.has_role(pg_temp.pessoa('master'), 'cliente')
+                       and public.has_role(pg_temp.pessoa('master'), 'admin'),
+                       'master: has_role admin sim, cliente não');
+select pg_temp.como('admin1', 'L1');
+select pg_temp.esperar(not public.has_role(pg_temp.pessoa('admin1'), 'cliente')
+                       and not public.has_role(pg_temp.pessoa('caixa1'), 'cliente'),
+                       'admin e equipe não são cliente');
+select pg_temp.como('postgres');
+
+-- Backfill do Master (mesmo INSERT da migração, repetido literalmente).
+delete from public.super_admins;
+select pg_temp.esperar(not exists (select 1 from public.super_admins), 'super_admins esvaziada para o teste do backfill');
+update public.profiles set cpf = '66666666666' where id = pg_temp.pessoa('clienteA');
+update public.profiles set cpf = '12553244738' where id = pg_temp.pessoa('master');
+INSERT INTO public.super_admins (user_id)
+SELECT p.id FROM public.profiles p
+WHERE regexp_replace(COALESCE(p.cpf, ''), '\D', '', 'g') = '12553244738'
+  AND EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p.id)
+ON CONFLICT DO NOTHING;
+select pg_temp.esperar(exists (select 1 from public.super_admins where user_id = pg_temp.pessoa('master'))
+                       and (select count(*) from public.super_admins) = 1,
+                       'backfill acha o master pelo CPF');
+
+-- Restaura o estado compartilhado mexido nesta seção.
+delete from public.usuario_depositos
+  where user_id = pg_temp.pessoa('clienteB') and deposito_id = '00000000-0000-0000-0000-0000000000a2';
+-- Gatilhos (auditoria) e FKs desligados só neste apagamento; limpa o que o gatilho criou.
+set local session_replication_role = replica;
+do $$
+declare t text;
+begin
+  for t in select c.table_name from information_schema.columns c
+           join information_schema.tables x on x.table_schema = c.table_schema and x.table_name = c.table_name
+          where c.table_schema = 'public' and c.column_name = 'deposito_id' and x.table_type = 'BASE TABLE' loop
+    execute format('delete from public.%I where deposito_id = %L', t, '00000000-0000-0000-0000-0000000000a9');
+  end loop;
+end $$;
+delete from public.depositos where id = '00000000-0000-0000-0000-0000000000a9';
+set local session_replication_role = origin;
+select pg_temp.esperar(not exists (select 1 from public.depositos where id = '00000000-0000-0000-0000-0000000000a9')
+  and (select cpf from public.profiles where id = pg_temp.pessoa('master')) = '12553244738'
+  and (select cpf from public.profiles where id = pg_temp.pessoa('clienteA')) = '66666666666'
+  and not exists (select 1 from public.usuario_depositos where user_id = pg_temp.pessoa('clienteB') and deposito_id = '00000000-0000-0000-0000-0000000000a2'),
+  'estado compartilhado restaurado ao fim da seção níveis');
 select pg_temp.como('postgres');
 
 -- ===================== FIM =====================
