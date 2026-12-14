@@ -13,7 +13,8 @@ BEGIN
  (cb,'Fixture original','21900000001',b,NULL,0,false),
  (cx,'Unrelated','21900000002',outro,NULL,0,false);
  -- Ensure phone-only resolution independently of the chosen existing profile.
- UPDATE public.profiles SET cpf=NULL WHERE id=usuario;
+ -- 0d: a identidade sai só da conta (celular de login tel…@), nunca do telefone do cadastro.
+ UPDATE public.profiles SET cpf=NULL, email='tel21900000001@gestao.local' WHERE id=usuario;
  PERFORM set_config('request.jwt.claim.sub',usuario::text,true);
  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',usuario,'role','authenticated')::text,true);
  SELECT public.atualizar_meu_cadastro('{"nome":"Fixture updated","telefone":"21900000002","logradouro":"Rua atualizada"}'::jsonb) INTO alterado;

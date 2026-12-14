@@ -1,5 +1,6 @@
 import { redefinirAcessosProvisorios } from './senha-provisoria.server';
 import { emailDeIdentificador } from './auth-login.shared';
+import { excluiContaDeAcesso } from './acesso.shared';
 
 const digitos = (v: unknown) => String(v ?? '').replace(/\D/g, '');
 
@@ -195,5 +196,62 @@ export async function ligarContaAosCadastros(admin: any, p: {
     return { senhaProvisoria: await redefinirAcessosProvisorios(admin, [{ id: p.contaId }]) };
   } catch (e) {
     return desfazer(e instanceof Error ? e.message : 'Não foi possível redefinir a senha. Tente novamente.');
+  }
+}
+
+/**
+ * Exclui o cadastro (funcionário ou cliente) da loja e, se a conta não tiver mais vínculo
+ * nenhum, a conta de auth. Quem chama já conferiu o nível e o cargo; conferirConta recebe a
+ * conta antes de qualquer gravação e lança se não pode (ou devolve se é só desvincular).
+ * R22: só a conta que é identidade do cadastro (vínculo ou e-mail do próprio CPF) entra na
+ * exclusão. Conta achada só pelo celular (pode ser de outra pessoa da casa) nunca é conferida,
+ * apagada nem desvinculada daqui: só o cadastro sai.
+ * R16: conta ligada também a outra loja → só desvincula (cadastro e vínculo desta loja); a
+ * conta de acesso e o que é de outra loja ficam intactos.
+ */
+export async function excluirCadastroDaLoja(admin: any, p: {
+  tabela: 'clientes' | 'funcionarios'; registro: any; depositoId: string; chamadorId: string;
+  conferirConta: (userId: string) => Promise<{ soDesvincular: boolean }>;
+}): Promise<void> {
+  const { tabela, registro, depositoId: depId } = p;
+  const id = registro.id;
+  const userId = await contaForteDoCadastro(admin, registro, tabela === 'funcionarios');
+  if (userId && userId === p.chamadorId) throw new Error('Não é possível excluir seu próprio acesso.');
+  const { soDesvincular } = userId ? await p.conferirConta(userId) : { soDesvincular: false };
+  async function conferir(resultado: any) { if (resultado.error) throw new Error(resultado.error.message); }
+  if (userId) {
+    // Aberturas de caixa DESTA loja: as de outra loja não são apagadas por esta exclusão.
+    const { count, error } = await admin.from('caixa_sessoes').select('id', { count: 'exact', head: true }).eq('aberto_por', userId).eq('deposito_id', depId);
+    if (error) throw new Error(error.message);
+    if (count) throw new Error('Este membro tem aberturas de caixa registradas. A exclusão foi bloqueada para não apagar o histórico financeiro.');
+  }
+  if (tabela === 'clientes') {
+    await conferir(await admin.from('vendas').update({ cliente_id: null }).eq('cliente_id', id).eq('deposito_id', depId));
+    await conferir(await admin.from('cliente_lancamentos').delete().eq('cliente_id', id).eq('deposito_id', depId));
+  }
+  await conferir(await admin.from(tabela).delete().eq('id', id).eq('deposito_id', depId));
+  if (!userId) return;
+  const { data: clientesRestantes, error: ce } = await admin.from('clientes').select('deposito_id').eq('portal_usuario_id', userId);
+  const { data: equipeRestante, error: fe } = await admin.from('funcionarios').select('deposito_id').eq('user_id', userId);
+  if (ce || fe) throw new Error('Não foi possível conferir os demais vínculos da conta.');
+  const restanteNoDep = [...(clientesRestantes ?? []), ...(equipeRestante ?? [])].some((r: any) => r.deposito_id === depId);
+  if (!restanteNoDep) await conferir(await admin.from('usuario_depositos').delete().eq('user_id', userId).eq('deposito_id', depId));
+  const { data: vinculos, error: ve } = await admin.from('usuario_depositos').select('deposito_id').eq('user_id', userId);
+  if (ve) throw new Error(ve.message);
+  const restamVinculos = !!(vinculos?.length || clientesRestantes?.length || equipeRestante?.length);
+  if (excluiContaDeAcesso(soDesvincular, restamVinculos)) {
+    // Preserve financial records, but detach the removed operator's identity.
+    for (const [table, column] of [['caixa_movimentos', 'created_by'], ['estoque_movimentos', 'created_by'], ['vendas', 'vendedor_id'], ['caixa_sessoes', 'fechado_por']]) {
+      await conferir(await admin.from(table).update({ [column]: null }).eq(column, userId));
+    }
+    const { count, error: caixaError } = await admin.from('caixa_sessoes').select('id', { count: 'exact', head: true }).eq('aberto_por', userId);
+    if (caixaError) throw new Error(caixaError.message);
+    if (count) throw new Error('Cadastro removido, mas a conta possui aberturas de caixa vinculadas. O acesso precisa ser regularizado antes da exclusão definitiva.');
+    await conferir(await admin.from('push_subscriptions').delete().eq('user_id', userId));
+    await conferir(await admin.auth.admin.deleteUser(userId));
+  } else {
+    const restante = vinculos?.[0] ?? clientesRestantes?.[0] ?? equipeRestante?.[0];
+    if (restante) await conferir(await admin.from('profiles').update({ deposito_id: restante.deposito_id, deposito_ativo_id: null }).eq('id', userId).eq('deposito_id', depId));
+    await conferir(await admin.from('profiles').update({ deposito_ativo_id: null }).eq('id', userId).eq('deposito_ativo_id', depId));
   }
 }

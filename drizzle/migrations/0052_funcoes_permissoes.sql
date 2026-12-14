@@ -511,13 +511,18 @@ END; $$;
 
 -- 7) O cliente altera o próprio cadastro só com nível cliente na loja ativa
 --    (has_role(..., 'cliente') também valia para quem não tem nível nenhum).
+--    Os cadastros sincronizados saem só da identidade da CONTA: o vínculo salvo, o CPF do
+--    perfil (ou o do e-mail de login <cpf>@) e o celular de login (tel<dígitos>@). Nunca do
+--    telefone/whatsapp do cadastro, que o próprio cliente edita por esta função: senão bastava
+--    trocar o whatsapp para o celular de outra pessoa e chamar de novo para puxar os cadastros
+--    dela sem CPF e sem vínculo em outras lojas. Compara só os dígitos (R23).
 CREATE OR REPLACE FUNCTION public.atualizar_meu_cadastro(_dados jsonb)
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
-DECLARE c public.clientes%ROWTYPE; p public.profiles%ROWTYPE; celular text; novo public.clientes%ROWTYPE; dep uuid; ids uuid[]; telefones text[]; campos text[] := ARRAY['nome','telefone','whatsapp','email','cep','logradouro','numero','complemento','bairro','cidade','uf','ponto_referencia']; houve_alteracao boolean; destino record;
+DECLARE c public.clientes%ROWTYPE; p public.profiles%ROWTYPE; celular text; cpf_conta text; novo public.clientes%ROWTYPE; dep uuid; ids uuid[]; campos text[] := ARRAY['nome','telefone','whatsapp','email','cep','logradouro','numero','complemento','bairro','cidade','uf','ponto_referencia']; houve_alteracao boolean; destino record;
 BEGIN
  IF auth.uid() IS NULL OR public.meu_nivel() IS DISTINCT FROM 'cliente' THEN
    RAISE EXCEPTION 'Você não tem permissão para isso.' USING ERRCODE = '42501';
@@ -525,20 +530,22 @@ BEGIN
  SELECT * INTO p FROM public.profiles WHERE id=auth.uid();
  dep := public.deposito_ativo(auth.uid());
  celular := substring(p.email from '^tel([0-9]{10,11})@gestao\.local$');
- SELECT * INTO c FROM public.clientes WHERE deposito_id=dep AND (portal_usuario_id=auth.uid() OR (portal_usuario_id IS NULL AND ((p.cpf IS NOT NULL AND cpf=p.cpf) OR (p.cpf IS NULL AND celular IS NOT NULL AND (telefone=celular OR whatsapp=celular))))) ORDER BY (portal_usuario_id=auth.uid()) DESC NULLS LAST LIMIT 1 FOR UPDATE;
+ cpf_conta := coalesce(NULLIF(regexp_replace(coalesce(p.cpf,''),'\D','','g'),''), substring(p.email from '^([0-9]{11})@gestao\.local$'));
+ SELECT * INTO c FROM public.clientes WHERE deposito_id=dep AND (portal_usuario_id=auth.uid() OR (portal_usuario_id IS NULL AND ((cpf_conta IS NOT NULL AND regexp_replace(coalesce(cpf,''),'\D','','g')=cpf_conta) OR (cpf_conta IS NULL AND celular IS NOT NULL AND (regexp_replace(coalesce(telefone,''),'\D','','g')=celular OR regexp_replace(coalesce(whatsapp,''),'\D','','g')=celular))))) ORDER BY (portal_usuario_id=auth.uid()) DESC NULLS LAST LIMIT 1 FOR UPDATE;
  IF c.id IS NULL THEN RAISE EXCEPTION 'Cadastro não encontrado neste depósito.'; END IF;
  IF _dados IS NULL OR jsonb_typeof(_dados)<>'object' THEN RAISE EXCEPTION 'Confira os dados informados.'; END IF;
  IF EXISTS(SELECT 1 FROM jsonb_object_keys(_dados) k WHERE NOT k=ANY(campos)) THEN RAISE EXCEPTION 'Campo não permitido.'; END IF;
  IF length(trim(coalesce(_dados->>'nome',''))) < 2 THEN RAISE EXCEPTION 'Informe o nome.'; END IF;
  IF coalesce(_dados->>'telefone','') !~ '^[0-9]{10,11}$' THEN RAISE EXCEPTION 'Informe um telefone com DDD.'; END IF;
  novo := jsonb_populate_record(c,_dados);
- -- Resolve a identidade pelos dados ANTERIORES, nunca pelo telefone recém-informado.
- telefones := array_remove(ARRAY[celular,c.telefone,c.whatsapp],NULL);
+ -- Identidade só da CONTA (CPF do perfil/login e celular de login), nunca dos telefones do
+ -- cadastro, que este mesmo cliente edita aqui.
  SELECT array_agg(id ORDER BY id) INTO ids FROM public.clientes alvo WHERE
  alvo.id=c.id OR alvo.portal_usuario_id=auth.uid() OR
  (alvo.portal_usuario_id IS NULL AND
-  ((coalesce(p.cpf,c.cpf) IS NOT NULL AND alvo.cpf=coalesce(p.cpf,c.cpf)) OR
-   (coalesce(p.cpf,c.cpf) IS NULL AND alvo.cpf IS NULL AND (alvo.telefone=ANY(telefones) OR alvo.whatsapp=ANY(telefones)))));
+  ((cpf_conta IS NOT NULL AND regexp_replace(coalesce(alvo.cpf,''),'\D','','g')=cpf_conta) OR
+   (cpf_conta IS NULL AND celular IS NOT NULL AND NULLIF(regexp_replace(coalesce(alvo.cpf,''),'\D','','g'),'') IS NULL
+    AND (regexp_replace(coalesce(alvo.telefone,''),'\D','','g')=celular OR regexp_replace(coalesce(alvo.whatsapp,''),'\D','','g')=celular))));
  PERFORM id FROM public.clientes WHERE id=ANY(ids) ORDER BY id FOR UPDATE;
  SELECT EXISTS(SELECT 1 FROM public.clientes alvo WHERE alvo.id=ANY(ids) AND EXISTS(SELECT 1 FROM unnest(campos) campo WHERE to_jsonb(alvo)->campo IS DISTINCT FROM to_jsonb(novo)->campo)) INTO houve_alteracao;
  IF NOT houve_alteracao THEN RETURN false; END IF;
@@ -667,7 +674,8 @@ GRANT EXECUTE ON FUNCTION public.vincular_pedido_app(uuid, uuid, jsonb) TO authe
 --     comparado só pelos dígitos, é um dos informados. Valores antigos formatados
 --     ("123.456.789-00", "(21) 9…") também são achados. Usada pelo servidor (supabaseAdmin) no
 --     reset de senha e na regra do cargo admin; só service_role executa. SECURITY INVOKER: o
---     service_role já lê as duas tabelas.
+--     service_role já lê as duas tabelas. _depositos nulo = todas as lojas (R21: a regra do
+--     cargo admin conta cadastro admin em qualquer loja; o resultado só vira um sim/não).
 CREATE OR REPLACE FUNCTION public.cadastros_por_identificador(_tabela text, _depositos uuid[], _cpfs text[], _celulares text[])
 RETURNS SETOF uuid
 LANGUAGE sql
@@ -676,13 +684,13 @@ SECURITY INVOKER
 SET search_path = public
 AS $$
   SELECT f.id FROM public.funcionarios f
-   WHERE _tabela = 'funcionarios' AND f.deposito_id = ANY(_depositos)
+   WHERE _tabela = 'funcionarios' AND (_depositos IS NULL OR f.deposito_id = ANY(_depositos))
      AND (NULLIF(regexp_replace(coalesce(f.cpf, ''), '\D', '', 'g'), '') = ANY(coalesce(_cpfs, '{}'))
        OR NULLIF(regexp_replace(coalesce(f.telefone, ''), '\D', '', 'g'), '') = ANY(coalesce(_celulares, '{}'))
        OR NULLIF(regexp_replace(coalesce(f.whatsapp, ''), '\D', '', 'g'), '') = ANY(coalesce(_celulares, '{}')))
   UNION ALL
   SELECT c.id FROM public.clientes c
-   WHERE _tabela = 'clientes' AND c.deposito_id = ANY(_depositos)
+   WHERE _tabela = 'clientes' AND (_depositos IS NULL OR c.deposito_id = ANY(_depositos))
      AND (NULLIF(regexp_replace(coalesce(c.cpf, ''), '\D', '', 'g'), '') = ANY(coalesce(_cpfs, '{}'))
        OR NULLIF(regexp_replace(coalesce(c.telefone, ''), '\D', '', 'g'), '') = ANY(coalesce(_celulares, '{}'))
        OR NULLIF(regexp_replace(coalesce(c.whatsapp, ''), '\D', '', 'g'), '') = ANY(coalesce(_celulares, '{}')))

@@ -1521,6 +1521,14 @@ begin
     select count(*) into n from public.cadastros_por_identificador('funcionarios',
       array['00000000-0000-0000-0000-0000000000a2']::uuid[], array['15151515151'], array['11981009999']);
     perform pg_temp.esperar(n = 0, 'R23: a busca fica nas lojas pedidas');
+    -- R21 (0a): lojas nulas = todas as lojas (a regra do cargo admin busca em qualquer loja).
+    insert into public.funcionarios (id, nome, cpf, deposito_id)
+    values ('00000000-0000-0000-0000-0000000000d8', 'Formatado L2', '15151515151', '00000000-0000-0000-0000-0000000000a2');
+    select count(*) into n from public.cadastros_por_identificador('funcionarios',
+      null, array['15151515151'], array[]::text[]) id
+      where id in ('00000000-0000-0000-0000-0000000000d9', '00000000-0000-0000-0000-0000000000d8');
+    perform pg_temp.esperar(n = 2, 'R21: cadastros_por_identificador com lojas nulas busca em todas as lojas');
+    delete from public.funcionarios where id = '00000000-0000-0000-0000-0000000000d8';
   exception when undefined_function then
     perform pg_temp.esperar(false, 'R23: cadastros_por_identificador existe');
   end;
@@ -1532,6 +1540,45 @@ select pg_temp.esperar(to_regprocedure('public.cadastros_por_identificador(text,
                        'R23: cadastros_por_identificador só para service_role');
 delete from public.funcionarios where id = '00000000-0000-0000-0000-0000000000d9';
 delete from public.clientes where id = '00000000-0000-0000-0000-0000000000e8';
+
+-- ===== SEÇÃO: cadastro próprio só pela identidade da conta (0d) =====
+-- atualizar_meu_cadastro acha os cadastros a sincronizar só pelo CPF do perfil e pelo celular
+-- de login da conta (tel…@), nunca pelo telefone/whatsapp do cadastro, que o próprio cliente
+-- edita: trocar o whatsapp para o celular de outra pessoa não puxa os cadastros dela.
+select pg_temp.como('postgres');
+-- clienteA vira conta só de celular (sem CPF) e tem um cadastro antigo sem vínculo na L2.
+update public.profiles set cpf = null, email = 'tel11981000001@gestao.local' where id = pg_temp.pessoa('clienteA');
+update public.clientes set cpf = null where id = '00000000-0000-0000-0000-0000000000e1';
+-- Cadastro antigo de clienteB na L2, sem CPF e sem vínculo, com o celular dela.
+insert into public.clientes (id, nome, cpf, telefone, logradouro, deposito_id) values
+  ('00000000-0000-0000-0000-0000000000ea', 'Cliente B L2', null, '11981000002', 'Rua B2', '00000000-0000-0000-0000-0000000000a2');
+select pg_temp.como('clienteA', 'L1');
+select public.atualizar_meu_cadastro('{"nome":"Cliente A","telefone":"11981000001","whatsapp":"11981000002"}'::jsonb);
+select public.atualizar_meu_cadastro('{"nome":"Invasor","telefone":"11981000001","whatsapp":"11981000002","logradouro":"Rua Invasor"}'::jsonb);
+select pg_temp.como('postgres');
+select pg_temp.esperar((select portal_usuario_id is null and nome = 'Cliente B L2' and logradouro = 'Rua B2'
+                          from public.clientes where id = '00000000-0000-0000-0000-0000000000ea'),
+                       '0d: whatsapp trocado para o celular de clienteB não liga nem altera o cadastro dela na L2');
+-- Cadastro antigo da própria clienteA na L2 (sem vínculo, com o celular de login): sincroniza.
+insert into public.clientes (id, nome, cpf, telefone, whatsapp, logradouro, deposito_id) values
+  ('00000000-0000-0000-0000-0000000000eb', 'Cliente A L2', null, '11981000011', '11981000001', 'Rua A2', '00000000-0000-0000-0000-0000000000a2');
+select pg_temp.como('clienteA', 'L1');
+select public.atualizar_meu_cadastro('{"nome":"Atacante","telefone":"11981000001","whatsapp":"11981000002","logradouro":"Rua Atacante"}'::jsonb);
+select pg_temp.como('postgres');
+select pg_temp.esperar((select portal_usuario_id is null and nome = 'Cliente B L2' and logradouro = 'Rua B2'
+                          from public.clientes where id = '00000000-0000-0000-0000-0000000000ea'),
+                       '0d: depois da sincronização, o cadastro de clienteB na L2 continua fora');
+select pg_temp.esperar((select portal_usuario_id = pg_temp.pessoa('clienteB') and nome = 'Cliente B'
+                          from public.clientes where id = '00000000-0000-0000-0000-0000000000e2'),
+                       '0d: cadastro ligado de clienteB na L1 fica como está');
+select pg_temp.esperar((select nome = 'Atacante' and logradouro = 'Rua Atacante' from public.clientes where id = '00000000-0000-0000-0000-0000000000e1'),
+                       '0d: o cadastro de clienteA na loja ativa é alterado');
+select pg_temp.esperar((select portal_usuario_id = pg_temp.pessoa('clienteA') and nome = 'Atacante' and logradouro = 'Rua Atacante'
+                          from public.clientes where id = '00000000-0000-0000-0000-0000000000eb'),
+                       '0d: o cadastro de clienteA na L2 (celular de login) continua sincronizado');
+delete from public.clientes where id in ('00000000-0000-0000-0000-0000000000ea', '00000000-0000-0000-0000-0000000000eb');
+update public.clientes set nome = 'Cliente A', cpf = '66666666666', whatsapp = null, logradouro = null where id = '00000000-0000-0000-0000-0000000000e1';
+update public.profiles set cpf = '66666666666', email = 'clienteA@teste.local' where id = pg_temp.pessoa('clienteA');
 
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.

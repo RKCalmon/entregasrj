@@ -3,7 +3,8 @@ import { destinatarioCliente } from '../src/lib/push-recipient.server';
 
 const cliente = { id: 'cliente', deposito_id: 'teste', cpf: null, telefone: '21988875052', whatsapp: '21988875052', portal_usuario_id: null };
 // nivel: o que nivel_usuario(conta, loja do cadastro) devolve.
-function fakeAdmin(nivel: string | null = 'cliente', depot = true) {
+// perfil: e-mail de login e CPF do perfil da conta achada (o que decide se o vínculo é gravado).
+function fakeAdmin(nivel: string | null = 'cliente', depot = true, perfil: { email: string; cpf: string | null } = { email: 'tel21988875052@gestao.local', cpf: null }) {
   const writes: any[] = [];
   const filters: any[] = [];
   const rpcs: any[] = [];
@@ -16,7 +17,7 @@ function fakeAdmin(nivel: string | null = 'cliente', depot = true) {
       eq: (key: string, value: string) => { filters.push({ table, key, value }); return chain; },
       is: () => chain,
       update: (value: any) => { writes.push(value); return chain; },
-      maybeSingle: async () => ({ data: table === 'profiles' ? { id: 'conta' } : table === 'user_roles' ? { user_id: 'conta' } : depot ? { user_id: 'conta' } : null }),
+      maybeSingle: async () => ({ data: table === 'profiles' ? { id: 'conta', ...perfil } : table === 'user_roles' ? { user_id: 'conta' } : depot ? { user_id: 'conta' } : null }),
       then: (done: any) => Promise.resolve({}).then(done),
     }; return chain;
   } };
@@ -50,4 +51,23 @@ test('vínculo persistido prevalece sobre telefone editado', async () => {
 });
 test('conta vinculada sem nível cliente na loja do cadastro não recebe aviso', async () => {
   expect(await destinatarioCliente(fakeAdmin(null), { ...cliente, portal_usuario_id: 'conta' })).toBeNull();
+});
+test('0c: celular da casa compartilhado: a conta (com CPF próprio) recebe o aviso, mas o cadastro sem CPF não é ligado a ela', async () => {
+  const admin = fakeAdmin(null, true, { email: 'tel21988875052@gestao.local', cpf: '16383586807' });
+  expect(await destinatarioCliente(admin, cliente)).toBe('conta');
+  expect(admin.writes).toEqual([]);
+});
+test('0c: cadastro com CPF liga só a conta do mesmo CPF', async () => {
+  const comCpf = { ...cliente, cpf: '163.835.868-07' };
+  const mesma = fakeAdmin(null, true, { email: '16383586807@gestao.local', cpf: '16383586807' });
+  expect(await destinatarioCliente(mesma, comCpf)).toBe('conta');
+  expect(mesma.writes).toEqual([{ portal_usuario_id: 'conta' }]);
+  const outroCpfNoPerfil = fakeAdmin(null, true, { email: '16383586807@gestao.local', cpf: '22222222222' });
+  expect(await destinatarioCliente(outroCpfNoPerfil, comCpf)).toBe('conta');
+  expect(outroCpfNoPerfil.writes).toEqual([]);
+});
+test('0c: conta de celular só é ligada quando o celular de login é o telefone ou whatsapp do cadastro', async () => {
+  const outroCelular = fakeAdmin(null, true, { email: 'tel21900000000@gestao.local', cpf: null });
+  expect(await destinatarioCliente(outroCelular, cliente)).toBe('conta');
+  expect(outroCelular.writes).toEqual([]);
 });

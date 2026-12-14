@@ -217,3 +217,16 @@ test('R22: edição com conta ligada ainda leva a mudança à conta', async () =
   expect(admin.toques).toContain('updateUserById:conta-ligada');
   expect(admin.toques.some((t) => t.includes('conta-tel'))).toBe(false);
 });
+
+test('R22 (0b): com a conta do CPF e a do celular existindo, a edição só altera a conta do CPF', async () => {
+  const admin = adminDeEdicao({ '16383586807@gestao.local': 'conta-cpf', 'tel21988875052@gestao.local': 'conta-tel' }, ['conta-cpf', 'conta-tel']);
+  const conferidas: string[] = [];
+  await editarCadastroEConta(admin, 'clientes',
+    { id: 'c', deposito_id: 'loja', portal_usuario_id: null, nome: 'Fulano', cpf: '16383586807', telefone: '21988875052', whatsapp: null },
+    { nome: 'Fulano de Tal', cpf: '16383586807', telefone: '21988875052', whatsapp: null }, async (c) => { conferidas.push(c); });
+  expect(conferidas).toEqual(['conta-cpf']);
+  expect(admin.toques).toEqual(['getUserById:conta-cpf', 'updateUserById:conta-cpf']);
+  expect(admin.toques.some((t) => t.includes('conta-tel'))).toBe(false);
+  expect(admin.writes.map((w: any) => w.table)).toEqual(['profiles', 'clientes']);
+  expect(admin.writes[1].data.portal_usuario_id).toBe('conta-cpf');
+});

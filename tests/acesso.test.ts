@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, excluiContaDeAcesso, nivelAtende, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha } from '../src/lib/acesso.shared';
+import { MSG_SEM_PERMISSAO, contaConfereComCadastro, ehNivelDeEquipe, excluiContaDeAcesso, nivelAtende, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha } from '../src/lib/acesso.shared';
 
 describe('nivelAtende', () => {
   test('equipe não atende o exigido gerente', () => {
@@ -121,4 +121,18 @@ test('níveis de equipe', () => {
 
 test('mensagem de permissão negada', () => {
   expect(MSG_SEM_PERMISSAO).toBe('Você não tem permissão para isso.');
+});
+
+describe('contaConfereComCadastro (0c)', () => {
+  test('CPF do cadastro confere com o CPF do perfil ou do login, só pelos dígitos', () => {
+    expect(contaConfereComCadastro({ email: 'tel21988875052@gestao.local', cpf: '16383586807' }, { cpf: '163.835.868-07' })).toBe(true);
+    expect(contaConfereComCadastro({ email: '16383586807@gestao.local', cpf: null }, { cpf: '16383586807' })).toBe(true);
+    expect(contaConfereComCadastro({ email: '16383586807@gestao.local', cpf: '22222222222' }, { cpf: '16383586807' })).toBe(false);
+  });
+  test('cadastro sem CPF: só conta sem CPF cujo celular de login é o telefone ou whatsapp', () => {
+    expect(contaConfereComCadastro({ email: 'tel21988875052@gestao.local', cpf: null }, { telefone: '(21) 98887-5052' })).toBe(true);
+    expect(contaConfereComCadastro({ email: 'tel21988875052@gestao.local', cpf: null }, { whatsapp: '21988875052' })).toBe(true);
+    expect(contaConfereComCadastro({ email: 'tel21988875052@gestao.local', cpf: '16383586807' }, { telefone: '21988875052' })).toBe(false);
+    expect(contaConfereComCadastro({ email: 'x@teste.local', cpf: null }, { telefone: '21988875052' })).toBe(false);
+  });
 });

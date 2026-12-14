@@ -3,7 +3,7 @@ import {
   contasComIdentidadeNaLoja, exigirCargoPermitido, exigirContaParaCargoAdmin, exigirCpfSemCargoAdmin,
   cadastrosPorIdentificador, exigirPodeAlterarConta, exigirPodeExcluirCadastro, lojasDaConta,
 } from '../src/lib/acesso.server';
-import { ligarContaAosCadastros } from '../src/lib/cadastro-identidade.server';
+import { excluirCadastroDaLoja, ligarContaAosCadastros } from '../src/lib/cadastro-identidade.server';
 
 const L1 = 'loja-1';
 const L2 = 'loja-2';
@@ -25,7 +25,8 @@ function fakeAdmin(tabelas: Record<string, any[]>, rpcs: Record<string, (args: a
       // R23: a mesma busca do banco (só dígitos) sobre as tabelas em memória.
       if (fn === 'cadastros_por_identificador' && !rpcs[fn]) {
         const d = (v: unknown) => String(v ?? '').replace(/\D/g, '');
-        const ids = (tabelas[args._tabela] ?? []).filter((r) => args._depositos.includes(r.deposito_id)
+        // _depositos nulo = todas as lojas (0052 §10).
+        const ids = (tabelas[args._tabela] ?? []).filter((r) => (args._depositos === null || args._depositos.includes(r.deposito_id))
           && (args._cpfs.includes(d(r.cpf)) || args._celulares.includes(d(r.telefone)) || args._celulares.includes(d(r.whatsapp))))
           .map((r) => r.id);
         return { data: ids, error: null };
@@ -43,11 +44,12 @@ function fakeAdmin(tabelas: Record<string, any[]>, rpcs: Record<string, (args: a
       let op = 'select';
       let dados: any = null;
       let devolve = false;
+      let contar = false;
       const linhas = () => tabelas[table].filter((r) => filtros.every((f) => f(r)));
       const executar = () => {
         const error = falha(table, op, dados);
         if (error) return { data: null, error };
-        if (op === 'select') return { data: linhas(), error: null };
+        if (op === 'select') return contar ? { data: null, count: linhas().length, error: null } : { data: linhas(), error: null };
         if (op === 'update') {
           const alvo = linhas();
           for (const r of alvo) Object.assign(r, dados);
@@ -63,7 +65,7 @@ function fakeAdmin(tabelas: Record<string, any[]>, rpcs: Record<string, (args: a
         return { data: null, error: null };
       };
       const chain: any = {
-        select: () => { if (op !== 'select') devolve = true; return chain; },
+        select: (_c?: string, opcoes?: { head?: boolean }) => { if (op !== 'select') devolve = true; if (opcoes?.head) contar = true; return chain; },
         update: (v: any) => { op = 'update'; dados = v; return chain; },
         upsert: (v: any) => { op = 'upsert'; dados = v; return chain; },
         delete: () => { op = 'delete'; return chain; },
@@ -71,6 +73,7 @@ function fakeAdmin(tabelas: Record<string, any[]>, rpcs: Record<string, (args: a
         is: (k: string, v: unknown) => { filtros.push((r) => (r[k] ?? null) === v); return chain; },
         in: (k: string, vs: unknown[]) => { filtros.push((r) => vs.includes(r[k])); return chain; },
         maybeSingle: async () => { const r = executar(); return { data: r.data?.[0] ?? null, error: r.error }; },
+        single: async () => { const r = executar(); return { data: r.data?.[0] ?? null, error: r.error ?? (r.data?.length ? null : { message: 'nenhuma linha' }) }; },
         then: (done: any, erro: any) => Promise.resolve(executar()).then(done, erro),
       };
       return chain;
@@ -299,9 +302,24 @@ describe('R21: cargo admin em qualquer loja, ativo ou não, conta como equipe em
       clientes: [{ deposito_id: L1, portal_usuario_id: 'conta' }],
       funcionarios: [{ id: 'f2', user_id: null, deposito_id: L2, cargo_id: 'dir2', ativo: false, cpf: '44444444444' }],
       profiles: [{ id: 'conta', email: '44444444444@gestao.local', cpf: '44444444444' }],
-      usuario_depositos: [{ user_id: 'conta', deposito_id: L2 }],
     }, { nivel_usuario: ({ _deposito_id }) => (_deposito_id === L1 ? 'cliente' : null), is_super_admin: () => false });
     await expect(exigirPodeAlterarConta(fake as any, gerente, 'conta', { doCadastroDaLoja: true })).rejects.toThrow(MSG);
+  });
+});
+
+describe('R21 (0a): cadastro admin sem user_id em loja onde a conta não tem vínculo nenhum', () => {
+  test('cliente na L1 com Diretor sem user_id e com o CPF da conta na L3: gerente da L1 não reseta, edita nem exclui', async () => {
+    const L3 = 'loja-3';
+    const fake = () => fakeAdmin({
+      cargos: [...cargos, { id: 'dir3', deposito_id: L3, nivel: 'admin' }],
+      clientes: [{ deposito_id: L1, portal_usuario_id: 'conta' }],
+      funcionarios: [{ id: 'f3', user_id: null, deposito_id: L3, cargo_id: 'dir3', ativo: true, cpf: '555.555.555-55' }],
+      profiles: [{ id: 'conta', email: 'tel21955554444@gestao.local', cpf: '55555555555' }],
+      usuario_depositos: [{ user_id: 'conta', deposito_id: L1 }],
+    }, { nivel_usuario: ({ _deposito_id }) => (_deposito_id === L1 ? 'cliente' : null), is_super_admin: () => false });
+    expect(await lojasDaConta(fake() as any, 'conta')).toEqual([L1, L3]);
+    await expect(exigirPodeAlterarConta(fake() as any, gerente, 'conta', { doCadastroDaLoja: true })).rejects.toThrow(MSG);
+    expect(await exigirPodeExcluirCadastro(fake() as any, gerente, 'conta', { doCadastroDaLoja: true })).toEqual({ soDesvincular: true });
   });
 });
 
@@ -345,5 +363,60 @@ describe('R23: CPF e celular comparados só pelos dígitos', () => {
       { id: 'c3', deposito_id: L2, cpf: '12345678900' },
     ] });
     expect(await cadastrosPorIdentificador(fake as any, 'clientes', [L1], ['12345678900'], ['21988887777'])).toEqual(['c1', 'c2']);
+  });
+  test('busca de cadastros por identificador com lojas nulas: todas as lojas', async () => {
+    const fake = fakeAdmin({ clientes: [
+      { id: 'c1', deposito_id: L1, cpf: '123.456.789-00' },
+      { id: 'c3', deposito_id: L2, cpf: '12345678900' },
+    ] });
+    expect(await cadastrosPorIdentificador(fake as any, 'clientes', null, ['12345678900'], [])).toEqual(['c1', 'c3']);
+  });
+});
+
+describe('R22 (0b): exclusão só alcança a conta forte do cadastro', () => {
+  const base = () => ({
+    clientes: [{ id: 'c', deposito_id: L1, cpf: null, telefone: '21988875052', whatsapp: null, portal_usuario_id: null }],
+    funcionarios: [],
+    profiles: [{ id: 'conta-tel', email: 'tel21988875052@gestao.local', cpf: null }],
+    usuario_depositos: [{ user_id: 'conta-tel', deposito_id: L1 }],
+    caixa_sessoes: [], vendas: [], cliente_lancamentos: [], push_subscriptions: [],
+  });
+  test('cadastro sem CPF com conta só pelo celular: sai só o cadastro; a conta não é conferida, apagada nem desvinculada', async () => {
+    const fake = fakeAdmin(base());
+    const conferidas: string[] = [];
+    await excluirCadastroDaLoja(fake as any, {
+      tabela: 'clientes', registro: fake.tabelas.clientes[0], depositoId: L1, chamadorId: 'g',
+      conferirConta: async (conta) => { conferidas.push(conta); return { soDesvincular: false }; },
+    });
+    expect(fake.tabelas.clientes).toEqual([]);
+    expect(conferidas).toEqual([]);
+    expect(fake.removidas).toEqual([]);
+    expect(fake.tabelas.usuario_depositos).toEqual([{ user_id: 'conta-tel', deposito_id: L1 }]);
+  });
+  test('cadastro com CPF cuja conta não existe e conta pelo celular existe: idem', async () => {
+    const dados = base();
+    dados.clientes[0].cpf = '16383586807' as any;
+    const fake = fakeAdmin(dados);
+    await excluirCadastroDaLoja(fake as any, {
+      tabela: 'clientes', registro: fake.tabelas.clientes[0], depositoId: L1, chamadorId: 'g',
+      conferirConta: async () => ({ soDesvincular: false }),
+    });
+    expect(fake.removidas).toEqual([]);
+    expect(fake.tabelas.usuario_depositos).toEqual([{ user_id: 'conta-tel', deposito_id: L1 }]);
+  });
+  test('conta forte (pelo CPF do cadastro) só desta loja: conferida e apagada', async () => {
+    const dados = base();
+    dados.clientes[0].cpf = '16383586807' as any;
+    dados.profiles.push({ id: 'conta-cpf', email: '16383586807@gestao.local', cpf: '16383586807' });
+    dados.usuario_depositos.push({ user_id: 'conta-cpf', deposito_id: L1 });
+    const fake = fakeAdmin(dados);
+    const conferidas: string[] = [];
+    await excluirCadastroDaLoja(fake as any, {
+      tabela: 'clientes', registro: fake.tabelas.clientes[0], depositoId: L1, chamadorId: 'g',
+      conferirConta: async (conta) => { conferidas.push(conta); return { soDesvincular: false }; },
+    });
+    expect(conferidas).toEqual(['conta-cpf']);
+    expect(fake.removidas).toEqual(['conta-cpf']);
+    expect(fake.tabelas.usuario_depositos).toEqual([{ user_id: 'conta-tel', deposito_id: L1 }]);
   });
 });

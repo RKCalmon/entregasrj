@@ -3,7 +3,6 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { emailDeIdentificador } from "./auth-login.shared";
 import { MSG_SEM_PERMISSAO } from "./acesso.shared";
-import { excluiContaDeAcesso } from "./acesso.shared";
 import { cadastrosPorIdentificador, contasComIdentidadeNaLoja, exigirCargoPermitido, exigirContaParaCargoAdmin, exigirCpfSemCargoAdmin, exigirNivel, exigirPodeAlterarConta, exigirPodeAtribuirCargo, exigirPodeExcluirCadastro, nivelDoCargo } from "./acesso.server";
 
 /** Edita cadastro de cliente ou funcionário da loja ativa (e a conta ligada). Só admin ou gerente. */
@@ -374,52 +373,13 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
       await exigirCargoPermitido(supabaseAdmin, acesso, (registro as { cargo_id: string | null }).cargo_id, null);
     }
     // R22: só a conta que é identidade do cadastro (vínculo ou e-mail do próprio CPF) entra na
-    // exclusão. Conta achada só pelo celular (pode ser de outra pessoa da casa) nunca é apagada
-    // nem desvinculada daqui: só o cadastro sai.
-    const { contaForteDoCadastro } = await import('./cadastro-identidade.server');
-    const userId = await contaForteDoCadastro(supabaseAdmin, registro, tabela === 'funcionarios');
-    if (userId === context.userId) throw new Error('Não é possível excluir seu próprio acesso.');
-    // R16: conta ligada também a outra loja → só desvincula (cadastro e vínculo desta loja);
-    // a conta de acesso e o que é de outra loja ficam intactos.
+    // exclusão; R16: conta ligada também a outra loja → só desvincula.
+    const { excluirCadastroDaLoja } = await import('./cadastro-identidade.server');
     const cargoId = tabela === 'funcionarios' ? (registro as { cargo_id: string | null }).cargo_id : null;
-    const { soDesvincular } = userId ? await exigirPodeExcluirCadastro(supabaseAdmin, acesso, userId, { doCadastroDaLoja: true, cargoId }) : { soDesvincular: false };
-    async function conferir(resultado: any) { if (resultado.error) throw new Error(resultado.error.message); }
-    if (userId) {
-      // Aberturas de caixa DESTA loja: as de outra loja não são apagadas por esta exclusão.
-      const { count, error } = await supabaseAdmin.from('caixa_sessoes').select('id', { count: 'exact', head: true }).eq('aberto_por', userId).eq('deposito_id', depId);
-      if (error) throw new Error(error.message);
-      if (count) throw new Error('Este membro tem aberturas de caixa registradas. A exclusão foi bloqueada para não apagar o histórico financeiro.');
-    }
-    if (data.clienteId) {
-      await conferir(await supabaseAdmin.from('vendas').update({ cliente_id: null }).eq('cliente_id', id).eq('deposito_id', depId));
-      await conferir(await supabaseAdmin.from('cliente_lancamentos').delete().eq('cliente_id', id).eq('deposito_id', depId));
-    }
-    await conferir(await supabaseAdmin.from(tabela).delete().eq('id', id).eq('deposito_id', depId));
-    if (userId) {
-      const { data: clientesRestantes, error: ce } = await supabaseAdmin.from('clientes').select('deposito_id').eq('portal_usuario_id', userId);
-      const { data: equipeRestante, error: fe } = await supabaseAdmin.from('funcionarios').select('deposito_id').eq('user_id', userId);
-      if (ce || fe) throw new Error('Não foi possível conferir os demais vínculos da conta.');
-      const restanteNoDep = [...(clientesRestantes ?? []), ...(equipeRestante ?? [])].some(r => r.deposito_id === depId);
-      if (!restanteNoDep) await conferir(await supabaseAdmin.from('usuario_depositos').delete().eq('user_id', userId).eq('deposito_id', depId));
-      const { data: vinculos, error: ve } = await supabaseAdmin.from('usuario_depositos').select('deposito_id').eq('user_id', userId);
-      if (ve) throw new Error(ve.message);
-      const restamVinculos = !!(vinculos?.length || clientesRestantes?.length || equipeRestante?.length);
-      if (excluiContaDeAcesso(soDesvincular, restamVinculos)) {
-        // Preserve financial records, but detach the removed operator's identity.
-        for (const [table, column] of [['caixa_movimentos','created_by'], ['estoque_movimentos','created_by'], ['vendas','vendedor_id'], ['caixa_sessoes','fechado_por']]) {
-          await conferir(await supabaseAdmin.from(table as any).update({ [column]: null }).eq(column, userId));
-        }
-        const { count, error: caixaError } = await supabaseAdmin.from('caixa_sessoes').select('id', { count: 'exact', head: true }).eq('aberto_por', userId);
-        if (caixaError) throw new Error(caixaError.message);
-        if (count) throw new Error('Cadastro removido, mas a conta possui aberturas de caixa vinculadas. O acesso precisa ser regularizado antes da exclusão definitiva.');
-        await conferir(await supabaseAdmin.from('push_subscriptions').delete().eq('user_id', userId));
-        await conferir(await supabaseAdmin.auth.admin.deleteUser(userId));
-      } else {
-        const restante = vinculos?.[0] ?? clientesRestantes?.[0] ?? equipeRestante?.[0];
-        if (restante) await conferir(await supabaseAdmin.from('profiles').update({ deposito_id: restante.deposito_id, deposito_ativo_id: null }).eq('id', userId).eq('deposito_id', depId));
-        await conferir(await supabaseAdmin.from('profiles').update({ deposito_ativo_id: null }).eq('id', userId).eq('deposito_ativo_id', depId));
-      }
-    }
+    await excluirCadastroDaLoja(supabaseAdmin, {
+      tabela, registro, depositoId: depId, chamadorId: context.userId,
+      conferirConta: (userId) => exigirPodeExcluirCadastro(supabaseAdmin, acesso, userId, { doCadastroDaLoja: true, cargoId }),
+    });
 
     const alvo = data.funcionarioId ? "funcionário" : data.clienteId ? "cliente" : "usuário";
     await auditar(supabaseAdmin, depId, context.userId, "exclusao_usuario", "profiles",

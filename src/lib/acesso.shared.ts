@@ -81,3 +81,27 @@ export function podeAtribuirCargo(
 export function ehNivelDeEquipe(nivel: Nivel | null): boolean {
   return nivel === "admin" || nivel === "gerente" || nivel === "equipe" || nivel === "entregador";
 }
+
+const digitosDe = (v: unknown) => String(v ?? "").replace(/\D/g, "");
+
+/**
+ * A conta é a pessoa do cadastro pelos identificadores DA CONTA (só dígitos, R23)? Decide se um
+ * vínculo achado por busca (por exemplo, pelo celular, no aviso) pode ser gravado no cadastro:
+ * - cadastro com CPF: o CPF da conta (o do perfil ou, sem ele, o do e-mail de login <cpf>@) é
+ *   o mesmo;
+ * - cadastro sem CPF: a conta também não tem CPF e o celular de login (tel<dígitos>@) é o
+ *   telefone ou o whatsapp do cadastro. Conta com CPF próprio que só divide o celular (outra
+ *   pessoa da casa) não é ligada.
+ */
+export function contaConfereComCadastro(
+  conta: { email?: string | null; cpf?: string | null },
+  cadastro: { cpf?: string | null; telefone?: string | null; whatsapp?: string | null },
+): boolean {
+  const email = String(conta.email ?? "").toLowerCase();
+  const cpfConta = digitosDe(conta.cpf) || (email.match(/^(\d{11})@gestao\.local$/)?.[1] ?? "");
+  const celularConta = email.match(/^tel(\d{10,11})@gestao\.local$/)?.[1] ?? "";
+  const cpfCadastro = digitosDe(cadastro.cpf);
+  if (cpfCadastro) return cpfConta === cpfCadastro;
+  if (cpfConta || !celularConta) return false;
+  return [digitosDe(cadastro.telefone), digitosDe(cadastro.whatsapp)].includes(celularConta);
+}

@@ -49,13 +49,15 @@ const soDigitos = (v: unknown) => String(v ?? "").replace(/\D/g, "");
 /**
  * R23: ids dos cadastros (clientes ou funcionarios) das lojas pedidas cujo CPF ou
  * telefone/whatsapp, comparado só pelos dígitos, é um dos informados. Um valor antigo
- * formatado ("123.456.789-00", "(21) 9…") também é achado. RPC só do service_role (0052).
+ * formatado ("123.456.789-00", "(21) 9…") também é achado. depositos nulo = todas as lojas
+ * (só para conferências que viram um sim/não, como a regra do cargo admin). RPC só do
+ * service_role (0052).
  */
-export async function cadastrosPorIdentificador(admin: Cliente, tabela: "clientes" | "funcionarios", depositos: string[],
+export async function cadastrosPorIdentificador(admin: Cliente, tabela: "clientes" | "funcionarios", depositos: string[] | null,
   cpfs: string[], celulares: string[]): Promise<string[]> {
   const c = [...new Set(cpfs.map(soDigitos).filter((v) => v.length === 11))];
   const t = [...new Set(celulares.map(soDigitos).filter((v) => v.length >= 10))];
-  if (!depositos.length || (!c.length && !t.length)) return [];
+  if ((depositos !== null && !depositos.length) || (!c.length && !t.length)) return [];
   const { data, error } = await rpcNivel(admin).rpc("cadastros_por_identificador",
     { _tabela: tabela, _depositos: depositos, _cpfs: c, _celulares: t });
   if (error) throw new Error(MSG_FALHA_CONFERENCIA);
@@ -95,10 +97,11 @@ export async function vinculosDeEntregador(admin: Cliente, userId: string): Prom
  * Cadastros de funcionário com cargo de nível admin, ativos ou não, que são da conta: ligados a
  * ela (user_id, em qualquer loja) ou, sem vínculo salvo (user_id nulo), cujo CPF/celular leva à
  * conta: o e-mail derivado do CPF, telefone ou whatsapp é o e-mail da conta, ou o CPF é o do
- * perfil dela (N1, R21). A busca dos sem vínculo fica nas lojas da conta (usuario_depositos) e
- * na loja ativa, e compara só os dígitos (R23). Devolve a loja de cada um.
+ * perfil dela (N1, R21). A busca dos sem vínculo é em TODAS as lojas (R21: um cadastro admin
+ * numa loja em que a conta não tem vínculo nenhum também conta) e compara só os dígitos (R23).
+ * Devolve a loja de cada um; o resultado só decide permissão, nunca é mostrado.
  */
-export async function cadastrosAdminDaConta(admin: Cliente, userId: string, lojaAtiva?: string): Promise<string[]> {
+export async function cadastrosAdminDaConta(admin: Cliente, userId: string): Promise<string[]> {
   const { data: perfil, error: perfilError } = await admin.from("profiles").select("email, cpf").eq("id", userId).maybeSingle();
   if (perfilError) throw new Error(MSG_FALHA_CONFERENCIA);
   const email = String(perfil?.email ?? "").toLowerCase();
@@ -109,10 +112,7 @@ export async function cadastrosAdminDaConta(admin: Cliente, userId: string, loja
   if (ligadosR.error) throw new Error(MSG_FALHA_CONFERENCIA);
   const cadastros = [...(ligadosR.data ?? [])];
   if (cpfs.length || celulares.length) {
-    const { data: lojasR, error: lojasError } = await admin.from("usuario_depositos").select("deposito_id").eq("user_id", userId);
-    if (lojasError) throw new Error(MSG_FALHA_CONFERENCIA);
-    const lojas = [...new Set([...(lojasR ?? []).map((l) => l.deposito_id), ...(lojaAtiva ? [lojaAtiva] : [])])];
-    const ids = await cadastrosPorIdentificador(admin, "funcionarios", lojas, cpfs, celulares);
+    const ids = await cadastrosPorIdentificador(admin, "funcionarios", null, cpfs, celulares);
     if (ids.length) {
       const semVinculoR = await admin.from("funcionarios").select("deposito_id, cargo_id").in("id", ids).is("user_id", null);
       if (semVinculoR.error) throw new Error(MSG_FALHA_CONFERENCIA);
@@ -137,15 +137,15 @@ export async function cadastrosAdminDaConta(admin: Cliente, userId: string, loja
  * também o sem vínculo salvo que leva à conta, cadastrosAdminDaConta); inativo sem cargo
  * admin não conta.
  */
-export async function lojasDaConta(admin: Cliente, userId: string, lojaAtiva?: string): Promise<string[]> {
-  return (await identidadeDaConta(admin, userId, lojaAtiva)).lojas;
+export async function lojasDaConta(admin: Cliente, userId: string): Promise<string[]> {
+  return (await identidadeDaConta(admin, userId)).lojas;
 }
 
-async function identidadeDaConta(admin: Cliente, userId: string, lojaAtiva?: string): Promise<{ lojas: string[]; lojasAdmin: string[] }> {
+async function identidadeDaConta(admin: Cliente, userId: string): Promise<{ lojas: string[]; lojasAdmin: string[] }> {
   const [equipeR, clientesR, lojasAdmin] = await Promise.all([
     admin.from("funcionarios").select("deposito_id").eq("user_id", userId).eq("ativo", true),
     admin.from("clientes").select("deposito_id").eq("portal_usuario_id", userId),
-    cadastrosAdminDaConta(admin, userId, lojaAtiva),
+    cadastrosAdminDaConta(admin, userId),
   ]);
   if (equipeR.error || clientesR.error) throw new Error(MSG_FALHA_CONFERENCIA);
   const lojas = [...new Set([...[...(equipeR.data ?? []), ...(clientesR.data ?? [])].map((v) => v.deposito_id), ...lojasAdmin])];
@@ -190,7 +190,7 @@ async function alvoDaConta(admin: Cliente, chamador: AcessoLoja, alvoUserId: str
   const [nivelAtivo, masterR, identidade, nivelDaOrigem] = await Promise.all([
     nivelDoUsuario(admin, alvoUserId, chamador.depositoId),
     admin.rpc("is_super_admin", { _user_id: alvoUserId }),
-    identidadeDaConta(admin, alvoUserId, chamador.depositoId),
+    identidadeDaConta(admin, alvoUserId),
     nivelDoCargo(admin, chamador.depositoId, origem.cargoId),
   ]);
   if (masterR.error) throw new Error(MSG_FALHA_CONFERENCIA);
