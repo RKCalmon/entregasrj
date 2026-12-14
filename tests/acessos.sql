@@ -252,11 +252,11 @@ select pg_temp.esperar(pg_temp.afeta($q$insert into public.caixa_movimentos (ses
   values ('00000000-0000-0000-0000-0000000000f1', 'entrada', 1, '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
                        'caixa1 insere em caixa_movimentos (controle positivo)');
 select pg_temp.esperar(pg_temp.afeta($q$insert into public.pedidos_app (cliente_id, cliente_nome, itens, total, deposito_id)
-  values ('00000000-0000-0000-0000-0000000000e1', 'Cliente A', '[]'::jsonb, 1, '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
-                       'caixa1 insere pedidos_app (controle positivo)');
+  values ('00000000-0000-0000-0000-0000000000e1', 'Cliente A', '[]'::jsonb, 1, '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'caixa1 não insere pedidos_app direto (Task 8: só o servidor grava o pedido)');
 select pg_temp.esperar(pg_temp.afeta($q$insert into public.notificacoes (tipo, titulo, mensagem, deposito_id)
-  values ('teste', 't', 'm', '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
-                       'caixa1 insere notificacoes (controle positivo)');
+  values ('teste', 't', 'm', '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'caixa1 não insere notificacoes direto (Task 8: só o servidor e as funções gravam avisos)');
 select pg_temp.esperar(pg_temp.conta('auditoria') <= 0,           'caixa1 não lê auditoria');
 select pg_temp.esperar(pg_temp.conta('depositos') = 1,            'caixa1 lê só a própria loja');
 select pg_temp.esperar(pg_temp.afeta('update public.depositos set nome = nome') <= 0,
@@ -1609,6 +1609,75 @@ select pg_temp.esperar(:'lim1' = 't' and :'lim2' = 't' and :'lim3' = 'f',
 select pg_temp.esperar(:'lim_outra' = 't', 'limite: cada chave conta à parte');
 select pg_temp.esperar(not exists (select 1 from public.limites_consulta where chave = 'teste:velha'),
                        'limite: janelas com mais de 1 hora são apagadas');
+select pg_temp.como('postgres');
+
+-- ===== SEÇÃO: pedido pelo servidor (Task 8) =====
+-- O pedido do app (cliente logado, funcionário e visitante) é gravado só pelo servidor
+-- (service_role). Nenhum usuário logado insere pedidos_app ou notificacoes direto; a equipe
+-- continua lendo, alterando e apagando os da loja ativa. O gatilho de disponibilidade de
+-- entrega continua valendo para o insert do servidor.
+select pg_temp.como('postgres');
+select pg_temp.esperar(not has_table_privilege('authenticated', 'public.pedidos_app', 'INSERT')
+                       and not has_table_privilege('anon', 'public.pedidos_app', 'INSERT'),
+                       'pedido: authenticated e anon sem INSERT em pedidos_app');
+select pg_temp.esperar(not has_table_privilege('authenticated', 'public.notificacoes', 'INSERT')
+                       and not has_table_privilege('anon', 'public.notificacoes', 'INSERT'),
+                       'pedido: authenticated e anon sem INSERT em notificacoes');
+select pg_temp.esperar(not exists (select 1 from pg_policies where schemaname = 'public'
+                                     and tablename in ('pedidos_app', 'notificacoes') and cmd in ('ALL', 'INSERT')),
+                       'pedido: nenhuma política de INSERT (nem ALL) em pedidos_app e notificacoes');
+select pg_temp.esperar(has_table_privilege('service_role', 'public.pedidos_app', 'INSERT')
+                       and has_table_privilege('service_role', 'public.notificacoes', 'INSERT'),
+                       'pedido: service_role insere pedidos_app e notificacoes');
+select pg_temp.esperar(has_function_privilege('service_role', 'public.deposito_ativo(uuid)', 'EXECUTE')
+                       and has_function_privilege('service_role', 'public.nivel_usuario(uuid,uuid)', 'EXECUTE'),
+                       'pedido: service_role resolve a loja ativa e o nível de quem pede');
+-- Negativos por pessoa.
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.pedidos_app (cliente_id, cliente_nome, itens, total, deposito_id)
+  values ('00000000-0000-0000-0000-0000000000e1', 'Cliente A', '[]'::jsonb, 1, '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'pedido: clienteA não insere pedidos_app');
+select pg_temp.como('entregador1', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.pedidos_app (cliente_id, cliente_nome, itens, total, deposito_id)
+  values (null, 'Entregador', '[]'::jsonb, 1, '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'pedido: entregador1 não insere pedidos_app');
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.pedidos_app (cliente_id, cliente_nome, itens, total, deposito_id)
+  values (null, 'Caixa', '[]'::jsonb, 1, '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'pedido: caixa1 não insere pedidos_app');
+select pg_temp.esperar(pg_temp.conta('pedidos_app') > 0, 'pedido: caixa1 continua lendo pedidos_app da loja ativa');
+select pg_temp.esperar(pg_temp.afeta('update public.pedidos_app set status = status') > 0,
+                       'pedido: caixa1 continua alterando pedidos_app da loja ativa');
+select pg_temp.esperar(pg_temp.afeta('update public.notificacoes set lida = true') > 0,
+                       'pedido: caixa1 continua marcando avisos como lidos');
+-- O servidor (service_role) insere, e o gatilho de disponibilidade continua valendo.
+select pg_temp.como('postgres');
+set local role service_role;
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.pedidos_app (cliente_id, cliente_nome, itens, total, deposito_id)
+  values ('00000000-0000-0000-0000-0000000000e1', 'Cliente A', '[]'::jsonb, 1, '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'pedido: service_role insere pedidos_app com a loja recebendo entregas');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.pedidos_app (cliente_id, cliente_nome, itens, total, deposito_id)
+  values (null, 'Funcionário pedindo para si', '[]'::jsonb, 1, '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'pedido: service_role insere o pedido do funcionário (sem cadastro de cliente)');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.notificacoes (tipo, titulo, mensagem, deposito_id)
+  values ('novo_pedido_app', 'Novo pedido pelo App', 'm', '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'pedido: service_role insere o aviso novo_pedido_app');
+reset role;
+update public.empresa_config set entregas_habilitadas = false where deposito_id = '00000000-0000-0000-0000-0000000000a1';
+create function pg_temp.erro_do_insert_servidor() returns text language plpgsql as $$
+begin
+  set local role service_role;
+  insert into public.pedidos_app (cliente_id, cliente_nome, itens, total, deposito_id)
+    values ('00000000-0000-0000-0000-0000000000e1', 'Cliente A', '[]'::jsonb, 1, '00000000-0000-0000-0000-0000000000a1');
+  reset role;
+  return null;
+exception when others then
+  reset role;
+  return sqlerrm;
+end $$;
+select pg_temp.esperar(pg_temp.erro_do_insert_servidor() = 'Não estamos fazendo entregas nesse momento, tente mais tarde.',
+                       'pedido: gatilho de disponibilidade recusa o insert do servidor com entregas pausadas');
+update public.empresa_config set entregas_habilitadas = true where deposito_id = '00000000-0000-0000-0000-0000000000a1';
 select pg_temp.como('postgres');
 
 -- ===================== FIM =====================

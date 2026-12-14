@@ -20,7 +20,7 @@ import { entrarComCandidato, resolverLoginIdentificador, type CandidatoLogin } f
 import { emailDeIdentificador } from "@/lib/auth-login.shared";
 import { erroSenhaCadastro } from "@/lib/cadastro-senha";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
-import { identificarCelularPedido, enviarPedidoConvidado } from "@/lib/pedido-convidado.functions";
+import { identificarCelularPedido, enviarPedidoConvidado, enviarPedidoCliente } from "@/lib/pedido-convidado.functions";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,6 +80,8 @@ type AvaliacaoTaxa = ReturnType<typeof avaliarTaxaEntrega>;
 
 interface EnderecoEntrega {
   id?: string; // undefined = endereço principal do cadastro
+  /** Usuário logado: o endereço principal do cadastro (cliente ou equipe), lido no servidor. */
+  principal?: boolean;
   /** Pedido pelo link: endereço salvo, completado no servidor (o navegador só tem o resumo). */
   enderecoId?: string;
   rotulo?: string | null;
@@ -177,10 +179,11 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   const cadastrar = useServerFn(cadastrarClientePublico);
   const identificarCelular = useServerFn(identificarCelularPedido);
   const enviarConvidado = useServerFn(enviarPedidoConvidado);
+  const enviarCliente = useServerFn(enviarPedidoCliente);
   // Pedido pelo link do estabelecimento sem login: cliente identificado só pelo celular.
   // O servidor devolve só o primeiro nome e os endereços resumidos (rua · bairro).
   const [convidado, setConvidado] = useState<Convidado | null>(null);
-  // R27: taxas devolvidas pelo servidor (pedido pelo link), mostradas e usadas no reenvio.
+  // R27: taxas devolvidas pelo servidor (pedido pelo link ou logado), mostradas e usadas no reenvio.
   const [taxasServidor, setTaxasServidor] = useState<Record<string, number>>({});
   const [pedidoEnviadoResumo, setPedidoEnviadoResumo] = useState<{ taxa_entrega: number; total: number } | null>(null);
 
@@ -342,7 +345,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       const cliente = await buscarClienteDoUsuario(user.id, user.email, "*", depositoAtual.id);
       if (cliente?.id) return cliente;
       // Quem não é cliente (ex.: entregador) usa o endereço do cadastro da equipe.
-      const funcionario = await buscarFuncionarioDoUsuario(user.id, user.email);
+      const funcionario = await buscarFuncionarioDoUsuario();
       if (funcionario?.id) return { ...(funcionario as any), id: undefined, cpf: null, pode_pedir_app: true };
       return cliente;
     },
@@ -382,7 +385,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     const enderecosExtras: any[] = enderecosExtrasLogado;
     if (ci?.logradouro) {
       list.push({
-        rotulo: "Endereço principal",
+        rotulo: "Endereço principal", principal: true,
         cep: ci.cep ?? null, logradouro: ci.logradouro ?? null, numero: ci.numero ?? null,
         complemento: ci.complemento ?? null, bairro: ci.bairro ?? null, cidade: ci.cidade ?? null,
         uf: ci.uf ?? null, ponto_referencia: ci.ponto_referencia ?? null,
@@ -418,9 +421,9 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   });
   // Taxa confirmada pelo servidor vale sobre a estimativa do navegador (R27).
   const avaliacoes: Record<string, AvaliacaoTaxa> = { ...avaliacoesCalculadas };
-  for (const e of enderecosDisponiveis) {
-    const confirmada = e.enderecoId ? taxasServidor[chaveTaxaConvidado(e)] : undefined;
-    if (e.id && confirmada !== undefined) avaliacoes[e.id] = { status: "disponivel", taxa: confirmada, fora: false };
+  for (const [idx, e] of enderecosDisponiveis.entries()) {
+    const confirmada = taxasServidor[chaveTaxaConvidado(e)];
+    if (confirmada !== undefined) avaliacoes[e.id ?? `principal-${idx}`] = { status: "disponivel", taxa: confirmada, fora: false };
   }
   const primeiroEndereco = enderecosDisponiveis[0];
   const taxaAtual = primeiroEndereco
@@ -520,7 +523,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     if (value !== "dinheiro") setTrocoPara("");
   }
 
-  // Envia o pedido para pedidos_app + notificacoes (requer usuário autenticado)
+  // Envia o pedido pelo servidor: pelo link (visitante) ou do usuário logado (cliente ou equipe).
   async function enviarPedidoAutenticado(endereco: EnderecoEntrega, convidadoForcado?: Convidado | null) {
     const conv = convidadoForcado ?? convidado;
     const disponibilidade = await conferirDisponibilidade();
@@ -564,50 +567,50 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       return { taxa_entrega: res.taxa_entrega, total: res.total };
     }
 
-    // Precisa recarregar clienteInfo se acabou de logar
+    // Logado (cliente, ou funcionário pedindo para si): o servidor confere loja, permissão,
+    // preços e calcula a taxa sobre o endereço completo (R24/R27). O navegador manda a taxa que
+    // mostrou (a confirmada pelo servidor, se houver, ou a estimativa).
     const { data: { user: uNow } } = await supabase.auth.getUser();
     if (!uNow) throw new Error("Sessão não encontrada.");
     if (!depositoAtual?.id) throw new Error("Selecione o estabelecimento.");
-    const ci = await buscarClienteDoUsuario(uNow.id, uNow.email, "id, nome, telefone", depositoAtual.id);
-    if (!ci?.id && profile?.roles?.includes("cliente")) throw new Error("Não foi possível localizar seu cadastro neste estabelecimento. Tente novamente.");
-
-    // Distância entre estabelecimento e o endereço escolhido: define a taxa (faixas) e a área atendida.
-    const distancia = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
-      ? await calcularDistanciaKm(enderecoDeposito, endereco) : null;
-    const avaliacao = avaliarTaxaEntrega(distancia, faixasEntrega, taxaEntrega, distanciaMaximaKm);
-    if (avaliacao.status === "fora") {
-      setForaAreaOpen(true);
-      throw new ForaDaAreaError();
+    const chave = chaveTaxaConvidado(endereco);
+    let esperada: number | null = taxasServidor[chave] ?? null;
+    if (esperada === null) {
+      const distancia = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
+        ? await calcularDistanciaKm(enderecoDeposito, endereco) : null;
+      const avaliacao = avaliarTaxaEntrega(distancia, faixasEntrega, taxaEntrega, distanciaMaximaKm);
+      if (avaliacao.status === "fora") {
+        setForaAreaOpen(true);
+        throw new ForaDaAreaError();
+      }
+      esperada = avaliacao.status === "disponivel" ? avaliacao.taxa : null;
     }
-    if (avaliacao.status !== "disponivel") {
-      throw new Error("Não foi possível calcular a taxa de entrega. Confira o endereço e tente novamente.");
+    const res = await enviarCliente({ data: {
+      depositoId: depositoAtual.id,
+      // Endereço salvo vai pelo identificador (o servidor lê o completo); o novo vai completo.
+      ...(endereco.principal ? { enderecoId: "principal" } : endereco.id ? { enderecoId: endereco.id } : { endereco: {
+        cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
+        complemento: endereco.complemento, bairro: endereco.bairro, cidade: endereco.cidade,
+        uf: endereco.uf, ponto_referencia: endereco.ponto_referencia,
+      } }),
+      itens: itensParaPedido(cart),
+      formaPagamento: formaPagto as "dinheiro" | "pix" | "debito" | "credito",
+      trocoPara: troco,
+      taxaEsperada: esperada,
+    } });
+    if (!res.ok) {
+      setTaxasServidor((prev) => ({ ...prev, [chave]: res.taxa_entrega }));
+      throw new TaxaMudouError(res.mensagem);
     }
-    const taxaPedido = avaliacao.taxa;
-    const totalPedido = subtotal + Number(taxaPedido || 0);
-
-    const itensJson = itensParaPedido(cart);
-    const { error } = await supabase.from("pedidos_app").insert({
-      cliente_id: ci.id ?? null, cliente_nome: ci.nome ?? "Cliente", cliente_telefone: ci.telefone ?? null,
-      cliente_cep: endereco.cep, cliente_logradouro: endereco.logradouro, cliente_numero: endereco.numero,
-      cliente_complemento: endereco.complemento, cliente_bairro: endereco.bairro, cliente_cidade: endereco.cidade,
-      cliente_uf: endereco.uf, cliente_ponto_referencia: endereco.ponto_referencia,
-      itens: itensJson, total: totalPedido, taxa_entrega: Number(taxaPedido || 0), status: "pendente",
-      forma_pagamento: formaPagto, troco_para: troco,
-      ...(depositoAtual?.id ? { deposito_id: depositoAtual.id } : {}),
-    } as any);
-    if (error) throw new Error(error.message);
-    const trocoMsg = formaPagto === "dinheiro"
-      ? (troco > 0 ? ` — Troco para ${fmt(troco)}` : " — Sem troco")
-      : "";
-    await supabase.from("notificacoes").insert({
-      tipo: "novo_pedido_app", titulo: "Novo pedido pelo App",
-      mensagem: `${ci.nome ?? "Cliente"} enviou um pedido de ${fmt(totalPedido)} (${formaPagto.toUpperCase()}${trocoMsg}).`,
-      ...(depositoAtual?.id ? { deposito_id: depositoAtual.id } : {}),
-    } as any);
+    return { taxa_entrega: res.taxa_entrega, total: res.total };
   }
 
   const submittingRef = useRef(false);
   const [pedidoEnviadoOpen, setPedidoEnviadoOpen] = useState(false);
+  function fecharPedidoEnviado() {
+    setPedidoEnviadoOpen(false);
+    if (user) navigate({ to: "/portal/pedidos" });
+  }
   const enviarMut = useMutation({
     mutationFn: async ({ endereco, convidado: convForcado }: { endereco: EnderecoEntrega; convidado?: Convidado | null }) => {
       if (submittingRef.current) throw new Error("Já enviando...");
@@ -629,12 +632,9 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       setTagAtual(null);
       setAddrOpen(false);
       setIdentOpen(false);
-      if (!user) {
-        setView({ kind: "categorias" });
-        setPedidoEnviadoOpen(true);
-        return;
-      }
-      navigate({ to: "/portal/pedidos" });
+      // Mostra a taxa e o total gravados; logado, ao fechar vai para "Meus pedidos".
+      setView({ kind: "categorias" });
+      setPedidoEnviadoOpen(true);
     },
 
     onError: (err: any) => {
@@ -1699,7 +1699,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
         </DialogContent>
       </Dialog>
 
-      <Dialog open={pedidoEnviadoOpen} onOpenChange={setPedidoEnviadoOpen}>
+      <Dialog open={pedidoEnviadoOpen} onOpenChange={(aberto) => { if (!aberto) fecharPedidoEnviado(); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Pedido enviado!</DialogTitle>
@@ -1711,7 +1711,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
             </p>
           )}
           <DialogFooter>
-            <Button onClick={() => setPedidoEnviadoOpen(false)}>OK</Button>
+            <Button onClick={fecharPedidoEnviado}>OK</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

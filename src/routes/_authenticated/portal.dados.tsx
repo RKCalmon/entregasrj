@@ -47,7 +47,7 @@ function MeusDados() {
   const { data: funcionario, isLoading: carregandoFuncionario } = useQuery({
     queryKey: ["meu-funcionario", user?.id, depositoId],
     enabled: !!user?.id && !!depositoId && !isLoading && !cliente?.id,
-    queryFn: () => user ? buscarFuncionarioDoUsuario(user.id, user.email, depositoId) : null,
+    queryFn: () => user ? buscarFuncionarioDoUsuario() : null,
   });
 
   if (isLoading || (!cliente?.id && carregandoFuncionario)) {

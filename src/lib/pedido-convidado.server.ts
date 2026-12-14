@@ -1,25 +1,21 @@
-import { MSG_SEM_PERMISSAO, primeiroNome, resumirEndereco } from './acesso.shared';
+import { primeiroNome, resumirEndereco } from './acesso.shared';
 import { calcularDistanciaKmServidor } from './distancia-entrega.server';
-import type { Endereco } from './distancia-entrega';
 import { exigirLimiteDaBusca } from './limite-consulta.server';
-import { avaliarTaxaDoEndereco, type ConfigTaxaEndereco } from './taxa-entrega-endereco';
+import {
+  ID_ENDERECO_PRINCIPAL, enderecoSalvoDoCliente, gravarPedidoValidado,
+  type CalculoDistancia, type EnderecoCompleto, type ItemPedido, type ResultadoPedido,
+} from './pedido.server';
+
+// As conferências e a gravação do pedido ficam em pedido.server.ts (Task 8), comuns ao pedido
+// pelo link e ao do cliente logado. Reexportadas aqui para quem já importava deste arquivo.
+export { ID_ENDERECO_PRINCIPAL, TETO_TAXA_MS, enderecoSalvoDoCliente, taxaDoPedidoConvidado } from './pedido.server';
+export type { EnderecoCompleto } from './pedido.server';
 
 /**
  * Pedido pelo link (sem login): o cliente é achado só pelo celular na loja do link. O
  * navegador recebe o primeiro nome e os endereços resumidos, cada um com um identificador
  * opaco; o endereço completo só é lido aqui, quando o pedido é enviado.
  */
-
-export const ID_ENDERECO_PRINCIPAL = 'principal';
-
-const CAMPOS_ENDERECO = ['cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'ponto_referencia'] as const;
-export type EnderecoCompleto = Record<(typeof CAMPOS_ENDERECO)[number], string | null>;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function enderecoDe(row: any): EnderecoCompleto {
-  return Object.fromEntries(CAMPOS_ENDERECO.map((c) => [c, row?.[c] ?? null])) as EnderecoCompleto;
-}
 
 /**
  * O cadastro ativo da loja com esse celular: o que tem o celular como telefone (único na loja)
@@ -60,28 +56,6 @@ export async function identificacaoDoCelular(admin: any, depositoId: string, cel
   return { encontrado: true, nome: primeiroNome(cliente.nome ?? ''), enderecos };
 }
 
-/**
- * Completa o endereço salvo escolhido no navegador: o principal do cadastro ou um de
- * cliente_enderecos que seja DESTE cliente nesta loja. Qualquer outro: permissão negada.
- */
-export async function enderecoSalvoDoCliente(admin: any, depositoId: string, cliente: any, enderecoId: string): Promise<EnderecoCompleto> {
-  if (enderecoId === ID_ENDERECO_PRINCIPAL) {
-    if (!cliente?.logradouro || (cliente.deposito_id && cliente.deposito_id !== depositoId)) throw new Error(MSG_SEM_PERMISSAO);
-    return enderecoDe(cliente);
-  }
-  if (!UUID.test(enderecoId)) throw new Error(MSG_SEM_PERMISSAO);
-  const { data, error } = await admin
-    .from('cliente_enderecos')
-    .select('id, cliente_id, deposito_id, cep, logradouro, numero, complemento, bairro, cidade, uf, ponto_referencia')
-    .eq('id', enderecoId)
-    .eq('cliente_id', cliente.id)
-    .eq('deposito_id', depositoId)
-    .maybeSingle();
-  if (error) throw new Error('Não foi possível conferir o endereço. Tente novamente.');
-  if (!data) throw new Error(MSG_SEM_PERMISSAO);
-  return enderecoDe(data);
-}
-
 export async function depositoDoSlug(admin: any, slug: string): Promise<{ id: string; slug: string }> {
   const { data } = await admin
     .from('depositos').select('id, slug').eq('slug', slug).eq('ativo', true).maybeSingle();
@@ -89,43 +63,7 @@ export async function depositoDoSlug(admin: any, slug: string): Promise<{ id: st
   return data as { id: string; slug: string };
 }
 
-/**
- * R24: taxa do pedido pelo link calculada aqui, sobre o endereço COMPLETO (o salvo, lido no
- * servidor, ou o novo), com as faixas e o endereço da loja. A taxa mandada pelo navegador é
- * ignorada. Fora da área: recusa. Sem geocodificação: a taxa padrão da loja; se ela for zero e
- * houver faixas, a maior faixa (nunca zero, a não ser que a loja não cobre entrega).
- */
-export async function taxaDoPedidoConvidado(config: ConfigTaxaEndereco, endereco: Partial<EnderecoCompleto>,
-  calcular: CalculoDistancia = calcularDistanciaKmServidor, tetoMs = TETO_TAXA_MS): Promise<number> {
-  if (!endereco.logradouro) throw new Error('Confirme o endereço de entrega.');
-  // Teto total da etapa: estourado, conta como "sem geocodificação" (taxa padrão).
-  const comTeto: CalculoDistancia = (origem, destino) => {
-    let cronometro: ReturnType<typeof setTimeout> | undefined;
-    return Promise.race([
-      calcular(origem, destino).catch(() => null),
-      new Promise<null>((resolver) => { cronometro = setTimeout(() => resolver(null), tetoMs); }),
-    ]).finally(() => { if (cronometro) clearTimeout(cronometro); });
-  };
-  const aval = await avaliarTaxaDoEndereco(config, endereco, comTeto);
-  if (aval.status === 'disponivel') return aval.taxa;
-  if (aval.status === 'fora') throw new Error('Seu endereço está fora da área de entrega.');
-  const padrao = Number(config.taxa_entrega_padrao ?? 0);
-  if (padrao > 0) return padrao;
-  const faixas = [config.faixa_1_km, config.faixa_2_km, config.faixa_3_km]
-    .map((km, i) => ({ km: Number(km ?? 0), taxa: Number([config.faixa_1_taxa, config.faixa_2_taxa, config.faixa_3_taxa][i] ?? 0) }))
-    .filter((f) => f.km > 0);
-  return Math.max(0, ...faixas.map((f) => f.taxa));
-}
-
-type CalculoDistancia = (origem: Endereco, destino: Endereco) => Promise<number | null>;
-/** Teto total da etapa da taxa no servidor. */
-export const TETO_TAXA_MS = 6000;
-
-export type ResultadoPedidoConvidado =
-  | { ok: true; total: number; taxa_entrega: number }
-  | { ok: false; taxaMudou: true; taxa_entrega: number; total: number; mensagem: string };
-
-type ItemPedido = { produto_id: string; quantidade: number; preco: number; sem_gelo?: boolean; produto_principal_id?: string };
+export type ResultadoPedidoConvidado = ResultadoPedido;
 
 /**
  * Registra o pedido pelo link (sem login): cliente achado pelo celular na loja do link,
@@ -143,83 +81,16 @@ export async function registrarPedidoConvidado(admin: any, data: {
   const cliente = await clienteDoCelular(admin, dep.id, data.celular);
   if (!cliente) throw new Error('Cadastro não encontrado para este celular.');
   // Endereço salvo: completado aqui, só se for do cliente deste celular nesta loja.
-  const e: Partial<EnderecoCompleto> = data.enderecoId
+  const endereco: Partial<EnderecoCompleto> = data.enderecoId
     ? await enderecoSalvoDoCliente(admin, dep.id, cliente, data.enderecoId)
     : (data.endereco ?? {});
-  if (cliente.pode_pedir_app === false) {
-    throw new Error('A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o estabelecimento.');
-  }
-
-  const { data: disponivel } = await admin.rpc('entregas_disponiveis', { _deposito_id: dep.id });
-  if (disponivel !== true) throw new Error('No momento o estabelecimento não está recebendo pedidos de entrega.');
-
-  // Preço de cada item deve ser o preço de estabelecimento ou de loja do produto.
-  const { data: prods } = await admin
-    .from('produtos')
-    .select('id, descricao, unidade, preco_venda, preco_loja, categoria_id, subcategoria_id')
-    .eq('deposito_id', dep.id).eq('ativo', true).eq('mostrar_app', true).eq('vendas_pausada', false).or('pausar_sem_estoque.eq.false,estoque_atual.gt.0')
-    .in('id', data.itens.map((i) => i.produto_id));
-  const { data: catsOcultas } = await admin
-    .from('categorias').select('id').eq('deposito_id', dep.id).eq('mostrar_app', false);
-  const ocultas = new Set((catsOcultas ?? []).map((c: any) => c.id));
-  if ((prods ?? []).some((p: any) => p.categoria_id && ocultas.has(p.categoria_id))) {
-    throw new Error('Um produto do carrinho não está mais disponível. Revise o carrinho.');
-  }
-  const itens = data.itens.map((i) => {
-    const p = (prods ?? []).find((x: any) => x.id === i.produto_id) as any;
-    if (!p) throw new Error('Um produto do carrinho não está mais disponível. Revise o carrinho.');
-    const ok = [Number(p.preco_venda), Number(p.preco_loja)].some((v) => Math.abs(v - i.preco) < 0.005);
-    if (!ok) throw new Error(`O preço de ${p.descricao} mudou. Revise o carrinho.`);
-    const principal = i.produto_principal_id
-      ? (prods ?? []).find((x: any) => x.id === i.produto_principal_id) as any
-      : null;
-    if (i.produto_principal_id && (!principal || principal.subcategoria_id || !p.subcategoria_id || p.categoria_id !== principal.categoria_id)) {
-      throw new Error('Um adicional não pertence ao produto principal. Revise o carrinho.');
-    }
-    return {
-      produto_id: p.id, descricao: p.descricao, unidade: p.unidade, quantidade: i.quantidade, preco: i.preco,
-      ...(i.sem_gelo ? { sem_gelo: true } : {}),
-      ...(principal ? { produto_principal_id: principal.id, produto_principal_descricao: principal.descricao } : {}),
-    };
-  });
-
-  const { data: cfg, error: cfgError } = await admin
-    .from('empresa_config')
-    .select('taxa_entrega_padrao, distancia_maxima_km, faixa_1_km, faixa_1_taxa, faixa_2_km, faixa_2_taxa, faixa_3_km, faixa_3_taxa, cep, logradouro, numero, bairro, cidade, uf')
-    .eq('deposito_id', dep.id).maybeSingle();
-  if (cfgError) throw new Error('Não foi possível confirmar a taxa de entrega. Tente novamente.');
-  const taxa = Math.round((await taxaDoPedidoConvidado(cfg ?? {}, e, calcular)) * 100) / 100;
-
-  const subtotal = itens.reduce((s, i) => s + i.preco * i.quantidade, 0);
-  const total = Math.round((subtotal + taxa) * 100) / 100;
-  const fmt = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-  // R27: nunca cobra uma taxa que o cliente não viu. Diferente (ou não vista): recusa e devolve
-  // a taxa e o total para a tela mostrar; o cliente confere e envia de novo.
-  const esperada = data.taxa_esperada;
-  if (esperada === null || esperada === undefined || !Number.isFinite(esperada) || Math.abs(esperada - taxa) > 0.005) {
-    return {
-      ok: false, taxaMudou: true, taxa_entrega: taxa, total,
-      mensagem: `A taxa de entrega para este endereço é ${fmt(taxa)}. Confira o total e envie de novo.`,
-    };
-  }
-  const troco = data.forma_pagamento === 'dinheiro' ? data.troco_para : 0;
-  const { error } = await admin.from('pedidos_app').insert({
-    deposito_id: dep.id,
-    cliente_id: cliente.id, cliente_nome: cliente.nome, cliente_telefone: cliente.telefone ?? data.celular,
-    cliente_cep: e.cep ?? null, cliente_logradouro: e.logradouro ?? null, cliente_numero: e.numero ?? null,
-    cliente_complemento: e.complemento ?? null, cliente_bairro: e.bairro ?? null, cliente_cidade: e.cidade ?? null,
-    cliente_uf: e.uf ?? null, cliente_ponto_referencia: e.ponto_referencia ?? null,
-    itens, total, taxa_entrega: taxa, status: 'pendente',
-    forma_pagamento: data.forma_pagamento, troco_para: troco,
-  });
-  if (error) throw new Error('Não foi possível enviar o pedido. Tente novamente.');
-
-  const trocoMsg = data.forma_pagamento === 'dinheiro' ? (troco > 0 ? ` — Troco para ${fmt(troco)}` : ' — Sem troco') : '';
-  await admin.from('notificacoes').insert({
-    deposito_id: dep.id, tipo: 'novo_pedido_app', titulo: 'Novo pedido pelo link',
-    mensagem: `${cliente.nome} enviou um pedido de ${fmt(total)} (${data.forma_pagamento.toUpperCase()}${trocoMsg}).`,
-  });
-  return { ok: true, total, taxa_entrega: taxa };
+  const res = await gravarPedidoValidado(admin, {
+    depositoId: dep.id, solicitante: { tipo: 'visitante', clienteId: cliente.id },
+    itens: data.itens, endereco, formaPagamento: data.forma_pagamento, trocoPara: data.troco_para,
+    taxaEsperada: data.taxa_esperada,
+  }, calcular);
+  if (!res.ok) return res;
+  return { ok: true, total: res.total, taxa_entrega: res.taxa_entrega };
 }
 
 /**

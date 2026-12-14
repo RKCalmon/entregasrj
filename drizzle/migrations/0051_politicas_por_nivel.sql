@@ -83,7 +83,7 @@ BEGIN
     'vendas', 'venda_itens', 'caixa_sessoes', 'caixa_movimentos', 'estoque_movimentos',
     'cortesias', 'cortesia_itens', 'produtos', 'categorias', 'subcategorias', 'tags',
     'produto_tags', 'fornecedores', 'clientes', 'cliente_enderecos', 'cliente_lancamentos',
-    'entregas', 'pedidos_app', 'nfce_notas', 'notificacoes']
+    'entregas', 'nfce_notas']
   LOOP
     EXECUTE format('DROP POLICY IF EXISTS "Equipe opera a loja ativa" ON public.%I', t);
     EXECUTE format(
@@ -92,7 +92,31 @@ BEGIN
       'WITH CHECK (deposito_id = (select public.deposito_ativo((select auth.uid()))) AND (select public.sou_equipe()))',
       t);
   END LOOP;
+  -- Pedidos do app e avisos (Task 8): o pedido (de cliente logado, funcionário ou visitante)
+  -- e o aviso "novo_pedido_app" são gravados só pelo servidor (service_role), que confere
+  -- preço, taxa, loja e permissão; os outros avisos vêm de funções SECURITY DEFINER. Nenhum
+  -- usuário logado insere direto; a equipe lê, altera e apaga os da loja ativa.
+  FOREACH t IN ARRAY ARRAY['pedidos_app', 'notificacoes'] LOOP
+    EXECUTE format('DROP POLICY IF EXISTS "Equipe opera a loja ativa" ON public.%I', t);
+    EXECUTE format('DROP POLICY IF EXISTS "Equipe lê a loja ativa" ON public.%I', t);
+    EXECUTE format('DROP POLICY IF EXISTS "Equipe altera na loja ativa" ON public.%I', t);
+    EXECUTE format('DROP POLICY IF EXISTS "Equipe apaga na loja ativa" ON public.%I', t);
+    EXECUTE format(
+      'CREATE POLICY "Equipe lê a loja ativa" ON public.%I FOR SELECT TO authenticated '
+      'USING (deposito_id = (select public.deposito_ativo((select auth.uid()))) AND (select public.sou_equipe()))',
+      t);
+    EXECUTE format(
+      'CREATE POLICY "Equipe altera na loja ativa" ON public.%I FOR UPDATE TO authenticated '
+      'USING (deposito_id = (select public.deposito_ativo((select auth.uid()))) AND (select public.sou_equipe())) '
+      'WITH CHECK (deposito_id = (select public.deposito_ativo((select auth.uid()))) AND (select public.sou_equipe()))',
+      t);
+    EXECUTE format(
+      'CREATE POLICY "Equipe apaga na loja ativa" ON public.%I FOR DELETE TO authenticated '
+      'USING (deposito_id = (select public.deposito_ativo((select auth.uid()))) AND (select public.sou_equipe()))',
+      t);
+  END LOOP;
 END $$;
+REVOKE INSERT ON public.pedidos_app, public.notificacoes FROM PUBLIC, anon, authenticated;
 
 -- 3) Cliente: só as próprias linhas na loja ativa (cadastro com portal_usuario_id = ele).
 --    As subconsultas em clientes/vendas passam pelas políticas dessas tabelas, que não
