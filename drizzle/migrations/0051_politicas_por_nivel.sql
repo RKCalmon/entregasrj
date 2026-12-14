@@ -300,7 +300,6 @@ AS $$
     'faixa_2_km', e.faixa_2_km, 'faixa_2_taxa', e.faixa_2_taxa,
     'faixa_3_km', e.faixa_3_km, 'faixa_3_taxa', e.faixa_3_taxa,
     'entregas_habilitadas', COALESCE(e.entregas_habilitadas, true),
-    'data_limite_acesso', e.data_limite_acesso,
     'bloqueado', b.bloqueado,
     'mensagem_bloqueio', CASE WHEN b.bloqueado
       THEN 'Entre em contato com o representante da POWER SYS para desbloquear o sistema.' END

@@ -900,6 +900,13 @@ select pg_temp.como('clienteA', 'L1');
 select pg_temp.esperar((public.empresa_config_publica('00000000-0000-0000-0000-0000000000a1')->>'bloqueado')::boolean
                        and public.empresa_config_publica('00000000-0000-0000-0000-0000000000a1')->>'mensagem_bloqueio' is not null,
                        'tabelas: empresa_config_publica mostra o bloqueio vencido ao cliente');
+-- Minor da revisão final: cliente e visitante recebem só "bloqueado", nunca a data limite.
+select pg_temp.esperar(not (public.empresa_config_publica('00000000-0000-0000-0000-0000000000a1') ? 'data_limite_acesso'),
+                       'tabelas: empresa_config_publica não devolve data_limite_acesso ao cliente');
+select pg_temp.como('anon');
+select pg_temp.esperar(not (public.empresa_config_publica('00000000-0000-0000-0000-0000000000a1') ? 'data_limite_acesso')
+                       and (public.empresa_config_publica('00000000-0000-0000-0000-0000000000a1')->>'bloqueado')::boolean,
+                       'tabelas: empresa_config_publica dá ao anon o bloqueio sem a data limite');
 select pg_temp.como('postgres');
 update public.empresa_config set data_limite_acesso = null where deposito_id = '00000000-0000-0000-0000-0000000000a1';
 

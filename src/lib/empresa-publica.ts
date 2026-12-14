@@ -22,7 +22,7 @@ export type EmpresaPublica = {
   faixa_2_km: number | null; faixa_2_taxa: number | null;
   faixa_3_km: number | null; faixa_3_taxa: number | null;
   entregas_habilitadas: boolean;
-  data_limite_acesso: string | null;
+  /** Só o "bloqueado" (calculado no banco): a data limite não sai para cliente nem visitante. */
   bloqueado: boolean;
   mensagem_bloqueio: string | null;
 };
