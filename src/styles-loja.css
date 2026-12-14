@@ -79,6 +79,11 @@ html:has(.loja) {
   outline-offset: 2px;
 }
 
+/* O nome da loja só recebe foco por código (carrinho esvaziado): não é um alvo de toque. */
+.loja h1[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 /* Fundo escuro da folha do carrinho: o overlay do Sheet vem logo antes do conteúdo no portal. */
 html:has(.loja) [data-state]:has(+ .loja-folha) {
   background: var(--loja-fundo-folha);

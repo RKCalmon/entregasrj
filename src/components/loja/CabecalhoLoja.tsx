@@ -28,7 +28,8 @@ export function CabecalhoLoja({
   const cardapio = estilo === 'cardapio'
   return (
     <header className="px-[18px] pb-3.5 pt-[22px]">
-      <div className="flex items-center gap-3.5">
+      {/* Com ação, o nome fica inteiro na linha e a ação desce para a linha de baixo quando falta espaço. */}
+      <div className={acao ? 'flex flex-wrap items-center gap-x-3.5 gap-y-2.5' : 'flex items-center gap-3.5'}>
         {logo ? (
           <img
             src={logo}
@@ -47,7 +48,7 @@ export function CabecalhoLoja({
             </span>
           )
         )}
-        <div className="min-w-0 flex-1">
+        <div className={acao ? 'min-w-0 flex-[1_1_auto]' : 'min-w-0 flex-1'}>
           <h1
             tabIndex={-1}
             className={

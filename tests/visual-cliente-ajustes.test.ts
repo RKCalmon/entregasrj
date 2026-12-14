@@ -25,6 +25,8 @@ describe('Ajustes do visual do cliente', () => {
     expect(slug).toContain("'.loja header h1'")
     const cabecalho = ler('src/components/loja/CabecalhoLoja.tsx')
     expect(cabecalho).toContain('tabIndex={-1}')
+    // O nome recebe foco só por código: sem o contorno azul de item clicável.
+    expect(ler('src/styles-loja.css')).toContain('.loja h1[tabindex="-1"]:focus-visible')
   })
   test('movimento reduzido alcança a folha e os diálogos em portal', () => {
     const css = ler('src/styles-loja.css').replace(/\/\*[\s\S]*?\*\//g, '')
