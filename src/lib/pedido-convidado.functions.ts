@@ -47,7 +47,9 @@ export const enviarPedidoConvidado = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { registrarPedidoConvidado } = await import("./pedido-convidado.server");
+    const { cabecalhosDaRequisicao } = await import("./limite-consulta.server");
+    const { enviarPedidoConvidadoComLimite } = await import("./pedido-convidado.server");
     // R24: a taxa é calculada no servidor; taxa_entrega do navegador é ignorada.
-    return registrarPedidoConvidado(supabaseAdmin, data);
+    // I3: 10/min por IP e 5/min por celular, antes de qualquer consulta ou geocodificação.
+    return enviarPedidoConvidadoComLimite(supabaseAdmin, await cabecalhosDaRequisicao(), data);
   });

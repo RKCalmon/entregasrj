@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { clienteDoCelular, enderecoSalvoDoCliente, identificacaoDoCelular, registrarPedidoConvidado, taxaDoPedidoConvidado, verificarTelefonePublico } from '../src/lib/pedido-convidado.server';
+import { clienteDoCelular, enderecoSalvoDoCliente, enviarPedidoConvidadoComLimite, identificacaoDoCelular, registrarPedidoConvidado, taxaDoPedidoConvidado, verificarTelefonePublico } from '../src/lib/pedido-convidado.server';
 
 const LOJA = 'loja';
 const E1 = '11111111-1111-4111-8111-111111111111';
@@ -189,4 +189,32 @@ test('I1: visitante com preço 0 num produto sem preço de loja (preco_loja = 0)
   // O preço de loja real (12) continua aceito.
   expect(await registrarPedidoConvidado(admin, pedido({ enderecoId: E1, taxa_esperada: 9, itens: [{ produto_id: PRODUTO, quantidade: 1, preco: 12 }] }), async () => 3))
     .toEqual({ ok: true, total: 21, taxa_entrega: 9 });
+});
+
+// ---- I3 (revisão final): o envio pelo link também tem limite (o erro diz se o celular existe) ----
+test('I3: enviar o pedido pelo link conta no limite por IP e celular antes de qualquer consulta ou geocodificação', async () => {
+  const base = adminDoEnvio();
+  const chaves: string[] = [];
+  const admin = { ...base, rpc: async (fn: string, args: any) => {
+    if (fn === 'consumir_limite') { chaves.push(args._chave); return { data: true, error: null }; }
+    return base.rpc(fn);
+  } };
+  const h = new Headers({ 'cf-connecting-ip': '203.0.113.8' });
+  expect(await enviarPedidoConvidadoComLimite(admin, h, pedido({ enderecoId: E1, taxa_esperada: 9 }), async () => 3))
+    .toEqual({ ok: true, total: 29, taxa_entrega: 9 });
+  expect(chaves).toEqual(['ip:203.0.113.8:envio', 'cel:21988875050:envio']);
+});
+
+test('I3: limite do envio estourado: "Muitas tentativas", sem consultar o celular, sem geocodificar, sem gravar', async () => {
+  const base = adminDoEnvio();
+  const lidas: string[] = [];
+  const admin = { ...base,
+    rpc: async (fn: string, args: any) => ({ data: fn === 'consumir_limite' ? !String(args._chave).startsWith('cel:') : null, error: null }),
+    from: (t: string) => { lidas.push(t); return base.from(t); } };
+  let geocodificou = false;
+  await expect(enviarPedidoConvidadoComLimite(admin, new Headers(), pedido({ enderecoId: E1, taxa_esperada: 9 }), async () => { geocodificou = true; return 3; }))
+    .rejects.toThrow('Muitas tentativas. Aguarde um minuto e tente de novo.');
+  expect(lidas).toEqual([]);
+  expect(geocodificou).toBe(false);
+  expect(base.inseridos).toEqual([]);
 });

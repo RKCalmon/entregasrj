@@ -73,22 +73,11 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       if (lim && lim < hojeIso) throw new Error("Este estabelecimento não está disponível para cadastro no momento.");
     }
 
-    if (telefone.length >= 10) {
-      const { data: existe, error } = await supabaseAdmin.rpc("cliente_telefone_cadastrado", { _deposito: dep.id, _telefone: telefone });
-      if (error) throw new Error("Não foi possível verificar o telefone. Tente novamente.");
-      if (existe) throw new Error("Este telefone já está cadastrado neste estabelecimento. Utilize o cadastro existente.");
-    }
-    // Verifica duplicidade por CPF dentro do estabelecimento (somente quando há CPF)
-    if (cpf) {
-      const { data: existente } = await supabaseAdmin
-        .from("clientes")
-        .select("id")
-        .eq("cpf", cpf)
-        .eq("deposito_id", dep.id)
-        .maybeSingle();
-      if (existente) {
-        throw new Error("Você já está cadastrado neste estabelecimento. Faça login com o seu CPF e a sua senha.");
-      }
+    // I3: "já existe?" por telefone e CPF, atrás do limite de tentativas e com uma mensagem só.
+    {
+      const { cabecalhosDaRequisicao } = await import("./limite-consulta.server");
+      const { conferirCadastroPublicoNovo } = await import("./cadastro-publico.server");
+      await conferirCadastroPublicoNovo(supabaseAdmin, await cabecalhosDaRequisicao(), { depositoId: dep.id, cpf, telefone, celular });
     }
 
     // Conta de auth: se o cliente já existe (cadastrado em outro estabelecimento),
@@ -174,7 +163,8 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
         const { error: cleanupError } = await supabaseAdmin.auth.admin.deleteUser(userId);
         if (cleanupError) throw new Error("Seu acesso foi criado, mas o cadastro ficou incompleto. Fale com o estabelecimento.");
       }
-      throw new Error(insErr?.code === "23505" ? "Este telefone ou CPF já está cadastrado neste estabelecimento. Utilize o cadastro existente." : "Não foi possível concluir o cadastro. Tente novamente.");
+      const { MSG_CADASTRO_EXISTENTE } = await import("./cadastro-publico.server");
+      throw new Error(insErr?.code === "23505" ? MSG_CADASTRO_EXISTENTE : "Não foi possível concluir o cadastro. Tente novamente.");
     }
 
 

@@ -1776,6 +1776,37 @@ select pg_temp.como('postgres');
 delete from public.clientes where id = '00000000-0000-0000-0000-0000000000e9';
 delete from public.usuario_depositos where deposito_id = '00000000-0000-0000-0000-0000000000a3';
 
+-- ===== SEÇÃO: revisão final (I3) =====
+-- cliente_telefone_cadastrado responde "existe?" por celular: chamada direta só pela equipe
+-- e só para a loja ativa. O servidor (service_role) e o gatilho de telefone único (inclusive
+-- dentro de atualizar_meu_cadastro, coberto na seção "funções") continuam usando.
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.tenta($q$select public.cliente_telefone_cadastrado('00000000-0000-0000-0000-0000000000a1', '11981000001')$q$) = '00000',
+                       'I3: caixa1 consulta telefone na loja ativa (L1)');
+select pg_temp.esperar(public.cliente_telefone_cadastrado('00000000-0000-0000-0000-0000000000a1', '11981000001') is true,
+                       'I3: caixa1 vê que o telefone do clienteA existe na L1');
+select pg_temp.esperar(pg_temp.tenta($q$select public.cliente_telefone_cadastrado('00000000-0000-0000-0000-0000000000a2', '11981000001')$q$) = '42501',
+                       'I3: caixa1 não consulta telefone de outra loja (42501)');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.tenta($q$select public.cliente_telefone_cadastrado('00000000-0000-0000-0000-0000000000a1', '11981000002')$q$) = '42501',
+                       'I3: cliente não consulta telefone (42501)');
+select pg_temp.como('entregador1', 'L1');
+select pg_temp.esperar(pg_temp.tenta($q$select public.cliente_telefone_cadastrado('00000000-0000-0000-0000-0000000000a1', '11981000002')$q$) = '42501',
+                       'I3: entregador não consulta telefone (42501)');
+select pg_temp.como('anon');
+select pg_temp.esperar(pg_temp.tenta($q$select public.cliente_telefone_cadastrado('00000000-0000-0000-0000-0000000000a1', '11981000002')$q$) = '42501',
+                       'I3: anon não executa cliente_telefone_cadastrado (42501)');
+select pg_temp.como('postgres');
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select pg_temp.esperar(public.cliente_telefone_cadastrado('00000000-0000-0000-0000-0000000000a2', '11981000001') is not null,
+                       'I3: service_role consulta telefone de qualquer loja');
+select pg_temp.como('postgres');
+-- O gatilho de telefone único continua valendo para a equipe (insert com telefone repetido).
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.tenta($q$insert into public.clientes (nome, telefone, deposito_id) values ('Dup', '11981000001', '00000000-0000-0000-0000-0000000000a1')$q$) = '23505',
+                       'I3: equipe ainda recebe 23505 ao repetir um telefone na loja');
+select pg_temp.como('postgres');
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');

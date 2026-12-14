@@ -94,6 +94,17 @@ export async function registrarPedidoConvidado(admin: any, data: {
 }
 
 /**
+ * enviarPedidoConvidado (I3): o envio pelo link também é uma busca pública por celular (o erro
+ * diz se o celular tem cadastro e endereço principal, e a resposta traz a taxa) e cada envio
+ * geocodifica. Conta no limite (10/min por IP, 5/min por celular) antes de qualquer consulta.
+ */
+export async function enviarPedidoConvidadoComLimite(admin: any, headers: Headers | undefined,
+  data: Parameters<typeof registrarPedidoConvidado>[1], calcular: CalculoDistancia = calcularDistanciaKmServidor): Promise<ResultadoPedidoConvidado> {
+  await exigirLimiteDaBusca(admin, headers, data.celular, 'envio');
+  return registrarPedidoConvidado(admin, data, calcular);
+}
+
+/**
  * "Este telefone já está cadastrado nesta loja?" do cadastro público (verificarTelefoneCadastro).
  * É uma busca pública por celular: mesmo limite das outras (10/min por IP, 5/min por telefone).
  */

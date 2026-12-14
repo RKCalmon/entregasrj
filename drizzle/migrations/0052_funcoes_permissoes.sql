@@ -596,6 +596,30 @@ BEGIN
 END;
 $$;
 
+-- 8b) I3 (revisão final): "este telefone já existe na loja?" é uma busca por celular. Quem
+--     está logado só pergunta como equipe e só pela loja ativa (tela Clientes); o servidor
+--     (service_role, cadastro público com limite de tentativas) e o SQL editor (sem claim)
+--     perguntam por qualquer loja. Dentro de um gatilho (telefone único, inclusive no
+--     atualizar_meu_cadastro do cliente) a pergunta é sobre a própria linha gravada: passa.
+CREATE OR REPLACE FUNCTION public.cliente_telefone_cadastrado(_deposito uuid, _telefone text, _ignorar uuid DEFAULT NULL)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF auth.uid() IS NOT NULL AND coalesce(auth.role(), '') <> 'service_role' AND pg_trigger_depth() = 0
+     AND NOT (public.sou_equipe() AND _deposito IS NOT DISTINCT FROM public.deposito_ativo(auth.uid())) THEN
+    RAISE EXCEPTION 'Você não tem permissão para isso.' USING ERRCODE = '42501';
+  END IF;
+  RETURN length(regexp_replace(coalesce(_telefone, ''), '[^0-9]', '', 'g')) >= 10
+     AND EXISTS (SELECT 1 FROM public.clientes c
+                  WHERE c.deposito_id = _deposito AND c.id IS DISTINCT FROM _ignorar
+                    AND regexp_replace(coalesce(c.telefone, ''), '[^0-9]', '', 'g') = regexp_replace(_telefone, '[^0-9]', '', 'g'));
+END;
+$$;
+
 -- 9) Execução das funções.
 --    a) Tira tudo de PUBLIC, anon e authenticated em TODAS as funções do app em public
 --       (fora as de extensões); service_role continua executando todas.
@@ -647,7 +671,7 @@ GRANT EXECUTE ON FUNCTION public.caixa_responsaveis(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.cancelar_venda(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.cardapio_salvar(uuid, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.cliente_historico() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.cliente_telefone_cadastrado(uuid, text, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.cliente_telefone_cadastrado(uuid, text, uuid) TO authenticated;  -- só equipe e loja ativa (8b)
 GRANT EXECUTE ON FUNCTION public.definir_entregas_habilitadas(uuid, boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.empresa_config_email(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.entregador_alterar_status(uuid, text) TO authenticated;
