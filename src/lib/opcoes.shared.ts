@@ -3,6 +3,8 @@
 // mesma conta e as mesmas mensagens, para a tela avisar antes de enviar. Dinheiro em centavos
 // inteiros (Math.round), devolvido em reais.
 
+import { formatarReais } from './dinheiro-br';
+
 export type RegraSabores = 'maior' | 'media';
 
 export interface PrecoCondicional {
@@ -244,6 +246,28 @@ export function precoAPartirDe(catalogo: CatalogoOpcoes,
   });
   const validos = totais.filter((t) => t > 0);
   return (validos.length > 0 ? Math.min(...validos) : base) / 100;
+}
+
+/**
+ * O preço do botão do balcão (VendaEditor): com preço base, o preço; produto com preço só nas
+ * opções (base 0, como a pizza) mostra "a partir de R$ X" (precoAPartirDe) ou, sem preço possível
+ * nas opções obrigatórias, "escolher", em vez de R$ 0,00.
+ */
+export function rotuloPrecoBalcao(catalogo: CatalogoOpcoes | undefined, produto: { id: string; preco_venda: number | null }): string {
+  const base = Number(produto.preco_venda ?? 0);
+  const temOpcoes = !!catalogo && (catalogo.vinculos.some((v) => v.produto_id === produto.id)
+    || catalogo.embalagens.some((e) => e.produto_id === produto.id));
+  if (base > 0 || !catalogo || !temOpcoes) return formatarReais(base);
+  const minimo = precoAPartirDe(catalogo, { id: produto.id, preco_venda: 0 });
+  return minimo > 0 ? `a partir de ${formatarReais(minimo)}` : 'escolher';
+}
+
+/**
+ * O sinal antes do valor da opção na folha de escolhas: num grupo obrigatório de produto sem preço
+ * base (a opção É o preço, "Grande R$ 47,90"), sem "+"; nos demais, "+ ".
+ */
+export function sinalDoAcrescimo(precoBaseProduto: number, grupo: { minimo: number }): string {
+  return precoBaseProduto <= 0 && grupo.minimo > 0 ? '' : '+ ';
 }
 
 /** Chave das escolhas: ids ordenados com a quantidade somada ("id1x1|id2x1"), ou "". */

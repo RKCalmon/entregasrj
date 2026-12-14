@@ -30,7 +30,7 @@ import { gerenteAprovaSemCodigo, type MotivoAutorizacao, type ValoresAutorizados
 import { PREFIXO_OTIMISTA, adicionarItemOtimista, avisosEstoqueDaLinha, desfazerItemOtimista, unidadesPorProduto, type ExtraItem, type ItemVenda, type ModoPreco } from "@/lib/venda-otimista";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { estadoDoCatalogo, temEscolhas, useCatalogoOpcoesEquipe } from "@/lib/opcoes-catalogo";
-import { linhasDasEscolhas } from "@/lib/opcoes.shared";
+import { linhasDasEscolhas, rotuloPrecoBalcao } from "@/lib/opcoes.shared";
 import { EscolhasSheet, OBSERVACAO_MAX, retratoDaPrevia } from "@/components/EscolhasSheet";
 import { calcularTaxaEntregaVenda } from "@/lib/taxa-venda.functions";
 import { MSG_FORA_DA_AREA } from "@/lib/taxa-mudou.shared";
@@ -696,7 +696,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                             className="h-8 flex flex-col leading-tight py-1 px-2"
                           >
                             <span className="text-[10px] uppercase text-muted-foreground">Estabelecimento</span>
-                            <span className="text-xs font-semibold">{fmt(Number(p.preco_venda))}</span>
+                            <span className="text-xs font-semibold">{rotuloPrecoBalcao(catalogoOpcoes, { id: p.id, preco_venda: Number(p.preco_venda) })}</span>
                           </Button>
                           <Button
                             type="button"

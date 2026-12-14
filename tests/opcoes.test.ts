@@ -9,6 +9,8 @@ import {
   precoAPartirDe,
   precoBase,
   previaPreco,
+  rotuloPrecoBalcao,
+  sinalDoAcrescimo,
   type CatalogoOpcoes,
   type EscolhaEnviada,
   type GrupoOpcoes,
@@ -276,5 +278,25 @@ describe('ajustes do uso real', () => {
     expect(d2).toBe('Pizza, ' + 'b'.repeat(100));
     // Palavra que acaba exatamente no limite fica inteira.
     expect(descricaoFiscal('a'.repeat(115) + ' bbbb ccc', null)).toBe('a'.repeat(115) + ' bbbb');
+  });
+});
+
+describe('preço no balcão (produto que só tem preço nas opções)', () => {
+  test('base 0 com opções: "a partir de" o menor total obrigatório', () => {
+    expect(rotuloPrecoBalcao(catalogo, { id: PIZZA, preco_venda: 0 })).toBe('a partir de R$\u00a033,90');
+  });
+  test('base 0 com opções que não dão preço: "escolher"', () => {
+    const vazio: CatalogoOpcoes = { ...catalogo, grupos: catalogo.grupos.map((g) => ({ ...g, opcoes: g.opcoes.map((o) => ({ ...o, acrescimo: 0, precos: [] })) })) };
+    expect(rotuloPrecoBalcao(vazio, { id: PIZZA, preco_venda: 0 })).toBe('escolher');
+  });
+  test('com preço base: o preço', () => {
+    expect(rotuloPrecoBalcao(catalogo, { id: MASSA, preco_venda: 29.9 })).toBe('R$\u00a029,90');
+    expect(rotuloPrecoBalcao(undefined, { id: 'x', preco_venda: 5 })).toBe('R$\u00a05,00');
+    expect(rotuloPrecoBalcao(catalogo, { id: 'sem-opcoes', preco_venda: 0 })).toBe('R$\u00a00,00');
+  });
+  test('sinal do acréscimo: sem "+" no grupo obrigatório de produto com base 0', () => {
+    expect(sinalDoAcrescimo(0, { minimo: 1 })).toBe('');
+    expect(sinalDoAcrescimo(0, { minimo: 0 })).toBe('+ ');
+    expect(sinalDoAcrescimo(29.9, { minimo: 1 })).toBe('+ ');
   });
 });
