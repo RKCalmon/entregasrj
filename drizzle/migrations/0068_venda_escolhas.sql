@@ -441,7 +441,9 @@ BEGIN
           'quantidade',(j->>'quantidade')::numeric,'preco_unitario',round((j->>'preco_unitario')::numeric,2),
           'escolhas',it.escolhas,'embalagem_id',it.embalagem_id,'unidades_estoque',it.unidades_estoque,
           'observacoes',CASE WHEN j ? 'observacao' THEN v_obs ELSE it.observacoes END,
-          'cozinha_qtd',it.cozinha_qtd,'created_at',it.created_at));
+          -- Baixar a linha enviada baixa junto o cozinha_qtd (como venda_item_quantidade, 0071):
+          -- aumentar de novo depois do Voltar volta a separar a diferença para a cozinha.
+          'cozinha_qtd',LEAST(it.cozinha_qtd,(j->>'quantidade')::numeric),'created_at',it.created_at));
       ELSE
         -- Item novo: o retrato e as unidades saem de item_preco_calcular (as mesmas conferências do balcão).
         pc:=public.item_preco_calcular(_deposito_id,(j->>'produto_id')::uuid,COALESCE(NULLIF(j->>'modo_preco',''),'deposito'),

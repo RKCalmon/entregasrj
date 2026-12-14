@@ -1353,6 +1353,42 @@ select pg_temp.esperar(
                             'FOR NO KEY UPDATE', '', 'g'), 'vendas WHERE id = _venda FOR UPDATE') = 0,
   'cozinha: venda_itens_cozinha_marcar trava a venda com FOR NO KEY UPDATE');
 
+-- A correção "editar" que baixa uma linha enviada baixa junto o cozinha_qtd: depois do Voltar,
+-- aumentar de novo separa a diferença para a cozinha. Total igual (preço da linha sobe), sem motivo.
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('balcao') as vkc \gset
+select pg_temp.lancar(:'vkc', 'b30000000001', pg_temp.massa1(), 3) as vkc_m \gset
+select public.venda_itens_cozinha_marcar(:'vkc') as vkc_sep1 \gset
+select pg_temp.como('postgres');
+select sum(subtotal) as vkc_tot from public.venda_itens where venda_id = :'vkc' \gset
+select pg_temp.como('caixa1', 'L1');
+select public.finalizar_venda(:'vkc', jsonb_build_array(jsonb_build_object('forma', 'pix', 'valor', :'vkc_tot'::numeric)));
+select pg_temp.como('postgres');
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'vkc', 'editar', '{}') as vkc_tok \gset
+select pg_temp.corrigir(:'vkc_tok', jsonb_build_object(
+  'itens', jsonb_build_array(
+    jsonb_build_object('item_id', :'vkc_m', 'produto_id', pg_temp.b3('b30000000001'), 'quantidade', 1,
+                       'preco_unitario', :'vkc_tot'::numeric)),
+  'pagamentos', jsonb_build_array(jsonb_build_object('forma', 'pix', 'valor', :'vkc_tot'::numeric)),
+  'cliente_id', null, 'desconto', 0, 'taxa_entrega', 0, 'servico', false, 'observacoes', ''),
+  'massa de 3 para 1');
+select pg_temp.esperar((select quantidade = 1 and cozinha_qtd = 1 from public.venda_itens where id = :'vkc_m'),
+                       'cozinha: a correção que baixa a linha enviada de 3 para 1 baixa cozinha_qtd para 1');
+select pg_temp.como('caixa1', 'L1');
+select public.venda_reabrir_direto(:'vkc');
+select public.venda_item_quantidade(:'vkc_m', 3);
+select public.venda_itens_cozinha_marcar(:'vkc') as vkc_sep2 \gset
+select pg_temp.como('postgres');
+select pg_temp.esperar(
+  jsonb_array_length(:'vkc_sep1'::jsonb) = 1 and ((:'vkc_sep1'::jsonb)->0->>'quantidade')::numeric = 3
+  and jsonb_array_length(:'vkc_sep2'::jsonb) = 1 and ((:'vkc_sep2'::jsonb)->0->>'quantidade')::numeric = 2
+  and (select cozinha_qtd = 3 from public.venda_itens where id = :'vkc_m'),
+  'cozinha: depois da correção para 1, o Voltar e o aumento para 3 separam as 2 de novo');
+-- A venda reaberta não fica pendente (o caixa não fecharia): cancelada pelo gerente.
+select pg_temp.como('gerente1', 'L1');
+select public.cancelar_venda(:'vkc', 'fim do teste da cozinha');
+select pg_temp.como('postgres');
+
 -- Loja com a comanda desligada: não separa nem marca nada.
 update public.empresa_config set comanda_cozinha = false where deposito_id = '00000000-0000-0000-0000-0000000000a1';
 select pg_temp.como('caixa1', 'L1');
