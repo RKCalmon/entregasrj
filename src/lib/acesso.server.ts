@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { MSG_SEM_PERMISSAO, nivelAtende, nivelDe, podeAtribuirCargo, podeResetarSenha, type Nivel } from "./acesso.shared";
+import { MSG_SEM_PERMISSAO, nivelAtende, nivelDe, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha, type Nivel } from "./acesso.shared";
 
 type Cliente = SupabaseClient<Database>;
 
@@ -94,19 +94,33 @@ export async function lojasDaConta(admin: Cliente, userId: string): Promise<stri
  * vínculo, funcionário ativo ou cadastro de cliente em outra loja (R14: só o Master).
  */
 export async function exigirPodeAlterarConta(admin: Cliente, chamador: AcessoLoja, alvoUserId: string): Promise<void> {
+  const alvo = await alvoDaConta(admin, chamador, alvoUserId);
+  if (!podeResetarSenha({ nivel: chamador.nivel, master: chamador.master }, alvo)) throw new Error(MSG_SEM_PERMISSAO);
+}
+
+/**
+ * Exclusão do cadastro desta loja (R16): devolve se é só desvincular (conta ligada a outra
+ * loja: a conta de acesso nunca é apagada) ou lança se quem chama não pode.
+ */
+export async function exigirPodeExcluirCadastro(admin: Cliente, chamador: AcessoLoja, alvoUserId: string): Promise<{ soDesvincular: boolean }> {
+  const alvo = await alvoDaConta(admin, chamador, alvoUserId);
+  if (!podeExcluirCadastro({ nivel: chamador.nivel, master: chamador.master }, alvo)) throw new Error(MSG_SEM_PERMISSAO);
+  return { soDesvincular: alvo.ligadoEmOutraLoja };
+}
+
+async function alvoDaConta(admin: Cliente, chamador: AcessoLoja, alvoUserId: string) {
   const [nivel, masterR, lojas] = await Promise.all([
     nivelDoUsuario(admin, alvoUserId, chamador.depositoId),
     admin.rpc("is_super_admin", { _user_id: alvoUserId }),
     lojasDaConta(admin, alvoUserId),
   ]);
   if (masterR.error) throw new Error(MSG_FALHA_CONFERENCIA);
-  const alvo = {
+  return {
     nivel,
     master: masterR.data === true,
     mesmaLoja: nivel !== null || lojas.includes(chamador.depositoId),
     ligadoEmOutraLoja: lojas.some((loja) => loja !== chamador.depositoId),
   };
-  if (!podeResetarSenha({ nivel: chamador.nivel, master: chamador.master }, alvo)) throw new Error(MSG_SEM_PERMISSAO);
 }
 
 /**

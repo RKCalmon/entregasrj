@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, nivelAtende, podeAtribuirCargo, podeResetarSenha } from '../src/lib/acesso.shared';
+import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, excluiContaDeAcesso, nivelAtende, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha } from '../src/lib/acesso.shared';
 
 describe('nivelAtende', () => {
   test('equipe não atende o exigido gerente', () => {
@@ -78,6 +78,29 @@ describe('podeAtribuirCargo', () => {
     expect(podeAtribuirCargo({ nivel: 'gerente', master: false }, 'equipe', 'equipe')).toBe(true);
     expect(podeAtribuirCargo({ nivel: 'gerente', master: false }, 'entregador', 'gerente')).toBe(true);
     expect(podeAtribuirCargo({ nivel: 'gerente', master: false }, null, 'equipe')).toBe(true);
+  });
+});
+
+describe('podeExcluirCadastro e excluiContaDeAcesso (R16)', () => {
+  const gerente = { nivel: 'gerente' as const, master: false };
+  test('gerente exclui cadastro de cliente cuja conta é ligada a outra loja (só desvincula)', () => {
+    expect(podeExcluirCadastro(gerente, { nivel: 'cliente', master: false, mesmaLoja: true, ligadoEmOutraLoja: true })).toBe(true);
+  });
+  test('desvincular mantém a conta de acesso, mesmo sem vínculo restante visto na hora', () => {
+    expect(excluiContaDeAcesso(true, false)).toBe(false);
+    expect(excluiContaDeAcesso(true, true)).toBe(false);
+  });
+  test('conta só desta loja: exclui a conta quando não resta vínculo', () => {
+    expect(excluiContaDeAcesso(false, false)).toBe(true);
+    expect(excluiContaDeAcesso(false, true)).toBe(false);
+  });
+  test('conta só desta loja segue a regra do reset (gerente não alcança admin nem Master)', () => {
+    expect(podeExcluirCadastro(gerente, { nivel: 'cliente', master: false, mesmaLoja: true, ligadoEmOutraLoja: false })).toBe(true);
+    expect(podeExcluirCadastro(gerente, { nivel: 'admin', master: false, mesmaLoja: true, ligadoEmOutraLoja: false })).toBe(false);
+    expect(podeExcluirCadastro(gerente, { nivel: null, master: true, mesmaLoja: true, ligadoEmOutraLoja: false })).toBe(false);
+  });
+  test('equipe não exclui nem desvincula', () => {
+    expect(podeExcluirCadastro({ nivel: 'equipe', master: false }, { nivel: 'cliente', master: false, mesmaLoja: true, ligadoEmOutraLoja: true })).toBe(false);
   });
 });
 

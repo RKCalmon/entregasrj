@@ -3,7 +3,8 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { emailDeIdentificador } from "./auth-login.shared";
 import { MSG_SEM_PERMISSAO } from "./acesso.shared";
-import { exigirNivel, exigirPodeAlterarConta, exigirPodeAtribuirCargo, nivelDoCargo } from "./acesso.server";
+import { excluiContaDeAcesso } from "./acesso.shared";
+import { exigirNivel, exigirPodeAlterarConta, exigirPodeAtribuirCargo, exigirPodeExcluirCadastro, nivelDoCargo } from "./acesso.server";
 
 /** Edita cadastro de cliente ou funcionário da loja ativa (e a conta ligada). Só admin ou gerente. */
 export const editarCadastroSistema = createServerFn({ method: 'POST' })
@@ -363,7 +364,9 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
     const { contaDoCadastro } = await import('./cadastro-identidade.server');
     const userId = await contaDoCadastro(supabaseAdmin, registro, tabela === 'funcionarios');
     if (userId === context.userId) throw new Error('Não é possível excluir seu próprio acesso.');
-    if (userId) await exigirPodeAlterarConta(supabaseAdmin, acesso, userId);
+    // R16: conta ligada também a outra loja → só desvincula (cadastro e vínculo desta loja);
+    // a conta de acesso e o que é de outra loja ficam intactos.
+    const { soDesvincular } = userId ? await exigirPodeExcluirCadastro(supabaseAdmin, acesso, userId) : { soDesvincular: false };
     async function conferir(resultado: any) { if (resultado.error) throw new Error(resultado.error.message); }
     if (userId) {
       const { count, error } = await supabaseAdmin.from('caixa_sessoes').select('id', { count: 'exact', head: true }).eq('aberto_por', userId);
@@ -383,7 +386,8 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
       if (!restanteNoDep) await conferir(await supabaseAdmin.from('usuario_depositos').delete().eq('user_id', userId).eq('deposito_id', depId));
       const { data: vinculos, error: ve } = await supabaseAdmin.from('usuario_depositos').select('deposito_id').eq('user_id', userId);
       if (ve) throw new Error(ve.message);
-      if (!vinculos?.length && !clientesRestantes?.length && !equipeRestante?.length) {
+      const restamVinculos = !!(vinculos?.length || clientesRestantes?.length || equipeRestante?.length);
+      if (excluiContaDeAcesso(soDesvincular, restamVinculos)) {
         // Preserve financial records, but detach the removed operator's identity.
         for (const [table, column] of [['caixa_movimentos','created_by'], ['estoque_movimentos','created_by'], ['vendas','vendedor_id'], ['caixa_sessoes','fechado_por']]) {
           await conferir(await supabaseAdmin.from(table as any).update({ [column]: null }).eq(column, userId));

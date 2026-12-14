@@ -40,6 +40,26 @@ export function podeResetarSenha(
 }
 
 /**
+ * Quem pode excluir o cadastro (funcionário ou cliente) desta loja ligado a uma conta (R16):
+ * - conta ligada também a outra loja: a exclusão só desvincula (apaga o cadastro e o vínculo
+ *   desta loja, nunca a conta nem o que é de outra loja); admin, gerente ou Master;
+ * - conta só desta loja (pode ser apagada junto): a mesma regra do reset.
+ * O cargo admin do cadastro é conferido à parte (podeAtribuirCargo).
+ */
+export function podeExcluirCadastro(
+  chamador: { nivel: Nivel | null; master: boolean },
+  alvo: { nivel: Nivel | null; master: boolean; mesmaLoja: boolean; ligadoEmOutraLoja: boolean },
+): boolean {
+  if (alvo.ligadoEmOutraLoja) return chamador.master || chamador.nivel === "admin" || chamador.nivel === "gerente";
+  return podeResetarSenha(chamador, alvo);
+}
+
+/** A conta de acesso só é apagada se era só desta loja e não restou vínculo nenhum. */
+export function excluiContaDeAcesso(ligadoEmOutraLoja: boolean, restamVinculos: boolean): boolean {
+  return !ligadoEmOutraLoja && !restamVinculos;
+}
+
+/**
  * Quem pode dar, trocar ou tirar um cargo (ou desligar/excluir o cadastro de funcionário):
  * quando o nível antigo ou o novo é admin, só admin da loja ou o Master (mesma regra do
  * gatilho do banco, que o servidor com chave de serviço não aciona).
