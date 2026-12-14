@@ -61,3 +61,16 @@ export const meuCadastroDeEquipeFn = createServerFn({ method: "POST" })
     const { meuCadastroDeEquipe } = await import("./pedido.server");
     return meuCadastroDeEquipe(supabaseAdmin, context.userId, data.depositoId);
   });
+
+/**
+ * "Meus dados" na loja: o cadastro ligado à conta, pela mesma regra da tela do pedido (cliente
+ * que pode pedir, senão o funcionário ativo, senão o próprio cadastro de cliente).
+ */
+export const meusDadosFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(lojaSchema)
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { meusDadosNaLoja } = await import("./pedido.server");
+    return meusDadosNaLoja(supabaseAdmin, context.userId, data.depositoId);
+  });

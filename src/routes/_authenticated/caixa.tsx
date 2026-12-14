@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { supabase } from "@/integrations/supabase/client";
 import { useCaixaAberto } from "@/hooks/useCaixaAberto";
+import { nomeDoOperador } from "@/lib/operador-caixa";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -135,15 +136,8 @@ function CaixaPage() {
   const { data: abertoPor } = useQuery({
     queryKey: ["profile_nome", caixa?.aberto_por],
     enabled: !!caixa?.aberto_por,
-    queryFn: async () => {
-      if (!caixa) return null;
-      const { data } = await supabase
-        .from("profiles")
-        .select("nome")
-        .eq("id", caixa.aberto_por)
-        .maybeSingle();
-      return data?.nome ?? null;
-    },
+    // Perfil visível, senão equipe_resumo, senão "Master" ou "Ex-funcionário".
+    queryFn: () => (caixa ? nomeDoOperador(caixa.aberto_por) : null),
   });
 
 

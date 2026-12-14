@@ -1,7 +1,7 @@
 import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, nivelDe } from './acesso.shared';
 import { calcularDistanciaKmServidor } from './distancia-entrega.server';
 import type { Endereco } from './distancia-entrega';
-import type { EnderecoCompleto, SolicitanteDaTela } from './pedido.shared';
+import { cadastroParaMeusDados, type EnderecoCompleto, type SolicitanteDaTela } from './pedido.shared';
 import { avaliarTaxaDoEndereco, type ConfigTaxaEndereco } from './taxa-entrega-endereco';
 
 /**
@@ -383,4 +383,26 @@ export async function registrarPedidoCliente(admin: any, userId: string, data: {
     .eq('user_id', userId).eq('deposito_id', depositoId).maybeSingle();
   if (vinculo) await admin.from('profiles').update({ deposito_ativo_id: depositoId }).eq('id', userId);
   return res;
+}
+
+const CAMPOS_MEUS_DADOS = 'id, deposito_id, nome, cpf, telefone, whatsapp, email, cep, logradouro, numero, complemento, bairro, cidade, uf, ponto_referencia, ativo, pode_pedir_app, created_at';
+
+export type MeusDados = { tipo: 'cliente'; cliente: any } | { tipo: 'funcionario'; funcionario: CadastroDeEquipe } | null;
+
+/**
+ * "Meus dados" na loja informada, pelo cadastro LIGADO à conta (portal_usuario_id ou
+ * funcionarios.user_id), com a mesma escolha de quem pede (R30, cadastroParaMeusDados): a tela
+ * do pedido e "Meus dados" nunca mostram cadastros diferentes. Sem nível na loja → nulo.
+ * Sem busca por CPF ou celular (a sincronização de lojas liga esses cadastros antes).
+ */
+export async function meusDadosNaLoja(admin: any, userId: string, depositoId: string): Promise<MeusDados> {
+  const nivel = await nivelNaLoja(admin, userId, depositoId);
+  if (!nivel) return null;
+  const { data: linhas, error } = await admin.from('clientes').select(CAMPOS_MEUS_DADOS)
+    .eq('portal_usuario_id', userId).eq('deposito_id', depositoId).order('created_at');
+  if (error) throw new Error(MSG_FALHA_CONFERENCIA);
+  const clientes = (linhas ?? []) as any[];
+  const podePedir = clientes.some((c) => c.ativo !== false && c.pode_pedir_app !== false);
+  const funcionario = podePedir ? null : await funcionarioDaConta(admin, userId, depositoId);
+  return cadastroParaMeusDados(clientes, funcionario);
 }

@@ -2,6 +2,8 @@ import { EMPRESA_COLUNAS } from "@/lib/empresa-colunas";
 import { format } from "date-fns";
 import { center, dotted, money, row, sep, type ThermalEmpresa } from "./thermalPrint";
 import { supabase } from "@/integrations/supabase/client";
+import { buscarEquipeResumo } from "@/lib/equipe-resumo";
+import { nomeDoOperador } from "@/lib/operador-caixa";
 
 export type CaixaReportData = {
   sessao: any;
@@ -148,19 +150,9 @@ export async function fetchCaixaReport(sessaoId: string): Promise<CaixaReportDat
     .eq("sessao_caixa_id", sessaoId).eq("status", "finalizada");
   const { data: empresa } = await supabase.from("empresa_config").select(EMPRESA_COLUNAS).eq("deposito_id", sessao?.deposito_id ?? "").maybeSingle();
   // A equipe só lê o próprio perfil (0051): o nome de outro operador vem da visão resumida
-  // da equipe da loja ativa (equipe_resumo), quando o perfil não está visível.
-  let equipe: Array<{ user_id: string | null; nome: string }> | null = null;
-  async function nomeDe(userId: string): Promise<string | null> {
-    const { data } = await supabase.from("profiles").select("nome").eq("id", userId).maybeSingle();
-    if (data?.nome) return data.nome;
-    if (!equipe) {
-      // TODO(Task 11): equipe_resumo (0051) entra nos tipos gerados na regeneração.
-      const rpc = supabase as unknown as { rpc: (fn: "equipe_resumo") => PromiseLike<{ data: Array<{ user_id: string | null; nome: string }> | null }> };
-      equipe = (await rpc.rpc("equipe_resumo")).data ?? [];
-    }
-    return equipe.find((f) => f.user_id === userId)?.nome ?? null;
-  }
-  const abertoPorNome = sessao?.aberto_por ? await nomeDe(sessao.aberto_por) : null;
-  const fechadoPorNome = sessao?.fechado_por ? await nomeDe(sessao.fechado_por) : null;
+  // da equipe da loja ativa (equipe_resumo); sem nome visível, "Master" ou "Ex-funcionário".
+  const equipe = sessao?.aberto_por || sessao?.fechado_por ? await buscarEquipeResumo() : [];
+  const abertoPorNome = sessao?.aberto_por ? await nomeDoOperador(sessao.aberto_por, equipe) : null;
+  const fechadoPorNome = sessao?.fechado_por ? await nomeDoOperador(sessao.fechado_por, equipe) : null;
   return { sessao, movimentos: movimentos ?? [], vendas: vendas ?? [], empresa, abertoPorNome, fechadoPorNome };
 }

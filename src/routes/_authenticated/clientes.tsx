@@ -28,6 +28,7 @@ import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useTelefoneCliente } from "@/hooks/useTelefoneCliente";
 import { telefoneClienteMudou } from "@/lib/telefone-cliente";
 import { MENSAGEM_BOAS_VINDAS_PADRAO, montarMensagemBoasVindas, linkWhatsAppBoasVindas } from "@/lib/boas-vindas";
+import { MSG_SEM_PERMISSAO } from "@/lib/acesso.shared";
 
 export const Route = createFileRoute("/_authenticated/clientes")({
   head: () => ({ meta: [
@@ -60,6 +61,8 @@ const empty = {
 
 function ClientesPage() {
   const qc = useQueryClient();
+  // Equipe (caixa) cadastra clientes; editar, excluir, criar o acesso e gravar a mensagem de
+  // boas-vindas (empresa_config) são só do gerente, admin ou Master no servidor e no banco.
   const { isAdminOrManager, canRegister } = useAuth();
   const criarAuth = useServerFn(criarUsuarioAuth);
   const resetSenha = useServerFn(resetarSenhaUsuario);
@@ -99,13 +102,17 @@ function ClientesPage() {
 
   async function salvarMensagem() {
     if (!depositoId) return;
+    if (!isAdminOrManager) return appMessage.error(MSG_SEM_PERMISSAO);
     setSavingMsg(true);
-    const { error } = await supabase
+    const { data: gravadas, error } = await supabase
       .from("empresa_config")
       .update({ mensagem_boas_vindas: msgBoasVindas.trim() || MENSAGEM_BOAS_VINDAS_PADRAO } as any)
-      .eq("deposito_id", depositoId);
+      .eq("deposito_id", depositoId)
+      .select("deposito_id");
     setSavingMsg(false);
     if (error) return appMessage.error("Não foi possível salvar a mensagem. Tente novamente.");
+    // Sem linha devolvida, o RLS não deixou gravar (sem erro).
+    if (!gravadas?.length) return appMessage.error(MSG_SEM_PERMISSAO);
     qc.invalidateQueries({ queryKey: ["empresa_config"] });
     appMessage.success("Mensagem de boas-vindas salva.");
   }
@@ -248,7 +255,10 @@ function ClientesPage() {
 
     // Novas contas recebem uma senha provisória individual; contas existentes mantêm a senha.
     const acessoCelular = payload.telefone || payload.whatsapp;
-    if (!editId && (payload.cpf || acessoCelular)) {
+    if (!editId && !isAdminOrManager) {
+      // A conta de acesso é criada só por gerente (servidor); o cliente também pode se cadastrar no app.
+      toast.success("Cliente cadastrado. A conta de acesso ao app é criada pelo gerente.");
+    } else if (!editId && (payload.cpf || acessoCelular)) {
       try {
         const acesso = await criarAuth({ data: { cpf: payload.cpf || undefined, telefone: acessoCelular || undefined, nome: payload.nome, role: "cliente" } });
         appMessage.success(acesso.senhaProvisoria
@@ -313,9 +323,11 @@ function ClientesPage() {
             <p className="text-xs text-muted-foreground">
               Use {"{cliente}"} no texto para incluir o nome do cliente. Ela é enviada pelo botão "Boas Vindas" de cada cadastro.
             </p>
-            <Button size="sm" variant="outline" onClick={salvarMensagem} disabled={savingMsg}>
-              {savingMsg ? "Salvando..." : "Salvar mensagem"}
-            </Button>
+            {isAdminOrManager && (
+              <Button size="sm" variant="outline" onClick={salvarMensagem} disabled={savingMsg}>
+                {savingMsg ? "Salvando..." : "Salvar mensagem"}
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -354,13 +366,15 @@ function ClientesPage() {
                       <Button size="sm" variant="outline" title="Enviar mensagem de boas-vindas pelo WhatsApp" onClick={() => boasVindas(c)}>
                         <MessageCircle className="h-4 w-4 mr-1" /> Boas Vindas
                       </Button>
-                      <Button size="icon" variant="ghost" onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
                       {isAdminOrManager && (
-                        <Button size="icon" variant="ghost" title="Redefinir senha provisória" onClick={() => reset(c)}>
-                          <KeyRound className="h-4 w-4 text-warning" />
-                        </Button>
+                        <>
+                          <Button size="icon" variant="ghost" onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
+                          <Button size="icon" variant="ghost" title="Redefinir senha provisória" onClick={() => reset(c)}>
+                            <KeyRound className="h-4 w-4 text-warning" />
+                          </Button>
+                          <Button size="icon" variant="ghost" onClick={() => remove(c)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                        </>
                       )}
-                      <Button size="icon" variant="ghost" onClick={() => remove(c)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                     </div>
                   </TableCell>
                 </TableRow>
