@@ -321,12 +321,12 @@ BEGIN
     INSERT INTO drizzle.__drizzle_migrations (hash, created_at)
     SELECT v.hash, v.criado
     FROM (VALUES
-      ('a4747fdd378e0148959cb810f5c8bcf8f4dcf870c7cad66f4354e56bcd0b5540', 1797191000000::bigint),
-      ('cd27251cad7820861d29d2d053187ab9dcdcc41f8d57c88b6d415e1e75f8976d', 1797191100000::bigint),
-      ('0928a5b30a52c2c2a8f8daf58b355c6355baf02934b48b5aadaf19e3ec74cfbc', 1797191200000::bigint),
-      ('f3e6cdfdd85fa4ff06426a3349a9fa1ddf4cd40ef54f1eeede8fb3bb8a38f697', 1797191300000::bigint),
+      ('46f4d9d594eb37c16a10c2ccb1fddcee0382884ab0d5593ab3749a07cd0f5864', 1797191000000::bigint),
+      ('eaf888387b057ece9b884b568ab9b4cd803c6deeca59c54a70855eb51496fd58', 1797191100000::bigint),
+      ('2c3db02de47b74ef9931a7b8804552eb4d41567b1615df9d6d303fb2f0a7888f', 1797191200000::bigint),
+      ('a49b02ad631810031f93cae37518798ec515e310596036f75add9debb0e90e21', 1797191300000::bigint),
       ('9479dfe837d9df8b66cef426eb543b65dbd4d631f0c45c42ff0fb3a03a619063', 1797191400000::bigint),
-      ('511e6b0589fa0c1d02e9659d27aab5b491c645331e77b57da9c999624ceb454c', 1797191500000::bigint),
+      ('28ff47d4b7fd241f0c2d11ceae46daf855c497510c7acc1a65d572fd740f1dd7', 1797191500000::bigint),
       ('e8706c8ff50fa305f4fcd42aee30fa03cb8ecd05581ccc08162ccd6b7c8821dd', 1797191600000::bigint),
       ('f44421b26b400e0948651b591c66427b561430ff0fe5b4bca07311fd095c318c', 1797191700000::bigint)
     ) AS v(hash, criado)
@@ -384,7 +384,7 @@ Set-Clipboard -Value $sql
 "Montado: $saida ($((Get-Content $saida).Count) linhas). Já está copiado: cole no SQL editor."
 ```
 
-Esperado: `Montado: ...\bloco2-aplicar.sql (2725 linhas)`. O SQL já fica na área de transferência.
+Esperado: `Montado: ...\bloco2-aplicar.sql (2794 linhas)`. O SQL já fica na área de transferência.
 
 O mesmo comando grava `%TEMP%\bloco2-reaplicar.sql`, que só é usado no passo D1, se for preciso. Não rode esse arquivo agora.
 
@@ -392,12 +392,12 @@ O mesmo comando grava `%TEMP%\bloco2-reaplicar.sql`, que só é usado no passo D
 
 | migração | SHA-256 |
 |---|---|
-| `0057_autorizacao_gerente.sql` | `a4747fdd378e0148959cb810f5c8bcf8f4dcf870c7cad66f4354e56bcd0b5540` |
-| `0058_venda_aberta.sql` | `cd27251cad7820861d29d2d053187ab9dcdcc41f8d57c88b6d415e1e75f8976d` |
-| `0059_pagamento_dividido.sql` | `0928a5b30a52c2c2a8f8daf58b355c6355baf02934b48b5aadaf19e3ec74cfbc` |
-| `0060_caixa_fechamento.sql` | `f3e6cdfdd85fa4ff06426a3349a9fa1ddf4cd40ef54f1eeede8fb3bb8a38f697` |
+| `0057_autorizacao_gerente.sql` | `46f4d9d594eb37c16a10c2ccb1fddcee0382884ab0d5593ab3749a07cd0f5864` |
+| `0058_venda_aberta.sql` | `eaf888387b057ece9b884b568ab9b4cd803c6deeca59c54a70855eb51496fd58` |
+| `0059_pagamento_dividido.sql` | `2c3db02de47b74ef9931a7b8804552eb4d41567b1615df9d6d303fb2f0a7888f` |
+| `0060_caixa_fechamento.sql` | `a49b02ad631810031f93cae37518798ec515e310596036f75add9debb0e90e21` |
 | `0061_fiado.sql` | `9479dfe837d9df8b66cef426eb543b65dbd4d631f0c45c42ff0fb3a03a619063` |
-| `0062_desfazer_venda.sql` | `511e6b0589fa0c1d02e9659d27aab5b491c645331e77b57da9c999624ceb454c` |
+| `0062_desfazer_venda.sql` | `28ff47d4b7fd241f0c2d11ceae46daf855c497510c7acc1a65d572fd740f1dd7` |
 | `0063_estoque.sql` | `e8706c8ff50fa305f4fcd42aee30fa03cb8ecd05581ccc08162ccd6b7c8821dd` |
 | `0064_somente_leitura.sql` | `f44421b26b400e0948651b591c66427b561430ff0fe5b4bca07311fd095c318c` |
 
@@ -407,7 +407,7 @@ Os arquivos montados também têm hash fixo. Para conferir, no PowerShell:
 Get-FileHash "$env:TEMP\bloco2-aplicar.sql", "$env:TEMP\bloco2-reaplicar.sql" | Format-Table Hash, Path
 ```
 
-Esperado: `c90e1a97970bfbcc4f5c19225896298fe8c0a5df09e5dc9a2cef4e82be1706a8` para `bloco2-aplicar.sql` e `eeebe440f3684fb4af8f0d4c12240e46cb4cbb650b01216653abab6d8ed4f44d` para `bloco2-reaplicar.sql` (2667 linhas). Se algum hash não bater, um dos oito arquivos mudou depois de 14/12/2026: peça ao Claude para atualizar os hashes e as contagens antes de usar.
+Esperado: `d9e2c1300d7c78e735f05e2f6c00bf004c9858cb16cb5009187f1ce2135d81f1` para `bloco2-aplicar.sql` e `8a80956e4c61810efc37080141932a639f9de4f3b6c32b76ee73aef97934016c` para `bloco2-reaplicar.sql` (2736 linhas). Se algum hash não bater, um dos oito arquivos mudou depois de 14/12/2026: peça ao Claude para atualizar os hashes e as contagens antes de usar.
 
 O comando troca toda quebra de linha por LF antes de gravar, então o hash é o mesmo com o comando colado no console ou salvo num `.ps1` (conferido nos dois jeitos, com quebras CRLF e LF).
 
@@ -447,7 +447,7 @@ Resultado:
 |---|---|---|
 | acl_padrao | 2 | `f61a2065696a62f59505747699aca157` |
 | coluna | 473 | `be66e02e4a870f92c6774402fc757ed9` |
-| funcao | 113 | `7591ceb6fb3a5e3b4327504713f3a407` |
+| funcao | 113 | `7966bba2130d125e1f122550573648bc` |
 | gatilho | 91 | `d6e85a79824c6cb4a8bf477317abcd18` |
 | grant_coluna | 75 | `4dcf9b38395d96f2b09d755922450ccf` |
 | grant_funcao | 175 | `7ca5446f7037d3bc128da856323a0671` |
@@ -726,4 +726,5 @@ Tudo no Docker local (`supabase_db_entregas-local`), em 14/12/2026, no branch j�
 - **Tipos do Lovable.** O Lovable regenera `src/integrations/supabase/types.ts` depois do push (passo D5). Só então os casts `TODO(tipos do Lovable)` podem sair (passo D6).
 - **Testes SQL que falham e não são do bloco.** `tests/cargos-defaults.sql` ("division by zero") e `tests/entrega-avisos.sql` ("No finalized delivery and subscribed courier available to verify reminders") foram escritos pelo Lovable e falham com os dados do seed local, porque precisam de uma loja e de uma entrega reais. Já falhavam antes do Bloco 1 e não têm relação com este bloco.
 - **Correções da `0059` antes da aplicação.** O bloco não foi aplicado em lugar nenhum, então a `0059` foi corrigida no próprio arquivo (hash novo no B1): ela não soma a taxa de serviço de novo às vendas que já a têm (com pagamento gravado, ou listadas em `_bloco2_pos_voltar` depois de uma volta).
+- **Correções da revisão final, antes da aplicação.** Ainda sem aplicação em lugar nenhum, a `0057`, a `0058`, a `0059`, a `0060` e a `0062` foram corrigidas no próprio arquivo (nenhuma migração nova): venda reaberta pelo "Voltar" só cancela com motivo e código do gerente e nunca é apagada (descartar e fechar o caixa); trava do cliente no fiado; código do fiado preso ao saldo autorizado; taxa do pedido do app como taxa calculada; auditoria da aprovação do próprio gerente; `abrir_caixa` com `FOR NO KEY UPDATE`. Mudaram os cinco hashes do B1, os hashes e as contagens dos arquivos montados e, no B3, só o hash da linha `funcao` (mesmas quantidades). Nenhuma função ou assinatura nova: o `bloco2-voltar.sql` não muda e continua devolvendo as definições de antes do bloco.
 - **Nunca rodar `drizzle-kit push` nem `generate`.** O `drizzle/schema.ts` está vazio, e o drizzle mandaria apagar tudo.
