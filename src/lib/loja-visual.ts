@@ -50,3 +50,22 @@ export function fatosDaLoja(e: {
   fatos.push({ tipo: 'pagamento', texto: 'Pix, cartão e dinheiro' })
   return fatos
 }
+
+const INPUT_SEM_TECLADO = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color'])
+
+/** Campo que abre o teclado do celular: enquanto ele está em foco, a barra fixa do carrinho some. */
+export function ehCampoEditavel(el: { tagName?: string; isContentEditable?: boolean; type?: string } | null): boolean {
+  if (!el) return false
+  if (el.isContentEditable) return true
+  const tag = (el.tagName ?? '').toUpperCase()
+  if (tag === 'TEXTAREA' || tag === 'SELECT') return true
+  if (tag === 'INPUT') return !INPUT_SEM_TECLADO.has((el.type ?? 'text').toLowerCase())
+  return false
+}
+
+/** Número digitado no contador: só os dígitos, vazio é zero, nunca acima do máximo. */
+export function quantidadeDigitada(texto: string, maximo = 999): number {
+  const digitos = texto.replace(/\D/g, '')
+  if (!digitos) return 0
+  return Math.min(Number(digitos), maximo)
+}

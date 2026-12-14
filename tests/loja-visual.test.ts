@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { ProdutoCardapio } from '../src/lib/cardapio'
-import { categoriaAtiva, estiloDaCategoria, fatosDaLoja, filtrarCardapio, formatarDinheiro, semAcento } from '../src/lib/loja-visual'
+import { categoriaAtiva, ehCampoEditavel, estiloDaCategoria, fatosDaLoja, filtrarCardapio, formatarDinheiro, quantidadeDigitada, semAcento } from '../src/lib/loja-visual'
 
 const base: ProdutoCardapio = { id: 'x', descricao: 'X', categoria: 'Geral', categoriaId: 'geral', subcategoria: null, subcategoriaId: null, detalhes: null, imagem: null, loja: 10, estoque: 9 }
 const agua: ProdutoCardapio = { ...base, id: 'agua', descricao: 'Água mineral', categoria: 'Bebidas' }
@@ -72,5 +72,27 @@ describe('Fatos da loja', () => {
   })
   test('dinheiro nulo vira zero', () => {
     expect(formatarDinheiro(null)).toBe((0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
+  })
+})
+
+describe('Campo em foco (teclado do iOS)', () => {
+  test('busca, área de texto e conteúdo editável contam como campo', () => {
+    expect(ehCampoEditavel({ tagName: 'INPUT', type: 'search' })).toBe(true)
+    expect(ehCampoEditavel({ tagName: 'TEXTAREA' })).toBe(true)
+    expect(ehCampoEditavel({ tagName: 'DIV', isContentEditable: true })).toBe(true)
+  })
+  test('caixa de marcar, botão e nada não contam', () => {
+    expect(ehCampoEditavel({ tagName: 'INPUT', type: 'checkbox' })).toBe(false)
+    expect(ehCampoEditavel({ tagName: 'BUTTON' })).toBe(false)
+    expect(ehCampoEditavel(null)).toBe(false)
+  })
+})
+
+describe('Quantidade digitada no contador', () => {
+  test('fica só com os dígitos, vazio é zero e há um máximo', () => {
+    expect(quantidadeDigitada('12a')).toBe(12)
+    expect(quantidadeDigitada('')).toBe(0)
+    expect(quantidadeDigitada('5000')).toBe(999)
+    expect(quantidadeDigitada('007')).toBe(7)
   })
 })

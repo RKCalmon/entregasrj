@@ -79,6 +79,11 @@ html:has(.loja) {
   outline-offset: 2px;
 }
 
+/* Fundo escuro da folha do carrinho: o overlay do Sheet vem logo antes do conteúdo no portal. */
+html:has(.loja) [data-state]:has(+ .loja-folha) {
+  background: var(--loja-fundo-folha);
+}
+
 .loja .num {
   font-variant-numeric: tabular-nums;
 }
