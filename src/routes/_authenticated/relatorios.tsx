@@ -14,6 +14,7 @@ import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 import { ReciboDialog } from "@/components/ReciboDialog";
 import { ReportActions } from "@/components/ReportActions";
 import { calcularTotaisEstoque } from "@/lib/estoque-report";
+import { vendaConcluida } from "@/lib/venda-concluida";
 import { buscarEquipeResumoParaNomes, nomesPorFuncionario } from "@/lib/equipe-resumo";
 import { hojeSaoPaulo, inicioDoMesSaoPaulo, periodoSaoPaulo } from "@/lib/data-sp";
 import { buscarCaixasFechados, relatorioVendasPeriodo } from "@/lib/caixa-rpc";
@@ -63,7 +64,7 @@ function RelatoriosPage() {
         .lt("finalizada_em", periodo.fim)
         .order("finalizada_em", { ascending: false });
       if (error) throw error;
-      return (data ?? []).filter((v: any) => v.tipo !== "entrega" || v.entrega?.[0]?.status === "entregue");
+      return (data ?? []).filter(vendaConcluida);
     },
   });
 

@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, Package, Truck, Briefcase, ShoppingCart, AlertTriangle, Wallet, TrendingUp } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { buscarEquipeResumo } from "@/lib/equipe-resumo";
+import { vendaConcluida } from "@/lib/venda-concluida";
 import { chaveDaRota, itensDeMenuPermitidos } from "@/lib/acesso.shared";
 
 export const Route = createFileRoute("/_authenticated/")({
@@ -81,7 +82,7 @@ function Dashboard() {
       for (const v of vendas7d.data ?? []) {
         if (!v.finalizada_em) continue;
         // entregas só contam quando status = entregue
-        if ((v as any).tipo === "entrega" && (v as any).entrega?.[0]?.status !== "entregue") continue;
+        if (!vendaConcluida(v as any)) continue;
         const iso = fmt.format(new Date(v.finalizada_em as string));
         const i = idx.get(iso);
         if (i !== undefined) dias[i].total += Number(v.total ?? 0);
@@ -93,7 +94,7 @@ function Dashboard() {
       );
       let totalVendasMes = 0;
       for (const v of vendasMes.data ?? []) {
-        if ((v as any).tipo === "entrega" && (v as any).entrega?.[0]?.status !== "entregue") continue;
+        if (!vendaConcluida(v as any)) continue;
         totalVendasMes += Number(v.total ?? 0);
       }
 
