@@ -75,14 +75,15 @@ export function AppSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const navigate = useNavigate();
-  const { profile, isMaster, nivel } = useAuth();
+  const { profile, isMaster, nivel, isEntregador } = useAuth();
   const { data: empresa } = useEmpresa();
   const blocked = useSystemBlocked();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const { isMobile, setOpenMobile } = useSidebar();
   // Menu pelo nível na loja ativa: a equipe não vê Equipe, Cargos, Configurações, Contas a
-  // pagar nem Auditoria; gerente, admin e Master veem tudo.
-  const permitidos = itensDeMenuPermitidos(nivel, isMaster);
+  // pagar nem Auditoria; gerente, admin e Master veem tudo. "Minhas entregas" só para quem
+  // também é entregador.
+  const permitidos = itensDeMenuPermitidos(nivel, isMaster, isEntregador);
   const doNivel = <T extends { url: string }>(items: T[]) => items.filter((i) => permitidos.has(chaveDaRota(i.url) ?? ""));
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Entregas.net.br";
 

@@ -47,7 +47,7 @@ roteiro, estes dados foram criados no banco local e somem no `reset.sh`:
 | 5 | Venda no fiado para clienteA | caixa1 | ok | Venda #5, R$ 10,00 no fiado. Aparece no extrato do clienteA (item 21). |
 | 6 | Sangria | caixa1 | ok | Sangria de R$ 5,00 registrada. |
 | 7 | Fechar caixa | caixa1 | ok | Na primeira tentativa, o fechamento foi barrado porque havia entregas abertas, e essa regra está certa. Depois das entregas, fechou com o resumo: Dinheiro R$ 41,00, Fiado R$ 30,00, Serviço R$ 1,00, total R$ 71,00. Gerou o relatório "Fechamento de Caixa — Nº 1 do dia". |
-| 8 | Clientes sem "criar acesso" nem controles de edição | caixa1 | ok | Só aparecem "Novo cliente" e "Boas Vindas". Não há editar, criar acesso nem botão de salvar mensagem. Ver também a pendência sobre caixa1 ver "Minhas entregas" na barra lateral. |
+| 8 | Clientes sem "criar acesso" nem controles de edição | caixa1 | ok | Só aparecem "Novo cliente" e "Boas Vindas". Não há editar, criar acesso nem botão de salvar mensagem. A pendência sobre caixa1 ver "Minhas entregas" na barra lateral foi resolvida na revisão final (ver "Pendente"). |
 | 9 | Sair pela barra lateral da equipe | caixa1 | ok | Volta a `/auth`. |
 | 10 | Criar entrega com entregador1 | gerente1 | ok | Entrega #6 "Destino Gerente", Rua C, 3, com Entregador Um. |
 | 11 | Resetar a senha de caixa1 | gerente1 | ok | A tela mostrou uma senha temporária. |
@@ -89,7 +89,7 @@ roteiro, estes dados foram criados no banco local e somem no `reset.sh`:
 
 - **Rastreamento aponta para o site publicado.** O link "Acompanhe sua entrega" sempre leva a `https://entregasrj.lovable.app/rastrear/...`, porque `TRACKING_ORIGIN` está fixo, mesmo rodando no localhost. Além disso, um `/rastrear/<token>` já encerrado e sem `de` redireciona para `https://entregas.net.br/portal/pedidos`, porque `APP_ORIGIN` também está fixo. No teste local o link não foi seguido. Decidir se a origem do rastreio deve vir da própria página ou do ambiente.
 - **Confirmação de taxa em toast ou diálogo.** Quando a taxa muda, o aviso sai como toast e o cliente precisa reenviar o pedido (item 20). Decidir se deve ser toast ou diálogo.
-- **caixa1 (equipe) vê "Minhas entregas" na barra lateral**, e o card "Equipe" do painel leva a `/equipe`. Decidir se a equipe deve ver esses itens.
+- ~~**caixa1 (equipe) vê "Minhas entregas" na barra lateral**, e o card "Equipe" do painel leva a `/equipe`.~~ **Resolvido na revisão final** (spec §8): o card "Equipe" do painel segue o menu e só aparece para gerente, admin e Master; "Minhas entregas" só aparece no menu da equipe para quem também é entregador em alguma loja (`sou_entregador`), e a rota recusa os outros. Teste: `tests/acesso.test.ts`, bloco "menu da equipe: Equipe e Minhas entregas". Repetir o item 8 com o caixa1 depois da sincronização.
 
 ## Observações (sem mudança)
 

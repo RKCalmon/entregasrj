@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, Package, Truck, Briefcase, ShoppingCart, AlertTriangle, Wallet, TrendingUp } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { buscarEquipeResumo } from "@/lib/equipe-resumo";
+import { chaveDaRota, itensDeMenuPermitidos } from "@/lib/acesso.shared";
 
 export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
@@ -21,7 +22,9 @@ export const Route = createFileRoute("/_authenticated/")({
 });
 
 function Dashboard() {
-  const { profile } = useAuth();
+  const { profile, nivel, isMaster, isEntregador } = useAuth();
+  // Os cards seguem o menu: a equipe não vê o card "Equipe" (spec §8), só gerente, admin e Master.
+  const permitidos = itensDeMenuPermitidos(nivel, isMaster, isEntregador);
 
   const { data: stats } = useQuery({
     queryKey: ["dashboard-stats"],
@@ -118,7 +121,7 @@ function Dashboard() {
     { label: "Equipe", value: stats?.funcionarios ?? 0, icon: Briefcase, to: "/equipe", isMoney: false },
     { label: "Fiado / a receber", value: stats?.totalReceber ?? 0, icon: Wallet, to: "/fiado", isMoney: true },
     { label: "Vendas no mês", value: stats?.totalVendasMes ?? 0, icon: TrendingUp, to: "/relatorios", isMoney: true },
-  ];
+  ].filter((c) => permitidos.has(chaveDaRota(c.to) ?? ""));
 
   return (
     <div className="space-y-6">

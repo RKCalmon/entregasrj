@@ -140,11 +140,14 @@ const SO_GERENTE = new Set<string>(["equipe", "cargos", "configuracoes", "pagame
  * Itens do menu (chaves de rota) que o nível na loja ativa abre. A equipe vê a operação,
  * os cadastros e os relatórios; gerente e admin também a gestão. Entregador, cliente e quem
  * não tem nível não usam as telas da equipe (o entregador fica em /portal e /portal/entregas).
+ * "Minhas entregas" só aparece para quem também é entregador (sou_entregador, em qualquer
+ * loja): um caixa não é entregador.
  */
-export function itensDeMenuPermitidos(nivel: Nivel | null, master: boolean): Set<string> {
+export function itensDeMenuPermitidos(nivel: Nivel | null, master: boolean, entregador = false): Set<string> {
   if (!nivelAtende(nivel, "equipe", master)) return new Set();
   const gerente = nivelAtende(nivel, "gerente", master);
-  return new Set(CHAVES_DE_MENU.filter((chave) => gerente || !SO_GERENTE.has(chave)));
+  return new Set(CHAVES_DE_MENU.filter((chave) =>
+    (gerente || !SO_GERENTE.has(chave)) && (chave !== "minhas-entregas" || entregador)));
 }
 
 /** Chave do menu de um caminho ("/" → painel); nulo quando o caminho não é do menu da equipe. */
@@ -154,9 +157,9 @@ export function chaveDaRota(pathname: string): string | null {
 }
 
 /** O nível abre esta rota? Caminhos fora do menu da equipe (portal, trocar senha…) passam. */
-export function rotaPermitida(pathname: string, nivel: Nivel | null, master: boolean): boolean {
+export function rotaPermitida(pathname: string, nivel: Nivel | null, master: boolean, entregador = false): boolean {
   const chave = chaveDaRota(pathname);
-  return chave === null || itensDeMenuPermitidos(nivel, master).has(chave);
+  return chave === null || itensDeMenuPermitidos(nivel, master, entregador).has(chave);
 }
 
 /** Rótulos do campo "Nível de acesso" da tela Cargos. */

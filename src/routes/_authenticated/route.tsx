@@ -57,7 +57,7 @@ function AuthenticatedLayout() {
   const { precisaSelecionar } = useDepositoAtual();
   const caminhoLivre = location.pathname === "/trocar-senha" || location.pathname === "/selecionar-deposito";
   const caminhoApp = location.pathname.startsWith("/portal") || caminhoLivre;
-  const permitida = rotaPermitida(location.pathname, nivel, isMaster);
+  const permitida = rotaPermitida(location.pathname, nivel, isMaster, isEntregador);
   const temPerfil = !!profile;
   const trocarSenha = !!profile?.must_change_password;
 

@@ -191,6 +191,26 @@ describe('menu e rotas por nível (Task 9)', () => {
   });
 });
 
+describe('menu da equipe: Equipe e Minhas entregas (minor da revisão final, spec §8)', () => {
+  test('"Minhas entregas" só para quem é entregador (em qualquer loja); caixa não é entregador', () => {
+    expect(itensDeMenuPermitidos('equipe', false).has('minhas-entregas')).toBe(false);
+    expect(itensDeMenuPermitidos('gerente', false).has('minhas-entregas')).toBe(false);
+    expect(itensDeMenuPermitidos(null, true).has('minhas-entregas')).toBe(false);
+    expect(itensDeMenuPermitidos('equipe', false, true).has('minhas-entregas')).toBe(true);
+    expect(itensDeMenuPermitidos('admin', false, true).has('minhas-entregas')).toBe(true);
+    expect(rotaPermitida('/minhas-entregas', 'equipe', false)).toBe(false);
+    expect(rotaPermitida('/minhas-entregas', 'equipe', false, true)).toBe(true);
+    // Ser entregador não abre o menu da equipe para quem não é da equipe na loja ativa.
+    expect(itensDeMenuPermitidos('entregador', false, true).size).toBe(0);
+  });
+  test('"Equipe" (tela e card do painel) só para gerente, admin ou Master', () => {
+    expect(itensDeMenuPermitidos('equipe', false).has('equipe')).toBe(false);
+    expect(itensDeMenuPermitidos('equipe', false, true).has('equipe')).toBe(false);
+    expect(itensDeMenuPermitidos('gerente', false).has('equipe')).toBe(true);
+    expect(itensDeMenuPermitidos(null, true).has('equipe')).toBe(true);
+  });
+});
+
 describe('nível de acesso na tela Cargos (Task 9)', () => {
   test('gerente não oferece Admin (o gatilho R13 recusaria)', () => {
     expect(niveisDeCargoOferecidos('gerente', false)).toEqual(['gerente', 'equipe', 'entregador']);
