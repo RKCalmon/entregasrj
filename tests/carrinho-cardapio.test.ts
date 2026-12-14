@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { modoPrecoDoCardapio, precoDoCardapio, precoVariaComEscolhas } from '../src/lib/cardapio';
 import { chaveCarrinhoPedido, incluirItemCarrinho, itensParaPedido, lerCarrinhoPedido, quantidadeItemCarrinho, removerAdicionalCarrinho, removerItemCarrinho, valorItemCarrinho } from '../src/lib/carrinho-pedido';
 
 const produto = { id: 'produto-1', descricao: 'Água', unidade: 'UN', preco: 5 };
 describe('Produtos do cardápio no carrinho do delivery', () => {
   test('um clique inclui uma unidade no carrinho persistido', () => {
     const carrinho = lerCarrinhoPedido(JSON.stringify(incluirItemCarrinho({}, produto)));
-    expect(carrinho['produto-1']).toEqual({ ...produto, qtd: 1 });
+    expect(carrinho['produto-1']).toEqual({ ...produto, produto_id: 'produto-1', qtd: 1 });
   });
   test('cliques repetidos aumentam a quantidade sem perder outros itens', () => {
     const anterior = incluirItemCarrinho({}, { ...produto, id: 'produto-2' });
@@ -57,4 +58,42 @@ describe('Produtos do cardápio no carrinho do delivery', () => {
     expect(atualizado['produto-1']?.adicionais).toBeUndefined();
     expect(valorItemCarrinho(atualizado['produto-1']!)).toBe(5);
   });
+});
+
+describe('cardápio: o preço mostrado é o cobrado', () => {
+  const produto = { preco_venda: 10, preco_loja: 12 };
+  const engradado = { id: 'e', produto_id: 'p', nome: 'Engradado 24', unidades: 24, preco: 179.9, preco_loja: 199.9 };
+  test('cardapio_precos decide o modo: estoque → depósito, loja → loja, ambos → a aba', () => {
+    expect(modoPrecoDoCardapio('estoque', 'loja')).toBe('deposito');
+    expect(modoPrecoDoCardapio('loja', 'estoque')).toBe('loja');
+    expect(modoPrecoDoCardapio('ambos', 'estoque')).toBe('deposito');
+    expect(modoPrecoDoCardapio('ambos', 'loja')).toBe('loja');
+  });
+  test('embalagem: estoque → preco, loja → preco_loja (ou preco, sem preço de loja)', () => {
+    expect(precoDoCardapio(produto, 'estoque', 'loja', engradado)).toBe(179.9);
+    expect(precoDoCardapio(produto, 'loja', 'loja', engradado)).toBe(199.9);
+    expect(precoDoCardapio(produto, 'loja', 'loja', { ...engradado, preco_loja: null })).toBe(179.9);
+    expect(precoDoCardapio(produto, 'estoque', 'estoque', null)).toBe(10);
+    expect(precoDoCardapio(produto, 'loja', 'loja', null)).toBe(12);
+  });
+});
+
+test('"a partir de": só quando sabores ou uma opção com preço mudam o preço', () => {
+  const opcao = (acrescimo: number, precos: { quando_opcao_id: string; acrescimo: number }[] = []) =>
+    ({ id: `o${acrescimo}${precos.length}`, nome: 'O', ordem: 1, acrescimo, precos });
+  const grupo = (id: string, tipo: 'comum' | 'sabores', opcoes: ReturnType<typeof opcao>[]) =>
+    ({ id, nome: id, instrucao: null, tipo, minimo: 1, maximo: 1, permite_repetir: false, opcoes });
+  const catalogo = {
+    regra_sabores: 'maior' as const,
+    grupos: [grupo('massa', 'comum', [opcao(0)]), grupo('acomp', 'comum', [opcao(7)]),
+             grupo('sabores', 'sabores', [opcao(0, [{ quando_opcao_id: 'x', acrescimo: 40 }])])],
+    vinculos: [{ produto_id: 'so-massa', grupo_id: 'massa', ordem: 1, depende_opcao_id: null },
+               { produto_id: 'com-acomp', grupo_id: 'acomp', ordem: 1, depende_opcao_id: null },
+               { produto_id: 'pizza', grupo_id: 'sabores', ordem: 1, depende_opcao_id: null }],
+    embalagens: [],
+  };
+  expect(precoVariaComEscolhas(catalogo, 'so-massa')).toBe(false);
+  expect(precoVariaComEscolhas(catalogo, 'com-acomp')).toBe(true);
+  expect(precoVariaComEscolhas(catalogo, 'pizza')).toBe(true);
+  expect(precoVariaComEscolhas(catalogo, 'outro')).toBe(false);
 });

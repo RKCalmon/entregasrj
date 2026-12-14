@@ -1,3 +1,15 @@
+import { chaveLinha, type EscolhaEnviada } from './opcoes.shared';
+import { SUBTITULO_SEM_GELO } from './sem-gelo';
+
+// Carrinho do cliente (app, link e cardápio): uma linha por produto + modo de preço + embalagem +
+// escolhas + observação (chaveLinha, Bloco 3). O preço da linha é a prévia (previaPreco); quem
+// decide é o servidor (item_preco_calcular), que recusa com "o preço mudou" quando difere.
+
+export type ModoPrecoCarrinho = 'deposito' | 'loja';
+
+/** Limite da observação do item, o mesmo do banco (0068). */
+const OBSERVACAO_MAX = 140;
+
 export interface AdicionalCarrinhoPedido {
   id: string;
   descricao: string;
@@ -8,14 +20,27 @@ export interface AdicionalCarrinhoPedido {
 }
 
 export interface ItemCarrinhoPedido {
+  /** A chave da linha (chaveLinha); no carrinho antigo sem modo, o id do produto. */
   id: string;
+  produto_id: string;
   descricao: string;
   unidade: string;
+  /** Preço unitário mostrado: a prévia, com os acréscimos das escolhas. */
   preco: number;
   qtd: number;
+  /** Ausente só no carrinho antigo de um produto desconhecido: o servidor tenta os dois modos. */
+  modo_preco?: ModoPrecoCarrinho;
+  embalagem_id?: string | null;
+  escolhas?: EscolhaEnviada[];
+  observacao?: string | null;
+  /** O texto das escolhas mostrado na linha (linhasDasEscolhas). */
+  linhas?: string[];
   sem_gelo?: boolean;
   adicionais?: AdicionalCarrinhoPedido[];
 }
+
+/** Item a incluir: o id da linha é calculado; `id` sozinho (formato antigo) vale como produto. */
+export type NovoItemCarrinho = Omit<ItemCarrinhoPedido, 'id' | 'produto_id' | 'qtd'> & { id?: string; produto_id?: string };
 
 export interface ItemPedidoCarrinho {
   produto_id: string;
@@ -23,6 +48,10 @@ export interface ItemPedidoCarrinho {
   unidade: string;
   quantidade: number;
   preco: number;
+  modo_preco?: ModoPrecoCarrinho;
+  embalagem_id?: string;
+  escolhas?: EscolhaEnviada[];
+  observacao?: string;
   sem_gelo?: boolean;
   produto_principal_id?: string;
   produto_principal_descricao?: string;
@@ -30,6 +59,36 @@ export interface ItemPedidoCarrinho {
 
 export function chaveCarrinhoPedido(estabelecimento: string) {
   return `carrinho_pedido_${estabelecimento}`;
+}
+
+// Sem os espaços das pontas, a mesma regra do banco (0068) e de apararObservacao.
+const aparar = (texto: string | null | undefined) => (texto ?? '').replace(/^\s+|\s+$/g, '');
+
+/**
+ * A observação enviada ao servidor. O banco (vincular_pedido_app, 0069) grava a observação do
+ * item e só usa o "(sem gelo)" quando ela falta; com as duas, o "(sem gelo)" entra no começo da
+ * observação, cortada nas 140 letras do banco, para a venda guardar as duas.
+ */
+export function observacaoDoPedido(item: { sem_gelo?: boolean; observacao?: string | null }): string | null {
+  const obs = aparar(item.observacao);
+  if (!obs) return null;
+  if (!item.sem_gelo) return obs;
+  return aparar(`${SUBTITULO_SEM_GELO} ${obs}`.slice(0, OBSERVACAO_MAX));
+}
+
+/**
+ * A chave da linha: chaveLinha com a observação que vai para o pedido ("sem gelo" separa a
+ * linha da gelada). Sem modo e sem escolhas (carrinho antigo), continua o id do produto.
+ */
+export function chaveDoItemCarrinho(item: {
+  produto_id: string; modo_preco?: ModoPrecoCarrinho; embalagem_id?: string | null;
+  escolhas?: EscolhaEnviada[]; observacao?: string | null; sem_gelo?: boolean;
+}): string {
+  if (!item.modo_preco && !item.embalagem_id && !item.escolhas?.length && !aparar(item.observacao)) return item.produto_id;
+  return chaveLinha({
+    produtoId: item.produto_id, modo: item.modo_preco ?? '', embalagemId: item.embalagem_id ?? null,
+    escolhas: item.escolhas ?? [], observacao: observacaoDoPedido(item) ?? (item.sem_gelo ? SUBTITULO_SEM_GELO : null),
+  });
 }
 
 function juntarAdicionais(
@@ -44,19 +103,39 @@ function juntarAdicionais(
   return [...itens.values()];
 }
 
+function normalizarNovo(item: NovoItemCarrinho): Omit<ItemCarrinhoPedido, 'qtd'> {
+  const { id, produto_id, escolhas, observacao, ...resto } = item;
+  const obs = aparar(observacao);
+  const base = {
+    ...resto,
+    produto_id: produto_id ?? id ?? '',
+    ...(escolhas?.length ? { escolhas } : {}),
+    ...(obs ? { observacao: obs } : {}),
+  };
+  return { ...base, id: chaveDoItemCarrinho(base) };
+}
+
+/**
+ * Inclui `quantidade` do item: junta na linha da mesma chave (os adicionais por subcategoria
+ * continuam dentro da linha) ou cria uma linha nova. O preço da linha existente é mantido.
+ */
 export function incluirItemCarrinho(
   carrinho: Record<string, ItemCarrinhoPedido>,
-  item: Omit<ItemCarrinhoPedido, 'qtd'>,
+  item: NovoItemCarrinho,
+  quantidade = 1,
 ): Record<string, ItemCarrinhoPedido> {
-  const existente = carrinho[item.id];
+  const novo = normalizarNovo(item);
+  const qtd = Math.max(1, Math.trunc(quantidade));
+  const existente = carrinho[novo.id];
   if (!existente) {
-    const adicionais = juntarAdicionais([], item.adicionais);
-    return { ...carrinho, [item.id]: { ...item, qtd: 1, ...(adicionais.length ? { adicionais } : {}) } };
+    const adicionais = juntarAdicionais([], novo.adicionais);
+    const { adicionais: _a, ...semAdicionais } = novo;
+    return { ...carrinho, [novo.id]: { ...semAdicionais, qtd, ...(adicionais.length ? { adicionais } : {}) } };
   }
-  const adicionais = juntarAdicionais(existente.adicionais, item.adicionais);
+  const adicionais = juntarAdicionais(existente.adicionais, novo.adicionais);
   return {
     ...carrinho,
-    [item.id]: { ...existente, qtd: existente.qtd + 1, ...(adicionais.length ? { adicionais } : {}) },
+    [novo.id]: { ...existente, qtd: existente.qtd + qtd, ...(adicionais.length ? { adicionais } : {}) },
   };
 }
 
@@ -71,47 +150,94 @@ export function removerItemCarrinho(
 
 export function removerAdicionalCarrinho(
   carrinho: Record<string, ItemCarrinhoPedido>,
-  produtoId: string,
+  linhaId: string,
   adicionalId: string,
 ): Record<string, ItemCarrinhoPedido> {
-  const produto = carrinho[produtoId];
+  const produto = carrinho[linhaId];
   if (!produto?.adicionais) return carrinho;
   const adicionais = produto.adicionais.filter(item => item.id !== adicionalId);
   const { adicionais: _adicionais, ...semAdicionais } = produto;
   return {
     ...carrinho,
-    [produtoId]: adicionais.length ? { ...produto, adicionais } : semAdicionais,
+    [linhaId]: adicionais.length ? { ...produto, adicionais } : semAdicionais,
   };
 }
 
+const centavos = (valor: number) => Math.round(valor * 100);
+
+/** Valor da linha: a prévia × quantidade mais os adicionais, em centavos inteiros. */
 export function valorItemCarrinho(item: ItemCarrinhoPedido) {
-  return item.preco * item.qtd + (item.adicionais ?? []).reduce((total, adicional) => total + adicional.preco * adicional.qtd, 0);
+  return (centavos(item.preco) * item.qtd
+    + (item.adicionais ?? []).reduce((total, adicional) => total + centavos(adicional.preco) * adicional.qtd, 0)) / 100;
 }
 
 export function quantidadeItemCarrinho(item: ItemCarrinhoPedido) {
   return item.qtd;
 }
 
+/** Quantas unidades do produto há no carrinho, somando todas as linhas dele. */
+export function quantidadeDoProdutoNoCarrinho(carrinho: Record<string, ItemCarrinhoPedido>, produtoId: string) {
+  return Object.values(carrinho).reduce((s, item) => s + (item.produto_id === produtoId ? item.qtd : 0), 0);
+}
+
 export function itensParaPedido(carrinho: Record<string, ItemCarrinhoPedido>): ItemPedidoCarrinho[] {
-  return Object.values(carrinho).flatMap(item => [
-    {
-      produto_id: item.id,
-      descricao: item.descricao,
-      unidade: item.unidade,
-      quantidade: item.qtd,
-      preco: item.preco,
-      ...(item.sem_gelo !== undefined ? { sem_gelo: item.sem_gelo } : {}),
-    },
-    ...(item.adicionais ?? []).map(adicional => ({
-      produto_id: adicional.id,
-      descricao: adicional.descricao,
-      unidade: adicional.unidade,
-      quantidade: adicional.qtd,
-      preco: adicional.preco,
-      produto_principal_id: item.id,
-      produto_principal_descricao: item.descricao,
-    })),
-  ]);
+  return Object.values(carrinho).flatMap(item => {
+    const observacao = observacaoDoPedido(item);
+    return [
+      {
+        produto_id: item.produto_id,
+        descricao: item.descricao,
+        unidade: item.unidade,
+        quantidade: item.qtd,
+        preco: item.preco,
+        ...(item.modo_preco ? { modo_preco: item.modo_preco } : {}),
+        ...(item.embalagem_id ? { embalagem_id: item.embalagem_id } : {}),
+        ...(item.escolhas?.length ? { escolhas: item.escolhas.map(e => ({ opcao_id: e.opcao_id, quantidade: e.quantidade })) } : {}),
+        ...(observacao ? { observacao } : {}),
+        ...(item.sem_gelo !== undefined ? { sem_gelo: item.sem_gelo } : {}),
+      },
+      ...(item.adicionais ?? []).map(adicional => ({
+        produto_id: adicional.id,
+        descricao: adicional.descricao,
+        unidade: adicional.unidade,
+        quantidade: adicional.qtd,
+        preco: adicional.preco,
+        produto_principal_id: item.produto_id,
+        produto_principal_descricao: item.descricao,
+      })),
+    ];
+  });
+}
+
+/**
+ * "O preço mudou": troca o preço do item `indice` (na ordem de itensParaPedido) pelo do servidor.
+ * Linha sem modo (carrinho antigo) ganha o modo em que o servidor precificou. Null se não achar.
+ */
+export function atualizarPrecoDoItemDoPedido(
+  carrinho: Record<string, ItemCarrinhoPedido>,
+  indice: number,
+  preco: number,
+  modo: ModoPrecoCarrinho | null,
+): { carrinho: Record<string, ItemCarrinhoPedido>; descricao: string; anterior: number } | null {
+  let posicao = 0;
+  const linhas = Object.entries(carrinho);
+  for (const [chave, item] of linhas) {
+    if (posicao === indice) {
+      const atualizado = { ...item, preco, ...(!item.modo_preco && modo ? { modo_preco: modo } : {}) };
+      const id = chaveDoItemCarrinho(atualizado);
+      const novo = Object.fromEntries(linhas.map(([k, v]) => (k === chave ? [id, { ...atualizado, id }] : [k, v])));
+      return { carrinho: novo, descricao: item.descricao, anterior: item.preco };
+    }
+    posicao += 1;
+    const adicionais = item.adicionais ?? [];
+    if (indice < posicao + adicionais.length) {
+      const alvo = adicionais[indice - posicao]!;
+      const atualizado = { ...item, adicionais: adicionais.map(a => (a === alvo ? { ...a, preco } : a)) };
+      return { carrinho: { ...carrinho, [chave]: atualizado }, descricao: alvo.descricao, anterior: alvo.preco };
+    }
+    posicao += adicionais.length;
+  }
+  return null;
 }
 
 function lerAdicionais(valor: unknown): AdicionalCarrinhoPedido[] {
@@ -134,26 +260,67 @@ function lerAdicionais(valor: unknown): AdicionalCarrinhoPedido[] {
   });
 }
 
-export function lerCarrinhoPedido(salvo: string | null): Record<string, ItemCarrinhoPedido> {
+// Escolhas salvas; null quando o formato é inválido (a linha é descartada).
+function lerEscolhas(valor: unknown): EscolhaEnviada[] | null {
+  if (valor === undefined || valor === null) return [];
+  if (!Array.isArray(valor)) return null;
+  const escolhas: EscolhaEnviada[] = [];
+  for (const e of valor) {
+    if (!e || typeof e !== 'object') return null;
+    const { opcao_id, quantidade } = e as Record<string, unknown>;
+    if (typeof opcao_id !== 'string' || typeof quantidade !== 'number' || !Number.isInteger(quantidade) || quantidade <= 0) return null;
+    escolhas.push({ opcao_id, quantidade });
+  }
+  return escolhas;
+}
+
+/** Preços do produto, para dar o modo à linha do carrinho antigo. */
+export type PrecosDoProduto = { id: string; preco_venda: number | null; preco_loja: number | null };
+
+/**
+ * Lê o carrinho salvo. O formato antigo (chave = id do produto, sem produto_id) vira produto_id =
+ * id; com o produto conhecido, ganha o modo pelo preço (loja se preco = preco_loja, senão
+ * depósito) e a chave nova. Linhas com a mesma chave são somadas; nada se perde.
+ */
+export function lerCarrinhoPedido(salvo: string | null, produtos?: PrecosDoProduto[]): Record<string, ItemCarrinhoPedido> {
   if (!salvo) return {};
   const valor: unknown = JSON.parse(salvo);
   if (!valor || typeof valor !== 'object' || Array.isArray(valor)) return {};
-  return Object.fromEntries(Object.entries(valor).flatMap(entrada => {
-    if (!entrada[1] || typeof entrada[1] !== 'object' || Array.isArray(entrada[1])) return [];
-    const item = entrada[1] as Record<string, unknown>;
-    if (item['id'] !== entrada[0] || typeof item['descricao'] !== 'string' || typeof item['unidade'] !== 'string'
+  const precos = new Map((produtos ?? []).map(p => [p.id, p]));
+  let carrinho: Record<string, ItemCarrinhoPedido> = {};
+  for (const [chave, bruto] of Object.entries(valor)) {
+    if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) continue;
+    const item = bruto as Record<string, unknown>;
+    const formatoNovo = typeof item['produto_id'] === 'string';
+    if (formatoNovo ? typeof item['id'] !== 'string' : item['id'] !== chave) continue;
+    if (typeof item['descricao'] !== 'string' || typeof item['unidade'] !== 'string'
       || typeof item['preco'] !== 'number' || !Number.isFinite(item['preco'])
-      || typeof item['qtd'] !== 'number' || !Number.isInteger(item['qtd']) || item['qtd'] <= 0) return [];
+      || typeof item['qtd'] !== 'number' || !Number.isInteger(item['qtd']) || item['qtd'] <= 0) continue;
+    const produtoId = (formatoNovo ? item['produto_id'] : item['id']) as string;
+    const escolhas = lerEscolhas(item['escolhas']);
+    if (!escolhas) continue;
+    let modo: ModoPrecoCarrinho | undefined =
+      item['modo_preco'] === 'deposito' || item['modo_preco'] === 'loja' ? item['modo_preco'] : undefined;
+    const conhecido = precos.get(produtoId);
+    if (!modo && conhecido) {
+      const loja = Number(conhecido.preco_loja ?? 0);
+      modo = loja > 0 && Math.abs(loja - item['preco']) <= 0.005 ? 'loja' : 'deposito';
+    }
     const adicionais = lerAdicionais(item['adicionais']);
-    const normalizado: ItemCarrinhoPedido = {
-      id: item['id'],
+    const linhas = Array.isArray(item['linhas']) ? item['linhas'].filter((l): l is string => typeof l === 'string') : [];
+    carrinho = incluirItemCarrinho(carrinho, {
+      produto_id: produtoId,
       descricao: item['descricao'],
       unidade: item['unidade'],
       preco: item['preco'],
-      qtd: item['qtd'],
+      ...(modo ? { modo_preco: modo } : {}),
+      ...(typeof item['embalagem_id'] === 'string' && item['embalagem_id'] ? { embalagem_id: item['embalagem_id'] } : {}),
+      ...(escolhas.length ? { escolhas } : {}),
+      ...(typeof item['observacao'] === 'string' ? { observacao: item['observacao'] } : {}),
+      ...(linhas.length ? { linhas } : {}),
       ...(typeof item['sem_gelo'] === 'boolean' ? { sem_gelo: item['sem_gelo'] } : {}),
       ...(adicionais.length ? { adicionais } : {}),
-    };
-    return [[entrada[0], normalizado]];
-  }));
+    }, item['qtd']);
+  }
+  return carrinho;
 }

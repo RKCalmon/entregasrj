@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { meuCadastroDeEquipe, meuSolicitantePedido, precificarItensPedido, registrarPedidoCliente } from '../src/lib/pedido.server';
+import { PrecoMudouError, comPrecoMudou, meuCadastroDeEquipe, meuSolicitantePedido, precificarItensPedido, registrarPedidoCliente } from '../src/lib/pedido.server';
 import { itensPedidoSchema } from '../src/lib/pedido.shared';
 
 /**
@@ -99,6 +99,23 @@ const itemMassa = (extra: Record<string, unknown> = {}) => ({
 test('app: preço forjado: massa com Camarão mandada a 29,90 é recusada', async () => {
   await expect(precificar([itemMassa({ preco: 29.9 })], PRODUTOS_MASSA, bancoDaMassa))
     .rejects.toThrow('Monte sua massa: o preço mudou, revise o carrinho.');
+});
+
+test('o preço mudou: a recusa traz o item e o preço do servidor, e o envio a devolve como R27', async () => {
+  const erro = await precificar([{ produto_id: AGUA, quantidade: 1, preco: 10, modo_preco: 'deposito' },
+                                 itemMassa({ preco: 29.9 })], PRODUTOS_MASSA, bancoDaMassa)
+    .catch((e) => e);
+  expect(erro).toBeInstanceOf(PrecoMudouError);
+  expect(erro).toMatchObject({ message: 'Monte sua massa: o preço mudou, revise o carrinho.', indice: 1, preco: 39.9, modo: 'deposito' });
+  // Sem modo (carrinho antigo): o preço do primeiro modo que deu preço.
+  expect(await precificar([{ produto_id: AGUA, quantidade: 1, preco: 11 }]).catch((e) => e))
+    .toMatchObject({ indice: 0, preco: 10, modo: 'deposito' });
+  // O envio troca a recusa por { ok:false, precoMudou }; os outros erros continuam subindo.
+  expect(await comPrecoMudou(async () => { throw erro; })).toEqual({
+    ok: false, precoMudou: true, mensagem: 'Monte sua massa: o preço mudou, revise o carrinho.', indice: 1, preco: 39.9, modo: 'deposito',
+  });
+  await expect(comPrecoMudou(async () => { throw new Error('outro'); })).rejects.toThrow('outro');
+  expect(await comPrecoMudou(async () => ({ ok: true as const, total: 1, taxa_entrega: 0 }))).toEqual({ ok: true, total: 1, taxa_entrega: 0 });
 });
 
 test('app: preço forjado: a mesma a 39,90 grava o preço e o retrato do banco, não os do navegador', async () => {

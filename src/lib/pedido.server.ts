@@ -38,7 +38,32 @@ export type CalculoDistancia = (origem: Endereco, destino: Endereco) => Promise<
 
 export type ResultadoPedido =
   | { ok: true; total: number; taxa_entrega: number }
-  | { ok: false; taxaMudou: true; taxa_entrega: number; total: number; mensagem: string };
+  | { ok: false; taxaMudou: true; taxa_entrega: number; total: number; mensagem: string }
+  | RecusaPrecoMudou;
+
+/**
+ * "O preço mudou" (spec, risco 1): o item `indice` (na ordem de `itens`) foi recusado porque o
+ * preço do banco não é o que o cliente viu. Volta com o preço do banco e o modo em que ele foi
+ * calculado, para a tela trocar a linha e o cliente conferir antes de enviar de novo (como o R27).
+ */
+export type RecusaPrecoMudou = { ok: false; precoMudou: true; mensagem: string; indice: number; preco: number; modo: ModoPrecoPedido };
+
+export class PrecoMudouError extends Error {
+  constructor(mensagem: string, readonly indice: number, readonly preco: number, readonly modo: ModoPrecoPedido) {
+    super(mensagem);
+    this.name = 'PrecoMudouError';
+  }
+}
+
+/** Envio do pedido: a recusa "o preço mudou" vira { ok:false, precoMudou }; os outros erros sobem. */
+export async function comPrecoMudou<T>(enviar: () => Promise<T>): Promise<T | RecusaPrecoMudou> {
+  try {
+    return await enviar();
+  } catch (e) {
+    if (!(e instanceof PrecoMudouError)) throw e;
+    return { ok: false, precoMudou: true, mensagem: e.message, indice: e.indice, preco: e.preco, modo: e.modo };
+  }
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MSG_FALHA_CONFERENCIA = 'Não foi possível conferir o seu acesso. Tente novamente.';
@@ -152,7 +177,7 @@ const mesmoPreco = (a: number, b: number) => Math.abs(a - b) <= 0.005;
  */
 export async function precificarItensPedido(admin: any, depositoId: string, itens: ItemPedido[], produtos: ProdutoDoPedido[]): Promise<ItemGravado[]> {
   const gravados: ItemGravado[] = [];
-  for (const i of itens) {
+  for (const [indice, i] of itens.entries()) {
     const p = produtos.find((x) => x.id === i.produto_id);
     if (!p) throw new Error('Um produto do carrinho não está mais disponível. Revise o carrinho.');
     const principal = i.produto_principal_id ? produtos.find((x) => x.id === i.produto_principal_id) ?? null : null;
@@ -164,7 +189,7 @@ export async function precificarItensPedido(admin: any, depositoId: string, iten
 
     const modos: ModoPrecoPedido[] = i.modo_preco ? [i.modo_preco] : ['deposito', 'loja'];
     let achado: { modo: ModoPrecoPedido; preco: PrecoDoBanco } | null = null;
-    let precificou = false;
+    let precificou: { modo: ModoPrecoPedido; preco: number } | null = null;
     let primeiroErro: Error | null = null;
     for (const modo of modos) {
       const { data, error } = await precoDoItemNoBanco(admin, depositoId, i, modo);
@@ -175,13 +200,13 @@ export async function precificarItensPedido(admin: any, depositoId: string, iten
         primeiroErro ??= erro;
         continue;
       }
-      precificou = true;
+      precificou ??= { modo, preco: Math.round(Number(data.preco_unitario) * 100) / 100 };
       if (mesmoPreco(Number(data.preco_unitario), i.preco)) { achado = { modo, preco: data }; break; }
     }
     if (!achado) {
       // Algum modo deu preço, mas não o mostrado: o preço mudou. Nenhum deu: a regra do banco.
-      if (precificou || !primeiroErro) throw new Error(`${p.descricao}: o preço mudou, revise o carrinho.`);
-      throw primeiroErro;
+      if (precificou) throw new PrecoMudouError(`${p.descricao}: o preço mudou, revise o carrinho.`, indice, precificou.preco, precificou.modo);
+      throw primeiroErro ?? new Error(`${p.descricao}: o preço mudou, revise o carrinho.`);
     }
     gravados.push({
       produto_id: p.id, descricao: p.descricao, unidade: p.unidade, quantidade: i.quantidade,

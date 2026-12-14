@@ -1,4 +1,4 @@
-import type { CatalogoOpcoes } from './opcoes.shared';
+import { precoBase, type CatalogoOpcoes, type Embalagem } from './opcoes.shared';
 export type PrecosCardapio = 'loja' | 'estoque' | 'ambos';
 export function normalizarNomeCardapio(nome: string) {
   return nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
@@ -38,4 +38,31 @@ export function ordenarCategoriasCardapio(categorias: string[]) {
   const promocao = categorias.filter(nome => semAcento(nome) === 'promocao');
   const outras = categorias.filter(nome => semAcento(nome) !== 'promocao').sort((a, b) => a.localeCompare(b, 'pt-BR'));
   return [...promocao, ...outras];
+}
+
+/**
+ * Modo de preço do pedido pelo cardápio: cardapio_precos 'estoque' → "deposito" (preco_venda e,
+ * na embalagem, preco); 'loja' → "loja" (preco_loja); 'ambos' → a aba escolhida.
+ */
+export function modoPrecoDoCardapio(precos: PrecosCardapio, aba: 'loja' | 'estoque'): 'deposito' | 'loja' {
+  const modo = precos === 'ambos' ? aba : precos;
+  return modo === 'loja' ? 'loja' : 'deposito';
+}
+
+/**
+ * O preço que o cardápio mostra é o que o pedido cobra: o mesmo precoBase do banco no modo do
+ * cardápio (na embalagem, preco ou preco_loja; preço de loja vazio cai no normal).
+ */
+export function precoDoCardapio(produto: { preco_venda: number | null; preco_loja: number | null },
+                                precos: PrecosCardapio, aba: 'loja' | 'estoque', embalagem?: Embalagem | null): number {
+  return precoBase({ preco_venda: Number(produto.preco_venda ?? 0), preco_loja: produto.preco_loja === null ? null : Number(produto.preco_loja) },
+                   modoPrecoDoCardapio(precos, aba), embalagem);
+}
+
+/** O preço do produto varia com as escolhas (sabores, ou opção com acréscimo): o cartão mostra "a partir de". */
+export function precoVariaComEscolhas(catalogo: CatalogoOpcoes | undefined, produtoId: string): boolean {
+  if (!catalogo) return false;
+  const ligados = new Set(catalogo.vinculos.filter(v => v.produto_id === produtoId).map(v => v.grupo_id));
+  return catalogo.grupos.some(g => ligados.has(g.id)
+    && (g.tipo === 'sabores' || g.opcoes.some(o => o.acrescimo > 0 || o.precos.some(p => p.acrescimo > 0))));
 }
