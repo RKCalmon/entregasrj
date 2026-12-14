@@ -2,25 +2,39 @@ import { redefinirAcessosProvisorios } from './senha-provisoria.server';
 import { emailDeIdentificador } from './auth-login.shared';
 
 /**
- * Conta de acesso de um cadastro (funcionário ou cliente). Sem vínculo salvo, cai na busca
- * pelo e-mail derivado do CPF/telefone, mas só aceita a conta se ela já pertence à loja do
- * cadastro (usuario_depositos): um CPF digitado num cadastro não alcança a conta de quem é
- * de outra loja.
+ * Contas de acesso de um cadastro (funcionário ou cliente). Sem vínculo salvo, cai na busca
+ * pelos e-mails derivados de TODOS os identificadores do cadastro, nesta ordem: CPF, telefone,
+ * whatsapp (uma conta antiga criada pelo celular continua sendo achada depois que o cadastro
+ * ganhou CPF). Só aceita a conta que já pertence à loja do cadastro (usuario_depositos): um
+ * CPF ou celular digitado num cadastro não alcança a conta de quem é de outra loja.
  */
-export async function contaDoCadastro(admin: any, row: any, equipe: boolean): Promise<string | null> {
+export async function contasDoCadastro(admin: any, row: any, equipe: boolean): Promise<string[]> {
   const vinculo = equipe ? row.user_id : row.portal_usuario_id;
-  if (vinculo) return vinculo;
-  const cpf = String(row.cpf ?? '').replace(/\D/g, '');
-  const telefone = String(row.telefone || row.whatsapp || '').replace(/\D/g, '');
-  const email = cpf ? emailDeIdentificador(cpf, 'cpf') : telefone ? emailDeIdentificador(telefone, 'telefone') : null;
-  if (!email || !row.deposito_id) return null;
-  const { data, error } = await admin.from('profiles').select('id').eq('email', email).maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!data?.id) return null;
-  const { data: daLoja, error: lojaError } = await admin.from('usuario_depositos').select('user_id')
-    .eq('user_id', data.id).eq('deposito_id', row.deposito_id).maybeSingle();
-  if (lojaError) throw new Error(lojaError.message);
-  return daLoja ? data.id : null;
+  if (vinculo) return [vinculo];
+  if (!row.deposito_id) return [];
+  const digitos = (v: unknown) => String(v ?? '').replace(/\D/g, '');
+  const emails: string[] = [];
+  const cpf = digitos(row.cpf);
+  if (cpf) emails.push(emailDeIdentificador(cpf, 'cpf'));
+  for (const tel of [digitos(row.telefone), digitos(row.whatsapp)]) {
+    if (tel) emails.push(emailDeIdentificador(tel, 'telefone'));
+  }
+  const contas: string[] = [];
+  for (const email of [...new Set(emails)]) {
+    const { data, error } = await admin.from('profiles').select('id').eq('email', email).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data?.id || contas.includes(data.id)) continue;
+    const { data: daLoja, error: lojaError } = await admin.from('usuario_depositos').select('user_id')
+      .eq('user_id', data.id).eq('deposito_id', row.deposito_id).maybeSingle();
+    if (lojaError) throw new Error(lojaError.message);
+    if (daLoja) contas.push(data.id);
+  }
+  return contas;
+}
+
+/** A conta de acesso do cadastro: a primeira de contasDoCadastro (vínculo, CPF, telefone, whatsapp). */
+export async function contaDoCadastro(admin: any, row: any, equipe: boolean): Promise<string | null> {
+  return (await contasDoCadastro(admin, row, equipe))[0] ?? null;
 }
 
 /**

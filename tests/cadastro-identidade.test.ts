@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { contaDoCadastro, editarCadastroEConta, garantirCpfDoPerfil } from '../src/lib/cadastro-identidade.server';
+import { contaDoCadastro, contasDoCadastro, editarCadastroEConta, garantirCpfDoPerfil } from '../src/lib/cadastro-identidade.server';
 
 test('exclusão resolve o vínculo real mesmo quando o telefone foi alterado', async () => {
   expect(await contaDoCadastro({}, { portal_usuario_id: 'conta-original', telefone: '21988875052' }, false)).toBe('conta-original');
@@ -134,4 +134,31 @@ test('edição que não muda nome, CPF nem celulares só grava o cadastro, sem t
   expect(conferidas).toEqual([]);
   expect(toques).toEqual([]);
   expect(writes).toEqual([{ table: 'clientes', data: { nome: 'Cliente', cpf: null, telefone: '21988875052', whatsapp: null, logradouro: 'Rua Nova' } }]);
+});
+
+function adminDeContas(contas: Record<string, string>, naLoja: string[]) {
+  return { from: (table: string) => {
+    const filtros: Record<string, string> = {};
+    const chain: any = {
+      select: () => chain,
+      eq: (k: string, v: string) => { filtros[k] = v; return chain; },
+      maybeSingle: async () => {
+        if (table === 'profiles') return { data: contas[filtros.email] ? { id: contas[filtros.email] } : null, error: null };
+        return { data: naLoja.includes(filtros.user_id) && filtros.deposito_id === 'loja' ? { user_id: filtros.user_id } : null, error: null };
+      },
+    };
+    return chain;
+  } };
+}
+
+test('sem vínculo salvo, todos os e-mails do cadastro (CPF, telefone, whatsapp) são candidatos; vale o ligado à loja', async () => {
+  const row = { cpf: '16383586807', telefone: '21988875052', whatsapp: '21977774444', deposito_id: 'loja' };
+  // Conta antiga criada pelo celular; o cadastro ganhou CPF depois (conta do CPF não existe).
+  expect(await contaDoCadastro(adminDeContas({ 'tel21988875052@gestao.local': 'conta-tel' }, ['conta-tel']), row, false)).toBe('conta-tel');
+  // Pelo whatsapp, quando a conta do CPF existe mas não é desta loja.
+  expect(await contaDoCadastro(adminDeContas({ '16383586807@gestao.local': 'conta-cpf', 'tel21977774444@gestao.local': 'conta-zap' }, ['conta-zap']), row, true)).toBe('conta-zap');
+  // A do CPF tem prioridade quando ela é da loja.
+  expect(await contaDoCadastro(adminDeContas({ '16383586807@gestao.local': 'conta-cpf', 'tel21988875052@gestao.local': 'conta-tel' }, ['conta-cpf', 'conta-tel']), row, false)).toBe('conta-cpf');
+  expect(await contasDoCadastro(adminDeContas({ '16383586807@gestao.local': 'conta-cpf', 'tel21988875052@gestao.local': 'conta-tel' }, ['conta-cpf', 'conta-tel']), row, false)).toEqual(['conta-cpf', 'conta-tel']);
+  expect(await contaDoCadastro(adminDeContas({ 'tel21988875052@gestao.local': 'conta-tel' }, []), row, false)).toBeNull();
 });

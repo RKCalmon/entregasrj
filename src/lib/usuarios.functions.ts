@@ -36,9 +36,11 @@ export const editarCadastroSistema = createServerFn({ method: 'POST' })
       await exigirCargoPermitido(supabaseAdmin, acesso, anteriorFunc.cargo_id, cargoNovo);
     }
     const { editarCadastroEConta } = await import('./cadastro-identidade.server');
-    // O login (CPF/telefone) da conta ligada muda junto: mesma regra do reset de senha.
+    // O login (CPF/telefone) da conta ligada muda junto: mesma regra do reset de senha. O
+    // cargo do cadastro de funcionário entra na decisão (N1: cargo admin torna o alvo admin).
+    const cargoId = data.tabela === 'funcionarios' ? (anterior as { cargo_id: string | null }).cargo_id : null;
     await editarCadastroEConta(supabaseAdmin, data.tabela, anterior, dados,
-      (conta) => exigirPodeAlterarConta(supabaseAdmin, acesso, conta, { doCadastroDaLoja: true }));
+      (conta) => exigirPodeAlterarConta(supabaseAdmin, acesso, conta, { doCadastroDaLoja: true, cargoId }));
     return { ok: true };
   });
 
@@ -238,23 +240,28 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
     if (celular.length >= 10) filtros.push(`telefone.eq.${celular}`, `whatsapp.eq.${celular}`);
     const [clientesR, equipeR] = await Promise.all([
       supabaseAdmin.from("clientes").select("cpf, telefone, whatsapp, portal_usuario_id, deposito_id").eq("deposito_id", depId).or(filtros.join(",")),
-      supabaseAdmin.from("funcionarios").select("cpf, telefone, whatsapp, user_id, deposito_id").eq("deposito_id", depId).or(filtros.join(",")),
+      supabaseAdmin.from("funcionarios").select("cpf, telefone, whatsapp, user_id, deposito_id, cargo_id").eq("deposito_id", depId).or(filtros.join(",")),
     ]);
     if (clientesR.error || equipeR.error) throw new Error("Não foi possível localizar o cadastro do usuário.");
     const cadastros = [
-      ...(clientesR.data ?? []).map((row) => ({ row, equipe: false })),
-      ...(equipeR.data ?? []).map((row) => ({ row, equipe: true })),
+      ...(clientesR.data ?? []).map((row) => ({ row, equipe: false, cargoId: null as string | null })),
+      ...(equipeR.data ?? []).map((row) => ({ row, equipe: true, cargoId: row.cargo_id })),
     ];
     if (!cadastros.length) throw new Error("Usuário não encontrado neste estabelecimento.");
 
-    // Contas ligadas aos cadastros desta loja (ou achadas pelo identificador e já ligadas a ela).
-    const { contaDoCadastro } = await import("./cadastro-identidade.server");
+    // Contas ligadas aos cadastros desta loja (ou achadas por qualquer identificador do
+    // cadastro, CPF, telefone ou whatsapp, e já ligadas a ela), cada uma com o cargo do
+    // cadastro de onde veio (N1: cadastro com cargo admin torna o alvo admin).
+    const { contasDoCadastro } = await import("./cadastro-identidade.server");
     const contas = new Set<string>();
+    const origens: Array<{ conta: string; cargoId: string | null }> = [];
     const cpfs = new Set<string>(cpf ? [cpf] : []);
     const celulares = new Set<string>(celular.length >= 10 ? [celular] : []);
-    for (const { row, equipe } of cadastros) {
-      const conta = await contaDoCadastro(supabaseAdmin, row, equipe);
-      if (conta) contas.add(conta);
+    for (const { row, equipe, cargoId } of cadastros) {
+      for (const conta of await contasDoCadastro(supabaseAdmin, row, equipe)) {
+        contas.add(conta);
+        origens.push({ conta, cargoId });
+      }
       const c = String(row.cpf ?? "").replace(/\D/g, "");
       if (c.length === 11) cpfs.add(c);
       for (const v of [row.telefone, row.whatsapp]) {
@@ -275,7 +282,7 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
     const comIdentidade = await contasComIdentidadeNaLoja(supabaseAdmin, depId, candidatos);
     if (!resolvidas.length && !comIdentidade.length) throw new Error("Usuário não possui conta de acesso.");
 
-    for (const conta of resolvidas) await exigirPodeAlterarConta(supabaseAdmin, acesso, conta, { doCadastroDaLoja: true });
+    for (const { conta, cargoId } of origens) await exigirPodeAlterarConta(supabaseAdmin, acesso, conta, { doCadastroDaLoja: true, cargoId });
     for (const conta of comIdentidade) await exigirPodeAlterarConta(supabaseAdmin, acesso, conta, { doCadastroDaLoja: false });
     const usuarios = [...resolvidas, ...comIdentidade].map((id) => ({ id }));
 
@@ -365,7 +372,8 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
     if (userId === context.userId) throw new Error('Não é possível excluir seu próprio acesso.');
     // R16: conta ligada também a outra loja → só desvincula (cadastro e vínculo desta loja);
     // a conta de acesso e o que é de outra loja ficam intactos.
-    const { soDesvincular } = userId ? await exigirPodeExcluirCadastro(supabaseAdmin, acesso, userId, { doCadastroDaLoja: true }) : { soDesvincular: false };
+    const cargoId = tabela === 'funcionarios' ? (registro as { cargo_id: string | null }).cargo_id : null;
+    const { soDesvincular } = userId ? await exigirPodeExcluirCadastro(supabaseAdmin, acesso, userId, { doCadastroDaLoja: true, cargoId }) : { soDesvincular: false };
     async function conferir(resultado: any) { if (resultado.error) throw new Error(resultado.error.message); }
     if (userId) {
       // Aberturas de caixa DESTA loja: as de outra loja não são apagadas por esta exclusão.

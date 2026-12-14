@@ -1435,6 +1435,67 @@ select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set carg
                        'servidor: Master dá o cargo Diretor ao caixa1');
 select pg_temp.como('postgres');
 
+-- ---- R20: funcionarios.user_id e clientes.portal_usuario_id só pelo servidor ----
+-- A identidade (R18) confia nessas colunas: escrita direta de quem está logado é recusada
+-- (42501); o servidor (service_role) e as funções SECURITY DEFINER continuam gravando.
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set user_id = %L where user_id = %L and deposito_id = %L',
+                         pg_temp.pessoa('gerente1'), pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1')) = -1,
+                       'R20: gerente1 não troca funcionarios.user_id');
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set user_id = null where user_id = %L and deposito_id = %L',
+                         pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1')) = -1,
+                       'R20: gerente1 não desliga funcionarios.user_id');
+select pg_temp.esperar(pg_temp.tenta(format('update public.funcionarios set user_id = null where user_id = %L and deposito_id = %L',
+                         pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1')) = '42501',
+                       'R20: a recusa de funcionarios.user_id é 42501');
+select pg_temp.esperar(pg_temp.afeta(format('update public.clientes set portal_usuario_id = %L where id = %L',
+                         pg_temp.pessoa('gerente1'), '00000000-0000-0000-0000-0000000000e2')) = -1,
+                       'R20: gerente1 não troca clientes.portal_usuario_id');
+select pg_temp.esperar(pg_temp.afeta(format('update public.clientes set portal_usuario_id = null where id = %L',
+                         '00000000-0000-0000-0000-0000000000e1')) = -1,
+                       'R20: gerente1 não desliga clientes.portal_usuario_id');
+select pg_temp.esperar(pg_temp.afeta(format($q$insert into public.funcionarios (nome, cpf, deposito_id, user_id) values ('Novo', '15151515151', '00000000-0000-0000-0000-0000000000a1', %L)$q$,
+                         pg_temp.pessoa('clienteB'))) = -1,
+                       'R20: gerente1 não insere funcionário já ligado a uma conta');
+select pg_temp.esperar(pg_temp.afeta(format($q$insert into public.clientes (nome, telefone, deposito_id, portal_usuario_id) values ('Novo', '11981009999', '00000000-0000-0000-0000-0000000000a1', %L)$q$,
+                         pg_temp.pessoa('caixa1'))) = -1,
+                       'R20: gerente1 não insere cliente já ligado a uma conta');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.funcionarios (nome, cpf, deposito_id) values ('Novo', '15151515151', '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'R20: gerente1 insere funcionário sem conta (user_id nulo)');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.clientes (nome, telefone, deposito_id) values ('Novo', '11981009999', '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'R20: gerente1 insere cliente sem conta');
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set nome = nome, user_id = user_id where user_id = %L and deposito_id = %L',
+                         pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1')) = 1,
+                       'R20: gerente1 edita funcionário sem mudar user_id');
+select pg_temp.esperar(pg_temp.afeta(format('update public.clientes set nome = nome where id = %L', '00000000-0000-0000-0000-0000000000e1')) = 1,
+                       'R20: gerente1 edita cliente sem mudar portal_usuario_id');
+select pg_temp.como('master', 'L1');
+select pg_temp.esperar(pg_temp.afeta(format('update public.clientes set portal_usuario_id = null where id = %L',
+                         '00000000-0000-0000-0000-0000000000e1')) = -1,
+                       'R20: nem o Master grava portal_usuario_id direto (só pelo servidor)');
+-- service_role (supabaseAdmin) continua gravando.
+select pg_temp.como('postgres');
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+set local role service_role;
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set user_id = null where user_id = %L and deposito_id = %L',
+                         pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1')) = 1,
+                       'R20: service_role grava funcionarios.user_id');
+select pg_temp.esperar(pg_temp.afeta(format('update public.clientes set portal_usuario_id = %L where id = %L',
+                         pg_temp.pessoa('clienteA'), '00000000-0000-0000-0000-0000000000e7')) = 1,
+                       'R20: service_role grava clientes.portal_usuario_id');
+select pg_temp.como('postgres');
+-- Função SECURITY DEFINER chamada por quem está logado (atualizar_meu_cadastro) continua
+-- ligando o cadastro do cliente: roda como o dono, não como authenticated.
+insert into public.clientes (id, nome, cpf, telefone, deposito_id)
+values ('00000000-0000-0000-0000-0000000000e9', 'Cliente A', '66666666666', '11981000001', '00000000-0000-0000-0000-0000000000a2');
+select pg_temp.como('clienteA', 'L1');
+select public.atualizar_meu_cadastro('{"nome":"Cliente A R20","telefone":"11981000001"}'::jsonb);
+select pg_temp.como('postgres');
+select pg_temp.esperar((select portal_usuario_id from public.clientes where id = '00000000-0000-0000-0000-0000000000e9') = pg_temp.pessoa('clienteA'),
+                       'R20: atualizar_meu_cadastro (definer) ainda liga portal_usuario_id para o cliente logado');
+delete from public.clientes where id = '00000000-0000-0000-0000-0000000000e9';
+update public.clientes set nome = 'Cliente A' where portal_usuario_id = pg_temp.pessoa('clienteA');
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');

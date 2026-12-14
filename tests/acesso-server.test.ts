@@ -224,3 +224,81 @@ describe('ligarContaAosCadastros: liga, vincula à loja, redefine e desfaz tudo 
     await expect(ligar(fake)).rejects.toThrow('Não foi possível desfazer tudo');
   });
 });
+
+describe('N1: cadastro com cargo admin decide pelo cargo, também com a conta achada pelo e-mail derivado', () => {
+  const CPF_DIR = '22222222222';
+  const TEL_DIR = '21977776666';
+  // Conta X só na lista de lojas da L1 (legado), sem vínculo de identidade.
+  const base = (diretor: Record<string, unknown>, emailConta: string, cpfConta: string | null = null) => ({
+    cargos,
+    funcionarios: [{ id: 'dir-l1', deposito_id: L1, cargo_id: 'dir', user_id: null, ativo: true, cpf: null, telefone: null, whatsapp: null, ...diretor }],
+    clientes: [],
+    usuario_depositos: [{ user_id: 'conta', deposito_id: L1 }],
+    profiles: [{ id: 'conta', email: emailConta, cpf: cpfConta }],
+  });
+  test('reset pelo cadastro Diretor (cargo levado na origem): gerente não; admin e Master sim', async () => {
+    const fake = () => fakeAdmin({ cargos, funcionarios: [], clientes: [], profiles: [{ id: 'conta', email: 'outra@gestao.local', cpf: null }] }, semNivel);
+    await expect(exigirPodeAlterarConta(fake() as any, gerente, 'conta', { doCadastroDaLoja: true, cargoId: 'dir' })).rejects.toThrow(MSG);
+    await exigirPodeAlterarConta(fake() as any, admin, 'conta', { doCadastroDaLoja: true, cargoId: 'dir' });
+    await exigirPodeAlterarConta(fake() as any, master, 'conta', { doCadastroDaLoja: true, cargoId: 'dir' });
+    await exigirPodeAlterarConta(fake() as any, gerente, 'conta', { doCadastroDaLoja: true, cargoId: 'caixa' });
+  });
+  test('Diretor sem user_id cuja conta pelo CPF é o alvo (ativo ou não): gerente não reseta nem troca o login pelo cadastro de cliente', async () => {
+    for (const ativo of [true, false]) {
+      const fake = () => fakeAdmin(base({ cpf: CPF_DIR, ativo }, `${CPF_DIR}@gestao.local`), semNivel);
+      await expect(exigirPodeAlterarConta(fake() as any, gerente, 'conta', { doCadastroDaLoja: true })).rejects.toThrow(MSG);
+      await exigirPodeAlterarConta(fake() as any, admin, 'conta', { doCadastroDaLoja: true });
+    }
+  });
+  test('Diretor sem user_id cuja conta pelo celular é o alvo: gerente não', async () => {
+    const fake = fakeAdmin(base({ cpf: CPF_DIR, whatsapp: TEL_DIR }, `tel${TEL_DIR}@gestao.local`), semNivel);
+    await expect(exigirPodeAlterarConta(fake as any, gerente, 'conta', { doCadastroDaLoja: true })).rejects.toThrow(MSG);
+  });
+  test('Diretor com o mesmo CPF do perfil da conta: gerente não', async () => {
+    const fake = fakeAdmin(base({ cpf: CPF_DIR }, 'tel21900001111@gestao.local', CPF_DIR), semNivel);
+    await expect(exigirPodeAlterarConta(fake as any, gerente, 'conta', { doCadastroDaLoja: true })).rejects.toThrow(MSG);
+  });
+  test('cadastro Diretor ligado a outra conta ou de outra pessoa não torna o alvo admin', async () => {
+    const outraConta = fakeAdmin(base({ cpf: CPF_DIR, user_id: 'outra' }, `${CPF_DIR}@gestao.local`), semNivel);
+    await exigirPodeAlterarConta(outraConta as any, gerente, 'conta', { doCadastroDaLoja: true });
+    const outraPessoa = fakeAdmin(base({ cpf: '33333333333' }, `${CPF_DIR}@gestao.local`), semNivel);
+    await exigirPodeAlterarConta(outraPessoa as any, gerente, 'conta', { doCadastroDaLoja: true });
+  });
+});
+
+describe('R21: cargo admin em qualquer loja, ativo ou não, conta como equipe em outra loja', () => {
+  const cargosL2 = [...cargos, { id: 'dir2', deposito_id: L2, nivel: 'admin' }, { id: 'caixa2', deposito_id: L2, nivel: 'equipe' }];
+  const conta = (cargo_id: string) => fakeAdmin({
+    cargos: cargosL2,
+    clientes: [{ deposito_id: L1, portal_usuario_id: 'conta' }],
+    funcionarios: [{ id: 'f2', user_id: 'conta', deposito_id: L2, cargo_id, ativo: false }],
+  }, { nivel_usuario: ({ _deposito_id }) => (_deposito_id === L1 ? 'cliente' : null), is_super_admin: () => false });
+  test('Diretor inativo na L2 ligado como cliente na L1: gerente e admin da L1 não resetam; Master sim', async () => {
+    expect(await lojasDaConta(conta('dir2') as any, 'conta')).toEqual([L1, L2]);
+    await expect(exigirPodeAlterarConta(conta('dir2') as any, gerente, 'conta', { doCadastroDaLoja: true })).rejects.toThrow(MSG);
+    await expect(exigirPodeAlterarConta(conta('dir2') as any, admin, 'conta', { doCadastroDaLoja: true })).rejects.toThrow(MSG);
+    await exigirPodeAlterarConta(conta('dir2') as any, master, 'conta', { doCadastroDaLoja: true });
+  });
+  test('cadastro inativo sem cargo admin em outra loja não conta', async () => {
+    expect(await lojasDaConta(conta('caixa2') as any, 'conta')).toEqual([L1]);
+    await exigirPodeAlterarConta(conta('caixa2') as any, gerente, 'conta', { doCadastroDaLoja: true });
+  });
+  test('Diretor sem user_id na L2 com o CPF da conta também conta como outra loja', async () => {
+    const fake = fakeAdmin({
+      cargos: cargosL2,
+      clientes: [{ deposito_id: L1, portal_usuario_id: 'conta' }],
+      funcionarios: [{ id: 'f2', user_id: null, deposito_id: L2, cargo_id: 'dir2', ativo: false, cpf: '44444444444' }],
+      profiles: [{ id: 'conta', email: '44444444444@gestao.local', cpf: '44444444444' }],
+    }, { nivel_usuario: ({ _deposito_id }) => (_deposito_id === L1 ? 'cliente' : null), is_super_admin: () => false });
+    await expect(exigirPodeAlterarConta(fake as any, gerente, 'conta', { doCadastroDaLoja: true })).rejects.toThrow(MSG);
+  });
+});
+
+describe('N2: conta Master ligada a cadastro Diretor conta como equipe', () => {
+  test('Master liga a própria conta (ou a de outro Master) sem reset; admin não recebe "já existe como cliente"', async () => {
+    const fake = () => fakeAdmin({ clientes: [], funcionarios: [] }, { nivel_usuario: () => null, is_super_admin: ({ _user_id }) => _user_id === 'conta-master' });
+    expect(await exigirContaParaCargoAdmin(fake() as any, master, 'conta-master')).toEqual({ redefinirSenha: false });
+    expect(await exigirContaParaCargoAdmin(fake() as any, admin, 'conta-master')).toEqual({ redefinirSenha: false });
+    expect(await exigirContaParaCargoAdmin(fake() as any, master, 'conta')).toEqual({ redefinirSenha: true });
+  });
+});

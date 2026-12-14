@@ -74,25 +74,74 @@ export async function vinculosDeEntregador(admin: Cliente, userId: string): Prom
 }
 
 /**
+ * Cadastros de funcionário com cargo de nível admin, ativos ou não, em qualquer loja, que são
+ * da conta: ligados a ela (user_id) ou, sem vínculo salvo (user_id nulo), cujo CPF/celular
+ * leva à conta: o e-mail derivado do CPF, telefone ou whatsapp é o e-mail da conta, ou o CPF
+ * é o do perfil dela (N1, R21). Devolve a loja de cada um.
+ */
+export async function cadastrosAdminDaConta(admin: Cliente, userId: string): Promise<string[]> {
+  const { data: perfil, error: perfilError } = await admin.from("profiles").select("email, cpf").eq("id", userId).maybeSingle();
+  if (perfilError) throw new Error(MSG_FALHA_CONFERENCIA);
+  const email = String(perfil?.email ?? "").toLowerCase();
+  const cpfs = new Set<string>();
+  const cpfDoPerfil = String(perfil?.cpf ?? "").replace(/\D/g, "");
+  if (cpfDoPerfil.length === 11) cpfs.add(cpfDoPerfil);
+  const cpfDoEmail = email.match(/^(\d{11})@gestao\.local$/)?.[1];
+  if (cpfDoEmail) cpfs.add(cpfDoEmail);
+  const celular = email.match(/^tel(\d{10,11})@gestao\.local$/)?.[1];
+
+  const consultas = [admin.from("funcionarios").select("deposito_id, cargo_id").eq("user_id", userId)];
+  for (const cpf of cpfs) consultas.push(admin.from("funcionarios").select("deposito_id, cargo_id").eq("cpf", cpf).is("user_id", null));
+  if (celular) {
+    consultas.push(admin.from("funcionarios").select("deposito_id, cargo_id").eq("telefone", celular).is("user_id", null));
+    consultas.push(admin.from("funcionarios").select("deposito_id, cargo_id").eq("whatsapp", celular).is("user_id", null));
+  }
+  const resultados = await Promise.all(consultas);
+  if (resultados.some((r) => r.error)) throw new Error(MSG_FALHA_CONFERENCIA);
+  const cadastros = resultados.flatMap((r) => r.data ?? []).filter((f) => f.cargo_id);
+  if (!cadastros.length) return [];
+  // TODO(Task 11): cargos.nivel entra nos tipos gerados; até lá a linha é lida inteira.
+  const { data: cargosR, error: cargosError } = await admin.from("cargos").select("*").in("id", [...new Set(cadastros.map((f) => f.cargo_id as string))]);
+  if (cargosError) throw new Error(MSG_FALHA_CONFERENCIA);
+  const cargoAdmin = new Set((cargosR ?? [])
+    .filter((c) => nivelDe((c as { nivel?: unknown }).nivel) === "admin")
+    .map((c) => `${c.id}|${c.deposito_id}`));
+  return [...new Set(cadastros.filter((f) => cargoAdmin.has(`${f.cargo_id}|${f.deposito_id}`)).map((f) => f.deposito_id))];
+}
+
+/**
  * Lojas em que a conta TEM IDENTIDADE (R17): cadastro de funcionário ativo (user_id) ou
  * cadastro de cliente (portal_usuario_id). Linha em usuario_depositos sozinha é só a lista
- * de lojas do seletor e não conta.
+ * de lojas do seletor e não conta. R21: cadastro com cargo admin conta mesmo inativo (e
+ * também o sem vínculo salvo que leva à conta, cadastrosAdminDaConta); inativo sem cargo
+ * admin não conta.
  */
 export async function lojasDaConta(admin: Cliente, userId: string): Promise<string[]> {
-  const [equipeR, clientesR] = await Promise.all([
+  return (await identidadeDaConta(admin, userId)).lojas;
+}
+
+async function identidadeDaConta(admin: Cliente, userId: string): Promise<{ lojas: string[]; lojasAdmin: string[] }> {
+  const [equipeR, clientesR, lojasAdmin] = await Promise.all([
     admin.from("funcionarios").select("deposito_id").eq("user_id", userId).eq("ativo", true),
     admin.from("clientes").select("deposito_id").eq("portal_usuario_id", userId),
+    cadastrosAdminDaConta(admin, userId),
   ]);
   if (equipeR.error || clientesR.error) throw new Error(MSG_FALHA_CONFERENCIA);
-  return [...new Set([...(equipeR.data ?? []), ...(clientesR.data ?? [])].map((v) => v.deposito_id))];
+  const lojas = [...new Set([...[...(equipeR.data ?? []), ...(clientesR.data ?? [])].map((v) => v.deposito_id), ...lojasAdmin])];
+  return { lojas, lojasAdmin };
 }
 
 /**
  * De onde veio a conta alvo. doCadastroDaLoja = ela foi resolvida de um cadastro da loja ativa
  * (funcionarios.user_id, ativo ou não; clientes.portal_usuario_id; ou o e-mail derivado do
  * próprio CPF/celular do cadastro, em contaDoCadastro). R18: isso basta para "mesma loja".
+ * cargoId: o cargo desse cadastro, quando ele é de funcionário; cargo admin torna o alvo admin.
  */
-export type OrigemDaConta = { doCadastroDaLoja: boolean };
+export type OrigemDaConta = {
+  doCadastroDaLoja: boolean;
+  /** N1: cargo do cadastro de funcionário desta loja de onde a conta foi resolvida (se for). */
+  cargoId?: string | null;
+};
 
 /**
  * Confere se quem chamou (já aprovado por exigirNivel) pode mexer no acesso da conta alvo:
@@ -117,21 +166,22 @@ export async function exigirPodeExcluirCadastro(admin: Cliente, chamador: Acesso
 }
 
 async function alvoDaConta(admin: Cliente, chamador: AcessoLoja, alvoUserId: string, origem: OrigemDaConta) {
-  const [nivelAtivo, masterR, lojas, cadastrosR] = await Promise.all([
+  const [nivelAtivo, masterR, identidade, nivelDaOrigem] = await Promise.all([
     nivelDoUsuario(admin, alvoUserId, chamador.depositoId),
     admin.rpc("is_super_admin", { _user_id: alvoUserId }),
-    lojasDaConta(admin, alvoUserId),
-    admin.from("funcionarios").select("cargo_id").eq("user_id", alvoUserId).eq("deposito_id", chamador.depositoId),
+    identidadeDaConta(admin, alvoUserId),
+    nivelDoCargo(admin, chamador.depositoId, origem.cargoId),
   ]);
-  if (masterR.error || cadastrosR.error) throw new Error(MSG_FALHA_CONFERENCIA);
-  // Cadastro desta loja com cargo admin, ativo ou não, segue sendo admin (como o gatilho).
-  const niveisDosCargos = await Promise.all((cadastrosR.data ?? []).map((f) => nivelDoCargo(admin, chamador.depositoId, f.cargo_id)));
-  const nivel: Nivel | null = niveisDosCargos.includes("admin") ? "admin" : nivelAtivo;
+  if (masterR.error) throw new Error(MSG_FALHA_CONFERENCIA);
+  // Cadastro desta loja com cargo admin, ativo ou não, ligado à conta ou que leva a ela pelo
+  // CPF/celular, segue sendo admin (como o gatilho); idem o cadastro de onde ela foi resolvida.
+  const adminAqui = nivelDaOrigem === "admin" || identidade.lojasAdmin.includes(chamador.depositoId);
+  const nivel: Nivel | null = adminAqui ? "admin" : nivelAtivo;
   return {
     nivel,
     master: masterR.data === true,
-    mesmaLoja: origem.doCadastroDaLoja || nivel !== null || lojas.includes(chamador.depositoId),
-    ligadoEmOutraLoja: lojas.some((loja) => loja !== chamador.depositoId),
+    mesmaLoja: origem.doCadastroDaLoja || nivel !== null || identidade.lojas.includes(chamador.depositoId),
+    ligadoEmOutraLoja: identidade.lojas.some((loja) => loja !== chamador.depositoId),
   };
 }
 
@@ -189,14 +239,20 @@ export const MSG_CONTA_DE_CLIENTE = "Esta conta já existe como cliente; peça a
 
 /**
  * R19: cadastro com cargo admin ligado a uma conta que JÁ EXISTE e não é de equipe em nenhuma
- * loja (nenhum funcionário ativo com nível admin, gerente, equipe ou entregador): a senha dela
+ * loja (não é Master nem funcionário ativo com nível admin, gerente, equipe ou entregador): a senha dela
  * pode ter passado por gerente ou por um cliente (com ou sem portal_usuario_id). Admin é
  * recusado; o Master liga e a senha é redefinida (a provisória volta para ele). Conta que já
  * é equipe é uma pessoa conhecida, com senha própria: liga normalmente.
  */
 export async function exigirContaParaCargoAdmin(admin: Cliente, chamador: AcessoLoja, contaId: string): Promise<{ redefinirSenha: boolean }> {
-  const { data, error } = await admin.from("funcionarios").select("deposito_id").eq("user_id", contaId).eq("ativo", true);
-  if (error) throw new Error(MSG_FALHA_CONFERENCIA);
+  const [masterR, { data, error }] = await Promise.all([
+    admin.rpc("is_super_admin", { _user_id: contaId }),
+    admin.from("funcionarios").select("deposito_id").eq("user_id", contaId).eq("ativo", true),
+  ]);
+  if (masterR.error || error) throw new Error(MSG_FALHA_CONFERENCIA);
+  // N2: a conta do Master (super_admins, em geral sem cadastro de funcionário) é de equipe:
+  // nunca tem a senha redefinida (isso derrubaria a sessão dele) nem é tratada como cliente.
+  if (masterR.data === true) return { redefinirSenha: false };
   const lojas = [...new Set((data ?? []).map((f) => f.deposito_id))];
   const niveis = await Promise.all(lojas.map((loja) => nivelDoUsuario(admin, contaId, loja)));
   if (niveis.some(ehNivelDeEquipe)) return { redefinirSenha: false };

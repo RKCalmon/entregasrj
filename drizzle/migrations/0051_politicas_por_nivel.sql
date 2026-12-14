@@ -521,3 +521,43 @@ DROP TRIGGER IF EXISTS funcionarios_proteger_admin ON public.funcionarios;
 CREATE TRIGGER funcionarios_proteger_admin
   BEFORE INSERT OR UPDATE OF cargo_id ON public.funcionarios
   FOR EACH ROW EXECUTE FUNCTION public.tg_funcionarios_proteger_admin();
+
+-- 14) R20: funcionarios.user_id e clientes.portal_usuario_id são identidade (R18 confia neles)
+--     e só o servidor os grava. Quem está logado (authenticated/anon, inclusive o Master)
+--     não grava essas colunas direto: INSERT com valor ou UPDATE que muda o valor → 42501.
+--     O servidor (service_role) e as funções SECURITY DEFINER (rodam como o dono, por
+--     exemplo atualizar_meu_cadastro) continuam gravando.
+--     SECURITY INVOKER de propósito: current_user tem de ser o papel de quem executa o
+--     comando (numa função definer ele seria sempre o dono, e a regra nunca valeria).
+CREATE OR REPLACE FUNCTION public.tg_proteger_identidade_cadastro()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE coluna text := TG_ARGV[0]; novo uuid; antigo uuid;
+BEGIN
+  IF current_user NOT IN ('authenticated', 'anon') THEN
+    RETURN NEW;
+  END IF;
+  novo := (to_jsonb(NEW) ->> coluna)::uuid;
+  IF TG_OP = 'UPDATE' THEN
+    antigo := (to_jsonb(OLD) ->> coluna)::uuid;
+  END IF;
+  IF (TG_OP = 'INSERT' AND novo IS NOT NULL)
+     OR (TG_OP = 'UPDATE' AND novo IS DISTINCT FROM antigo) THEN
+    RAISE EXCEPTION 'Você não tem permissão para isso.' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.tg_proteger_identidade_cadastro() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS funcionarios_proteger_identidade ON public.funcionarios;
+CREATE TRIGGER funcionarios_proteger_identidade
+  BEFORE INSERT OR UPDATE OF user_id ON public.funcionarios
+  FOR EACH ROW EXECUTE FUNCTION public.tg_proteger_identidade_cadastro('user_id');
+
+DROP TRIGGER IF EXISTS clientes_proteger_identidade ON public.clientes;
+CREATE TRIGGER clientes_proteger_identidade
+  BEFORE INSERT OR UPDATE OF portal_usuario_id ON public.clientes
+  FOR EACH ROW EXECUTE FUNCTION public.tg_proteger_identidade_cadastro('portal_usuario_id');
