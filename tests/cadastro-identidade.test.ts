@@ -1,5 +1,5 @@
-import { expect, test } from 'bun:test';
-import { contaDoCadastro, contaForteDoCadastro, contasDoCadastro, editarCadastroEConta, garantirCpfDoPerfil } from '../src/lib/cadastro-identidade.server';
+import { describe, expect, test } from 'bun:test';
+import { MSG_CPF_COM_OUTRO_CELULAR, contaDoCadastro, contaForteDoCadastro, contasDoCadastro, editarCadastroEConta, exigirCelularDoCadastroNaConta, garantirCpfDoPerfil } from '../src/lib/cadastro-identidade.server';
 
 test('exclusão resolve o vínculo real mesmo quando o telefone foi alterado', async () => {
   expect(await contaDoCadastro({}, { portal_usuario_id: 'conta-original', telefone: '21988875052' }, false)).toBe('conta-original');
@@ -136,8 +136,11 @@ test('edição que não muda nome, CPF nem celulares só grava o cadastro, sem t
   expect(writes).toEqual([{ table: 'clientes', data: { nome: 'Cliente', cpf: null, telefone: '21988875052', whatsapp: null, logradouro: 'Rua Nova' } }]);
 });
 
-function adminDeContas(contas: Record<string, string>, naLoja: string[]) {
-  return { from: (table: string) => {
+// telefones: app_metadata.telefones de cada conta no Auth (padrão: o celular dos cadastros de teste).
+function adminDeContas(contas: Record<string, string>, naLoja: string[], telefones: Record<string, string[]> = {}) {
+  return { auth: { admin: {
+    getUserById: async (id: string) => ({ data: { user: { id, email: 'x', app_metadata: { telefones: telefones[id] ?? ['21988875052'] } } }, error: null }),
+  } }, from: (table: string) => {
     const filtros: Record<string, string> = {};
     const chain: any = {
       select: () => chain,
@@ -176,13 +179,13 @@ test('R22: conta forte (vínculo ou CPF do próprio cadastro) e conta só pelo c
   expect(await contaDoCadastro(soCelular, semCpf, false)).toBe('conta-tel');
 });
 
-function adminDeEdicao(contas: Record<string, string>, naLoja: string[]) {
+function adminDeEdicao(contas: Record<string, string>, naLoja: string[], telefones: string[] = ['21988875052']) {
   const toques: string[] = [];
   const writes: any[] = [];
   const busca = adminDeContas(contas, naLoja);
   return { toques, writes,
     auth: { admin: {
-      getUserById: async (id: string) => { toques.push(`getUserById:${id}`); return { data: { user: { email: 'x', user_metadata: {} } } }; },
+      getUserById: async (id: string) => { toques.push(`getUserById:${id}`); return { data: { user: { email: 'x', user_metadata: {}, app_metadata: { telefones } } } }; },
       updateUserById: async (id: string) => { toques.push(`updateUserById:${id}`); return {}; },
     } },
     from: (table: string) => ({
@@ -229,4 +232,59 @@ test('R22 (0b): com a conta do CPF e a do celular existindo, a edição só alte
   expect(admin.toques.some((t) => t.includes('conta-tel'))).toBe(false);
   expect(admin.writes.map((w: any) => w.table)).toEqual(['profiles', 'clientes']);
   expect(admin.writes[1].data.portal_usuario_id).toBe('conta-cpf');
+});
+
+// ---- I2: os caminhos da equipe aplicam a regra do D1 (CPF + celular da conta) ----
+describe('I2: conta achada pelo CPF só é a do cadastro se o celular também é da conta', () => {
+  test('mensagem de recusa', () => {
+    expect(MSG_CPF_COM_OUTRO_CELULAR).toBe('Este CPF já tem um acesso com outro celular; confira com a pessoa.');
+  });
+
+  test('contaForteDoCadastro (exclusão): CPF com outro celular não é identidade; sem celular, é', async () => {
+    const row = { cpf: '16383586807', telefone: '21988875052', deposito_id: 'loja' };
+    const admin = adminDeContas({ '16383586807@gestao.local': 'conta-cpf' }, ['conta-cpf'], { 'conta-cpf': ['21955550000'] });
+    expect(await contaForteDoCadastro(admin, row, false)).toBeNull();
+    expect(await contaForteDoCadastro(admin, { ...row, telefone: null }, false)).toBe('conta-cpf');
+    expect(await contaForteDoCadastro(admin, { ...row, whatsapp: '(21) 95555-0000' }, false)).toBe('conta-cpf');
+  });
+
+  test('editarCadastroEConta: CPF de conta com outro celular é recusado, sem ligar nem gravar nada', async () => {
+    const admin = adminDeEdicao({ '16383586807@gestao.local': 'conta-cpf' }, ['conta-cpf'], ['21955550000']);
+    await expect(editarCadastroEConta(admin, 'clientes',
+      { id: 'c', deposito_id: 'loja', portal_usuario_id: null, nome: 'Fulano', cpf: '16383586807', telefone: '21988875052', whatsapp: null },
+      { nome: 'Fulano de Tal', cpf: '16383586807', telefone: '21988875052', whatsapp: null }, async () => {}))
+      .rejects.toThrow(MSG_CPF_COM_OUTRO_CELULAR);
+    expect(admin.writes).toEqual([]);
+    expect(admin.toques.some((t) => t.startsWith('updateUserById'))).toBe(false);
+  });
+
+  test('I3: a equipe corrige o celular do cadastro para o celular real da pessoa: liga à conta', async () => {
+    const admin = adminDeEdicao({ '16383586807@gestao.local': 'conta-cpf' }, ['conta-cpf'], ['21955550000']);
+    await editarCadastroEConta(admin, 'clientes',
+      { id: 'c', deposito_id: 'loja', portal_usuario_id: null, nome: 'Fulano', cpf: '16383586807', telefone: '21988875052', whatsapp: null },
+      { nome: 'Fulano', cpf: '16383586807', telefone: '(21) 95555-0000', whatsapp: null }, async () => {});
+    expect(admin.writes.map((w: any) => w.table)).toEqual(['profiles', 'clientes']);
+    expect(admin.writes[1].data.portal_usuario_id).toBe('conta-cpf');
+  });
+
+  test('a equipe trocar o celular do cadastro não grava esse celular na conta (app_metadata)', async () => {
+    const updates: any[] = [];
+    const admin = adminDeEdicao({}, [], ['21955550000']);
+    admin.auth.admin.updateUserById = async (_id: string, dados: any) => { updates.push(dados); return {}; };
+    await editarCadastroEConta(admin, 'clientes',
+      { id: 'c', deposito_id: 'loja', portal_usuario_id: 'conta', nome: 'Fulano', cpf: null, telefone: '21955550000', whatsapp: null },
+      { nome: 'Fulano', cpf: null, telefone: '21955550000', whatsapp: '21966660000' }, async () => {});
+    expect(updates.length).toBe(1);
+    expect(updates[0]).not.toHaveProperty('app_metadata');
+  });
+
+  test('exigirCelularDoCadastroNaConta (criar acesso): cada cadastro sem celular ou com um celular da conta', async () => {
+    const admin = adminDeContas({}, [], { conta: ['21955550000'] });
+    await exigirCelularDoCadastroNaConta(admin, 'conta', [{ telefone: '(21) 95555-0000', whatsapp: null }, { telefone: null, whatsapp: null }]);
+    await expect(exigirCelularDoCadastroNaConta(admin, 'conta', [{ telefone: '21955550000', whatsapp: null }, { telefone: '21988875052', whatsapp: null }]))
+      .rejects.toThrow(MSG_CPF_COM_OUTRO_CELULAR);
+    // Conta por celular: o celular do login também é da conta.
+    const doLogin = { auth: { admin: { getUserById: async () => ({ data: { user: { email: 'tel21988875052@gestao.local', app_metadata: {} } }, error: null }) } } };
+    await exigirCelularDoCadastroNaConta(doLogin, 'conta', [{ telefone: '21988875052', whatsapp: null }]);
+  });
 });

@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { emailDeIdentificador } from "./auth-login.shared";
-import { MSG_SEM_PERMISSAO } from "./acesso.shared";
+import { MSG_SEM_PERMISSAO, mesclarTelefones } from "./acesso.shared";
 import { cadastrosPorIdentificador, contasComIdentidadeNaLoja, exigirCargoPermitido, exigirContaParaCargoAdmin, exigirCpfSemCargoAdmin, exigirNivel, exigirPodeAlterarConta, exigirPodeAtribuirCargo, exigirPodeExcluirCadastro, nivelDoCargo } from "./acesso.server";
 
 /** Edita cadastro de cliente ou funcionário da loja ativa (e a conta ligada). Só admin ou gerente. */
@@ -109,13 +109,17 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     // "role" vindo da tela não decide nada).
     const filtroCadastro = cpf ? `cpf.eq.${cpf}` : `telefone.eq.${celular},whatsapp.eq.${celular}`;
     let alvos: string[];
+    // Celulares desses cadastros: conferidos contra a conta que já existe (I2) ou gravados na
+    // conta nova (app_metadata.telefones, I1).
+    let celularesDosAlvos: Array<{ telefone: string | null; whatsapp: string | null }> = [];
     let cargoAdmin = false;
     if (data.role === 'cliente') {
-      const { data: rows, error: rowsError } = await supabaseAdmin.from('clientes').select('id').eq('deposito_id', depAtual).or(filtroCadastro);
+      const { data: rows, error: rowsError } = await supabaseAdmin.from('clientes').select('id, telefone, whatsapp').eq('deposito_id', depAtual).or(filtroCadastro);
       if (rowsError) throw new Error('Não foi possível localizar o cadastro.');
       alvos = (rows ?? []).map((r) => r.id);
+      celularesDosAlvos = rows ?? [];
     } else {
-      const { data: rows, error: rowsError } = await supabaseAdmin.from('funcionarios').select('id, cargo_id').eq('deposito_id', depAtual).or(filtroCadastro);
+      const { data: rows, error: rowsError } = await supabaseAdmin.from('funcionarios').select('id, cargo_id, telefone, whatsapp').eq('deposito_id', depAtual).or(filtroCadastro);
       if (rowsError) throw new Error('Não foi possível localizar o cadastro.');
       for (const row of rows ?? []) {
         // Pelo cargo, ativo ou não (como o gatilho do banco).
@@ -124,6 +128,7 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
         if (nivelCargo === 'admin') cargoAdmin = true;
       }
       alvos = (rows ?? []).map((r) => r.id);
+      celularesDosAlvos = rows ?? [];
     }
     if (!alvos.length) throw new Error("Cadastro não encontrado neste estabelecimento. Salve o cadastro antes de criar o acesso.");
 
@@ -142,6 +147,12 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
       if (existenteError) throw new Error("Não foi possível conferir se a pessoa já tem acesso. Tente novamente.");
       userId = (existente?.id as string | undefined) ?? null;
     }
+    const { exigirCelularDoCadastroNaConta } = await import("./cadastro-identidade.server");
+    // I2 (D1): o CPF sozinho não prova que a conta que já existe é desta pessoa. Cada cadastro
+    // que vai recebê-la precisa não ter celular ou ter um celular da conta (login ou
+    // app_metadata.telefones); senão recusa ("Este CPF já tem um acesso com outro celular"),
+    // sem ligar nada.
+    if (userId) await exigirCelularDoCadastroNaConta(supabaseAdmin, userId, celularesDosAlvos);
 
     let senhaProvisoria: string | null = null;
     let novaConta: string | null = null;
@@ -152,6 +163,12 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
       const { data: created, error, senhaProvisoria: novaSenha } = await criarAcessoProvisorio(supabaseAdmin, {
         email,
         email_confirm: true,
+        // I1: celulares da conta nova (app_metadata: só o servidor grava), o informado aqui e os
+        // dos cadastros que vão recebê-la. São eles que provam, com o CPF, os cadastros desta
+        // pessoa nas outras lojas.
+        app_metadata: {
+          telefones: mesclarTelefones([celular], celularesDosAlvos.flatMap((r) => [r.telefone, r.whatsapp])),
+        },
         // Nível e loja não vêm dos metadados (o handle_new_user os ignora): são gravados abaixo.
         user_metadata: {
           nome: data.nome,
@@ -171,6 +188,8 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
         // Conta existe no auth mas sem profile: localiza pelo e-mail
         const { data: list } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
         userId = list?.users.find((u) => u.email?.toLowerCase() === email)?.id ?? null;
+        // I2: a conta que já existia no Auth passa pela mesma conferência do celular.
+        if (userId) await exigirCelularDoCadastroNaConta(supabaseAdmin, userId, celularesDosAlvos);
       }
 
       // O handle_new_user não copia o CPF dos metadados: o servidor grava no perfil quando ele

@@ -1,6 +1,6 @@
 import { redefinirAcessosProvisorios } from './senha-provisoria.server';
 import { emailDeIdentificador } from './auth-login.shared';
-import { excluiContaDeAcesso } from './acesso.shared';
+import { cadastroTemCelularDaConta, excluiContaDeAcesso, telefonesDoUsuarioAuth } from './acesso.shared';
 
 const digitos = (v: unknown) => String(v ?? '').replace(/\D/g, '');
 
@@ -41,18 +41,47 @@ export async function contasDoCadastro(admin: any, row: any, equipe: boolean): P
   return contas;
 }
 
+/** I2: a conta do CPF tem outro celular: não é a pessoa deste cadastro (D1). */
+export const MSG_CPF_COM_OUTRO_CELULAR = 'Este CPF já tem um acesso com outro celular; confira com a pessoa.';
+
+/**
+ * R22: a conta que é IDENTIDADE do cadastro: o vínculo salvo (user_id / portal_usuario_id) ou,
+ * sem ele, a conta do e-mail derivado do CPF do próprio cadastro (ligada à loja). `porCpf` diz
+ * que ela veio do CPF, ainda sem a conferência do celular (D1).
+ */
+async function resolverContaForte(admin: any, row: any, equipe: boolean): Promise<{ conta: string | null; porCpf: boolean }> {
+  const vinculo = equipe ? row.user_id : row.portal_usuario_id;
+  if (vinculo) return { conta: vinculo, porCpf: false };
+  const cpf = digitos(row.cpf);
+  if (!cpf || !row.deposito_id) return { conta: null, porCpf: false };
+  return { conta: await contaDaLojaPorEmail(admin, emailDeIdentificador(cpf, 'cpf'), row.deposito_id), porCpf: true };
+}
+
 /**
  * R22: a conta que é IDENTIDADE do cadastro, a única que edição e exclusão alteram: o vínculo
- * salvo (user_id / portal_usuario_id) ou, sem ele, a conta do e-mail derivado do CPF do próprio
- * cadastro (ligada à loja). Conta achada só pelo celular é identidade fraca (o celular pode ser
- * de outra pessoa da casa): nunca é editada, apagada nem desvinculada a partir do cadastro.
+ * salvo ou, sem ele, a conta do e-mail derivado do CPF do próprio cadastro (ligada à loja),
+ * desde que (D1/I2) o cadastro não tenha celular ou um celular dele seja da conta (login ou
+ * app_metadata.telefones). Conta achada só pelo celular é identidade fraca (o celular pode ser
+ * de outra pessoa da casa), e a do CPF com outro celular pode ser de um estranho que usou o
+ * CPF: nenhuma das duas é editada, apagada nem desvinculada a partir do cadastro.
  */
 export async function contaForteDoCadastro(admin: any, row: any, equipe: boolean): Promise<string | null> {
-  const vinculo = equipe ? row.user_id : row.portal_usuario_id;
-  if (vinculo) return vinculo;
-  const cpf = digitos(row.cpf);
-  if (!cpf || !row.deposito_id) return null;
-  return contaDaLojaPorEmail(admin, emailDeIdentificador(cpf, 'cpf'), row.deposito_id);
+  const { conta, porCpf } = await resolverContaForte(admin, row, equipe);
+  if (!conta || !porCpf) return conta;
+  const { telefonesDaConta } = await import('./depositos.server');
+  return cadastroTemCelularDaConta(row, await telefonesDaConta(admin, conta, null)) ? conta : null;
+}
+
+/**
+ * I2 ("criar acesso" da equipe): a conta que já existe com o CPF só recebe os cadastros se cada
+ * um deles não tem celular ou tem um celular da conta (login ou app_metadata.telefones). Senão
+ * recusa com MSG_CPF_COM_OUTRO_CELULAR, antes de ligar qualquer coisa.
+ */
+export async function exigirCelularDoCadastroNaConta(admin: any, userId: string,
+  cadastros: Array<{ telefone?: string | null; whatsapp?: string | null }>): Promise<void> {
+  const { telefonesDaConta } = await import('./depositos.server');
+  const telefones = await telefonesDaConta(admin, userId, null);
+  if (!cadastros.every((c) => cadastroTemCelularDaConta(c, telefones))) throw new Error(MSG_CPF_COM_OUTRO_CELULAR);
 }
 
 /**
@@ -105,7 +134,7 @@ export async function editarCadastroEConta(admin: any, tabela: 'clientes' | 'fun
     && digitos(dados.whatsapp) === digitos(anterior.whatsapp);
   // R22: só a conta que é identidade do cadastro (vínculo ou CPF) recebe a mudança; conta achada
   // só pelo celular fica como está e só o cadastro é gravado.
-  const userId = mesmoAcesso ? null : await contaForteDoCadastro(admin, anterior, equipe);
+  const { conta: userId, porCpf } = mesmoAcesso ? { conta: null, porCpf: false } : await resolverContaForte(admin, anterior, equipe);
   if (userId) await conferirConta(userId);
   if (!userId) {
     const { error } = await admin.from(tabela).update(dados).eq('id', anterior.id).eq('deposito_id', anterior.deposito_id);
@@ -114,6 +143,12 @@ export async function editarCadastroEConta(admin: any, tabela: 'clientes' | 'fun
   }
   const { data: auth, error: authError } = await admin.auth.admin.getUserById(userId);
   if (authError || !auth?.user) throw new Error('Não foi possível localizar a conta vinculada ao cadastro.');
+  // I2 (D1): sem vínculo salvo, a conta do CPF só é desta pessoa se o cadastro, como fica depois
+  // da edição, não tem celular ou tem um celular da conta (login ou app_metadata.telefones).
+  // Assim a equipe que corrige o celular para o celular real da pessoa religa o cadastro (I3),
+  // e um celular qualquer posto no cadastro nunca liga a conta de outra pessoa nem entra nela:
+  // os telefones do cadastro não são copiados para app_metadata.
+  if (porCpf && !cadastroTemCelularDaConta({ ...anterior, ...dados }, telefonesDoUsuarioAuth(auth.user))) throw new Error(MSG_CPF_COM_OUTRO_CELULAR);
   const { data: perfil, error: perfilError } = await admin.from('profiles').select('*').eq('id', userId).single();
   if (perfilError) throw new Error(perfilError.message);
   const cpf = dados.cpf ?? '';

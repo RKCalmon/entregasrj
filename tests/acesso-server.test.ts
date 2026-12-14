@@ -36,6 +36,11 @@ function fakeAdmin(tabelas: Record<string, any[]>, rpcs: Record<string, (args: a
     auth: { admin: {
       updateUserById: async (id: string) => { const error = falha('auth', 'senha'); if (!error) senhas.push(id); return { error }; },
       deleteUser: async (id: string) => { const error = falha('auth', 'excluir'); if (!error) removidas.push(id); return { error }; },
+      // app_metadata.telefones da conta: o campo `telefones` do perfil em memória (I1).
+      getUserById: async (id: string) => {
+        const p = (tabelas.profiles ?? []).find((r) => r.id === id);
+        return p ? { data: { user: { id, email: p.email, app_metadata: { telefones: p.telefones ?? [] } } }, error: null } : { data: { user: null }, error: { message: 'não achada' } };
+      },
     } },
     from(table: string) {
       fake.consultas.push(table);
@@ -404,10 +409,25 @@ describe('R22 (0b): exclusão só alcança a conta forte do cadastro', () => {
     expect(fake.removidas).toEqual([]);
     expect(fake.tabelas.usuario_depositos).toEqual([{ user_id: 'conta-tel', deposito_id: L1 }]);
   });
+  test('I2: conta do CPF com outro celular não é a conta forte: sai só o cadastro, a conta fica', async () => {
+    const dados = base();
+    dados.clientes[0].cpf = '16383586807' as any;
+    dados.profiles.push({ id: 'conta-cpf', email: '16383586807@gestao.local', cpf: '16383586807', telefones: ['21955550000'] } as any);
+    dados.usuario_depositos.push({ user_id: 'conta-cpf', deposito_id: L1 });
+    const fake = fakeAdmin(dados);
+    const conferidas: string[] = [];
+    await excluirCadastroDaLoja(fake as any, {
+      tabela: 'clientes', registro: fake.tabelas.clientes[0], depositoId: L1, chamadorId: 'g',
+      conferirConta: async (conta) => { conferidas.push(conta); return { soDesvincular: false }; },
+    });
+    expect(conferidas).toEqual([]);
+    expect(fake.removidas).toEqual([]);
+    expect(fake.tabelas.usuario_depositos).toContainEqual({ user_id: 'conta-cpf', deposito_id: L1 });
+  });
   test('conta forte (pelo CPF do cadastro) só desta loja: conferida e apagada', async () => {
     const dados = base();
     dados.clientes[0].cpf = '16383586807' as any;
-    dados.profiles.push({ id: 'conta-cpf', email: '16383586807@gestao.local', cpf: '16383586807' });
+    dados.profiles.push({ id: 'conta-cpf', email: '16383586807@gestao.local', cpf: '16383586807', telefones: ['21988875052'] } as any);
     dados.usuario_depositos.push({ user_id: 'conta-cpf', deposito_id: L1 });
     const fake = fakeAdmin(dados);
     const conferidas: string[] = [];
