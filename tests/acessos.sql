@@ -1496,6 +1496,43 @@ select pg_temp.esperar((select portal_usuario_id from public.clientes where id =
 delete from public.clientes where id = '00000000-0000-0000-0000-0000000000e9';
 update public.clientes set nome = 'Cliente A' where portal_usuario_id = pg_temp.pessoa('clienteA');
 
+-- ---- R23: busca de cadastros por identificador compara só os dígitos ----
+select pg_temp.como('postgres');
+insert into public.funcionarios (id, nome, cpf, telefone, deposito_id)
+values ('00000000-0000-0000-0000-0000000000d9', 'Formatado', '151.515.151-51', '(11) 98100-9999', '00000000-0000-0000-0000-0000000000a1');
+insert into public.clientes (id, nome, cpf, whatsapp, deposito_id)
+values ('00000000-0000-0000-0000-0000000000e8', 'Formatado', '151.515.151-51', '(11) 98100-8888', '00000000-0000-0000-0000-0000000000a1');
+do $$
+declare n int;
+begin
+  begin
+    select count(*) into n from public.cadastros_por_identificador('funcionarios',
+      array['00000000-0000-0000-0000-0000000000a1']::uuid[], array['15151515151'], array[]::text[]) id
+      where id = '00000000-0000-0000-0000-0000000000d9';
+    perform pg_temp.esperar(n = 1, 'R23: funcionário com CPF formatado é achado pelos dígitos');
+    select count(*) into n from public.cadastros_por_identificador('funcionarios',
+      array['00000000-0000-0000-0000-0000000000a1']::uuid[], array[]::text[], array['11981009999']) id
+      where id = '00000000-0000-0000-0000-0000000000d9';
+    perform pg_temp.esperar(n = 1, 'R23: funcionário com telefone formatado é achado pelos dígitos');
+    select count(*) into n from public.cadastros_por_identificador('clientes',
+      array['00000000-0000-0000-0000-0000000000a1']::uuid[], array[]::text[], array['11981008888']) id
+      where id = '00000000-0000-0000-0000-0000000000e8';
+    perform pg_temp.esperar(n = 1, 'R23: cliente com whatsapp formatado é achado pelos dígitos');
+    select count(*) into n from public.cadastros_por_identificador('funcionarios',
+      array['00000000-0000-0000-0000-0000000000a2']::uuid[], array['15151515151'], array['11981009999']);
+    perform pg_temp.esperar(n = 0, 'R23: a busca fica nas lojas pedidas');
+  exception when undefined_function then
+    perform pg_temp.esperar(false, 'R23: cadastros_por_identificador existe');
+  end;
+end $$;
+select pg_temp.esperar(to_regprocedure('public.cadastros_por_identificador(text,uuid[],text[],text[])') is not null
+                       and not has_function_privilege('authenticated', 'public.cadastros_por_identificador(text,uuid[],text[],text[])', 'EXECUTE')
+                       and not has_function_privilege('anon', 'public.cadastros_por_identificador(text,uuid[],text[],text[])', 'EXECUTE')
+                       and has_function_privilege('service_role', 'public.cadastros_por_identificador(text,uuid[],text[],text[])', 'EXECUTE'),
+                       'R23: cadastros_por_identificador só para service_role');
+delete from public.funcionarios where id = '00000000-0000-0000-0000-0000000000d9';
+delete from public.clientes where id = '00000000-0000-0000-0000-0000000000e8';
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');

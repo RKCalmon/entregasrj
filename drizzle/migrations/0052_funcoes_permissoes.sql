@@ -662,3 +662,30 @@ GRANT EXECUTE ON FUNCTION public.vincular_pedido_app(uuid, uuid, jsonb) TO authe
 --       entrega_aviso_consumir, entrega_avisos_tick, criar_deposito, deposito_padrao_do_usuario,
 --       pertence_deposito e todas as funções de gatilho. O job do pg_cron dos avisos roda como
 --       o dono (postgres), que não depende destes grants.
+
+-- 10) R23: cadastros (clientes ou funcionarios) das lojas pedidas cujo CPF ou telefone/whatsapp,
+--     comparado só pelos dígitos, é um dos informados. Valores antigos formatados
+--     ("123.456.789-00", "(21) 9…") também são achados. Usada pelo servidor (supabaseAdmin) no
+--     reset de senha e na regra do cargo admin; só service_role executa. SECURITY INVOKER: o
+--     service_role já lê as duas tabelas.
+CREATE OR REPLACE FUNCTION public.cadastros_por_identificador(_tabela text, _depositos uuid[], _cpfs text[], _celulares text[])
+RETURNS SETOF uuid
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = public
+AS $$
+  SELECT f.id FROM public.funcionarios f
+   WHERE _tabela = 'funcionarios' AND f.deposito_id = ANY(_depositos)
+     AND (NULLIF(regexp_replace(coalesce(f.cpf, ''), '\D', '', 'g'), '') = ANY(coalesce(_cpfs, '{}'))
+       OR NULLIF(regexp_replace(coalesce(f.telefone, ''), '\D', '', 'g'), '') = ANY(coalesce(_celulares, '{}'))
+       OR NULLIF(regexp_replace(coalesce(f.whatsapp, ''), '\D', '', 'g'), '') = ANY(coalesce(_celulares, '{}')))
+  UNION ALL
+  SELECT c.id FROM public.clientes c
+   WHERE _tabela = 'clientes' AND c.deposito_id = ANY(_depositos)
+     AND (NULLIF(regexp_replace(coalesce(c.cpf, ''), '\D', '', 'g'), '') = ANY(coalesce(_cpfs, '{}'))
+       OR NULLIF(regexp_replace(coalesce(c.telefone, ''), '\D', '', 'g'), '') = ANY(coalesce(_celulares, '{}'))
+       OR NULLIF(regexp_replace(coalesce(c.whatsapp, ''), '\D', '', 'g'), '') = ANY(coalesce(_celulares, '{}')))
+$$;
+REVOKE ALL ON FUNCTION public.cadastros_por_identificador(text, uuid[], text[], text[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cadastros_por_identificador(text, uuid[], text[], text[]) TO service_role;

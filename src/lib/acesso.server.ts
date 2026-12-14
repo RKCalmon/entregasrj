@@ -10,7 +10,7 @@ export type AcessoLoja = { userId: string; depositoId: string; nivel: Nivel | nu
 // TODO(Task 11): regenerar src/integrations/supabase/types.ts. meu_nivel, sou_master e
 // nivel_usuario (0049) ainda não estão nos tipos gerados; até lá, só estas RPCs passam por
 // esta assinatura estreita.
-type RpcNivel = "meu_nivel" | "sou_master" | "nivel_usuario";
+type RpcNivel = "meu_nivel" | "sou_master" | "nivel_usuario" | "cadastros_por_identificador";
 type RpcSemTipo = {
   rpc: (fn: RpcNivel, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
 };
@@ -44,6 +44,24 @@ export async function exigirNivel(supabase: Cliente, exigido: "equipe" | "gerent
   return { userId, depositoId, nivel, master };
 }
 
+const soDigitos = (v: unknown) => String(v ?? "").replace(/\D/g, "");
+
+/**
+ * R23: ids dos cadastros (clientes ou funcionarios) das lojas pedidas cujo CPF ou
+ * telefone/whatsapp, comparado só pelos dígitos, é um dos informados. Um valor antigo
+ * formatado ("123.456.789-00", "(21) 9…") também é achado. RPC só do service_role (0052).
+ */
+export async function cadastrosPorIdentificador(admin: Cliente, tabela: "clientes" | "funcionarios", depositos: string[],
+  cpfs: string[], celulares: string[]): Promise<string[]> {
+  const c = [...new Set(cpfs.map(soDigitos).filter((v) => v.length === 11))];
+  const t = [...new Set(celulares.map(soDigitos).filter((v) => v.length >= 10))];
+  if (!depositos.length || (!c.length && !t.length)) return [];
+  const { data, error } = await rpcNivel(admin).rpc("cadastros_por_identificador",
+    { _tabela: tabela, _depositos: depositos, _cpfs: c, _celulares: t });
+  if (error) throw new Error(MSG_FALHA_CONFERENCIA);
+  return Array.isArray(data) ? data.map((v) => String(typeof v === "object" && v !== null && "id" in v ? (v as { id: unknown }).id : v)) : [];
+}
+
 /** Só o Master (super_admins), conferido com a sessão do usuário. */
 export async function exigirMaster(supabase: Cliente): Promise<void> {
   const { data, error } = await rpcNivel(supabase).rpc("sou_master");
@@ -74,39 +92,42 @@ export async function vinculosDeEntregador(admin: Cliente, userId: string): Prom
 }
 
 /**
- * Cadastros de funcionário com cargo de nível admin, ativos ou não, em qualquer loja, que são
- * da conta: ligados a ela (user_id) ou, sem vínculo salvo (user_id nulo), cujo CPF/celular
- * leva à conta: o e-mail derivado do CPF, telefone ou whatsapp é o e-mail da conta, ou o CPF
- * é o do perfil dela (N1, R21). Devolve a loja de cada um.
+ * Cadastros de funcionário com cargo de nível admin, ativos ou não, que são da conta: ligados a
+ * ela (user_id, em qualquer loja) ou, sem vínculo salvo (user_id nulo), cujo CPF/celular leva à
+ * conta: o e-mail derivado do CPF, telefone ou whatsapp é o e-mail da conta, ou o CPF é o do
+ * perfil dela (N1, R21). A busca dos sem vínculo fica nas lojas da conta (usuario_depositos) e
+ * na loja ativa, e compara só os dígitos (R23). Devolve a loja de cada um.
  */
-export async function cadastrosAdminDaConta(admin: Cliente, userId: string): Promise<string[]> {
+export async function cadastrosAdminDaConta(admin: Cliente, userId: string, lojaAtiva?: string): Promise<string[]> {
   const { data: perfil, error: perfilError } = await admin.from("profiles").select("email, cpf").eq("id", userId).maybeSingle();
   if (perfilError) throw new Error(MSG_FALHA_CONFERENCIA);
   const email = String(perfil?.email ?? "").toLowerCase();
-  const cpfs = new Set<string>();
-  const cpfDoPerfil = String(perfil?.cpf ?? "").replace(/\D/g, "");
-  if (cpfDoPerfil.length === 11) cpfs.add(cpfDoPerfil);
-  const cpfDoEmail = email.match(/^(\d{11})@gestao\.local$/)?.[1];
-  if (cpfDoEmail) cpfs.add(cpfDoEmail);
-  const celular = email.match(/^tel(\d{10,11})@gestao\.local$/)?.[1];
+  const cpfs = [soDigitos(perfil?.cpf), email.match(/^(\d{11})@gestao\.local$/)?.[1] ?? ""].filter((c) => c.length === 11);
+  const celulares = [email.match(/^tel(\d{10,11})@gestao\.local$/)?.[1] ?? ""].filter(Boolean);
 
-  const consultas = [admin.from("funcionarios").select("deposito_id, cargo_id").eq("user_id", userId)];
-  for (const cpf of cpfs) consultas.push(admin.from("funcionarios").select("deposito_id, cargo_id").eq("cpf", cpf).is("user_id", null));
-  if (celular) {
-    consultas.push(admin.from("funcionarios").select("deposito_id, cargo_id").eq("telefone", celular).is("user_id", null));
-    consultas.push(admin.from("funcionarios").select("deposito_id, cargo_id").eq("whatsapp", celular).is("user_id", null));
+  const ligadosR = await admin.from("funcionarios").select("deposito_id, cargo_id").eq("user_id", userId);
+  if (ligadosR.error) throw new Error(MSG_FALHA_CONFERENCIA);
+  const cadastros = [...(ligadosR.data ?? [])];
+  if (cpfs.length || celulares.length) {
+    const { data: lojasR, error: lojasError } = await admin.from("usuario_depositos").select("deposito_id").eq("user_id", userId);
+    if (lojasError) throw new Error(MSG_FALHA_CONFERENCIA);
+    const lojas = [...new Set([...(lojasR ?? []).map((l) => l.deposito_id), ...(lojaAtiva ? [lojaAtiva] : [])])];
+    const ids = await cadastrosPorIdentificador(admin, "funcionarios", lojas, cpfs, celulares);
+    if (ids.length) {
+      const semVinculoR = await admin.from("funcionarios").select("deposito_id, cargo_id").in("id", ids).is("user_id", null);
+      if (semVinculoR.error) throw new Error(MSG_FALHA_CONFERENCIA);
+      cadastros.push(...(semVinculoR.data ?? []));
+    }
   }
-  const resultados = await Promise.all(consultas);
-  if (resultados.some((r) => r.error)) throw new Error(MSG_FALHA_CONFERENCIA);
-  const cadastros = resultados.flatMap((r) => r.data ?? []).filter((f) => f.cargo_id);
-  if (!cadastros.length) return [];
+  const comCargo = cadastros.filter((f) => f.cargo_id);
+  if (!comCargo.length) return [];
   // TODO(Task 11): cargos.nivel entra nos tipos gerados; até lá a linha é lida inteira.
-  const { data: cargosR, error: cargosError } = await admin.from("cargos").select("*").in("id", [...new Set(cadastros.map((f) => f.cargo_id as string))]);
+  const { data: cargosR, error: cargosError } = await admin.from("cargos").select("*").in("id", [...new Set(comCargo.map((f) => f.cargo_id as string))]);
   if (cargosError) throw new Error(MSG_FALHA_CONFERENCIA);
   const cargoAdmin = new Set((cargosR ?? [])
     .filter((c) => nivelDe((c as { nivel?: unknown }).nivel) === "admin")
     .map((c) => `${c.id}|${c.deposito_id}`));
-  return [...new Set(cadastros.filter((f) => cargoAdmin.has(`${f.cargo_id}|${f.deposito_id}`)).map((f) => f.deposito_id))];
+  return [...new Set(comCargo.filter((f) => cargoAdmin.has(`${f.cargo_id}|${f.deposito_id}`)).map((f) => f.deposito_id))];
 }
 
 /**
@@ -116,15 +137,15 @@ export async function cadastrosAdminDaConta(admin: Cliente, userId: string): Pro
  * também o sem vínculo salvo que leva à conta, cadastrosAdminDaConta); inativo sem cargo
  * admin não conta.
  */
-export async function lojasDaConta(admin: Cliente, userId: string): Promise<string[]> {
-  return (await identidadeDaConta(admin, userId)).lojas;
+export async function lojasDaConta(admin: Cliente, userId: string, lojaAtiva?: string): Promise<string[]> {
+  return (await identidadeDaConta(admin, userId, lojaAtiva)).lojas;
 }
 
-async function identidadeDaConta(admin: Cliente, userId: string): Promise<{ lojas: string[]; lojasAdmin: string[] }> {
+async function identidadeDaConta(admin: Cliente, userId: string, lojaAtiva?: string): Promise<{ lojas: string[]; lojasAdmin: string[] }> {
   const [equipeR, clientesR, lojasAdmin] = await Promise.all([
     admin.from("funcionarios").select("deposito_id").eq("user_id", userId).eq("ativo", true),
     admin.from("clientes").select("deposito_id").eq("portal_usuario_id", userId),
-    cadastrosAdminDaConta(admin, userId),
+    cadastrosAdminDaConta(admin, userId, lojaAtiva),
   ]);
   if (equipeR.error || clientesR.error) throw new Error(MSG_FALHA_CONFERENCIA);
   const lojas = [...new Set([...[...(equipeR.data ?? []), ...(clientesR.data ?? [])].map((v) => v.deposito_id), ...lojasAdmin])];
@@ -169,7 +190,7 @@ async function alvoDaConta(admin: Cliente, chamador: AcessoLoja, alvoUserId: str
   const [nivelAtivo, masterR, identidade, nivelDaOrigem] = await Promise.all([
     nivelDoUsuario(admin, alvoUserId, chamador.depositoId),
     admin.rpc("is_super_admin", { _user_id: alvoUserId }),
-    identidadeDaConta(admin, alvoUserId),
+    identidadeDaConta(admin, alvoUserId, chamador.depositoId),
     nivelDoCargo(admin, chamador.depositoId, origem.cargoId),
   ]);
   if (masterR.error) throw new Error(MSG_FALHA_CONFERENCIA);
@@ -228,7 +249,10 @@ export async function exigirCargoPermitido(admin: Cliente, chamador: AcessoLoja,
  */
 export async function exigirCpfSemCargoAdmin(admin: Cliente, chamador: AcessoLoja, cpf: string): Promise<void> {
   if (chamador.master || chamador.nivel === "admin") return;
-  const { data, error } = await admin.from("funcionarios").select("cargo_id").eq("deposito_id", chamador.depositoId).eq("cpf", cpf);
+  // R23: o CPF é comparado só pelos dígitos (cadastro antigo pode estar formatado).
+  const ids = await cadastrosPorIdentificador(admin, "funcionarios", [chamador.depositoId], [cpf], []);
+  if (!ids.length) return;
+  const { data, error } = await admin.from("funcionarios").select("cargo_id").eq("deposito_id", chamador.depositoId).in("id", ids);
   if (error) throw new Error(MSG_FALHA_CONFERENCIA);
   for (const row of data ?? []) {
     if ((await nivelDoCargo(admin, chamador.depositoId, row.cargo_id)) === "admin") throw new Error(MSG_SEM_PERMISSAO);

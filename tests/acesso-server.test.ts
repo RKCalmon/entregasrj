@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   contasComIdentidadeNaLoja, exigirCargoPermitido, exigirContaParaCargoAdmin, exigirCpfSemCargoAdmin,
-  exigirPodeAlterarConta, exigirPodeExcluirCadastro, lojasDaConta,
+  cadastrosPorIdentificador, exigirPodeAlterarConta, exigirPodeExcluirCadastro, lojasDaConta,
 } from '../src/lib/acesso.server';
 import { ligarContaAosCadastros } from '../src/lib/cadastro-identidade.server';
 
@@ -21,7 +21,17 @@ function fakeAdmin(tabelas: Record<string, any[]>, rpcs: Record<string, (args: a
   const fake = {
     tabelas, senhas, removidas,
     consultas: [] as string[],
-    rpc: async (fn: string, args: any) => ({ data: rpcs[fn]?.(args) ?? null, error: null }),
+    rpc: async (fn: string, args: any) => {
+      // R23: a mesma busca do banco (só dígitos) sobre as tabelas em memória.
+      if (fn === 'cadastros_por_identificador' && !rpcs[fn]) {
+        const d = (v: unknown) => String(v ?? '').replace(/\D/g, '');
+        const ids = (tabelas[args._tabela] ?? []).filter((r) => args._depositos.includes(r.deposito_id)
+          && (args._cpfs.includes(d(r.cpf)) || args._celulares.includes(d(r.telefone)) || args._celulares.includes(d(r.whatsapp))))
+          .map((r) => r.id);
+        return { data: ids, error: null };
+      }
+      return { data: rpcs[fn]?.(args) ?? null, error: null };
+    },
     auth: { admin: {
       updateUserById: async (id: string) => { const error = falha('auth', 'senha'); if (!error) senhas.push(id); return { error }; },
       deleteUser: async (id: string) => { const error = falha('auth', 'excluir'); if (!error) removidas.push(id); return { error }; },
@@ -289,6 +299,7 @@ describe('R21: cargo admin em qualquer loja, ativo ou não, conta como equipe em
       clientes: [{ deposito_id: L1, portal_usuario_id: 'conta' }],
       funcionarios: [{ id: 'f2', user_id: null, deposito_id: L2, cargo_id: 'dir2', ativo: false, cpf: '44444444444' }],
       profiles: [{ id: 'conta', email: '44444444444@gestao.local', cpf: '44444444444' }],
+      usuario_depositos: [{ user_id: 'conta', deposito_id: L2 }],
     }, { nivel_usuario: ({ _deposito_id }) => (_deposito_id === L1 ? 'cliente' : null), is_super_admin: () => false });
     await expect(exigirPodeAlterarConta(fake as any, gerente, 'conta', { doCadastroDaLoja: true })).rejects.toThrow(MSG);
   });
@@ -300,5 +311,39 @@ describe('N2: conta Master ligada a cadastro Diretor conta como equipe', () => {
     expect(await exigirContaParaCargoAdmin(fake() as any, master, 'conta-master')).toEqual({ redefinirSenha: false });
     expect(await exigirContaParaCargoAdmin(fake() as any, admin, 'conta-master')).toEqual({ redefinirSenha: false });
     expect(await exigirContaParaCargoAdmin(fake() as any, master, 'conta')).toEqual({ redefinirSenha: true });
+  });
+});
+
+describe('R23: CPF e celular comparados só pelos dígitos', () => {
+  test('CPF formatado num cadastro Diretor sem conta ainda barra o gerente (conta nova)', async () => {
+    const funcionarios = [{ id: 'f', deposito_id: L1, cpf: '222.222.222-22', cargo_id: 'dir', ativo: false, user_id: null }];
+    await expect(exigirCpfSemCargoAdmin(fakeAdmin({ cargos, funcionarios }) as any, gerente, '22222222222')).rejects.toThrow(MSG);
+    await exigirCpfSemCargoAdmin(fakeAdmin({ cargos, funcionarios }) as any, admin, '22222222222');
+  });
+  test('CPF formatado no Diretor sem user_id: a conta derivada é admin para o gerente', async () => {
+    const fake = fakeAdmin({
+      cargos,
+      funcionarios: [{ id: 'dir-l1', deposito_id: L1, cargo_id: 'dir', user_id: null, ativo: true, cpf: '222.222.222-22' }],
+      clientes: [], usuario_depositos: [{ user_id: 'conta', deposito_id: L1 }],
+      profiles: [{ id: 'conta', email: '22222222222@gestao.local', cpf: null }],
+    }, semNivel);
+    await expect(exigirPodeAlterarConta(fake as any, gerente, 'conta', { doCadastroDaLoja: true })).rejects.toThrow(MSG);
+  });
+  test('celular formatado no Diretor sem user_id: a conta tel… é admin para o gerente', async () => {
+    const fake = fakeAdmin({
+      cargos,
+      funcionarios: [{ id: 'dir-l1', deposito_id: L1, cargo_id: 'dir', user_id: null, ativo: true, cpf: '22222222222', telefone: '(21) 97777-6666' }],
+      clientes: [], usuario_depositos: [{ user_id: 'conta', deposito_id: L1 }],
+      profiles: [{ id: 'conta', email: 'tel21977776666@gestao.local', cpf: null }],
+    }, semNivel);
+    await expect(exigirPodeAlterarConta(fake as any, gerente, 'conta', { doCadastroDaLoja: true })).rejects.toThrow(MSG);
+  });
+  test('busca de cadastros por identificador: só dígitos, só nas lojas pedidas', async () => {
+    const fake = fakeAdmin({ clientes: [
+      { id: 'c1', deposito_id: L1, cpf: '123.456.789-00' },
+      { id: 'c2', deposito_id: L1, telefone: '(21) 98888-7777' },
+      { id: 'c3', deposito_id: L2, cpf: '12345678900' },
+    ] });
+    expect(await cadastrosPorIdentificador(fake as any, 'clientes', [L1], ['12345678900'], ['21988887777'])).toEqual(['c1', 'c2']);
   });
 });

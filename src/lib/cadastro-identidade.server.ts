@@ -1,18 +1,31 @@
 import { redefinirAcessosProvisorios } from './senha-provisoria.server';
 import { emailDeIdentificador } from './auth-login.shared';
 
+const digitos = (v: unknown) => String(v ?? '').replace(/\D/g, '');
+
+/** Conta do e-mail informado, só se ela já está na lista de lojas (usuario_depositos) da loja. */
+async function contaDaLojaPorEmail(admin: any, email: string, depositoId: string): Promise<string | null> {
+  const { data, error } = await admin.from('profiles').select('id').eq('email', email).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data?.id) return null;
+  const { data: daLoja, error: lojaError } = await admin.from('usuario_depositos').select('user_id')
+    .eq('user_id', data.id).eq('deposito_id', depositoId).maybeSingle();
+  if (lojaError) throw new Error(lojaError.message);
+  return daLoja ? data.id : null;
+}
+
 /**
- * Contas de acesso de um cadastro (funcionário ou cliente). Sem vínculo salvo, cai na busca
- * pelos e-mails derivados de TODOS os identificadores do cadastro, nesta ordem: CPF, telefone,
- * whatsapp (uma conta antiga criada pelo celular continua sendo achada depois que o cadastro
- * ganhou CPF). Só aceita a conta que já pertence à loja do cadastro (usuario_depositos): um
- * CPF ou celular digitado num cadastro não alcança a conta de quem é de outra loja.
+ * Contas de acesso de um cadastro (funcionário ou cliente), para o RESET de senha. Sem vínculo
+ * salvo, cai na busca pelos e-mails derivados de TODOS os identificadores do cadastro, nesta
+ * ordem: CPF, telefone, whatsapp (uma conta antiga criada pelo celular continua sendo achada
+ * depois que o cadastro ganhou CPF). Só aceita a conta que já pertence à loja do cadastro
+ * (usuario_depositos): um CPF ou celular digitado num cadastro não alcança a conta de quem é
+ * de outra loja. Cada conta devolvida passa pela conferência de permissão do reset.
  */
 export async function contasDoCadastro(admin: any, row: any, equipe: boolean): Promise<string[]> {
   const vinculo = equipe ? row.user_id : row.portal_usuario_id;
   if (vinculo) return [vinculo];
   if (!row.deposito_id) return [];
-  const digitos = (v: unknown) => String(v ?? '').replace(/\D/g, '');
   const emails: string[] = [];
   const cpf = digitos(row.cpf);
   if (cpf) emails.push(emailDeIdentificador(cpf, 'cpf'));
@@ -21,20 +34,38 @@ export async function contasDoCadastro(admin: any, row: any, equipe: boolean): P
   }
   const contas: string[] = [];
   for (const email of [...new Set(emails)]) {
-    const { data, error } = await admin.from('profiles').select('id').eq('email', email).maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!data?.id || contas.includes(data.id)) continue;
-    const { data: daLoja, error: lojaError } = await admin.from('usuario_depositos').select('user_id')
-      .eq('user_id', data.id).eq('deposito_id', row.deposito_id).maybeSingle();
-    if (lojaError) throw new Error(lojaError.message);
-    if (daLoja) contas.push(data.id);
+    const conta = await contaDaLojaPorEmail(admin, email, row.deposito_id);
+    if (conta && !contas.includes(conta)) contas.push(conta);
   }
   return contas;
 }
 
-/** A conta de acesso do cadastro: a primeira de contasDoCadastro (vínculo, CPF, telefone, whatsapp). */
+/**
+ * R22: a conta que é IDENTIDADE do cadastro, a única que edição e exclusão alteram: o vínculo
+ * salvo (user_id / portal_usuario_id) ou, sem ele, a conta do e-mail derivado do CPF do próprio
+ * cadastro (ligada à loja). Conta achada só pelo celular é identidade fraca (o celular pode ser
+ * de outra pessoa da casa): nunca é editada, apagada nem desvinculada a partir do cadastro.
+ */
+export async function contaForteDoCadastro(admin: any, row: any, equipe: boolean): Promise<string | null> {
+  const vinculo = equipe ? row.user_id : row.portal_usuario_id;
+  if (vinculo) return vinculo;
+  const cpf = digitos(row.cpf);
+  if (!cpf || !row.deposito_id) return null;
+  return contaDaLojaPorEmail(admin, emailDeIdentificador(cpf, 'cpf'), row.deposito_id);
+}
+
+/**
+ * Conta do cadastro para o aviso (push): o vínculo salvo ou, sem ele, o e-mail derivado do CPF
+ * ou, sem CPF, do telefone (ou whatsapp), ligado à loja (o comportamento de antes da rodada 4).
+ */
 export async function contaDoCadastro(admin: any, row: any, equipe: boolean): Promise<string | null> {
-  return (await contasDoCadastro(admin, row, equipe))[0] ?? null;
+  const vinculo = equipe ? row.user_id : row.portal_usuario_id;
+  if (vinculo) return vinculo;
+  const cpf = digitos(row.cpf);
+  const telefone = digitos(row.telefone || row.whatsapp);
+  const email = cpf ? emailDeIdentificador(cpf, 'cpf') : telefone ? emailDeIdentificador(telefone, 'telefone') : null;
+  if (!email || !row.deposito_id) return null;
+  return contaDaLojaPorEmail(admin, email, row.deposito_id);
 }
 
 /**
@@ -71,7 +102,9 @@ export async function editarCadastroEConta(admin: any, tabela: 'clientes' | 'fun
     && digitos(dados.cpf) === digitos(anterior.cpf)
     && digitos(dados.telefone) === digitos(anterior.telefone)
     && digitos(dados.whatsapp) === digitos(anterior.whatsapp);
-  const userId = mesmoAcesso ? null : await contaDoCadastro(admin, anterior, equipe);
+  // R22: só a conta que é identidade do cadastro (vínculo ou CPF) recebe a mudança; conta achada
+  // só pelo celular fica como está e só o cadastro é gravado.
+  const userId = mesmoAcesso ? null : await contaForteDoCadastro(admin, anterior, equipe);
   if (userId) await conferirConta(userId);
   if (!userId) {
     const { error } = await admin.from(tabela).update(dados).eq('id', anterior.id).eq('deposito_id', anterior.deposito_id);

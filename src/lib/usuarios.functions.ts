@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { emailDeIdentificador } from "./auth-login.shared";
 import { MSG_SEM_PERMISSAO } from "./acesso.shared";
 import { excluiContaDeAcesso } from "./acesso.shared";
-import { contasComIdentidadeNaLoja, exigirCargoPermitido, exigirContaParaCargoAdmin, exigirCpfSemCargoAdmin, exigirNivel, exigirPodeAlterarConta, exigirPodeAtribuirCargo, exigirPodeExcluirCadastro, nivelDoCargo } from "./acesso.server";
+import { cadastrosPorIdentificador, contasComIdentidadeNaLoja, exigirCargoPermitido, exigirContaParaCargoAdmin, exigirCpfSemCargoAdmin, exigirNivel, exigirPodeAlterarConta, exigirPodeAtribuirCargo, exigirPodeExcluirCadastro, nivelDoCargo } from "./acesso.server";
 
 /** Edita cadastro de cliente ou funcionário da loja ativa (e a conta ligada). Só admin ou gerente. */
 export const editarCadastroSistema = createServerFn({ method: 'POST' })
@@ -235,12 +235,18 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
     if (!cpf && celular.length < 10) throw new Error("Informe o CPF ou o celular do usuário.");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const filtros: string[] = [];
-    if (cpf) filtros.push(`cpf.eq.${cpf}`);
-    if (celular.length >= 10) filtros.push(`telefone.eq.${celular}`, `whatsapp.eq.${celular}`);
+    // R23: CPF e celular comparados só pelos dígitos (cadastro antigo pode estar formatado).
+    const [idsClientes, idsEquipe] = await Promise.all([
+      cadastrosPorIdentificador(supabaseAdmin, "clientes", [depId], cpf ? [cpf] : [], [celular]),
+      cadastrosPorIdentificador(supabaseAdmin, "funcionarios", [depId], cpf ? [cpf] : [], [celular]),
+    ]);
     const [clientesR, equipeR] = await Promise.all([
-      supabaseAdmin.from("clientes").select("cpf, telefone, whatsapp, portal_usuario_id, deposito_id").eq("deposito_id", depId).or(filtros.join(",")),
-      supabaseAdmin.from("funcionarios").select("cpf, telefone, whatsapp, user_id, deposito_id, cargo_id").eq("deposito_id", depId).or(filtros.join(",")),
+      idsClientes.length
+        ? supabaseAdmin.from("clientes").select("cpf, telefone, whatsapp, portal_usuario_id, deposito_id").eq("deposito_id", depId).in("id", idsClientes)
+        : Promise.resolve({ data: [], error: null }),
+      idsEquipe.length
+        ? supabaseAdmin.from("funcionarios").select("cpf, telefone, whatsapp, user_id, deposito_id, cargo_id").eq("deposito_id", depId).in("id", idsEquipe)
+        : Promise.resolve({ data: [], error: null }),
     ]);
     if (clientesR.error || equipeR.error) throw new Error("Não foi possível localizar o cadastro do usuário.");
     const cadastros = [
@@ -367,8 +373,11 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
       // Excluir o cadastro de um admin (ativo ou não) é tirar o cargo admin: só admin ou Master.
       await exigirCargoPermitido(supabaseAdmin, acesso, (registro as { cargo_id: string | null }).cargo_id, null);
     }
-    const { contaDoCadastro } = await import('./cadastro-identidade.server');
-    const userId = await contaDoCadastro(supabaseAdmin, registro, tabela === 'funcionarios');
+    // R22: só a conta que é identidade do cadastro (vínculo ou e-mail do próprio CPF) entra na
+    // exclusão. Conta achada só pelo celular (pode ser de outra pessoa da casa) nunca é apagada
+    // nem desvinculada daqui: só o cadastro sai.
+    const { contaForteDoCadastro } = await import('./cadastro-identidade.server');
+    const userId = await contaForteDoCadastro(supabaseAdmin, registro, tabela === 'funcionarios');
     if (userId === context.userId) throw new Error('Não é possível excluir seu próprio acesso.');
     // R16: conta ligada também a outra loja → só desvincula (cadastro e vínculo desta loja);
     // a conta de acesso e o que é de outra loja ficam intactos.
