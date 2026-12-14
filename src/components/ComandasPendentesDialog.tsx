@@ -30,10 +30,12 @@ export function ComandasPendentesDialog({ open, onClose, comandas, reabertas = [
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-amber-600">
-            <AlertTriangle className="h-5 w-5" /> Comandas pendentes
+            <AlertTriangle className="h-5 w-5" /> {comandas.length > 0 ? "Comandas pendentes" : "Vendas pendentes"}
           </DialogTitle>
           <DialogDescription>
-            Existem comandas pendentes de fechamento. Faça o fechamento das comandas abaixo antes de fechar o caixa.
+            {comandas.length > 0
+              ? "Existem comandas pendentes de fechamento. Faça o fechamento das comandas abaixo antes de fechar o caixa."
+              : "Existem vendas reabertas pendentes. Finalize ou cancele (com o gerente) as vendas abaixo antes de fechar o caixa."}
           </DialogDescription>
         </DialogHeader>
 
