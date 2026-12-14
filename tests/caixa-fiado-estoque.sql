@@ -302,6 +302,23 @@ select pg_temp.esperar(public.caixa_registro_versao('sessao', '00000000-0000-000
 select pg_temp.esperar((select desconto_limite_pct from public.empresa_config
                          where deposito_id = '00000000-0000-0000-0000-0000000000a1') = 10,
   'autorização: limite de desconto padrão é 10%');
+-- A correção de caixa (editar/excluir/reabrir) não aceita código de finalizar/cancelar/fechar
+-- nem código com motivos; o código recusado continua sem uso.
+insert into _tok values
+  ('corr_canc', pg_temp.autorizar('caixa1', 'gerente1', 'venda', '00000000-0000-0000-0000-000000000a12', 'cancelar', '{cancelamento}')),
+  ('corr_mot',  pg_temp.autorizar('caixa1', 'gerente1', 'venda', '00000000-0000-0000-0000-000000000a12', 'excluir', '{cancelamento}'));
+create function pg_temp.corrigir(tok text) returns text language sql as $$
+  select pg_temp.erro(format('select public.caixa_corrigir_autorizado(%L, %L, %L, null, %L)',
+    encode(extensions.digest((select token from _tok where nome = tok), 'sha256'), 'hex'),
+    pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1', 'Teste de código errado'))
+$$;
+select pg_temp.esperar(pg_temp.corrigir('corr_canc') = 'Autorização inválida ou expirada. Solicite uma nova autorização.',
+  'autorização: caixa_corrigir_autorizado recusa código de cancelar');
+select pg_temp.esperar(pg_temp.corrigir('corr_mot') = 'Autorização inválida ou expirada. Solicite uma nova autorização.',
+  'autorização: caixa_corrigir_autorizado recusa código com motivos');
+select pg_temp.esperar(not exists (select 1 from public.caixa_autorizacoes a join _tok t on a.token_hash = encode(extensions.digest(t.token, 'sha256'), 'hex')
+                                    where t.nome in ('corr_canc', 'corr_mot') and a.usado_em is not null),
+  'autorização: código recusado pela correção continua sem uso');
 
 
 -- ===================== VENDA ABERTA (Task 3) =====================

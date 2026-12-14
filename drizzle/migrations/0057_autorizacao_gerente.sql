@@ -149,7 +149,7 @@ DECLARE a public.caixa_autorizacoes%rowtype; v public.vendas%rowtype; m public.c
  subtotal numeric; total numeric; servico numeric; cliente uuid; fp text; saldo numeric; alvo numeric; delta numeric;
 BEGIN
  SELECT * INTO a FROM public.caixa_autorizacoes WHERE token_hash=_token_hash FOR UPDATE;
- IF NOT FOUND OR a.operador_id<>_operador_id OR a.deposito_id<>_deposito_id OR a.usado_em IS NOT NULL OR a.expira_em<=now() THEN RAISE EXCEPTION 'Autorização inválida ou expirada. Solicite uma nova autorização.'; END IF;
+ IF NOT FOUND OR a.operador_id<>_operador_id OR a.deposito_id<>_deposito_id OR a.usado_em IS NOT NULL OR a.expira_em<=now() OR a.acao NOT IN ('editar','excluir','reabrir') OR cardinality(a.motivos)>0 THEN RAISE EXCEPTION 'Autorização inválida ou expirada. Solicite uma nova autorização.'; END IF;
  IF public.deposito_ativo(_operador_id) IS DISTINCT FROM _deposito_id THEN RAISE EXCEPTION 'O depósito ativo mudou. Solicite uma nova autorização.'; END IF;
  IF NOT public.sou_responsavel(a.responsavel_id, _deposito_id) THEN RAISE EXCEPTION 'O responsável não está mais autorizado neste depósito.'; END IF;
  IF length(trim(_motivo))<3 THEN RAISE EXCEPTION 'Informe o motivo da correção.'; END IF;
