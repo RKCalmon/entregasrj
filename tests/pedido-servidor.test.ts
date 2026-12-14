@@ -272,3 +272,32 @@ test('meuCadastroDeEquipe: o próprio cadastro da equipe na loja, sem e-mail nem
   expect(await meuCadastroDeEquipe(adminFalso({ nivel: 'cliente' }), USUARIO, LOJA)).toBeNull();
   expect(await meuCadastroDeEquipe(adminFalso({ nivel: null }), USUARIO, LOJA)).toBeNull();
 });
+
+// ---- I1 (revisão final): preço zero nunca passa, nem quando o produto não tem preço de loja ----
+const SEM_LOJA = '55555555-5555-4555-8555-555555555555';
+const PRODUTOS_SEM_LOJA = [
+  ...PRODUTOS,
+  // preco_loja é NOT NULL DEFAULT 0: produto sem preço de loja tem preco_loja = 0.
+  { id: SEM_LOJA, descricao: 'Gás', unidade: 'un', preco_venda: 110, preco_loja: 0, categoria_id: 'cat', subcategoria_id: null },
+];
+
+test('I1: preço 0 é recusado quando o produto não tem preço de loja (preco_loja = 0)', () => {
+  expect(() => conferirItensPedido([{ produto_id: SEM_LOJA, quantidade: 1, preco: 0 }], PRODUTOS_SEM_LOJA))
+    .toThrow('preço mudou, revise o carrinho');
+  // O preço real (do estabelecimento) continua aceito.
+  expect(conferirItensPedido([{ produto_id: SEM_LOJA, quantidade: 1, preco: 110 }], PRODUTOS_SEM_LOJA)[0]).toMatchObject({ preco: 110 });
+  // E um preço de loja de verdade também.
+  expect(conferirItensPedido([{ produto_id: AGUA, quantidade: 1, preco: 12 }], PRODUTOS_SEM_LOJA)[0]).toMatchObject({ preco: 12 });
+});
+
+test('I1: cliente logado com preço 0 num produto sem preço de loja: recusado no servidor, nada gravado', async () => {
+  const admin = adminFalso({ tabelas: {
+    produtos: PRODUTOS_SEM_LOJA.map((p) => ({ ...p, deposito_id: LOJA, ativo: true, mostrar_app: true, vendas_pausada: false })),
+  } });
+  await expect(registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: E1, itens: [{ produto_id: SEM_LOJA, quantidade: 3, preco: 0 }] }), tresKm))
+    .rejects.toThrow('preço mudou, revise o carrinho');
+  expect(admin.inseridos).toEqual([]);
+  // O preço de loja real continua aceito.
+  const ok = await registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: E1, itens: [{ produto_id: AGUA, quantidade: 1, preco: 12 }], taxaEsperada: 9 }), tresKm);
+  expect(ok).toEqual({ ok: true, total: 21, taxa_entrega: 9 });
+});

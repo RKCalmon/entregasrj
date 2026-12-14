@@ -170,3 +170,23 @@ test('R27: taxa esperada igual (até 0,005): pedido gravado com a taxa e o total
     .toEqual({ ok: true, total: 29, taxa_entrega: 9 });
   expect(admin.inseridos.filter((i) => i.table === 'pedidos_app').length).toBe(1);
 });
+
+// ---- I1 (revisão final): preço zero nunca passa no pedido pelo link ----
+test('I1: visitante com preço 0 num produto sem preço de loja (preco_loja = 0): recusado, nada gravado', async () => {
+  const SEM_LOJA = '55555555-5555-4555-8555-555555555555';
+  const admin = adminDePedido({
+    depositos: [{ id: LOJA, slug: 'loja-slug', ativo: true }],
+    produtos: [
+      { id: PRODUTO, deposito_id: LOJA, ativo: true, mostrar_app: true, vendas_pausada: false, descricao: 'Água', unidade: 'un', preco_venda: 10, preco_loja: 12, categoria_id: null, subcategoria_id: null },
+      { id: SEM_LOJA, deposito_id: LOJA, ativo: true, mostrar_app: true, vendas_pausada: false, descricao: 'Gás', unidade: 'un', preco_venda: 110, preco_loja: 0, categoria_id: null, subcategoria_id: null },
+    ],
+    categorias: [],
+    empresa_config: [CONFIG],
+  });
+  await expect(registrarPedidoConvidado(admin, pedido({ enderecoId: E1, taxa_esperada: 9, itens: [{ produto_id: SEM_LOJA, quantidade: 2, preco: 0 }] }), async () => 3))
+    .rejects.toThrow('preço mudou, revise o carrinho');
+  expect(admin.inseridos).toEqual([]);
+  // O preço de loja real (12) continua aceito.
+  expect(await registrarPedidoConvidado(admin, pedido({ enderecoId: E1, taxa_esperada: 9, itens: [{ produto_id: PRODUTO, quantidade: 1, preco: 12 }] }), async () => 3))
+    .toEqual({ ok: true, total: 21, taxa_entrega: 9 });
+});

@@ -106,7 +106,9 @@ export function conferirItensPedido(itens: ItemPedido[], produtos: ProdutoDoPedi
   return itens.map((i) => {
     const p = produtos.find((x) => x.id === i.produto_id);
     if (!p) throw new Error('Um produto do carrinho não está mais disponível. Revise o carrinho.');
-    const ok = [Number(p.preco_venda), Number(p.preco_loja)].some((v) => Math.abs(v - i.preco) < 0.005);
+    // I1: só preços de verdade (> 0). preco_loja é NOT NULL DEFAULT 0: sem preço de loja, ele é 0
+    // e um carrinho forjado com preço 0 passaria.
+    const ok = [Number(p.preco_venda), Number(p.preco_loja)].some((v) => Number.isFinite(v) && v > 0 && Math.abs(v - i.preco) < 0.005);
     if (!ok) throw new Error(`${p.descricao}: o preço mudou, revise o carrinho.`);
     const principal = i.produto_principal_id ? produtos.find((x) => x.id === i.produto_principal_id) ?? null : null;
     if (i.produto_principal_id && (!principal || principal.subcategoria_id || !p.subcategoria_id || p.categoria_id !== principal.categoria_id)) {
