@@ -545,6 +545,401 @@ select pg_temp.esperar((select count(*) from pg_policies where schemaname='publi
   'perfil: uma única política de UPDATE em profiles');
 select pg_temp.como('postgres');
 
+-- ===================== SEÇÃO: tabelas =====================
+-- Seção 4 do spec: cada grupo de tabelas × cada pessoa × select/insert/update/delete.
+-- As linhas extras abaixo ficam até o ROLLBACK do arquivo (esta é a última seção
+-- antes do FIM), para nenhuma tabela da operação ficar vazia na L1 e as negações
+-- não passarem por "0 = 0".
+select pg_temp.como('postgres');
+insert into public.categorias (id, nome, prefixo, deposito_id)
+  values ('00000000-0000-0000-0000-00000000ca71', 'Categoria L1', 71, '00000000-0000-0000-0000-0000000000a1');
+insert into public.subcategorias (categoria_id, nome, deposito_id)
+  values ('00000000-0000-0000-0000-00000000ca71', 'Sub L1', '00000000-0000-0000-0000-0000000000a1');
+insert into public.fornecedores (razao_social, deposito_id) values ('Fornecedor L1', '00000000-0000-0000-0000-0000000000a1');
+insert into public.estoque_movimentos (produto_id, tipo, quantidade, deposito_id)
+  values ('00000000-0000-0000-0000-0000000000d1', 'ajuste', 1, '00000000-0000-0000-0000-0000000000a1');
+insert into public.cortesias (id, tipo, justificativa, deposito_id)
+  values ('00000000-0000-0000-0000-00000000c071', 'cortesia', 'teste', '00000000-0000-0000-0000-0000000000a1');
+insert into public.cortesia_itens (cortesia_id, produto_id, quantidade, deposito_id)
+  values ('00000000-0000-0000-0000-00000000c071', '00000000-0000-0000-0000-0000000000d1', 1, '00000000-0000-0000-0000-0000000000a1');
+insert into public.produto_tags (produto_id, tag_id, deposito_id)
+  select '00000000-0000-0000-0000-0000000000d1', t.id, t.deposito_id from public.tags t
+   where t.deposito_id = '00000000-0000-0000-0000-0000000000a1' order by t.nome limit 1;
+insert into public.nfce_notas (venda_id, ref, deposito_id)
+  values ('00000000-0000-0000-0000-000000000a11', 'ref-teste', '00000000-0000-0000-0000-0000000000a1');
+insert into public.notificacoes (tipo, titulo, mensagem, deposito_id)
+  values ('teste', 't', 'm', '00000000-0000-0000-0000-0000000000a1');
+insert into public.caixa_movimentos (sessao_id, tipo, valor, deposito_id)
+  values ('00000000-0000-0000-0000-0000000000f1', 'entrada', 1, '00000000-0000-0000-0000-0000000000a1');
+insert into public.pagamentos_recorrentes (nome, deposito_id) values ('Aluguel L1', '00000000-0000-0000-0000-0000000000a1');
+insert into public.caixa_auditoria (deposito_id, operador_id, responsavel_id, registro_id, tipo, acao, motivo, antes)
+  values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-0000000000b1',
+          '00000000-0000-0000-0000-000000000a11', 'venda', 'teste', 'teste', '{}'::jsonb);
+insert into public.auditoria (deposito_id, acao, entidade, descricao)
+  values ('00000000-0000-0000-0000-0000000000a1', 'teste', 'teste', 'linha do teste (tabelas)');
+
+-- Delete que deve ser negado: true se nada foi apagado (0 linhas ou 42501). Se o
+-- delete chegou a uma linha e só parou numa FK (23503), a política deixou passar: false.
+create function pg_temp.nao_apaga(comando text) returns boolean
+language plpgsql as $$
+begin
+  return pg_temp.afeta(comando) <= 0;
+exception when foreign_key_violation then
+  return false;
+end $$;
+
+-- ---- Operação: equipe lê e grava na loja ativa; entregador, cliente (fora das
+--      próprias linhas) e anon nada ----
+do $$
+declare
+  t text; n1 int; n2 int; quem text;
+  l1 constant text := '00000000-0000-0000-0000-0000000000a1';
+  l2 constant text := '00000000-0000-0000-0000-0000000000a2';
+  -- Linhas próprias que cada cliente vê (tabela -> quantidade) na loja indicada.
+  proprio_a jsonb := '{"vendas":1,"venda_itens":1,"cliente_lancamentos":1,"pedidos_app":1,"entregas":1,"clientes":1,"cliente_enderecos":1}';
+  proprio_ex jsonb := '{"vendas":0,"venda_itens":0,"cliente_lancamentos":0,"pedidos_app":0,"entregas":0,"clientes":1,"cliente_enderecos":0}';
+  proprio_ambas_l2 jsonb := '{"vendas":1,"venda_itens":1,"cliente_lancamentos":1,"pedidos_app":1,"entregas":1,"clientes":1,"cliente_enderecos":0}';
+  proprio_misto_l1 jsonb := '{"vendas":0,"venda_itens":0,"cliente_lancamentos":0,"pedidos_app":0,"entregas":0,"clientes":1,"cliente_enderecos":0}';
+  pessoa_cliente record;
+begin
+  foreach t in array array['vendas','venda_itens','caixa_sessoes','caixa_movimentos','estoque_movimentos',
+                           'cortesias','cortesia_itens','produtos','categorias','subcategorias','tags',
+                           'produto_tags','fornecedores','clientes','cliente_enderecos','cliente_lancamentos',
+                           'entregas','pedidos_app','nfce_notas','notificacoes'] loop
+    perform pg_temp.como('postgres');
+    execute format('select count(*) filter (where deposito_id = %L), count(*) filter (where deposito_id = %L) from public.%I',
+                   l1, l2, t) into n1, n2;
+    perform pg_temp.esperar(n1 > 0, format('tabelas: fixture tem linha de %s na L1', t));
+
+    -- equipe, gerente, admin e Master: tudo da loja ativa, nada da outra.
+    foreach quem in array array['caixa1','gerente1','admin1','master'] loop
+      perform pg_temp.como(quem, 'L1');
+      perform pg_temp.esperar(pg_temp.conta(t) = n1, format('tabelas: %s lê %s da L1 (%s)', quem, t, n1));
+      perform pg_temp.esperar(pg_temp.conta(t, format('deposito_id = %L', l2)) = 0, format('tabelas: %s não lê %s da L2', quem, t));
+      perform pg_temp.esperar(pg_temp.afeta(format('update public.%I set deposito_id = deposito_id', t)) = n1,
+                              format('tabelas: %s altera %s da L1', quem, t));
+    end loop;
+    perform pg_temp.como('caixa2', 'L2');
+    perform pg_temp.esperar(pg_temp.conta(t) = n2, format('tabelas: caixa2 lê %s da L2 (%s)', t, n2));
+    perform pg_temp.esperar(pg_temp.conta(t, format('deposito_id = %L', l1)) = 0, format('tabelas: caixa2 não lê %s da L1', t));
+    perform pg_temp.esperar(pg_temp.afeta(format('update public.%I set deposito_id = deposito_id where deposito_id = %L', t, l1)) <= 0,
+                            format('tabelas: caixa2 não altera %s da L1', t));
+    perform pg_temp.esperar(pg_temp.nao_apaga(format('delete from public.%I where deposito_id = %L', t, l1)),
+                            format('tabelas: caixa2 não apaga %s da L1', t));
+    -- Review Focus 1: misto é equipe na L2.
+    perform pg_temp.como('misto', 'L2');
+    perform pg_temp.esperar(pg_temp.conta(t) = n2, format('tabelas: misto na L2 (equipe) lê %s da L2 (%s)', t, n2));
+
+    -- entregador: nenhuma tabela direta, nas duas lojas.
+    foreach quem in array array['L1','L2'] loop
+      perform pg_temp.como('entregador1', quem);
+      perform pg_temp.esperar(pg_temp.conta(t) <= 0, format('tabelas: entregador1 na %s não lê %s', quem, t));
+      perform pg_temp.esperar(pg_temp.afeta(format('update public.%I set deposito_id = deposito_id', t)) <= 0,
+                              format('tabelas: entregador1 na %s não altera %s', quem, t));
+      perform pg_temp.esperar(pg_temp.nao_apaga(format('delete from public.%I', t)),
+                              format('tabelas: entregador1 na %s não apaga %s', quem, t));
+    end loop;
+
+    -- clientes: só as próprias linhas (leitura); escrita só nos próprios endereços.
+    for pessoa_cliente in
+      select * from (values ('clienteA','L1', proprio_a), ('exfunc','L1', proprio_ex),
+                            ('clienteAmbas','L2', proprio_ambas_l2), ('misto','L1', proprio_misto_l1)) v(p, loja, proprio)
+    loop
+      perform pg_temp.como(pessoa_cliente.p, pessoa_cliente.loja);
+      if pessoa_cliente.proprio ? t then
+        perform pg_temp.esperar(pg_temp.conta(t) = (pessoa_cliente.proprio->>t)::int,
+          format('tabelas: %s na %s vê só as próprias linhas de %s (%s)', pessoa_cliente.p, pessoa_cliente.loja, t, pessoa_cliente.proprio->>t));
+      else
+        perform pg_temp.esperar(pg_temp.conta(t) <= 0,
+          format('tabelas: %s na %s não lê %s', pessoa_cliente.p, pessoa_cliente.loja, t));
+      end if;
+      if t <> 'cliente_enderecos' then
+        perform pg_temp.esperar(pg_temp.afeta(format('update public.%I set deposito_id = deposito_id', t)) <= 0,
+          format('tabelas: %s na %s não altera %s', pessoa_cliente.p, pessoa_cliente.loja, t));
+        perform pg_temp.esperar(pg_temp.nao_apaga(format('delete from public.%I', t)),
+          format('tabelas: %s na %s não apaga %s', pessoa_cliente.p, pessoa_cliente.loja, t));
+      end if;
+    end loop;
+
+    -- R3: vínculo sem cadastro (clienteB ligado à L2 sem cliente lá) não vê nada da L2.
+    perform pg_temp.como('postgres');
+    insert into public.usuario_depositos (user_id, deposito_id) values (pg_temp.pessoa('clienteB'), l2::uuid)
+      on conflict do nothing;
+    perform pg_temp.como('clienteB', 'L2');
+    perform pg_temp.esperar(pg_temp.conta(t) <= 0, format('tabelas: vínculo sem cadastro (clienteB na L2) não lê %s', t));
+    perform pg_temp.como('postgres');
+    delete from public.usuario_depositos where user_id = pg_temp.pessoa('clienteB') and deposito_id = l2::uuid;
+
+    -- sem login: nada.
+    perform pg_temp.como('anon');
+    perform pg_temp.esperar(pg_temp.conta(t) <= 0, format('tabelas: anon não lê %s', t));
+    perform pg_temp.esperar(pg_temp.afeta(format('update public.%I set deposito_id = deposito_id', t)) <= 0,
+                            format('tabelas: anon não altera %s', t));
+    perform pg_temp.esperar(pg_temp.nao_apaga(format('delete from public.%I', t)),
+                            format('tabelas: anon não apaga %s', t));
+  end loop;
+  perform pg_temp.como('postgres');
+end $$;
+
+-- Inserts da operação (tabela simples: categorias).
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.categorias (nome, prefixo, deposito_id) values ('Nova', 72, '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'tabelas: caixa1 insere categoria na L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.categorias (nome, prefixo, deposito_id) values ('Nova', 72, '00000000-0000-0000-0000-0000000000a2')$q$) = -1,
+                       'tabelas: caixa1 não insere categoria na L2');
+select pg_temp.esperar(pg_temp.afeta('delete from public.subcategorias') = 1, 'tabelas: caixa1 apaga subcategoria da L1');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.categorias (nome, prefixo, deposito_id) values ('Nova', 72, '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'tabelas: clienteA não insere categoria');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.vendas (tipo, cliente_id, deposito_id) values ('balcao', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'tabelas: clienteA não insere venda');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.cliente_lancamentos (cliente_id, tipo, valor, deposito_id) values ('00000000-0000-0000-0000-0000000000e1', 'credito', 999, '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'tabelas: clienteA não insere lançamento de fiado');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.clientes (nome, cpf, telefone, deposito_id, portal_usuario_id) values ('X', '13131313131', '11981000099', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000c1')$q$) = -1,
+                       'tabelas: clienteA não insere cadastro de cliente');
+select pg_temp.como('entregador1', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.categorias (nome, prefixo, deposito_id) values ('Nova', 72, '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'tabelas: entregador1 não insere categoria');
+select pg_temp.como('anon');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.categorias (nome, prefixo, deposito_id) values ('Nova', 72, '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'tabelas: anon não insere categoria');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.cliente_enderecos (cliente_id, logradouro, numero, bairro, cidade, uf, deposito_id)
+  values ('00000000-0000-0000-0000-0000000000e1', 'Rua Nova', '9', 'Centro', 'Cidade', 'SP', '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'tabelas: anon não insere endereço');
+
+-- ---- Gestão: funcionários (só gerente), cargos e empresa_config (equipe lê, gerente grava) ----
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.conta('funcionarios') = 5 and pg_temp.conta('cargos') = 6 and pg_temp.conta('empresa_config') = 1,
+                       'tabelas: gerente1 lê funcionários, cargos e empresa_config da L1');
+select pg_temp.esperar(pg_temp.afeta('update public.funcionarios set nome = nome') = 5, 'tabelas: gerente1 altera funcionários');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.funcionarios (nome, cpf, deposito_id) values ('Novo', '14141414141', '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'tabelas: gerente1 insere funcionário');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.cargos (nome, deposito_id) values ('Novo cargo', '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'tabelas: gerente1 insere cargo');
+select pg_temp.esperar(pg_temp.afeta($q$delete from public.cargos where nome = 'Auxiliar de Serviços Gerais'$q$) = 1,
+                       'tabelas: gerente1 apaga cargo sem funcionário');
+select pg_temp.esperar(pg_temp.afeta('update public.empresa_config set entregas_habilitadas = entregas_habilitadas') = 1,
+                       'tabelas: gerente1 altera empresa_config');
+select pg_temp.esperar(pg_temp.afeta($q$update public.funcionarios set nome = nome where deposito_id = '00000000-0000-0000-0000-0000000000a2'$q$) <= 0,
+                       'tabelas: gerente1 não altera funcionários da L2');
+select pg_temp.como('admin1', 'L1');
+select pg_temp.esperar(pg_temp.afeta('update public.empresa_config set entregas_habilitadas = entregas_habilitadas') = 1,
+                       'tabelas: admin1 altera empresa_config');
+select pg_temp.esperar(pg_temp.afeta('update public.funcionarios set nome = nome') = 5, 'tabelas: admin1 altera funcionários');
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.conta('funcionarios') <= 0,   'tabelas: caixa1 não lê funcionários');
+select pg_temp.esperar(pg_temp.conta('cargos') = 6,          'tabelas: caixa1 lê cargos');
+select pg_temp.esperar(pg_temp.conta('empresa_config') = 1,  'tabelas: caixa1 lê empresa_config só da loja ativa');
+select pg_temp.esperar(pg_temp.afeta('update public.funcionarios set nome = nome') <= 0, 'tabelas: caixa1 não altera funcionários');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.funcionarios (nome, cpf, deposito_id) values ('Novo', '14141414141', '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'tabelas: caixa1 não insere funcionário');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.cargos (nome, deposito_id) values ('Novo cargo', '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'tabelas: caixa1 não insere cargo');
+select pg_temp.esperar(pg_temp.nao_apaga('delete from public.cargos'), 'tabelas: caixa1 não apaga cargos');
+select pg_temp.esperar(pg_temp.nao_apaga('delete from public.empresa_config'), 'tabelas: caixa1 não apaga empresa_config');
+select pg_temp.como('misto', 'L2');
+select pg_temp.esperar(pg_temp.conta('cargos') = 6 and pg_temp.conta('funcionarios') <= 0,
+                       'tabelas: misto na L2 (equipe) lê cargos e não lê funcionários');
+do $$
+declare quem text; loja text; t text;
+begin
+  for quem, loja in select * from (values ('entregador1','L1'), ('clienteA','L1'), ('exfunc','L1'), ('misto','L1'), ('anon', null)) v(p, l) loop
+    foreach t in array array['funcionarios','cargos','empresa_config'] loop
+      perform pg_temp.como(quem, loja);
+      perform pg_temp.esperar(pg_temp.conta(t) <= 0, format('tabelas: %s não lê %s', quem, t));
+      perform pg_temp.esperar(pg_temp.afeta(format('update public.%I set deposito_id = deposito_id', t)) <= 0,
+                              format('tabelas: %s não altera %s', quem, t));
+      perform pg_temp.esperar(pg_temp.nao_apaga(format('delete from public.%I', t)),
+                              format('tabelas: %s não apaga %s', quem, t));
+    end loop;
+  end loop;
+  perform pg_temp.como('postgres');
+end $$;
+
+-- ---- Contas a pagar e auditoria: só gerente/admin; ninguém insere auditoria direto ----
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.conta('pagamentos_recorrentes') = 1, 'tabelas: gerente1 lê pagamentos recorrentes');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.pagamentos_recorrentes (nome, deposito_id) values ('Luz', '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'tabelas: gerente1 insere pagamento recorrente');
+select pg_temp.esperar(pg_temp.conta('caixa_auditoria') = 1, 'tabelas: gerente1 lê caixa_auditoria');
+select pg_temp.esperar(pg_temp.conta('pagamentos', $$deposito_id = '00000000-0000-0000-0000-0000000000a2'$$) = 0,
+                       'tabelas: gerente1 não lê contas a pagar da L2');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.auditoria (deposito_id, acao, entidade) values ('00000000-0000-0000-0000-0000000000a1', 'forjada', 'x')$q$) = -1,
+                       'tabelas: gerente1 não insere auditoria direto');
+select pg_temp.esperar(pg_temp.nao_apaga('delete from public.auditoria'), 'tabelas: gerente1 não apaga auditoria');
+select pg_temp.esperar(pg_temp.afeta($q$update public.auditoria set descricao = 'x'$q$) <= 0, 'tabelas: gerente1 não altera auditoria');
+select pg_temp.como('master', 'L1');
+select pg_temp.esperar(pg_temp.conta('auditoria') >= 1 and pg_temp.conta('pagamentos') = 1, 'tabelas: master lê auditoria e contas da L1');
+do $$
+declare quem text; loja text; t text;
+begin
+  for quem, loja in select * from (values ('caixa1','L1'), ('misto','L2'), ('entregador1','L1'), ('clienteA','L1'), ('exfunc','L1'), ('anon', null)) v(p, l) loop
+    foreach t in array array['pagamentos','pagamentos_recorrentes','auditoria','caixa_auditoria'] loop
+      perform pg_temp.como(quem, loja);
+      perform pg_temp.esperar(pg_temp.conta(t) <= 0, format('tabelas: %s não lê %s', quem, t));
+      perform pg_temp.esperar(pg_temp.afeta(format('update public.%I set deposito_id = deposito_id', t)) <= 0,
+                              format('tabelas: %s não altera %s', quem, t));
+      perform pg_temp.esperar(pg_temp.nao_apaga(format('delete from public.%I', t)),
+                              format('tabelas: %s não apaga %s', quem, t));
+    end loop;
+    perform pg_temp.esperar(pg_temp.afeta($q$insert into public.pagamentos_recorrentes (nome, deposito_id) values ('Luz', '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                            format('tabelas: %s não insere pagamento recorrente', quem));
+    perform pg_temp.esperar(pg_temp.afeta($q$insert into public.auditoria (deposito_id, acao, entidade) values ('00000000-0000-0000-0000-0000000000a1', 'forjada', 'x')$q$) = -1,
+                            format('tabelas: %s não insere auditoria direto', quem));
+  end loop;
+  perform pg_temp.como('postgres');
+end $$;
+
+-- ---- Anexos de contas a pagar (bucket pagamentos): só gerente, pasta da loja ativa ----
+select pg_temp.como('postgres');
+insert into storage.buckets (id, name, public) values ('pagamentos', 'pagamentos', false) on conflict (id) do nothing;
+insert into storage.objects (bucket_id, name) values ('pagamentos', '00000000-0000-0000-0000-0000000000a1/boleto.pdf');
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$select 1 from storage.objects where bucket_id = 'pagamentos'$q$) = 1,
+                       'tabelas: gerente1 lê anexo de contas a pagar da L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into storage.objects (bucket_id, name) values ('pagamentos', '00000000-0000-0000-0000-0000000000a1/novo.pdf')$q$) = 1,
+                       'tabelas: gerente1 envia anexo na pasta da L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into storage.objects (bucket_id, name) values ('pagamentos', '00000000-0000-0000-0000-0000000000a2/novo.pdf')$q$) = -1,
+                       'tabelas: gerente1 não envia anexo na pasta da L2');
+do $$
+declare quem text; loja text;
+begin
+  for quem, loja in select * from (values ('caixa1','L1'), ('entregador1','L1'), ('clienteA','L1'), ('anon', null)) v(p, l) loop
+    perform pg_temp.como(quem, loja);
+    perform pg_temp.esperar(coalesce(pg_temp.afeta($q$select 1 from storage.objects where bucket_id = 'pagamentos'$q$), 0) <= 0,
+                            format('tabelas: %s não lê anexos de contas a pagar', quem));
+    perform pg_temp.esperar(pg_temp.afeta($q$insert into storage.objects (bucket_id, name) values ('pagamentos', '00000000-0000-0000-0000-0000000000a1/x.pdf')$q$) = -1,
+                            format('tabelas: %s não envia anexo de contas a pagar', quem));
+  end loop;
+  perform pg_temp.como('postgres');
+end $$;
+
+-- ---- usuario_depositos: só as próprias linhas, ninguém se liga a outra loja ----
+select pg_temp.como('clienteAmbas', 'L1');
+select pg_temp.esperar(pg_temp.conta('usuario_depositos') = 2, 'tabelas: clienteAmbas vê os próprios 2 vínculos');
+select pg_temp.como('admin1', 'L1');
+select pg_temp.esperar(pg_temp.conta('usuario_depositos') = 1, 'tabelas: admin1 vê só o próprio vínculo');
+select pg_temp.como('master', 'L1');
+select pg_temp.esperar(pg_temp.conta('usuario_depositos') = 2, 'tabelas: master vê só os próprios vínculos');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.usuario_depositos (user_id, deposito_id) values ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000a2')$q$) = -1,
+                       'tabelas: clienteA não se liga a outra loja');
+select pg_temp.esperar(pg_temp.nao_apaga('delete from public.usuario_depositos'), 'tabelas: clienteA não apaga vínculos');
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.usuario_depositos (user_id, deposito_id) values ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-0000000000a2')$q$) = -1,
+                       'tabelas: gerente1 não cria vínculo pelo navegador');
+select pg_temp.como('anon');
+select pg_temp.esperar(pg_temp.conta('usuario_depositos') <= 0, 'tabelas: anon não lê vínculos');
+
+-- ---- depositos: só Master grava ----
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.depositos (nome, slug) values ('X', 'x-teste')$q$) = -1,
+                       'tabelas: caixa1 não cria loja');
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.afeta('update public.depositos set nome = nome') <= 0, 'tabelas: gerente1 não altera loja');
+select pg_temp.como('master', 'L1');
+select pg_temp.esperar(pg_temp.afeta('update public.depositos set nome = nome') = 2, 'tabelas: master altera lojas');
+
+-- ---- Carry da Task 3: loja ativa apontada para loja sem vínculo não dá acesso ----
+select pg_temp.como('clienteA', 'L2');
+select pg_temp.esperar(public.deposito_ativo(pg_temp.pessoa('clienteA')) = '00000000-0000-0000-0000-0000000000a1',
+                       'tabelas: clienteA com loja ativa L2 (sem vínculo) cai na L1');
+select pg_temp.esperar(pg_temp.conta('vendas') = 1 and pg_temp.conta('clientes') = 1, 'tabelas: clienteA com loja ativa L2 vê só o próprio da L1');
+select pg_temp.esperar(pg_temp.conta('vendas', $$deposito_id = '00000000-0000-0000-0000-0000000000a2'$$) = 0
+                       and pg_temp.conta('clientes', $$deposito_id = '00000000-0000-0000-0000-0000000000a2'$$) = 0,
+                       'tabelas: clienteA com loja ativa L2 não vê nada da L2');
+select pg_temp.como('caixa1', 'L2');
+select pg_temp.esperar(pg_temp.conta('vendas', $$deposito_id = '00000000-0000-0000-0000-0000000000a2'$$) = 0
+                       and pg_temp.conta('vendas') = 2,
+                       'tabelas: caixa1 com loja ativa L2 (sem vínculo) continua só na L1');
+select pg_temp.esperar(pg_temp.afeta($q$update public.produtos set preco_venda = 0 where deposito_id = '00000000-0000-0000-0000-0000000000a2'$q$) = 0,
+                       'tabelas: caixa1 com loja ativa L2 não altera produtos da L2');
+select pg_temp.como('postgres');
+update public.profiles set deposito_ativo_id = '00000000-0000-0000-0000-0000000000a1'
+ where id in (pg_temp.pessoa('clienteA'), pg_temp.pessoa('caixa1'));
+
+-- ---- equipe_resumo(): funcionários da loja ativa só para a equipe ----
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar((select count(*) from public.equipe_resumo()) = 5, 'tabelas: equipe_resumo como caixa1 devolve os 5 da L1');
+select pg_temp.esperar((select count(*) from public.equipe_resumo() where nivel = 'entregador' and nome = 'Entregador Um') = 1,
+                       'tabelas: equipe_resumo traz o entregador com nível');
+select pg_temp.como('misto', 'L2');
+select pg_temp.esperar((select count(*) from public.equipe_resumo()) = 3, 'tabelas: equipe_resumo como misto na L2 devolve os 3 da L2');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar((select count(*) from public.equipe_resumo()) = 0, 'tabelas: equipe_resumo como clienteA devolve 0');
+select pg_temp.como('entregador1', 'L1');
+select pg_temp.esperar((select count(*) from public.equipe_resumo()) = 0, 'tabelas: equipe_resumo como entregador1 devolve 0');
+
+-- ---- empresa_config_publica(): só campos públicos, para anon e logado ----
+select pg_temp.como('anon');
+select pg_temp.esperar((public.empresa_config_publica('00000000-0000-0000-0000-0000000000a1')->>'nome') = 'Loja Um',
+                       'tabelas: empresa_config_publica(L1) como anon devolve o nome');
+select pg_temp.esperar(not (public.empresa_config_publica('00000000-0000-0000-0000-0000000000a1') ?| array['cnpj','inscricao_estadual','email','razao_social','nfce_habilitado','nfce_ambiente']),
+                       'tabelas: empresa_config_publica não tem cnpj, IE, e-mail nem NF-e');
+select pg_temp.esperar(public.empresa_config_publica('00000000-0000-0000-0000-0000000000a1') ?& array['logo_url','bloqueado','mensagem_bloqueio','entregas_habilitadas','faixa_1_km','taxa_entrega_padrao','logradouro'],
+                       'tabelas: empresa_config_publica tem logo, bloqueio, entregas, faixas e endereço');
+select pg_temp.como('postgres');
+update public.empresa_config set data_limite_acesso = current_date - 2 where deposito_id = '00000000-0000-0000-0000-0000000000a1';
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar((public.empresa_config_publica('00000000-0000-0000-0000-0000000000a1')->>'bloqueado')::boolean
+                       and public.empresa_config_publica('00000000-0000-0000-0000-0000000000a1')->>'mensagem_bloqueio' is not null,
+                       'tabelas: empresa_config_publica mostra o bloqueio vencido ao cliente');
+select pg_temp.como('postgres');
+update public.empresa_config set data_limite_acesso = null where deposito_id = '00000000-0000-0000-0000-0000000000a1';
+
+-- ---- cliente_historico(): compras do cliente logado na loja ativa ----
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(jsonb_array_length(public.cliente_historico()) = 1, 'tabelas: cliente_historico como clienteA devolve 1 compra');
+select pg_temp.esperar(public.cliente_historico()->0->'itens'->0->>'descricao' = 'Produto L1',
+                       'tabelas: cliente_historico traz a descrição do produto');
+select pg_temp.esperar(public.cliente_historico()->0->'entrega'->>'entregador_primeiro_nome' = 'Entregador',
+                       'tabelas: cliente_historico traz só o primeiro nome do entregador');
+select pg_temp.esperar(public.cliente_historico()->0 ?& array['numero','status','total','taxa_entrega','taxa_servico','desconto','forma_pagamento','finalizada_em','created_at'],
+                       'tabelas: cliente_historico traz os campos da compra');
+select pg_temp.como('clienteAmbas', 'L2');
+select pg_temp.esperar(jsonb_array_length(public.cliente_historico()) = 1, 'tabelas: cliente_historico como clienteAmbas na L2 devolve 1');
+select pg_temp.como('clienteAmbas', 'L1');
+select pg_temp.esperar(jsonb_array_length(public.cliente_historico()) = 0, 'tabelas: cliente_historico como clienteAmbas na L1 devolve 0');
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(jsonb_array_length(public.cliente_historico()) = 0, 'tabelas: cliente_historico como caixa1 (sem cadastro) devolve 0');
+
+-- ---- Aviso de catálogo em tempo real (canal público, sem dados) ----
+select pg_temp.como('postgres');
+select pg_temp.esperar((select count(distinct c.relname) from pg_trigger g join pg_class c on c.oid = g.tgrelid
+                         where g.tgname = 'tg_catalogo_aviso' and c.relnamespace = 'public'::regnamespace
+                           and c.relname in ('produtos','produto_tags','tags','categorias','subcategorias','empresa_config','caixa_sessoes')) = 7,
+                       'tabelas: gatilho tg_catalogo_aviso nas 7 tabelas do catálogo');
+-- (O gatilho manda um aviso por loja por transação; este arquivo é uma transação só e o
+-- realtime.messages guarda avisos antigos: confere só os desta transação. O realtime.send
+-- acrescenta só um "id" ao payload.)
+select pg_temp.como('caixa1', 'L1');
+update public.produtos set preco_venda = preco_venda where id = '00000000-0000-0000-0000-0000000000d1';
+select pg_temp.como('postgres');
+select pg_temp.esperar(exists (select 1 from realtime.messages where inserted_at >= timezone('utc', now()) and topic = 'catalogo:00000000-0000-0000-0000-0000000000a1'
+                                  and event = 'mudou' and not private and (payload - 'id') = '{}'::jsonb),
+                       'tabelas: alteração do catálogo avisa o canal público catalogo:<loja>, sem dados');
+-- DELETE usa OLD: a L2 ainda não teve mudança de catálogo nesta transação.
+select pg_temp.esperar(not exists (select 1 from realtime.messages where inserted_at >= timezone('utc', now()) and topic = 'catalogo:00000000-0000-0000-0000-0000000000a2'),
+                       'tabelas: nenhum aviso da L2 antes de mexer nela');
+delete from public.tags where id = (select id from public.tags where deposito_id = '00000000-0000-0000-0000-0000000000a2' order by nome limit 1);
+select pg_temp.esperar(exists (select 1 from realtime.messages where inserted_at >= timezone('utc', now()) and topic = 'catalogo:00000000-0000-0000-0000-0000000000a2' and event = 'mudou'),
+                       'tabelas: apagar uma tag avisa o canal da loja (DELETE via OLD)');
+
+-- ---- Nenhuma política velha sobra nas tabelas da seção 4 ----
+select pg_temp.esperar(not exists (
+  select 1 from pg_policies where schemaname = 'public'
+     and (policyname = 'Dep tenant all'
+          or coalesce(qual, '') || coalesce(with_check, '') ~ '(pertence_deposito|deposito_atual_usuario|has_role|is_admin_or_manager)\(')
+     and tablename in ('vendas','venda_itens','caixa_sessoes','caixa_movimentos','estoque_movimentos','cortesias','cortesia_itens',
+                       'produtos','categorias','subcategorias','tags','produto_tags','fornecedores','clientes','cliente_enderecos',
+                       'cliente_lancamentos','entregas','pedidos_app','nfce_notas','notificacoes','funcionarios','cargos',
+                       'empresa_config','pagamentos','pagamentos_recorrentes','auditoria','caixa_auditoria','usuario_depositos',
+                       'push_subscriptions','depositos')),
+  'tabelas: nenhuma política antiga (Dep tenant all, pertence_deposito, has_role...) sobra');
+select pg_temp.esperar(not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'empresa_config' and 'anon' = any(roles)),
+                       'tabelas: empresa_config sem política anon');
+select pg_temp.como('postgres');
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');
