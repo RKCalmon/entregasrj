@@ -522,7 +522,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
-DECLARE c public.clientes%ROWTYPE; p public.profiles%ROWTYPE; celular text; cpf_conta text; novo public.clientes%ROWTYPE; dep uuid; ids uuid[]; campos text[] := ARRAY['nome','telefone','whatsapp','email','cep','logradouro','numero','complemento','bairro','cidade','uf','ponto_referencia']; houve_alteracao boolean; destino record;
+DECLARE c public.clientes%ROWTYPE; p public.profiles%ROWTYPE; celular text; cpf_conta text; novo public.clientes%ROWTYPE; dep uuid; ids uuid[]; campos text[] := ARRAY['nome','telefone','whatsapp','email','cep','logradouro','numero','complemento','bairro','cidade','uf','ponto_referencia']; houve_alteracao boolean; destino record; telefones_conta text[];
 BEGIN
  IF auth.uid() IS NULL OR public.meu_nivel() IS DISTINCT FROM 'cliente' THEN
    RAISE EXCEPTION 'Você não tem permissão para isso.' USING ERRCODE = '42501';
@@ -540,10 +540,22 @@ BEGIN
  novo := jsonb_populate_record(c,_dados);
  -- Identidade só da CONTA (CPF do perfil/login e celular de login), nunca dos telefones do
  -- cadastro, que este mesmo cliente edita aqui.
+ -- D1: CPF sozinho não prova a identidade. O cadastro de outra loja com o CPF da conta só entra
+ -- se não tem celular nenhum ou se o telefone/whatsapp dele (só dígitos) é um celular da
+ -- conta: o do login e os dos cadastros já dela (clientes e funcionarios), lidos antes da
+ -- alteração. Com outro celular, pode ser de um estranho que usou o CPF: fica fora.
+ SELECT coalesce(array_agg(DISTINCT d), '{}') INTO telefones_conta FROM (
+   SELECT celular AS d
+   UNION ALL SELECT regexp_replace(coalesce(v,''),'\D','','g') FROM public.clientes cl, LATERAL (VALUES (cl.telefone),(cl.whatsapp)) t(v) WHERE cl.portal_usuario_id=auth.uid()
+   UNION ALL SELECT regexp_replace(coalesce(v,''),'\D','','g') FROM public.funcionarios f, LATERAL (VALUES (f.telefone),(f.whatsapp)) t(v) WHERE f.user_id=auth.uid()
+ ) s WHERE length(d) >= 10;
  SELECT array_agg(id ORDER BY id) INTO ids FROM public.clientes alvo WHERE
  alvo.id=c.id OR alvo.portal_usuario_id=auth.uid() OR
  (alvo.portal_usuario_id IS NULL AND
-  ((cpf_conta IS NOT NULL AND regexp_replace(coalesce(alvo.cpf,''),'\D','','g')=cpf_conta) OR
+  ((cpf_conta IS NOT NULL AND regexp_replace(coalesce(alvo.cpf,''),'\D','','g')=cpf_conta
+    AND ((NULLIF(regexp_replace(coalesce(alvo.telefone,''),'\D','','g'),'') IS NULL AND NULLIF(regexp_replace(coalesce(alvo.whatsapp,''),'\D','','g'),'') IS NULL)
+         OR regexp_replace(coalesce(alvo.telefone,''),'\D','','g')=ANY(telefones_conta)
+         OR regexp_replace(coalesce(alvo.whatsapp,''),'\D','','g')=ANY(telefones_conta))) OR
    (cpf_conta IS NULL AND celular IS NOT NULL AND NULLIF(regexp_replace(coalesce(alvo.cpf,''),'\D','','g'),'') IS NULL
     AND (regexp_replace(coalesce(alvo.telefone,''),'\D','','g')=celular OR regexp_replace(coalesce(alvo.whatsapp,''),'\D','','g')=celular))));
  PERFORM id FROM public.clientes WHERE id=ANY(ids) ORDER BY id FOR UPDATE;

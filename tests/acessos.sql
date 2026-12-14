@@ -1648,6 +1648,54 @@ delete from public.clientes where id in ('00000000-0000-0000-0000-0000000000ea',
 update public.clientes set nome = 'Cliente A', cpf = '66666666666', whatsapp = null, logradouro = null where id = '00000000-0000-0000-0000-0000000000e1';
 update public.profiles set cpf = '66666666666', email = 'clienteA@teste.local' where id = pg_temp.pessoa('clienteA');
 
+-- ===== SEÇÃO: D1, CPF sozinho não prova a identidade =====
+-- atualizar_meu_cadastro só liga e sincroniza o cadastro de outra loja com o CPF da conta se o
+-- telefone ou o whatsapp dele também é um celular da conta (o do login, o dos cadastros já
+-- dela ou o da equipe dela), ou se ele não tem celular nenhum. Com outro celular, ele pode ser
+-- de um estranho que usou o CPF de outra pessoa: fica fora.
+select pg_temp.como('postgres');
+insert into public.clientes (id, nome, cpf, telefone, deposito_id) values
+  ('00000000-0000-0000-0000-0000000000ef', 'Outra Pessoa', '666.666.666-66', '11977770000', '00000000-0000-0000-0000-0000000000a2');
+select pg_temp.como('clienteA', 'L1');
+select public.atualizar_meu_cadastro('{"nome":"Cliente A D1","telefone":"11981000001"}'::jsonb);
+select pg_temp.como('postgres');
+select pg_temp.esperar((select portal_usuario_id is null and nome = 'Outra Pessoa' and telefone = '11977770000'
+                          from public.clientes where id = '00000000-0000-0000-0000-0000000000ef'),
+                       'D1: cadastro na L2 com o CPF da conta e outro celular não é ligado nem alterado');
+select pg_temp.esperar((select nome = 'Cliente A D1' from public.clientes where id = '00000000-0000-0000-0000-0000000000e1'),
+                       'D1: o cadastro da loja ativa continua sendo alterado');
+-- Sem celular nenhum: é ligado e sincronizado.
+update public.clientes set telefone = null where id = '00000000-0000-0000-0000-0000000000ef';
+select pg_temp.como('clienteA', 'L1');
+select public.atualizar_meu_cadastro('{"nome":"Cliente A D1 b","telefone":"11981000001"}'::jsonb);
+select pg_temp.como('postgres');
+select pg_temp.esperar((select portal_usuario_id = pg_temp.pessoa('clienteA') and nome = 'Cliente A D1 b'
+                          from public.clientes where id = '00000000-0000-0000-0000-0000000000ef'),
+                       'D1: cadastro com o CPF da conta e sem celular é ligado e sincronizado');
+-- O whatsapp (formatado) é o celular de um cadastro já da conta: é ligado.
+update public.clientes set portal_usuario_id = null, nome = 'Outra Pessoa', telefone = '11977770000', whatsapp = '(11) 98100-0001'
+ where id = '00000000-0000-0000-0000-0000000000ef';
+select pg_temp.como('clienteA', 'L1');
+select public.atualizar_meu_cadastro('{"nome":"Cliente A D1 c","telefone":"11981000001"}'::jsonb);
+select pg_temp.como('postgres');
+select pg_temp.esperar((select portal_usuario_id = pg_temp.pessoa('clienteA') and nome = 'Cliente A D1 c'
+                          from public.clientes where id = '00000000-0000-0000-0000-0000000000ef'),
+                       'D1: cadastro com o CPF da conta e o celular de um cadastro dela (só dígitos) é ligado');
+-- O celular é o do cadastro de funcionário da conta (inativo, em outra loja): é ligado.
+update public.clientes set portal_usuario_id = null, nome = 'Outra Pessoa', telefone = '11955550000', whatsapp = null
+ where id = '00000000-0000-0000-0000-0000000000ef';
+insert into public.funcionarios (id, nome, cpf, telefone, deposito_id, user_id, ativo) values
+  ('00000000-0000-0000-0000-0000000000df', 'Cliente A Equipe', '66666666666', '11955550000', '00000000-0000-0000-0000-0000000000a2', pg_temp.pessoa('clienteA'), false);
+select pg_temp.como('clienteA', 'L1');
+select public.atualizar_meu_cadastro('{"nome":"Cliente A D1 d","telefone":"11981000001"}'::jsonb);
+select pg_temp.como('postgres');
+select pg_temp.esperar((select portal_usuario_id = pg_temp.pessoa('clienteA') and nome = 'Cliente A D1 d'
+                          from public.clientes where id = '00000000-0000-0000-0000-0000000000ef'),
+                       'D1: cadastro com o CPF da conta e o celular da equipe da conta é ligado');
+delete from public.funcionarios where id = '00000000-0000-0000-0000-0000000000df';
+delete from public.clientes where id = '00000000-0000-0000-0000-0000000000ef';
+update public.clientes set nome = 'Cliente A', telefone = '11981000001', whatsapp = null where id = '00000000-0000-0000-0000-0000000000e1';
+
 -- ===== SEÇÃO: limite =====
 -- Limite de tentativas das buscas públicas (0053): tabela só do servidor, contagem por janela.
 select pg_temp.como('postgres');
