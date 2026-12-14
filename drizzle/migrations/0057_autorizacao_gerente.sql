@@ -6,8 +6,9 @@
 
 -- 1) Motivos cobertos pelo código e listas fechadas de tipo e ação.
 ALTER TABLE public.caixa_autorizacoes ADD COLUMN IF NOT EXISTS motivos text[] NOT NULL DEFAULT '{}';
--- Valores que o gerente autorizou (desconto e taxa de entrega, quando há): finalizar_venda
--- recusa um desconto maior ou uma taxa menor que estes.
+-- Valores que o gerente autorizou (desconto, taxa de entrega e o saldo devedor do fiado depois
+-- da venda, quando há): finalizar_venda recusa um desconto maior, uma taxa menor ou um saldo
+-- devedor maior que estes.
 ALTER TABLE public.caixa_autorizacoes ADD COLUMN IF NOT EXISTS valores jsonb NOT NULL DEFAULT '{}';
 ALTER TABLE public.caixa_autorizacoes DROP CONSTRAINT IF EXISTS caixa_autorizacoes_valores_check;
 ALTER TABLE public.caixa_autorizacoes ADD CONSTRAINT caixa_autorizacoes_valores_check
@@ -81,7 +82,8 @@ GRANT EXECUTE ON FUNCTION public.caixa_registro_versao(text, uuid, uuid) TO serv
 
 -- 6) Consome o código do gerente para uma operação. Interna (chamada pelas funções do caixa).
 --    Devolve NULL se não há motivo, o próprio operador se ele é responsável, ou o responsável
---    que autorizou. Grava o uso e a auditoria na mesma transação da operação.
+--    que autorizou. Grava o uso e a auditoria na mesma transação da operação; a aprovação do
+--    próprio responsável (sem código) também fica na auditoria.
 CREATE OR REPLACE FUNCTION public.autorizacao_consumir(_token text, _operador uuid, _deposito uuid, _tipo text,
                                                        _registro uuid, _acao text, _motivos text[])
 RETURNS uuid
@@ -100,6 +102,10 @@ BEGIN
     RAISE EXCEPTION 'Motivo de autorização inválido.';
   END IF;
   IF public.sou_responsavel(_operador, _deposito) THEN
+    INSERT INTO public.auditoria (deposito_id, user_id, user_nome, acao, entidade, registro_id, descricao, detalhes)
+    VALUES (_deposito, _operador, (SELECT nome FROM public.profiles WHERE id = _operador), 'autorizacao_gerente', _tipo, _registro,
+            'Aprovado pelo próprio responsável: ' || _acao,
+            jsonb_build_object('acao', _acao, 'motivos', to_jsonb(_motivos), 'responsavel_id', _operador, 'proprio_responsavel', true));
     RETURN _operador;
   END IF;
   IF _token IS NULL OR _token = '' THEN

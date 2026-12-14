@@ -491,8 +491,10 @@ select pg_temp.esperar((select status = 'convertido' and venda_id = :'va_ent'::u
     and (select count(*) from public.venda_itens where venda_id = :'va_ent') = 1
     and (select venda_id from public.entregas where id = :'va_entrega') = :'va_ent'::uuid,
   'venda aberta: vincular_pedido_app continua convertendo o pedido');
-select pg_temp.esperar((select taxa_calculada_em is not null and taxa_entrega_calculada is null from public.vendas where id = :'va_ent'),
-  'venda aberta: pedido do app fica com taxa_calculada_em e sem taxa calculada (não conta como desconto)');
+select pg_temp.esperar((select v.taxa_calculada_em is not null and v.taxa_entrega_calculada is not null
+                               and v.taxa_entrega_calculada = p.taxa_entrega and v.taxa_entrega = p.taxa_entrega
+                          from public.vendas v join public.pedidos_app p on p.venda_id = v.id where v.id = :'va_ent'),
+  'venda aberta: pedido do app fica com a taxa que o cliente viu como taxa calculada');
 
 -- Taxa calculada: só o servidor grava.
 select pg_temp.esperar(pg_temp.erro(format('select public.venda_gravar_taxa_calculada(%L, 8)', :'va_ent'))
@@ -739,13 +741,13 @@ select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L
   'finalizar: código para taxa 2 não vale para taxa 1');
 select pg_temp.esperar((public.finalizar_venda(:'fz_t', '[{"forma":"pix","valor":53}]', 0, 2, false, :'fz_tokt')->>'total')::numeric = 53,
   'finalizar: código para taxa 2 vale para a taxa 2');
--- Venda vinda do pedido do app: taxa_calculada_em preenchido e taxa calculada nula (como o vincular_pedido_app deixa).
+-- Taxa com taxa_calculada_em preenchido e taxa calculada nula: nada para comparar.
 select pg_temp.venda('entrega', pg_temp.itens51()) as fz_app \gset
 select pg_temp.como('postgres');
 update public.vendas set taxa_entrega = 8, taxa_entrega_calculada = null, taxa_calculada_em = now() where id = :'fz_app';
 select pg_temp.como('caixa1', 'L1');
 select pg_temp.esperar(pg_temp.motivos(public.venda_conferir_finalizacao(:'fz_app', '[]', 0, 2)) = '{}',
-  'finalizar: pedido do app (taxa calculada nula) não pede autorização');
+  'finalizar: taxa calculada nula não pede autorização');
 select pg_temp.venda('entrega', pg_temp.itens51()) as fz_sug \gset
 select pg_temp.como('postgres');
 select public.venda_gravar_taxa_calculada(:'fz_sug', 7, false);
@@ -771,7 +773,17 @@ select pg_temp.esperar('fiado_acima_limite' = any(pg_temp.motivos(:'fz_cf'::json
 select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L)', :'fz_f', '[{"forma":"fiado","valor":43},{"forma":"pix","valor":8}]'))
     = 'Esta operação precisa de autorização do gerente: Fiado acima do limite.',
   'finalizar: fiado acima do limite sem código é recusado');
-select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'fz_f', 'finalizar', '{fiado_acima_limite}') as fz_tokf \gset
+-- O código fica preso ao saldo devedor que o gerente viu (53): sem o valor, ou com mais fiado, é recusado.
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'fz_f', 'finalizar', '{fiado_acima_limite}') as fz_tokf0 \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 0, 0, false, %L)', :'fz_f',
+                                           '[{"forma":"fiado","valor":43},{"forma":"pix","valor":8}]', :'fz_tokf0'))
+    = 'A autorização do gerente não cobre este valor.',
+  'finalizar: código de fiado sem o valor autorizado é recusado');
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'fz_f', 'finalizar', '{fiado_acima_limite}', '{"fiado":53}') as fz_tokf \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 0, 0, false, %L)', :'fz_f',
+                                           '[{"forma":"fiado","valor":51}]', :'fz_tokf'))
+    = 'A autorização do gerente não cobre este valor.',
+  'finalizar: código para o cliente devendo 53 não vale com o pix passado para o fiado (61)');
 select public.finalizar_venda(:'fz_f', '[{"forma":"fiado","valor":43},{"forma":"pix","valor":8}]', 0, 0, false, :'fz_tokf');
 select pg_temp.esperar((select count(*) from public.cliente_lancamentos
                          where venda_id = :'fz_f' and cliente_id = :'cliA' and tipo = 'debito' and valor = 43) = 1,
@@ -1093,7 +1105,8 @@ select pg_temp.como('postgres');
 update public.clientes set limite_fiado = 50 where id = :'cliA';
 select pg_temp.como('caixa1', 'L1');
 select pg_temp.venda('balcao', format('[["%s", 1], ["%s", 1]]', :'porc', :'cerv')::jsonb, :'cliA') as rs_f \gset
-select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'rs_f', 'finalizar', '{fiado_acima_limite}') as rs_tokf \gset
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'rs_f', 'finalizar', '{fiado_acima_limite}',
+  jsonb_build_object('fiado', (public.venda_conferir_finalizacao(:'rs_f', '[{"forma":"fiado","valor":43}]')->'fiado'->>'depois')::numeric)) as rs_tokf \gset
 select public.finalizar_venda(:'rs_f', '[{"forma":"fiado","valor":43}]', 0, 0, false, :'rs_tokf');
 -- Pagamento de fiado de 30 em dinheiro (a função é da Task 8).
 select pg_temp.como('postgres');
@@ -2056,7 +2069,9 @@ select pg_temp.esperar((select status from public.vendas where id = :'r1_dv') = 
     and pg_temp.esperado(:'cv_s2') = :'r1_esp4'::numeric
     and (select status from public.entregas where venda_id = :'r1_dv') = 'em_rota',
   'reabrir: Voltar em entrega na rua: estorno na rua, gaveta igual, entrega continua');
-select public.cancelar_venda(:'r1_dv');
+-- A venda reaberta já teve pagamento: cancelar pede o motivo e o código do gerente.
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'r1_dv', 'cancelar', '{cancelamento}') as r1_tokdv \gset
+select public.cancelar_venda(:'r1_dv', 'entrega desfeita', :'r1_tokdv');
 
 -- Voltar sem dinheiro na gaveta: a mensagem aponta a correção autorizada.
 select pg_temp.venda('balcao', pg_temp.itens51()) as r1_vb \gset
@@ -2262,6 +2277,145 @@ select pg_temp.esperar(has_function_privilege('authenticated', 'public.cortesia_
     and not has_function_privilege('anon', 'public.cortesia_salvar(uuid, text, uuid, text, jsonb)', 'EXECUTE')
     and not has_function_privilege('anon', 'public.cortesia_excluir(uuid)', 'EXECUTE'),
   'cortesia: funções só para authenticated');
+
+
+-- ===================== REVISÃO FINAL =====================
+-- Venda reaberta pelo "Voltar" (já teve pagamento): cancelar pede motivo e código; descartar e
+-- o fechamento não a apagam. Taxa do pedido do app e auditoria da aprovação do próprio gerente.
+select pg_temp.como('postgres');
+update public.caixa_sessoes set status = 'fechada', fechado_em = now() where deposito_id = :'L1' and status = 'aberta';
+delete from public.vendas where deposito_id = :'L1' and status = 'aberta';
+update public.produtos set ativo = true where id = :'porc';
+select pg_temp.como('caixa1', 'L1');
+select public.abrir_caixa(100) as rf_s \gset
+
+-- Voltar e cancelar sem código é recusado.
+select pg_temp.venda('balcao', pg_temp.itens51()) as rf_v \gset
+select public.finalizar_venda(:'rf_v', '[{"forma":"pix","valor":51}]');
+select public.venda_reabrir_direto(:'rf_v');
+select pg_temp.esperar(pg_temp.erro(format('select public.cancelar_venda(%L)', :'rf_v')) = 'Informe o motivo do cancelamento.',
+  'revisão: Voltar e cancelar sem motivo é recusado');
+select pg_temp.esperar(pg_temp.erro(format('select public.cancelar_venda(%L, %L)', :'rf_v', 'cliente desistiu'))
+    = 'Esta operação precisa de autorização do gerente: Cancelamento de venda finalizada.',
+  'revisão: Voltar e cancelar sem código é recusado');
+select pg_temp.esperar((select status from public.vendas where id = :'rf_v') = 'aberta',
+  'revisão: a venda reaberta continua aberta depois da recusa');
+
+-- Voltar e cancelar com código: cancela, audita e não estorna de novo.
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'rf_v', 'cancelar', '{cancelamento}') as rf_tok \gset
+select (select count(*) from public.caixa_movimentos where venda_id = :'rf_v') as rf_nm,
+       (select count(*) from public.estoque_movimentos where venda_id = :'rf_v') as rf_ne \gset
+select public.cancelar_venda(:'rf_v', 'cliente desistiu', :'rf_tok');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select status = 'cancelada' and cancelada_em is not null from public.vendas where id = :'rf_v'),
+  'revisão: Voltar e cancelar com código cancela a venda');
+select pg_temp.esperar((select count(*) = 1 and bool_and(motivo = 'cliente desistiu' and responsavel_id = pg_temp.pessoa('gerente1')
+                                                    and operador_id = pg_temp.pessoa('caixa1') and antes is not null and depois is not null)
+                          from public.caixa_auditoria where registro_id = :'rf_v' and acao = 'cancelar'),
+  'revisão: o cancelamento da venda reaberta grava caixa_auditoria com o gerente');
+select pg_temp.esperar((select usado_em is not null from public.caixa_autorizacoes
+                         where token_hash = encode(extensions.digest(:'rf_tok', 'sha256'), 'hex')),
+  'revisão: o código do cancelamento fica usado');
+select pg_temp.esperar((select count(*) from public.caixa_movimentos where venda_id = :'rf_v') = :'rf_nm'::int
+    and (select count(*) from public.estoque_movimentos where venda_id = :'rf_v') = :'rf_ne'::int
+    and (select count(*) from public.venda_pagamentos where venda_id = :'rf_v') = 1,
+  'revisão: cancelar a venda reaberta não estorna de novo e guarda o pagamento');
+
+-- O gerente cancela a venda reaberta sem código, mas com motivo.
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.venda('balcao', pg_temp.itens51()) as rf_g \gset
+select public.finalizar_venda(:'rf_g', '[{"forma":"pix","valor":51}]');
+select public.venda_reabrir_direto(:'rf_g');
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.erro(format('select public.cancelar_venda(%L)', :'rf_g')) = 'Informe o motivo do cancelamento.',
+  'revisão: o gerente também informa o motivo para cancelar a venda reaberta');
+select public.cancelar_venda(:'rf_g', 'erro de digitação');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select status from public.vendas where id = :'rf_g') = 'cancelada'
+    and (select count(*) from public.caixa_auditoria where registro_id = :'rf_g' and acao = 'cancelar'
+            and responsavel_id = pg_temp.pessoa('gerente1')) = 1,
+  'revisão: o gerente cancela a venda reaberta sem código, com auditoria');
+
+-- A venda aberta que nunca teve pagamento continua cancelando sem código.
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.venda('mesa', pg_temp.itens51()) as rf_m \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.cancelar_venda(%L)', :'rf_m')) is null,
+  'revisão: comanda aberta sem pagamento continua cancelando sem código');
+select public.cancelar_venda(:'rf_m');
+
+-- Voltar, esvaziar e descartar: a venda e o pagamento ficam.
+select pg_temp.venda('balcao', pg_temp.itens51()) as rf_d \gset
+select public.finalizar_venda(:'rf_d', '[{"forma":"pix","valor":51}]');
+select public.venda_reabrir_direto(:'rf_d');
+select count(*) from (select public.venda_item_remover(id) from public.venda_itens where venda_id = :'rf_d') x;
+select pg_temp.esperar(not exists (select 1 from public.venda_itens where venda_id = :'rf_d'),
+  'revisão: (fixture) a venda reaberta ficou sem itens');
+select pg_temp.esperar(not public.venda_descartar_rascunho(:'rf_d'),
+  'revisão: descartar a venda reaberta vazia devolve false');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select status from public.vendas where id = :'rf_d') = 'aberta'
+    and (select count(*) from public.venda_pagamentos where venda_id = :'rf_d') = 1
+    and (select count(*) from public.caixa_movimentos where venda_id = :'rf_d') = 2,
+  'revisão: Voltar, esvaziar e descartar guarda a venda, o pagamento e os movimentos');
+
+-- O fechamento apaga o rascunho vazio, mas guarda a venda reaberta vazia.
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('balcao') as rf_r \gset
+select public.fechar_caixa(:'rf_s', pg_temp.esperado(:'rf_s'));
+select pg_temp.como('postgres');
+select pg_temp.esperar(not exists (select 1 from public.vendas where id = :'rf_r'),
+  'revisão: o fechamento apaga o rascunho vazio sem pagamento');
+select pg_temp.esperar((select status from public.vendas where id = :'rf_d') = 'aberta'
+    and (select count(*) from public.venda_pagamentos where venda_id = :'rf_d') = 1,
+  'revisão: o fechamento guarda a venda reaberta vazia e o pagamento');
+
+-- Fiado: o código fica preso ao saldo devedor que o gerente viu.
+insert into public.clientes (id, nome, deposito_id, pode_comprar_fiado, limite_fiado, ativo)
+  values ('00000000-0000-0000-0000-00000000fd01', 'Fiado Revisão', :'L1', true, 20, true);
+select pg_temp.como('caixa1', 'L1');
+select public.abrir_caixa(100) as rf_s2 \gset
+select pg_temp.venda('balcao', pg_temp.itens51(), '00000000-0000-0000-0000-00000000fd01') as rf_f \gset
+select pg_temp.esperar(pg_temp.motivos(public.venda_conferir_finalizacao(:'rf_f', '[{"forma":"fiado","valor":43},{"forma":"pix","valor":8}]'))
+    = '{fiado_acima_limite}',
+  'revisão: fiado 43 com limite 20 pede fiado_acima_limite');
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'rf_f', 'finalizar', '{fiado_acima_limite}', '{"fiado":43}') as rf_tokf \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 0, 0, false, %L)', :'rf_f',
+                                           '[{"forma":"fiado","valor":51}]', :'rf_tokf'))
+    = 'A autorização do gerente não cobre este valor.',
+  'revisão: o código do fiado 43 não vale para o fiado 51 (pix passado para o fiado)');
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 0, 0, false, %L)', :'rf_f',
+                                           '[{"forma":"fiado","valor":43},{"forma":"pix","valor":8}]', :'rf_tokf')) is null,
+  'revisão: o código do fiado 43 vale para o fiado 43');
+
+-- O gerente aprova a própria venda acima do limite: fica na auditoria.
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.venda('balcao', pg_temp.itens51(), '00000000-0000-0000-0000-00000000fd01') as rf_gf \gset
+select public.finalizar_venda(:'rf_gf', '[{"forma":"fiado","valor":51}]');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select count(*) from public.auditoria
+                         where acao = 'autorizacao_gerente' and registro_id = :'rf_gf'::uuid and user_id = pg_temp.pessoa('gerente1')
+                           and detalhes->>'responsavel_id' = pg_temp.pessoa('gerente1')::text
+                           and detalhes->'motivos' = '["fiado_acima_limite"]'::jsonb) = 1,
+  'revisão: a aprovação do próprio gerente (fiado acima do limite) grava a auditoria');
+select pg_temp.esperar(not exists (select 1 from public.auditoria where acao = 'autorizacao_gerente' and registro_id = :'rf_v'::uuid
+                                      and user_id = pg_temp.pessoa('gerente1')),
+  'revisão: (controle) o código usado pelo caixa não vira aprovação do gerente');
+
+-- Pedido do app: a taxa que o cliente viu é a taxa calculada. Manter passa; baixar pede o código.
+insert into public.pedidos_app (id, cliente_id, cliente_nome, cliente_telefone, itens, total, taxa_entrega, status, forma_pagamento, deposito_id)
+values ('00000000-0000-0000-0000-00000000fd02', :'cliA', 'Cliente A', '11981000001',
+        format('[{"produto_id":"%s","quantidade":2,"preco":8}]', :'cerv')::jsonb, 21, 5, 'pendente', 'pix', :'L1');
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('entrega') as rf_ae \gset
+select public.vincular_pedido_app('00000000-0000-0000-0000-00000000fd02', :'rf_ae', '{}');
+select pg_temp.esperar((select taxa_entrega = 5 and taxa_entrega_calculada = 5 and taxa_calculada_em is not null
+                          from public.vendas where id = :'rf_ae'),
+  'revisão: pedido do app grava a taxa do pedido (5) como taxa calculada');
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 0, 2)', :'rf_ae', '[{"forma":"pix","valor":18}]'))
+    = 'Esta operação precisa de autorização do gerente: Taxa de entrega reduzida.',
+  'revisão: baixar a taxa do pedido do app sem código é recusado');
+select pg_temp.esperar((public.finalizar_venda(:'rf_ae', '[{"forma":"pix","valor":21}]', 0, 5)->>'total')::numeric = 21,
+  'revisão: manter a taxa do pedido do app passa sem código');
 
 
 -- ===================== FIM =====================

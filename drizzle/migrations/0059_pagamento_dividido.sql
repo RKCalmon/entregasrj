@@ -446,6 +446,13 @@ BEGIN
   IF v.tipo = 'entrega' AND v.taxa_calculada_em IS NULL THEN
     RAISE EXCEPTION 'Calcule a taxa de entrega do endereço antes de finalizar.';
   END IF;
+  -- 3b) Com parte no fiado, trava o cliente (depois do caixa) antes de ler o saldo: duas vendas
+  --     fiado do mesmo cliente ao mesmo tempo ficam em fila, e a segunda lê o saldo com a
+  --     primeira, para as duas juntas não passarem do limite sem o gerente.
+  IF jsonb_typeof(_pagamentos) = 'array'
+     AND EXISTS (SELECT 1 FROM jsonb_array_elements(_pagamentos) x WHERE x->>'forma' = 'fiado') THEN
+    PERFORM 1 FROM public.clientes WHERE id = v.cliente_id FOR NO KEY UPDATE;
+  END IF;
   -- 4) Contas e a soma dos pagamentos.
   c := public.venda_calcular(v.id, _pagamentos, _desconto, _taxa_entrega, _cobrar_servico, auth.uid());
   v_total := (c->>'total')::numeric;
@@ -455,7 +462,8 @@ BEGIN
       replace(to_char(v_pago, 'FM999999999990.00'), '.', ','), replace(to_char(v_total, 'FM999999999990.00'), '.', ',');
   END IF;
   -- 5) Autorização do gerente (a venda já está travada). O código vale só até os valores
-  --    autorizados: desconto não maior e taxa de entrega não menor que os da autorização.
+  --    autorizados: desconto não maior, taxa de entrega não menor e saldo devedor do fiado
+  --    depois da venda não maior que os da autorização.
   v_motivos := ARRAY(SELECT jsonb_array_elements_text(c->'motivos'));
   v_responsavel := public.autorizacao_consumir(_autorizacao, auth.uid(), v.deposito_id, 'venda', v.id, 'finalizar', v_motivos);
   IF v_responsavel IS NOT NULL AND v_responsavel IS DISTINCT FROM auth.uid() THEN
@@ -466,7 +474,10 @@ BEGIN
              OR (c->>'desconto')::numeric > (v_valores->>'desconto')::numeric))
        OR ('taxa_entrega_reduzida' = ANY(v_motivos)
         AND (jsonb_typeof(v_valores->'taxa_entrega') IS DISTINCT FROM 'number'
-             OR (c->>'taxa_entrega')::numeric < (v_valores->>'taxa_entrega')::numeric)) THEN
+             OR (c->>'taxa_entrega')::numeric < (v_valores->>'taxa_entrega')::numeric))
+       OR ('fiado_acima_limite' = ANY(v_motivos)
+        AND (jsonb_typeof(v_valores->'fiado') IS DISTINCT FROM 'number'
+             OR (c->'fiado'->>'depois')::numeric > (v_valores->>'fiado')::numeric)) THEN
       RAISE EXCEPTION 'A autorização do gerente não cobre este valor.';
     END IF;
   END IF;

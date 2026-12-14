@@ -143,9 +143,12 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.venda_lancar(uuid, uuid, uuid, jsonb) FROM PUBLIC, anon, authenticated;
 
--- 4) Cancelar a venda (assinatura nova). Aberta: a equipe cancela, sem dinheiro lançado.
---    Finalizada: motivo, sem NFC-e ativa, caixa aberto e o código do gerente (o gerente não
---    precisa); os estornos vão para o caixa aberto agora. Cancelada: devolve o id e não faz nada.
+-- 4) Cancelar a venda (assinatura nova). Aberta e sem nenhum lançamento: a equipe cancela.
+--    Aberta que já teve pagamento (reaberta pelo "Voltar" ou pela correção, com os estornos já
+--    feitos): conta como finalizada para a autorização — motivo e código do gerente (o gerente
+--    não precisa) e caixa_auditoria —, sem estornar de novo. Finalizada: motivo, sem NFC-e
+--    ativa, caixa aberto e o código do gerente; os estornos vão para o caixa aberto agora.
+--    Cancelada: devolve o id e não faz nada.
 --    Ordem das travas: a venda, depois o caixa aberto (a mesma de finalizar_venda).
 DROP FUNCTION IF EXISTS public.cancelar_venda(uuid);
 CREATE OR REPLACE FUNCTION public.cancelar_venda(_venda_id uuid, _motivo text DEFAULT NULL, _autorizacao text DEFAULT NULL)
@@ -159,6 +162,7 @@ DECLARE
   v_responsavel uuid;
   v_antes jsonb;
   v_depois jsonb;
+  v_reaberta boolean := false;
 BEGIN
   IF auth.uid() IS NULL OR NOT public.sou_equipe() THEN
     RAISE EXCEPTION 'Você não tem permissão para isso.' USING ERRCODE = '42501';
@@ -178,11 +182,31 @@ BEGIN
   IF v.status = 'cancelada' THEN RETURN v.id; END IF;
 
   IF v.status = 'aberta' THEN
+    v_reaberta := EXISTS (SELECT 1 FROM public.venda_pagamentos WHERE venda_id = v.id)
+               OR EXISTS (SELECT 1 FROM public.caixa_movimentos WHERE venda_id = v.id)
+               OR EXISTS (SELECT 1 FROM public.cliente_lancamentos WHERE venda_id = v.id);
+    IF v_reaberta THEN
+      v_motivo := btrim(COALESCE(_motivo, ''));
+      IF length(v_motivo) < 3 THEN RAISE EXCEPTION 'Informe o motivo do cancelamento.'; END IF;
+      v_responsavel := public.autorizacao_consumir(_autorizacao, auth.uid(), v.deposito_id, 'venda', v.id, 'cancelar',
+                                                   ARRAY['cancelamento']);
+      v_antes := to_jsonb(v)
+        || jsonb_build_object('itens', (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id) FROM public.venda_itens i WHERE i.venda_id = v.id),
+                              'pagamentos', (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.created_at, p.id) FROM public.venda_pagamentos p WHERE p.venda_id = v.id));
+    END IF;
     UPDATE public.vendas SET status = 'cancelada', cancelada_em = now() WHERE id = v.id;
     PERFORM set_config('app.venda_desfazendo', '1', true);
     UPDATE public.entregas SET status = 'cancelada', updated_at = now()
      WHERE venda_id = v.id AND deposito_id = v.deposito_id AND status <> 'cancelada';
     PERFORM set_config('app.venda_desfazendo', '0', true);
+    IF v_reaberta THEN
+      SELECT to_jsonb(vs)
+        || jsonb_build_object('itens', (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id) FROM public.venda_itens i WHERE i.venda_id = vs.id),
+                              'pagamentos', (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.created_at, p.id) FROM public.venda_pagamentos p WHERE p.venda_id = vs.id))
+        INTO v_depois FROM public.vendas vs WHERE vs.id = v.id;
+      INSERT INTO public.caixa_auditoria (deposito_id, operador_id, responsavel_id, registro_id, tipo, acao, motivo, antes, depois)
+      VALUES (v.deposito_id, auth.uid(), COALESCE(v_responsavel, auth.uid()), v.id, 'venda', 'cancelar', v_motivo, v_antes, v_depois);
+    END IF;
     RETURN v.id;
   END IF;
   IF v.status <> 'finalizada' THEN RAISE EXCEPTION 'Venda não encontrada neste estabelecimento.'; END IF;
@@ -307,6 +331,12 @@ BEGIN
    -- na ordem do entregador (entrega → aviso → caixa).
    IF FOUND THEN PERFORM pg_advisory_xact_lock(87321451); END IF;
    SELECT * INTO s FROM public.caixa_sessoes WHERE id=v.sessao_caixa_id AND deposito_id=_deposito_id FOR UPDATE;
+   -- Correção para o fiado: o cliente novo travado depois do caixa (a ordem de finalizar_venda),
+   -- antes de ler o saldo em venda_calcular.
+   IF jsonb_typeof(_dados->'pagamentos')='array'
+      AND EXISTS (SELECT 1 FROM jsonb_array_elements(_dados->'pagamentos') x WHERE x->>'forma'='fiado') THEN
+     PERFORM 1 FROM public.clientes WHERE id=NULLIF(_dados->>'cliente_id','')::uuid AND deposito_id=_deposito_id FOR NO KEY UPDATE;
+   END IF;
   END IF;
  ELSIF v_tipo='movimento' THEN
   SELECT sessao_id INTO v_sessao FROM public.caixa_movimentos WHERE id=v_registro AND deposito_id=_deposito_id;
