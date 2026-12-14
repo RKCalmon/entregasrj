@@ -119,6 +119,15 @@ export function desfazerItemOtimista(itens: ItemVenda[], produto: ProdutoVenda, 
     : Number(x.quantidade) > qtd ? [{ ...x, quantidade: Number(x.quantidade) - qtd }] : []));
 }
 
+/**
+ * Unidades do produto que a venda pede, somando as linhas dele: cada linha conta
+ * quantidade × unidades da embalagem do retrato (1 sem embalagem). É a conta do aviso de estoque.
+ */
+export function unidadesNaVenda(itens: ItemVenda[], produtoId: string): number {
+  return itens.filter((x) => x.produto_id === produtoId)
+    .reduce((s, x) => s + Number(x.quantidade) * Number(x.escolhas?.embalagem?.unidades ?? 1), 0);
+}
+
 /** Aviso (sem bloquear) quando a venda pede mais do que o estoque do sistema. */
 export function avisoEstoque(quantidadeNaVenda: number, estoqueSistema: number): string | null {
   return Number(quantidadeNaVenda) > Number(estoqueSistema) ? `estoque do sistema: ${Number(estoqueSistema)}` : null;

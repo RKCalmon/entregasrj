@@ -74,7 +74,7 @@ function OpcoesPage() {
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-[280px_1fr]">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[280px_minmax(0,1fr)]">
         <Card>
           <CardHeader><CardTitle className="text-base">Grupos</CardTitle></CardHeader>
           <CardContent className="space-y-1">
