@@ -2079,7 +2079,7 @@ select public.finalizar_venda(:'r1_vb', '[{"forma":"dinheiro","valor":51}]');
 select pg_temp.esperado(:'cv_s2') - 10 as r1_sang2 \gset
 select public.caixa_movimentar('sangria', :'r1_sang2', 'banco');
 select pg_temp.esperar(pg_temp.erro(format('select public.venda_reabrir_direto(%L)', :'r1_vb'))
-    = 'O caixa não tem dinheiro suficiente para devolver R$ 51,00. Para voltar esta venda, peça ao gerente uma correção autorizada (Editar venda).',
+    = 'O caixa não tem dinheiro suficiente para devolver R$ 51,00. Para voltar esta venda, o gerente faz a correção autorizada (Editar venda) no login dele: a correção que baixa o total ou passa valor para o fiado só passa com o gerente.',
   'reabrir: Voltar sem dinheiro na gaveta aponta a correção autorizada do gerente');
 
 select pg_temp.como('postgres');

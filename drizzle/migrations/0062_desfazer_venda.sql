@@ -283,9 +283,10 @@ BEGIN
  BEGIN
    PERFORM public.venda_estornar(v.id, s.id, user_id, 'reabertura', 'Reabertura da venda #' || v.numero || ' (botão Voltar)');
  EXCEPTION WHEN raise_exception THEN
-   -- Sem dinheiro na gaveta para devolver: o caminho é a correção autorizada pelo gerente.
+   -- Sem dinheiro na gaveta para devolver: o caminho é a correção autorizada, feita pelo próprio
+   -- gerente (a correção do caixa recusa total menor e fiado acima do limite).
    IF SQLERRM LIKE 'O caixa não tem dinheiro suficiente%' THEN
-     RAISE EXCEPTION '% Para voltar esta venda, peça ao gerente uma correção autorizada (Editar venda).', SQLERRM;
+     RAISE EXCEPTION '% Para voltar esta venda, o gerente faz a correção autorizada (Editar venda) no login dele: a correção que baixa o total ou passa valor para o fiado só passa com o gerente.', SQLERRM;
    END IF;
    RAISE;
  END;
