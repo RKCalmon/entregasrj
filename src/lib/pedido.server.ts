@@ -3,6 +3,7 @@ import { calcularDistanciaKmServidor } from './distancia-entrega.server';
 import type { Endereco } from './distancia-entrega';
 import { cadastroParaMeusDados, type EnderecoCompleto, type SolicitanteDaTela } from './pedido.shared';
 import { avaliarTaxaDoEndereco, type ConfigTaxaEndereco } from './taxa-entrega-endereco';
+import { MSG_FORA_DA_AREA } from './taxa-mudou.shared';
 
 /**
  * Pedido do app gravado pelo servidor (Task 8): pelo link (visitante, achado pelo celular),
@@ -81,7 +82,7 @@ export async function taxaDoPedidoConvidado(config: ConfigTaxaEndereco, endereco
   };
   const aval = await avaliarTaxaDoEndereco(config, endereco, comTeto);
   if (aval.status === 'disponivel') return aval.taxa;
-  if (aval.status === 'fora') throw new Error('Seu endereço está fora da área de entrega.');
+  if (aval.status === 'fora') throw new Error(MSG_FORA_DA_AREA);
   const padrao = Number(config.taxa_entrega_padrao ?? 0);
   if (padrao > 0) return padrao;
   const faixas = [config.faixa_1_km, config.faixa_2_km, config.faixa_3_km]

@@ -35,6 +35,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { MSG_FORA_DA_AREA, dialogoTaxaMudou, type TaxaMudou } from "@/lib/taxa-mudou.shared";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { DocumentoInput } from "@/components/DocumentoInput";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
@@ -60,7 +71,12 @@ import { buscarCEP } from "@/lib/api/brasil";
 import { toast } from "sonner";
 
 /** R27: o servidor recusou porque a taxa vista não é a calculada; a tela já guardou a certa. */
-class TaxaMudouError extends Error {}
+class TaxaMudouError extends Error {
+  constructor(mensagem: string, readonly taxa: TaxaMudou) {
+    super(mensagem);
+    this.name = "TaxaMudouError";
+  }
+}
 
 /** Chave da taxa confirmada pelo servidor: o endereço salvo pelo id; o novo pelo conteúdo. */
 function chaveTaxaConvidado(e: { enderecoId?: string; cep: string | null; logradouro: string | null; numero: string | null; bairro: string | null; cidade: string | null; uf: string | null }): string {
@@ -191,6 +207,8 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   // R27: taxas devolvidas pelo servidor (pedido pelo link ou logado), mostradas e usadas no reenvio.
   const [taxasServidor, setTaxasServidor] = useState<Record<string, number>>({});
   const [pedidoEnviadoResumo, setPedidoEnviadoResumo] = useState<{ taxa_entrega: number; total: number } | null>(null);
+  // D2: a taxa mudou no servidor; o diálogo pede a confirmação antes de reenviar.
+  const [taxaMudou, setTaxaMudou] = useState<(TaxaMudou & { endereco: EnderecoEntrega; convidado?: Convidado | null }) | null>(null);
 
   const [view, setView] = useState<View>({ kind: "categorias" });
   const [tagAtual, setTagAtual] = useState<{ id: string; nome: string; modo_preco: string } | null>(null);
@@ -525,7 +543,8 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   }
 
   // Envia o pedido pelo servidor: pelo link (visitante) ou do usuário logado (cliente ou equipe).
-  async function enviarPedidoAutenticado(endereco: EnderecoEntrega, convidadoForcado?: Convidado | null) {
+  // taxaConfirmada: reenvio do diálogo "A taxa de entrega mudou" (D2), com a taxa nova do servidor.
+  async function enviarPedidoAutenticado(endereco: EnderecoEntrega, convidadoForcado?: Convidado | null, taxaConfirmada?: number) {
     const conv = convidadoForcado ?? convidado;
     const disponibilidade = await conferirDisponibilidade();
     if (!podeReceberEntregas(disponibilidade.data === true)) throw new Error(MENSAGEM_ENTREGAS_PAUSADAS);
@@ -539,7 +558,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       // que mostrou (a confirmada pelo servidor, se houver, ou a estimativa); sem estimativa,
       // o servidor decide e devolve a taxa para o cliente conferir.
       const chave = chaveTaxaConvidado(endereco);
-      let esperada: number | null = taxasServidor[chave] ?? null;
+      let esperada: number | null = taxaConfirmada ?? taxasServidor[chave] ?? null;
       if (esperada === null) {
         const distanciaC = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
           ? await calcularDistanciaKm(enderecoDeposito, endereco) : null;
@@ -563,7 +582,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       } });
       if (!res.ok) {
         setTaxasServidor((prev) => ({ ...prev, [chave]: res.taxa_entrega }));
-        throw new TaxaMudouError(res.mensagem);
+        throw new TaxaMudouError(res.mensagem, { anterior: esperada, nova: res.taxa_entrega, total: res.total });
       }
       return { taxa_entrega: res.taxa_entrega, total: res.total };
     }
@@ -575,7 +594,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     if (!uNow) throw new Error("Sessão não encontrada.");
     if (!depositoAtual?.id) throw new Error("Selecione o estabelecimento.");
     const chave = chaveTaxaConvidado(endereco);
-    let esperada: number | null = taxasServidor[chave] ?? null;
+    let esperada: number | null = taxaConfirmada ?? taxasServidor[chave] ?? null;
     if (esperada === null) {
       const distancia = (usaFaixas || distanciaMaximaKm > 0) && enderecoDeposito
         ? await calcularDistanciaKm(enderecoDeposito, endereco) : null;
@@ -602,7 +621,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     } });
     if (!res.ok) {
       setTaxasServidor((prev) => ({ ...prev, [chave]: res.taxa_entrega }));
-      throw new TaxaMudouError(res.mensagem);
+      throw new TaxaMudouError(res.mensagem, { anterior: esperada, nova: res.taxa_entrega, total: res.total });
     }
     return { taxa_entrega: res.taxa_entrega, total: res.total };
   }
@@ -614,11 +633,11 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     if (user) navigate({ to: "/portal/pedidos" });
   }
   const enviarMut = useMutation({
-    mutationFn: async ({ endereco, convidado: convForcado }: { endereco: EnderecoEntrega; convidado?: Convidado | null }) => {
+    mutationFn: async ({ endereco, convidado: convForcado, taxaConfirmada }: { endereco: EnderecoEntrega; convidado?: Convidado | null; taxaConfirmada?: number }) => {
       if (submittingRef.current) throw new Error("Já enviando...");
       submittingRef.current = true;
       try {
-        return await enviarPedidoAutenticado(endereco, convForcado);
+        return await enviarPedidoAutenticado(endereco, convForcado, taxaConfirmada);
       } finally {
         setTimeout(() => { submittingRef.current = false; }, 1500);
       }
@@ -642,12 +661,29 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       setPedidoEnviadoOpen(true);
     },
 
-    onError: (err: any) => {
+    onError: (err: any, variaveis) => {
       if (err instanceof ForaDaAreaError) return; // dialog already shown
+      // D2: taxa diferente da vista → diálogo de confirmação, não toast.
+      if (err instanceof TaxaMudouError) {
+        setTaxaMudou({ ...err.taxa, endereco: variaveis.endereco, convidado: variaveis.convidado });
+        return;
+      }
+      // Endereço salvo recusado pelo servidor por estar fora da área: o mesmo diálogo do navegador.
+      if (err?.message === MSG_FORA_DA_AREA) { setForaAreaOpen(true); return; }
       toast.error(err?.message ?? "Erro ao enviar o pedido");
     },
 
   });
+
+  // D2: "Confirmar e enviar" reenvia com taxa_esperada = a taxa nova do servidor.
+  function confirmarTaxaNova() {
+    if (!taxaMudou) return;
+    const { endereco, convidado: conv, nova } = taxaMudou;
+    setTaxaMudou(null);
+    submittingRef.current = false;
+    enviarMut.mutate({ endereco, convidado: conv, taxaConfirmada: nova });
+  }
+  const dialogoTaxa = taxaMudou ? dialogoTaxaMudou(taxaMudou, fmt) : null;
 
   // Valida entradas de pagamento antes de abrir a identificação
   function validarAntesDeEnviar(): boolean {
@@ -708,6 +744,12 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       ...prev, logradouro: r.logradouro, bairro: r.bairro, cidade: r.cidade, uf: r.uf,
     }));
   }
+
+  // Endereço novo já conferido pelo servidor (taxa mudou): o cartão mostra a taxa dele, não a estimativa.
+  const taxaNovoEndereco: number | undefined = taxasServidor[chaveTaxaConvidado({
+    cep: onlyDigits(novoEnd.cep), logradouro: novoEnd.logradouro, numero: novoEnd.numero,
+    bairro: novoEnd.bairro, cidade: novoEnd.cidade, uf: novoEnd.uf,
+  })];
 
   async function salvarNovoEnderecoEEnviar() {
     const req = (v: string) => v && v.trim().length > 0;
@@ -1667,6 +1709,9 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                   </div>
                 </div>
               </div>
+              {taxaNovoEndereco !== undefined && (
+                <p className="text-sm">Taxa de entrega: <strong>{fmt(taxaNovoEndereco)}</strong></p>
+              )}
               <DialogFooter>
                 <Button variant="outline" onClick={() => setAddrStep("select")}
                   disabled={enviarMut.isPending}>
@@ -1698,6 +1743,24 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={!!dialogoTaxa} onOpenChange={(aberto) => { if (!aberto) setTaxaMudou(null); }}>
+        <AlertDialogContent className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{dialogoTaxa?.titulo}</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-1 text-sm">
+                <p>Taxa de entrega: {dialogoTaxa?.taxaAnterior} → <strong>{dialogoTaxa?.taxaNova}</strong></p>
+                <p>Novo total: <strong>{dialogoTaxa?.total}</strong></p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{dialogoTaxa?.voltar}</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmarTaxaNova} disabled={enviarMut.isPending}>{dialogoTaxa?.confirmar}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog open={foraAreaOpen} onOpenChange={setForaAreaOpen}>
         <DialogContent className="max-w-md">
