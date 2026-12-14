@@ -94,7 +94,7 @@ function FiadoPage() {
     return { qtd: devendo.length, total };
   }, [rows]);
 
-  const { data: extrato = [] } = useQuery({
+  const { data: extrato = [], isSuccess: extratoCarregado } = useQuery({
     queryKey: ["fiado-extrato", openCliente?.id],
     queryFn: async () => {
       if (!openCliente) return [];
@@ -139,7 +139,7 @@ function FiadoPage() {
       empresa,
       rows: extratoFiltrado,
       columns: [
-        { header: "Data", accessor: (l) => new Date(l.created_at).toLocaleDateString("pt-BR") },
+        { header: "Data", accessor: (l) => new Date(l.created_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) },
         { header: "Descrição", accessor: (l) => l.descricao ?? (l.tipo === "debito" ? "Compra" : "Pagamento") },
         { header: "Valor", align: "right", accessor: (l) => `${l.tipo === "debito" ? "+" : "-"}${brl(Number(l.valor))}` },
       ],
@@ -148,7 +148,7 @@ function FiadoPage() {
   }
 
   async function registrarPagamento() {
-    if (!openCliente || enviando) return;
+    if (!openCliente || enviando || !extratoCarregado) return;
     const valor = Number(pagto.valor.replace(",", "."));
     if (!valor || valor <= 0) return toast.error("Valor inválido.");
     if (!pagto.forma) return toast.error("Informe a forma de pagamento.");
@@ -279,7 +279,7 @@ function FiadoPage() {
               <Label>Descrição (opcional)</Label>
               <Input value={pagto.descricao} onChange={(e) => setPagto({ ...pagto, descricao: e.target.value })} />
             </div>
-            <Button className="w-full" onClick={registrarPagamento} disabled={enviando || !pagto.forma}>
+            <Button className="w-full" onClick={registrarPagamento} disabled={enviando || !pagto.forma || !extratoCarregado}>
               {enviando ? "Registrando..." : "Registrar pagamento"}
             </Button>
           </div>

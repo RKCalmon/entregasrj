@@ -17,11 +17,16 @@ CREATE TRIGGER trg_dep_cli_lanc BEFORE INSERT OR UPDATE ON public.cliente_lancam
 
 -- 2) Débito de fiado só para cliente autorizado, como antes (0019). Exceção: o débito que
 --    compensa um crédito do mesmo cliente (estorno_de) não é compra nova e passa mesmo com o
---    fiado revogado, para o histórico ficar intacto.
+--    fiado revogado, para o histórico ficar intacto. Essa exceção tem teto: o crédito original
+--    fica travado e a soma dos débitos que o compensam (este incluído, no INSERT e no UPDATE)
+--    não passa do valor dele, para o estorno_de não virar compra fiada sem autorização.
 CREATE OR REPLACE FUNCTION public.validar_autorizacao_debito_fiado()
 RETURNS trigger
 LANGUAGE plpgsql SET search_path = public
 AS $$
+DECLARE
+  o public.cliente_lancamentos%rowtype;
+  v_outros numeric(12,2);
 BEGIN
   IF NEW.tipo = 'debito' THEN
     IF TG_OP = 'UPDATE' AND OLD.tipo = 'debito' AND OLD.cliente_id IS NOT DISTINCT FROM NEW.cliente_id
@@ -30,10 +35,16 @@ BEGIN
       RETURN NEW;
     END IF;
     IF NEW.estorno_de IS NOT NULL THEN
-      IF NOT EXISTS (SELECT 1 FROM public.cliente_lancamentos o
-                      WHERE o.id = NEW.estorno_de AND o.tipo = 'credito'
-                        AND o.cliente_id = NEW.cliente_id AND o.deposito_id = NEW.deposito_id) THEN
+      SELECT * INTO o FROM public.cliente_lancamentos WHERE id = NEW.estorno_de FOR UPDATE;
+      IF NOT FOUND OR o.tipo <> 'credito' OR o.cliente_id IS DISTINCT FROM NEW.cliente_id
+         OR o.deposito_id IS DISTINCT FROM NEW.deposito_id THEN
         RAISE EXCEPTION 'Estorno de fiado inválido.';
+      END IF;
+      SELECT COALESCE(sum(valor), 0) INTO v_outros FROM public.cliente_lancamentos
+       WHERE estorno_de = o.id AND tipo = 'debito' AND id IS DISTINCT FROM NEW.id;
+      IF NEW.valor + v_outros > o.valor THEN
+        RAISE EXCEPTION 'O estorno passa do valor do pagamento (resta R$ %).',
+          replace(to_char(GREATEST(o.valor - v_outros, 0), 'FM999999999990.00'), '.', ',');
       END IF;
       RETURN NEW;
     END IF;

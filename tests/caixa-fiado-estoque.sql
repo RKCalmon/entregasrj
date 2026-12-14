@@ -1473,6 +1473,38 @@ select pg_temp.esperar(pg_temp.erro(format($q$insert into public.cliente_lancame
 select pg_temp.esperar(pg_temp.erro(format($q$insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, estorno_de, deposito_id)
     values (%L, 'debito', 5, 'pix', %L, %L)$q$, :'fx_cli2', :'fx_r4'::jsonb->>'lancamento_id', :'L1')) = 'Estorno de fiado inválido.',
   'fiado: estorno_de de crédito de outro cliente não libera a compra');
+-- O estorno_de tem teto: a soma dos débitos que compensam um crédito não passa do valor dele
+-- (crédito fx_r4 = 12,50), no INSERT e no UPDATE.
+select pg_temp.esperar(pg_temp.erro(format($q$insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, estorno_de, deposito_id)
+    values (%L, 'debito', 12.51, 'pix', %L, %L)$q$, :'fx_cli', :'fx_r4'::jsonb->>'lancamento_id', :'L1'))
+    = 'O estorno passa do valor do pagamento (resta R$ 12,50).',
+  'fiado: débito com estorno_de maior que o crédito é recusado');
+select pg_temp.esperar(pg_temp.erro(format($q$do $d$ begin
+    insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, estorno_de, deposito_id)
+      values (%1$L, 'debito', 10, 'pix', %2$L, %3$L);
+    begin
+      insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, estorno_de, deposito_id)
+        values (%1$L, 'debito', 2.51, 'pix', %2$L, %3$L);
+      raise exception 'segundo estorno acima do resto passou';
+    exception when others then
+      if sqlerrm <> 'O estorno passa do valor do pagamento (resta R$ 2,50).' then raise; end if;
+    end;
+    insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, estorno_de, deposito_id)
+      values (%1$L, 'debito', 2.50, 'pix', %2$L, %3$L);
+  end $d$$q$, :'fx_cli', :'fx_r4'::jsonb->>'lancamento_id', :'L1')) is null,
+  'fiado: segundo estorno acima do resto é recusado; o que cabe exato passa');
+select pg_temp.esperar(pg_temp.erro(format($q$do $d$ declare d uuid; begin
+    insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, estorno_de, deposito_id)
+      values (%1$L, 'debito', 5, 'pix', %2$L, %3$L) returning id into d;
+    update public.cliente_lancamentos set valor = 12.50 where id = d;
+    update public.cliente_lancamentos set valor = 12.51 where id = d;
+  end $d$$q$, :'fx_cli', :'fx_r4'::jsonb->>'lancamento_id', :'L1'))
+    = 'O estorno passa do valor do pagamento (resta R$ 12,50).',
+  'fiado: o UPDATE do débito com estorno_de respeita o teto (sem contar a própria linha)');
+select pg_temp.esperar(pg_temp.erro(format($q$update public.cliente_lancamentos set estorno_de = %L
+    where cliente_id = %L and tipo = 'debito' and descricao = 'compra antiga'$q$, :'fx_r4'::jsonb->>'lancamento_id', :'fx_cli'))
+    = 'O estorno passa do valor do pagamento (resta R$ 12,50).',
+  'fiado: o UPDATE que liga o débito de 83 a um crédito de 12,50 também respeita o teto');
 update public.clientes set pode_comprar_fiado = true where id = :'fx_cli';
 
 -- Formas aceitas no lançamento e chave única por loja.
