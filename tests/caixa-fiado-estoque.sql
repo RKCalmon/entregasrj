@@ -1898,6 +1898,199 @@ select pg_temp.como('postgres');
 update public.caixa_sessoes set status = 'fechada', fechado_em = now() where id = :'cv_s2';
 
 
+-- ===================== ESTOQUE (Task 10) =====================
+-- estoque_atual só muda por função (estoque_mover), e toda mudança deixa um movimento.
+select pg_temp.como('postgres');
+-- Cerveja em 45, por função (deixa movimento), para o ajuste de contagem abaixo.
+select public.estoque_mover(:'cerv', 45 - (select estoque_atual from public.produtos where id = :'cerv'),
+                            'ajuste_contagem', 'preparo do teste', null);
+select pg_temp.esperar(pg_temp.erro($q$update public.produtos set estoque_atual = 1 where id = '00000000-0000-0000-0000-0000000000d3'$q$)
+    = 'Use Ajustar estoque.',
+  'estoque: nem o dono grava estoque_atual direto');
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.erro($q$update public.produtos set estoque_atual = 0 where id = '00000000-0000-0000-0000-0000000000d3'$q$)
+    = 'Use Ajustar estoque.',
+  'estoque: caixa1 não grava estoque_atual direto');
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.erro($q$update public.produtos set preco_venda = 9, descricao = 'Cerveja'
+                                        where id = '00000000-0000-0000-0000-0000000000d3'$q$) is null,
+  'estoque: salvar produto não mexe no estoque (cadastro grava)');
+update public.produtos set preco_venda = 9, descricao = 'Cerveja' where id = :'cerv';
+select pg_temp.esperar((select estoque_atual = 45 and preco_venda = 9 from public.produtos where id = :'cerv'),
+  'estoque: salvar produto não mexe no estoque');
+select pg_temp.esperar(pg_temp.erro($q$update public.produtos set estoque_atual = 45, preco_venda = 8
+                                        where id = '00000000-0000-0000-0000-0000000000d3'$q$) is null,
+  'estoque: mandar o mesmo estoque junto com o cadastro não é recusado');
+update public.produtos set preco_venda = 8 where id = :'cerv';
+
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(public.estoque_ajustar(:'cerv', 44, 'contagem') = -1,
+  'estoque: ajustar 45 -> 44 por contagem devolve -1');
+select pg_temp.esperar((select estoque_atual from public.produtos where id = :'cerv') = 44,
+  'estoque: ajustar grava o estoque novo');
+select pg_temp.esperar(exists (select 1 from public.estoque_movimentos
+                                where produto_id = :'cerv' and motivo = 'ajuste_contagem' and tipo = 'saida'
+                                  and quantidade = 1 and created_by = pg_temp.pessoa('caixa1')),
+  'estoque: ajuste deixa movimento ajuste_contagem de 1 feito por caixa1');
+select pg_temp.esperar(pg_temp.erro(format('select public.estoque_ajustar(%L, 40, %L)', :'cerv', 'outro')) = 'Descreva o motivo.',
+  'estoque: ajuste "outro" sem observação é recusado');
+select pg_temp.esperar(pg_temp.erro(format('select public.estoque_ajustar(%L, 40, %L, %L)', :'cerv', 'outro', '  ')) = 'Descreva o motivo.',
+  'estoque: ajuste "outro" com observação em branco é recusado');
+select pg_temp.esperar(pg_temp.erro(format('select public.estoque_ajustar(%L, 40, %L)', :'cerv', 'roubo')) = 'Motivo inválido.',
+  'estoque: motivo fora da lista é recusado');
+select pg_temp.esperar(pg_temp.erro(format('select public.estoque_ajustar(%L, 40, %L, %L)', :'cerv', 'outro', 'doação')) is null,
+  'estoque: ajuste "outro" com observação grava');
+select pg_temp.como('clienteA');
+select pg_temp.esperar(pg_temp.erro(format('select public.estoque_ajustar(%L, 40, %L)', :'cerv', 'contagem')) = 'Você não tem permissão para isso.',
+  'estoque: cliente não ajusta estoque');
+select pg_temp.como('caixa2', 'L2');
+select pg_temp.esperar(pg_temp.erro(format('select public.estoque_ajustar(%L, 40, %L)', :'cerv', 'contagem'))
+    = 'Este registro pertence a outro depósito',
+  'estoque: equipe de outra loja não ajusta o produto da L1');
+
+-- Produto novo com estoque: o gatilho grava o estoque inicial.
+select pg_temp.como('gerente1', 'L1');
+insert into public.produtos (id, codigo, descricao, preco_venda, preco_custo, estoque_atual, deposito_id)
+values ('00000000-0000-0000-0000-0000000000d7', 'B2NOVO', 'Produto novo', 5, 2, 12, :'L1');
+select pg_temp.esperar((select count(*) = 1 and sum(quantidade) = 12 and bool_and(tipo = 'entrada')
+                               and bool_and(created_by = pg_temp.pessoa('gerente1'))
+                          from public.estoque_movimentos
+                         where produto_id = '00000000-0000-0000-0000-0000000000d7' and motivo = 'estoque_inicial'),
+  'estoque: produto novo com 12 ganha 1 movimento estoque_inicial de 12');
+insert into public.produtos (id, codigo, descricao, preco_venda, preco_custo, estoque_atual, deposito_id)
+values ('00000000-0000-0000-0000-0000000000d8', 'B2ZERO', 'Produto zerado', 5, 2, 0, :'L1');
+select pg_temp.esperar(not exists (select 1 from public.estoque_movimentos where produto_id = '00000000-0000-0000-0000-0000000000d8'),
+  'estoque: produto novo com estoque 0 não ganha movimento');
+
+-- Toda mudança de estoque dos produtos deste arquivo deixou movimento.
+select pg_temp.como('postgres');
+create function pg_temp.estoque_bate() returns boolean language sql as $$
+  select coalesce(bool_and(p.estoque_atual = coalesce((select sum(case m.tipo when 'entrada' then m.quantidade else -m.quantidade end)
+                                                          from public.estoque_movimentos m where m.produto_id = p.id), 0)), false)
+    from public.produtos p where p.codigo like 'B2%'
+$$;
+select pg_temp.esperar(pg_temp.estoque_bate(),
+  'estoque: para cada produto do arquivo, a soma assinada dos movimentos bate com estoque_atual');
+
+-- Importação da planilha: a mudança de estoque passa por estoque_mover.
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar((public.produtos_importar(:'L1', jsonb_build_array(
+    jsonb_build_object('codigo', 'B2CERV', 'descricao', 'Cerveja', 'custo', 4, 'venda_deposito', 8, 'venda_loja', 0, 'estoque', 40),
+    jsonb_build_object('codigo', 'B2NOVO', 'descricao', 'Produto novo', 'custo', 2, 'venda_deposito', 5, 'venda_loja', 0, 'estoque', 12),
+    jsonb_build_object('codigo', 'B2IMPO', 'descricao', 'Importado', 'custo', 1, 'venda_deposito', 3, 'venda_loja', 0, 'estoque', 7)
+  ))->>'atualizados')::int = 2,
+  'estoque: importação devolve o mesmo resumo');
+select pg_temp.esperar((select estoque_atual from public.produtos where id = :'cerv') = 40
+    and exists (select 1 from public.estoque_movimentos where produto_id = :'cerv' and motivo = 'importacao'
+                   and tipo = 'saida' and quantidade = 4 and descricao = 'Importação da planilha'
+                   and created_by = pg_temp.pessoa('gerente1')),
+  'estoque: importação 44 -> 40 deixa movimento importacao de 4');
+select pg_temp.esperar(not exists (select 1 from public.estoque_movimentos
+                                    where produto_id = '00000000-0000-0000-0000-0000000000d7' and motivo = 'importacao'),
+  'estoque: importação sem mudança de estoque não grava movimento');
+select pg_temp.esperar((select count(*) = 1 and sum(m.quantidade) = 7
+                          from public.estoque_movimentos m join public.produtos p on p.id = m.produto_id
+                         where p.codigo = 'B2IMPO' and p.deposito_id = :'L1' and m.motivo = 'estoque_inicial'),
+  'estoque: produto novo da importação ganha o movimento estoque_inicial');
+select pg_temp.como('postgres');
+select pg_temp.esperar(pg_temp.estoque_bate(),
+  'estoque: depois da importação, a soma dos movimentos ainda bate com estoque_atual');
+select pg_temp.esperar((select prosecdef from pg_proc where oid = 'public.tg_produtos_estoque_inicial'::regproc)
+    and not has_function_privilege('authenticated', 'public.estoque_mover(uuid, numeric, text, text, uuid, uuid, uuid)', 'EXECUTE')
+    and has_function_privilege('authenticated', 'public.estoque_ajustar(uuid, numeric, text, text)', 'EXECUTE')
+    and not has_function_privilege('anon', 'public.estoque_ajustar(uuid, numeric, text, text)', 'EXECUTE'),
+  'estoque: só estoque_ajustar fica para authenticated; estoque_mover continua interna');
+
+
+-- ===================== CORTESIA (Task 10) =====================
+-- Registrar, editar e apagar cortesia mexem no estoque numa transação só.
+select pg_temp.como('postgres');
+select estoque_atual as ct_cerv0 from public.produtos where id = :'cerv' \gset
+insert into public.caixa_sessoes (id, aberto_por, status, valor_abertura, deposito_id)
+values ('00000000-0000-0000-0000-0000000000f7', pg_temp.pessoa('caixa1'), 'aberta', 0, :'L1');
+select pg_temp.como('caixa1', 'L1');
+select public.cortesia_salvar(null, 'cortesia', :'cliB', 'aniversário',
+  format('[{"produto_id":"%s","quantidade":1}]', :'cerv')::jsonb) as ct_c \gset
+select pg_temp.esperar((select estoque_atual from public.produtos where id = :'cerv') = :'ct_cerv0'::numeric - 1,
+  'cortesia: registrar baixa 1 do estoque');
+select pg_temp.esperar((select count(*) from public.estoque_movimentos
+                         where cortesia_id = :'ct_c' and motivo = 'cortesia' and tipo = 'saida' and quantidade = 1) = 1,
+  'cortesia: 1 movimento cortesia ligado à cortesia');
+select pg_temp.esperar((select total_custo = 4 and cliente_id = :'cliB'::uuid and created_by = pg_temp.pessoa('caixa1')
+                               and sessao_caixa_id = '00000000-0000-0000-0000-0000000000f7' and deposito_id = :'L1'::uuid
+                          from public.cortesias where id = :'ct_c'),
+  'cortesia: total_custo pelo custo da Cerveja, no caixa aberto');
+select pg_temp.esperar((select count(*) = 1 and sum(quantidade) = 1 and bool_and(preco_custo = 4)
+                          from public.cortesia_itens where cortesia_id = :'ct_c'),
+  'cortesia: item gravado com o custo do produto');
+
+select public.cortesia_salvar(:'ct_c', 'cortesia', :'cliB', 'aniversário',
+  format('[{"produto_id":"%s","quantidade":2}]', :'cerv')::jsonb);
+select pg_temp.esperar((select estoque_atual from public.produtos where id = :'cerv') = :'ct_cerv0'::numeric - 2,
+  'cortesia: editar para 2 deixa o estoque -2 no total');
+select pg_temp.esperar((select count(*) filter (where tipo = 'entrada' and quantidade = 1) = 1
+                               and count(*) filter (where tipo = 'saida' and quantidade = 2) = 1
+                          from public.estoque_movimentos where cortesia_id = :'ct_c' and motivo = 'cortesia'),
+  'cortesia: editar devolve os itens antigos e baixa os novos');
+select pg_temp.esperar((select total_custo from public.cortesias where id = :'ct_c') = 8
+    and (select sum(quantidade) from public.cortesia_itens where cortesia_id = :'ct_c') = 2,
+  'cortesia: editar regrava itens e total_custo');
+
+select pg_temp.esperar(pg_temp.erro(format($f$select public.cortesia_salvar(null, 'cortesia', null, '  ', '[{"produto_id":"%s","quantidade":1}]')$f$, :'cerv'))
+    = 'Justificativa é obrigatória.',
+  'cortesia: justificativa vazia é recusada');
+select pg_temp.esperar(pg_temp.erro($f$select public.cortesia_salvar(null, 'cortesia', null, 'x', '[]')$f$)
+    = 'Adicione ao menos um produto.',
+  'cortesia: sem itens é recusada');
+select pg_temp.esperar(pg_temp.erro(format($f$select public.cortesia_salvar(null, 'brinde', null, 'x', '[{"produto_id":"%s","quantidade":1}]')$f$, :'cerv'))
+    = 'Tipo inválido.',
+  'cortesia: tipo fora da lista é recusado');
+select pg_temp.esperar(pg_temp.erro(format($f$select public.cortesia_salvar(null, 'desperdicio', null, 'x', '[{"produto_id":"%s","quantidade":0}]')$f$, :'cerv'))
+    is not null,
+  'cortesia: quantidade zero é recusada');
+
+-- Desperdício sem caixa aberto: sessão nula, motivo desperdicio, sem cliente.
+select pg_temp.como('postgres');
+update public.caixa_sessoes set status = 'fechada', fechado_em = now() where id = '00000000-0000-0000-0000-0000000000f7';
+select pg_temp.como('caixa1', 'L1');
+select public.cortesia_salvar(null, 'desperdicio', :'cliB', 'caiu no chão',
+  format('[{"produto_id":"%s","quantidade":3}]', :'refr')::jsonb) as ct_d \gset
+select pg_temp.esperar((select sessao_caixa_id is null and cliente_id is null and total_custo = 9 from public.cortesias where id = :'ct_d')
+    and exists (select 1 from public.estoque_movimentos where cortesia_id = :'ct_d' and motivo = 'desperdicio' and quantidade = 3),
+  'cortesia: desperdício sem caixa aberto fica sem sessão e sem cliente');
+
+-- Outra loja não mexe na cortesia da L1.
+select pg_temp.como('caixa2', 'L2');
+select pg_temp.esperar(pg_temp.erro(format('select public.cortesia_excluir(%L)', :'ct_c')) is not null
+    and pg_temp.erro(format($f$select public.cortesia_salvar(%L, 'cortesia', null, 'x', '[{"produto_id":"%s","quantidade":5}]')$f$, :'ct_c', :'cerv')) is not null,
+  'cortesia: equipe de outra loja não edita nem exclui');
+select pg_temp.como('clienteA');
+select pg_temp.esperar(pg_temp.erro(format('select public.cortesia_excluir(%L)', :'ct_c')) = 'Você não tem permissão para isso.',
+  'cortesia: cliente não exclui');
+
+select pg_temp.como('caixa1', 'L1');
+select public.cortesia_excluir(:'ct_c');
+select public.cortesia_excluir(:'ct_d');
+select pg_temp.esperar((select estoque_atual from public.produtos where id = :'cerv') = :'ct_cerv0'::numeric,
+  'cortesia: excluir devolve o estoque ao inicial');
+select pg_temp.como('postgres');
+select pg_temp.esperar(not exists (select 1 from public.cortesias where id in (:'ct_c', :'ct_d'))
+    and not exists (select 1 from public.cortesia_itens where cortesia_id in (:'ct_c', :'ct_d')),
+  'cortesia: excluir apaga a cortesia e os itens');
+select pg_temp.esperar((select count(*) from public.estoque_movimentos
+                         where produto_id = :'cerv' and motivo = 'cortesia' and cortesia_id is null) = 4
+    and exists (select 1 from public.estoque_movimentos where produto_id = :'cerv' and motivo = 'cortesia'
+                   and tipo = 'entrada' and quantidade = 2 and descricao = 'Exclusão de cortesia'),
+  'cortesia: os movimentos ficam, sem cortesia_id, com a devolução da exclusão');
+select pg_temp.esperar(pg_temp.estoque_bate(),
+  'cortesia: a soma dos movimentos ainda bate com estoque_atual');
+select pg_temp.esperar(has_function_privilege('authenticated', 'public.cortesia_salvar(uuid, text, uuid, text, jsonb)', 'EXECUTE')
+    and has_function_privilege('authenticated', 'public.cortesia_excluir(uuid)', 'EXECUTE')
+    and not has_function_privilege('anon', 'public.cortesia_salvar(uuid, text, uuid, text, jsonb)', 'EXECUTE')
+    and not has_function_privilege('anon', 'public.cortesia_excluir(uuid)', 'EXECUTE'),
+  'cortesia: funções só para authenticated');
+
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');

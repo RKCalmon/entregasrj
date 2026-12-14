@@ -442,6 +442,13 @@
       "when": 1797191500000,
       "tag": "0062_desfazer_venda",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797191600000,
+      "tag": "0063_estoque",
+      "breakpoints": true
     }
   ]
 }

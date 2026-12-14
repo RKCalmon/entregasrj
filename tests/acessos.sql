@@ -1048,6 +1048,8 @@ insert into _auth_ok values
   ('caixa_resumo'), ('caixa_movimentar'), ('relatorio_vendas_periodo'),
   -- Bloco 2: caixa na tela (0061)
   ('caixa_na_rua_anteriores'),
+  -- Bloco 2: estoque e cortesias (0063)
+  ('estoque_ajustar'), ('cortesia_salvar'), ('cortesia_excluir'),
   -- públicas
   ('cardapio_publico'), ('rastreio_publico'), ('entregas_disponiveis'), ('empresa_config_publica');
 
@@ -1302,33 +1304,36 @@ select pg_temp.esperar(public.deposito_ativo('00000000-0000-0000-0000-0000000000
 delete from auth.users where id = '00000000-0000-0000-0000-0000000000d9';
 
 -- ---- Aviso de catálogo: mudança só de estoque não avisa, salvo quando cruza o zero ----
--- (Zera a marca "já avisei nesta transação" da L1 antes de cada sonda.)
-update public.produtos set estoque_atual = 10 where id = '00000000-0000-0000-0000-0000000000d1';
+-- (Zera a marca "já avisei nesta transação" da L1 antes de cada sonda.) Desde a 0063 o estoque só
+-- muda por função: o dono usa estoque_mover e caixa1 usa estoque_ajustar.
+select public.estoque_mover('00000000-0000-0000-0000-0000000000d1',
+  10 - (select estoque_atual from public.produtos where id = '00000000-0000-0000-0000-0000000000d1'), 'ajuste_outro', 'teste', null);
 select set_config('catalogo_aviso.d' || replace('00000000-0000-0000-0000-0000000000a1', '-', ''), '', true);
 select count(*) as cat_n0 from realtime.messages
  where inserted_at >= timezone('utc', now()) and topic = 'catalogo:00000000-0000-0000-0000-0000000000a1' \gset
 select pg_temp.como('caixa1', 'L1');
-update public.produtos set estoque_atual = 9 where id = '00000000-0000-0000-0000-0000000000d1';
+select public.estoque_ajustar('00000000-0000-0000-0000-0000000000d1', 9, 'contagem');
 select pg_temp.como('postgres');
 select pg_temp.esperar((select count(*) from realtime.messages where inserted_at >= timezone('utc', now())
                           and topic = 'catalogo:00000000-0000-0000-0000-0000000000a1') = :cat_n0,
                        'funções: estoque 10 -> 9 não avisa o catálogo');
-update public.produtos set estoque_atual = 1 where id = '00000000-0000-0000-0000-0000000000d1';
+select public.estoque_mover('00000000-0000-0000-0000-0000000000d1', -8, 'ajuste_outro', 'teste', null);
 select set_config('catalogo_aviso.d' || replace('00000000-0000-0000-0000-0000000000a1', '-', ''), '', true);
 select count(*) as cat_n1 from realtime.messages
  where inserted_at >= timezone('utc', now()) and topic = 'catalogo:00000000-0000-0000-0000-0000000000a1' \gset
 select pg_temp.como('caixa1', 'L1');
-update public.produtos set estoque_atual = 0 where id = '00000000-0000-0000-0000-0000000000d1';
+select public.estoque_ajustar('00000000-0000-0000-0000-0000000000d1', 0, 'contagem');
 select pg_temp.como('postgres');
 select pg_temp.esperar((select count(*) from realtime.messages where inserted_at >= timezone('utc', now())
                           and topic = 'catalogo:00000000-0000-0000-0000-0000000000a1') = :cat_n1 + 1,
                        'funções: estoque 1 -> 0 avisa o catálogo uma vez');
 select set_config('catalogo_aviso.d' || replace('00000000-0000-0000-0000-0000000000a1', '-', ''), '', true);
-update public.produtos set estoque_atual = 0, preco_venda = preco_venda + 1 where id = '00000000-0000-0000-0000-0000000000d1';
+update public.produtos set preco_venda = preco_venda + 1 where id = '00000000-0000-0000-0000-0000000000d1';
 select pg_temp.esperar((select count(*) from realtime.messages where inserted_at >= timezone('utc', now())
                           and topic = 'catalogo:00000000-0000-0000-0000-0000000000a1') = :cat_n1 + 2,
                        'funções: mudança de preço continua avisando');
-update public.produtos set estoque_atual = 100, preco_venda = preco_venda - 1 where id = '00000000-0000-0000-0000-0000000000d1';
+update public.produtos set preco_venda = preco_venda - 1 where id = '00000000-0000-0000-0000-0000000000d1';
+select public.estoque_mover('00000000-0000-0000-0000-0000000000d1', 100, 'ajuste_outro', 'teste', null);
 
 -- ---- pg_cron: o job dos avisos roda como o dono (postgres), que segue executando a função ----
 insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)

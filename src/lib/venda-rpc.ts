@@ -12,7 +12,9 @@ import { partesParaRpc, type ParteDePagamento } from "./venda-totais.shared";
 type FnVendaAberta = "venda_criar" | "venda_item_adicionar" | "venda_item_quantidade" | "venda_item_remover"
   | "venda_atualizar" | "venda_descartar_rascunho" | "venda_conferir_finalizacao" | "finalizar_venda"
   // cancelar_venda mudou de assinatura na 0062 (motivo e código do gerente).
-  | "cancelar_venda";
+  | "cancelar_venda"
+  // Estoque e cortesias (0063).
+  | "estoque_ajustar" | "cortesia_salvar" | "cortesia_excluir";
 type Rpc = {
   rpc: (fn: FnVendaAberta, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
 };
@@ -114,4 +116,39 @@ export async function buscarPagamentosDaVenda(vendaId: string): Promise<Pagament
   return ((data ?? []) as Array<PagamentoDaVenda & { valor: number | string; valor_recebido: number | string | null }>)
     .filter((p) => !p.estornado_em)
     .map((p) => ({ ...p, valor: Number(p.valor), valor_recebido: p.valor_recebido == null ? null : Number(p.valor_recebido) }));
+}
+
+/** Motivos do "Ajustar estoque" (0063). "outro" exige a descrição. */
+export type MotivoAjusteEstoque = "contagem" | "perda" | "quebra" | "outro";
+
+/**
+ * Ajusta o estoque do produto para a nova quantidade (0063), deixando um movimento com o motivo.
+ * Devolve a diferença gravada (nova − atual).
+ */
+export async function ajustarEstoque(p: {
+  produtoId: string; novaQuantidade: number; motivo: MotivoAjusteEstoque; observacao?: string | null;
+}): Promise<number> {
+  const delta = await chamar<number | string>("estoque_ajustar", {
+    _produto: p.produtoId, _nova_quantidade: p.novaQuantidade, _motivo: p.motivo, _observacao: p.observacao?.trim() || null,
+  });
+  return Number(delta);
+}
+
+/**
+ * Registra (sem id) ou edita uma cortesia ou desperdício numa transação só (0063): o custo vem do
+ * cadastro do produto, a edição devolve o estoque dos itens antigos e baixa os novos. Devolve o id.
+ */
+export function salvarCortesia(p: {
+  id?: string | null; tipo: "cortesia" | "desperdicio"; clienteId?: string | null; justificativa: string;
+  itens: Array<{ produto_id: string; quantidade: number }>;
+}): Promise<string> {
+  return chamar<string>("cortesia_salvar", {
+    _id: p.id ?? null, _tipo: p.tipo, _cliente_id: p.clienteId ?? null, _justificativa: p.justificativa,
+    _itens: p.itens.map((i) => ({ produto_id: i.produto_id, quantidade: i.quantidade })),
+  });
+}
+
+/** Apaga a cortesia devolvendo o estoque (0063); os movimentos de estoque ficam. */
+export async function excluirCortesia(id: string): Promise<void> {
+  await chamar<null>("cortesia_excluir", { _id: id });
 }
