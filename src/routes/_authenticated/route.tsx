@@ -19,6 +19,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Button } from "@/components/ui/button";
 import { Warehouse, Check } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { MSG_SEM_PERMISSAO, nivelAtende, rotaPermitida } from "@/lib/acesso.shared";
+import { nomeDoOperador } from "@/lib/operador-caixa";
 
 const BLOCKED_PATHS = ["/caixa", "/pdv", "/comandas", "/entregas"];
 
@@ -32,87 +34,83 @@ export const Route = createFileRoute("/_authenticated")({
   component: AuthenticatedLayout,
 });
 
+function Carregando() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-background">
+      <SystemBlockGate />
+      <p className="text-sm text-muted-foreground">Carregando...</p>
+    </div>
+  );
+}
+
 function AuthenticatedLayout() {
-  const { profile, loading } = useAuth();
+  const { profile, loading, nivel, isMaster, isEntregador, erroAcesso, refetchAcesso } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const isCliente = (profile?.roles ?? []).includes("cliente");
-  // O entregador usa o app do cliente (com "Minhas entregas") e não
-  // tem acesso ao painel da equipe.
-  const isEntregador = (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador");
+  // O layout da equipe é só de quem tem nível de equipe NA LOJA ATIVA (admin, gerente, equipe)
+  // ou é Master. Cliente, entregador e quem não tem nível usam o app (/portal): o entregador
+  // nunca usa as telas da equipe (AGENTS.md).
+  const isEquipe = nivelAtende(nivel, "equipe", isMaster);
   useRealtimeSync();
   const blocked = useSystemBlocked();
   const { precisaSelecionar } = useDepositoAtual();
+  const caminhoLivre = location.pathname === "/trocar-senha" || location.pathname === "/selecionar-deposito";
+  const caminhoApp = location.pathname.startsWith("/portal") || caminhoLivre;
+  const permitida = rotaPermitida(location.pathname, nivel, isMaster);
+  const temPerfil = !!profile;
+  const trocarSenha = !!profile?.must_change_password;
 
   useEffect(() => {
-    if (profile?.must_change_password && location.pathname !== "/trocar-senha") {
+    if (loading || erroAcesso || !temPerfil) return;
+    if (trocarSenha && location.pathname !== "/trocar-senha") {
       navigate({ to: "/trocar-senha", replace: true });
       return;
     }
-    if (
-      precisaSelecionar &&
-      location.pathname !== "/selecionar-deposito" &&
-      location.pathname !== "/trocar-senha"
-    ) {
+    if (precisaSelecionar && !caminhoLivre) {
       navigate({ to: "/selecionar-deposito", replace: true });
       return;
     }
-    if (
-      isCliente &&
-      !location.pathname.startsWith("/portal") &&
-      location.pathname !== "/trocar-senha" &&
-      location.pathname !== "/selecionar-deposito"
-    ) {
-      navigate({ to: "/portal", replace: true });
+    if (!isEquipe) {
+      // Fora da equipe nesta loja: volta ao app. O entregador vai para as entregas dele.
+      if (!caminhoApp) {
+        navigate(
+          isEntregador && location.pathname === "/minhas-entregas"
+            ? { to: "/portal/entregas", replace: true }
+            : { to: "/portal", replace: true },
+        );
+      }
       return;
     }
-    // O entregador não tem acesso ao painel da equipe: volta ao app.
-    if (
-      isEntregador &&
-      !location.pathname.startsWith("/portal") &&
-      location.pathname !== "/trocar-senha" &&
-      location.pathname !== "/selecionar-deposito"
-    ) {
-      navigate(
-        location.pathname === "/minhas-entregas"
-          ? { to: "/portal/entregas", replace: true }
-          : { to: "/portal", replace: true },
-      );
+    // Equipe: as telas de gestão só abrem para gerente, admin ou Master.
+    if (!permitida) {
+      toast.error(MSG_SEM_PERMISSAO);
+      navigate({ to: "/", replace: true });
       return;
     }
-    if (blocked && !isEntregador && BLOCKED_PATHS.some((p) => location.pathname.startsWith(p))) {
+    if (blocked && BLOCKED_PATHS.some((p) => location.pathname.startsWith(p))) {
       toast.error("Sistema bloqueado. Acesso indisponível.");
       navigate({ to: "/", replace: true });
     }
-  }, [profile?.must_change_password, isCliente, isEntregador, location.pathname, navigate, blocked, precisaSelecionar]);
+  }, [loading, erroAcesso, temPerfil, trocarSenha, isEquipe, isEntregador, permitida, location.pathname, navigate, blocked, precisaSelecionar, caminhoLivre, caminhoApp]);
 
-  // Enquanto o perfil carrega, não renderiza o layout da equipe —
-  // evita que o cliente veja a tela da equipe piscando antes da dele.
-  if (loading || !profile) {
+  // A consulta do nível falhou: mostra a falha (nunca trata como "sem acesso").
+  if (erroAcesso) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <SystemBlockGate />
-        <p className="text-sm text-muted-foreground">Carregando...</p>
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background p-4 text-center">
+        <p className="text-sm text-muted-foreground">Não foi possível conferir o seu acesso. Confira a conexão e tente novamente.</p>
+        <Button variant="outline" onClick={() => { void refetchAcesso(); }}>Tentar novamente</Button>
       </div>
     );
   }
 
-  // Clientes têm layout próprio (mobile-friendly) definido na rota /portal
-  if (isCliente) {
-    const caminhoCliente =
-      location.pathname.startsWith("/portal") ||
-      location.pathname === "/trocar-senha" ||
-      location.pathname === "/selecionar-deposito";
-    // Fora das telas de cliente, mostra "Carregando..." enquanto o
-    // redirecionamento para /portal acontece — nunca o painel da equipe.
-    if (!caminhoCliente) {
-      return (
-        <div className="min-h-screen flex items-center justify-center bg-background">
-          <SystemBlockGate />
-          <p className="text-sm text-muted-foreground">Carregando...</p>
-        </div>
-      );
-    }
+  // Enquanto o perfil e o nível carregam, não renderiza o layout da equipe —
+  // evita que o cliente veja a tela da equipe piscando antes da dele.
+  if (loading || !profile) return <Carregando />;
+
+  // Cliente, entregador e sem nível: layout próprio do app (rota /portal), nunca o da equipe.
+  if (!isEquipe) {
+    // Fora das telas do app, mostra "Carregando..." enquanto o redirecionamento acontece.
+    if (!caminhoApp) return <Carregando />;
     return (
       <>
         <SystemBlockGate />
@@ -121,35 +119,15 @@ function AuthenticatedLayout() {
     );
   }
 
-  // O entregador nunca vê o layout da equipe: enquanto o redirecionamento
-  // para o app acontece, mostra "Carregando...".
-  if (isEntregador) {
-    const caminhoApp =
-      location.pathname.startsWith("/portal") ||
-      location.pathname === "/trocar-senha" ||
-      location.pathname === "/selecionar-deposito";
-    if (!caminhoApp) {
-      return (
-        <div className="min-h-screen flex items-center justify-center bg-background">
-          <SystemBlockGate />
-          <p className="text-sm text-muted-foreground">Carregando...</p>
-        </div>
-      );
-    }
-    return (
-      <>
-        <SystemBlockGate />
-        <Outlet />
-      </>
-    );
-  }
+  // Tela de gestão sem permissão: não renderiza enquanto volta ao painel.
+  if (!permitida) return <Carregando />;
 
   return (
     <SidebarProvider defaultOpen={true}>
       <SystemBlockGate />
-      {!isCliente && !isEntregador && <NovoClienteNotifier />}
-      {!isCliente && !isEntregador && <NovoPedidoAppNotifier />}
-      {!isCliente && !isEntregador && <AceiteEntregaNotifier />}
+      <NovoClienteNotifier />
+      <NovoPedidoAppNotifier />
+      <AceiteEntregaNotifier />
       <div className="min-h-screen flex w-full bg-background">
         <AppSidebar />
         <div className="flex-1 flex flex-col min-w-0">
@@ -220,14 +198,8 @@ function CaixaOperadorBadge() {
   const { data: nome } = useQuery({
     queryKey: ["caixa_operador_nome", caixa?.aberto_por],
     enabled: !!caixa?.aberto_por,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("profiles")
-        .select("nome")
-        .eq("id", caixa!.aberto_por)
-        .maybeSingle();
-      return data?.nome ?? null;
-    },
+    // Perfil visível, senão equipe_resumo, senão "Master" ou "Ex-funcionário".
+    queryFn: () => nomeDoOperador(caixa!.aberto_por),
   });
   if (!caixa) return null;
   return (

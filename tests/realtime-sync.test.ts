@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { REALTIME_TABLES, subscribeToChanges } from "../src/lib/realtime-sync";
+import { REALTIME_TABLES, subscribeToCatalogo, subscribeToChanges } from "../src/lib/realtime-sync";
 
 type Client = Parameters<typeof subscribeToChanges>[0];
 const globals = globalThis as unknown as { window: unknown; document: unknown };
@@ -104,5 +104,95 @@ describe("sincronização imediata", () => {
     expect(a.refreshes()).toBe(0);
     expect(a.removeCount()).toBe(1);
     b.cleanup();
+  });
+});
+
+describe("aviso de catálogo (catalogo:<deposito_id>, evento mudou)", () => {
+  function catalogo() {
+    const intervals = new Map<number, () => void>();
+    let proximo = 0;
+    const windowTarget = Object.assign(new EventTarget(), {
+      setInterval: (fn: () => void) => { proximo += 1; intervals.set(proximo, fn); return proximo; },
+      clearInterval: (id: number) => { intervals.delete(id); },
+    });
+    const documentTarget = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    globals.window = windowTarget;
+    globals.document = documentTarget;
+    const canais: Array<{ topico: string; eventos: string[]; status: (s: string) => void; broadcast: () => void; subscribes: number }> = [];
+    let removidos = 0;
+    const client = {
+      channel(topico: string) {
+        const registro = { topico, eventos: [] as string[], status: (_s: string) => {}, broadcast: () => {}, subscribes: 0 };
+        canais.push(registro);
+        const channel = {
+          on(tipo: string, filtro: { event: string }, cb: () => void) { registro.eventos.push(`${tipo}:${filtro.event}`); registro.broadcast = cb; return channel; },
+          subscribe(cb: (s: string) => void) { registro.subscribes += 1; registro.status = cb; return channel; },
+        };
+        return channel;
+      },
+      removeChannel() { removidos += 1; },
+    } as unknown as Client;
+    return { client, canais, intervals, windowTarget, removidos: () => removidos };
+  }
+
+  it("escuta o broadcast mudou no canal da loja e atualiza no evento", () => {
+    const c = catalogo();
+    let refreshes = 0;
+    const cleanup = subscribeToCatalogo(c.client, "dep-1", () => { refreshes += 1; });
+    expect(c.canais).toHaveLength(1);
+    expect(c.canais[0].topico).toBe("catalogo:dep-1");
+    expect(c.canais[0].eventos).toEqual(["broadcast:mudou"]);
+    c.canais[0].status("SUBSCRIBED");
+    refreshes = 0;
+    c.canais[0].broadcast();
+    expect(refreshes).toBe(1);
+    cleanup();
+  });
+
+  it("duas telas na mesma loja dividem um único canal e só a última remove", () => {
+    const c = catalogo();
+    let a = 0; let b = 0;
+    const sairA = subscribeToCatalogo(c.client, "dep-2", () => { a += 1; });
+    const sairB = subscribeToCatalogo(c.client, "dep-2", () => { b += 1; });
+    expect(c.canais).toHaveLength(1);
+    expect(c.canais[0].subscribes).toBe(1);
+    c.canais[0].broadcast();
+    expect([a, b]).toEqual([1, 1]);
+    sairA();
+    expect(c.removidos()).toBe(0);
+    c.canais[0].broadcast();
+    expect([a, b]).toEqual([1, 2]);
+    sairB();
+    expect(c.removidos()).toBe(1);
+  });
+
+  it("recupera ao reconectar e só consulta periodicamente enquanto desconectado", () => {
+    const c = catalogo();
+    let refreshes = 0;
+    const cleanup = subscribeToCatalogo(c.client, "dep-3", () => { refreshes += 1; });
+    c.canais[0].status("SUBSCRIBED");
+    expect(c.intervals.size).toBe(0);
+    c.canais[0].status("CHANNEL_ERROR");
+    expect(c.intervals.size).toBe(1);
+    refreshes = 0;
+    [...c.intervals.values()][0]();
+    expect(refreshes).toBe(1);
+    c.canais[0].status("SUBSCRIBED");
+    expect(c.intervals.size).toBe(0);
+    expect(refreshes).toBe(2);
+    cleanup();
+  });
+
+  it("depois de sair não atualiza mais nem deixa consulta periódica", () => {
+    const c = catalogo();
+    let refreshes = 0;
+    const cleanup = subscribeToCatalogo(c.client, "dep-4", () => { refreshes += 1; });
+    c.canais[0].status("TIMED_OUT");
+    cleanup();
+    refreshes = 0;
+    c.canais[0].broadcast();
+    c.windowTarget.dispatchEvent(new Event("online"));
+    expect(refreshes).toBe(0);
+    expect(c.intervals.size).toBe(0);
   });
 });

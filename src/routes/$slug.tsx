@@ -7,6 +7,7 @@ import { carregarCardapio } from '@/lib/cardapio.functions';
 import { listarPortalPedidoDados } from '@/lib/portal-publico.functions';
 import { chaveCarrinhoPedido, incluirItemCarrinho, lerCarrinhoPedido, quantidadeItemCarrinho, removerAdicionalCarrinho, removerItemCarrinho, valorItemCarrinho, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido';
 import { ehTagSemGelo } from '@/lib/sem-gelo';
+import { useCatalogoRefresh } from '@/hooks/useRealtimeRefresh';
 import { adicionaisDoProdutoCardapio, modosCardapio, ordenarCategoriasCardapio, produtosPrincipaisCardapio, type ProdutoCardapio } from '@/lib/cardapio';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -49,6 +50,8 @@ function CardapioPage() {
     enabled: !!menu,
     staleTime: 30_000,
   });
+  // Cardápio ao vivo: aviso sem dados do canal catalogo:<loja> (0051) busca de novo.
+  useCatalogoRefresh(catalogo?.deposito?.id, [['cardapio-publico', slug], ['portal-pedido-publico', menu?.slug]]);
   useEffect(() => {
     if (!catalogo?.deposito) return;
     try {

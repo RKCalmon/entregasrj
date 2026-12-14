@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { registrarAvisos } from "../src/lib/push-registration";
+import { apagarInscricaoDoAparelho, registrarAvisos } from "../src/lib/push-registration";
 
 function setup() {
   let renewals = 0;
@@ -33,4 +33,28 @@ test("does not renew or report success for unrelated persistence failures", asyn
   const s = setup();
   await expect(registrarAvisos(async () => s.inactive, async () => s.active, new Uint8Array(), async () => ({ code: "network" }))).rejects.toEqual({ code: "network" });
   expect(s.stats().renewals).toBe(0);
+});
+test("ao sair apaga a linha do endpoint deste aparelho", async () => {
+  const apagados: string[] = [];
+  const registro = { pushManager: { getSubscription: async () => ({ endpoint: "https://push/abc" }) } } as unknown as ServiceWorkerRegistration;
+  await apagarInscricaoDoAparelho(async () => registro, async (endpoint) => { apagados.push(endpoint); return null; });
+  expect(apagados).toEqual(["https://push/abc"]);
+});
+test("ao sair sem service worker ou sem inscrição não apaga nada", async () => {
+  const apagados: string[] = [];
+  await apagarInscricaoDoAparelho(async () => undefined, async (e) => { apagados.push(e); return null; });
+  const semInscricao = { pushManager: { getSubscription: async () => null } } as unknown as ServiceWorkerRegistration;
+  await apagarInscricaoDoAparelho(async () => semInscricao, async (e) => { apagados.push(e); return null; });
+  expect(apagados).toEqual([]);
+});
+test("falha ao apagar nunca impede a saída (registra e segue)", async () => {
+  const avisos: unknown[] = [];
+  const aviso = console.warn; console.warn = (...a: unknown[]) => { avisos.push(a); };
+  try {
+    const registro = { pushManager: { getSubscription: async () => ({ endpoint: "e" }) } } as unknown as ServiceWorkerRegistration;
+    await apagarInscricaoDoAparelho(async () => registro, async () => ({ code: "42501", message: "rls" }));
+    await apagarInscricaoDoAparelho(async () => { throw new Error("sw"); }, async () => null);
+    await apagarInscricaoDoAparelho(() => new Promise(() => {}), async () => null, 10);
+  } finally { console.warn = aviso; }
+  expect(avisos).toHaveLength(3);
 });

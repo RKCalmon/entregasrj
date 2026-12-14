@@ -35,12 +35,13 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import logoEntregas from "@/assets/logo-entregas-preta-fundo-transparente.png.asset.json";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { useSystemBlocked } from "@/hooks/useSystemBlocked";
 import { EntregadorNotifier } from "@/components/EntregadorNotifier";
+import { chaveDaRota, itensDeMenuPermitidos } from "@/lib/acesso.shared";
+import { sairDaConta } from "@/lib/sessao";
 
 const operacaoItemsAll = [
   { title: "Painel", url: "/", icon: LayoutDashboard },
@@ -74,12 +75,15 @@ export function AppSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const navigate = useNavigate();
-  const { profile, isMaster } = useAuth();
+  const { profile, isMaster, nivel } = useAuth();
   const { data: empresa } = useEmpresa();
   const blocked = useSystemBlocked();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const { isMobile, setOpenMobile } = useSidebar();
-  const isAdmin = (profile?.roles ?? []).includes("admin");
+  // Menu pelo nível na loja ativa: a equipe não vê Equipe, Cargos, Configurações, Contas a
+  // pagar nem Auditoria; gerente, admin e Master veem tudo.
+  const permitidos = itensDeMenuPermitidos(nivel, isMaster);
+  const doNivel = <T extends { url: string }>(items: T[]) => items.filter((i) => permitidos.has(chaveDaRota(i.url) ?? ""));
   const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Entregas.net.br";
 
   // No celular, recolhe o menu imediatamente ao escolher uma opção.
@@ -90,7 +94,8 @@ export function AppSidebar() {
   const isActive = (path: string) => (path === "/" ? pathname === "/" : pathname.startsWith(path));
 
   async function handleLogout() {
-    await supabase.auth.signOut();
+    // Apaga a inscrição de avisos deste aparelho antes do signOut (não bloqueia a saída).
+    await sairDaConta();
     navigate({ to: "/auth", replace: true });
   }
 
@@ -140,10 +145,10 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="py-3">
-        {renderGroup("Operação", blocked ? operacaoItemsAll.filter((i) => !BLOCKED_URLS.includes(i.url)) : operacaoItemsAll)}
-        {renderGroup("Cadastros", cadastroItems)}
-        {renderGroup("Financeiro & Análise", financeiroItems)}
-        {isMaster && renderGroup("Sistema", [{ title: "Configurações", url: "/configuracoes", icon: Settings }])}
+        {renderGroup("Operação", doNivel(blocked ? operacaoItemsAll.filter((i) => !BLOCKED_URLS.includes(i.url)) : operacaoItemsAll))}
+        {renderGroup("Cadastros", doNivel(cadastroItems))}
+        {renderGroup("Financeiro & Análise", doNivel(financeiroItems))}
+        {permitidos.has("configuracoes") && renderGroup("Sistema", [{ title: "Configurações", url: "/configuracoes", icon: Settings }])}
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border">

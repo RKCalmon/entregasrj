@@ -1,0 +1,40 @@
+import { supabase } from "@/integrations/supabase/client";
+
+/** Campos públicos da configuração da loja (empresa_config_publica, 0051, Ruling R1). */
+export type EmpresaPublica = {
+  deposito_id: string;
+  nome: string;
+  logo_url: string | null;
+  slogan: string | null;
+  cep: string | null;
+  logradouro: string | null;
+  numero: string | null;
+  complemento: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  uf: string | null;
+  taxa_entrega_padrao: number;
+  distancia_maxima_km: number;
+  faixa_1_km: number | null; faixa_1_taxa: number | null;
+  faixa_2_km: number | null; faixa_2_taxa: number | null;
+  faixa_3_km: number | null; faixa_3_taxa: number | null;
+  entregas_habilitadas: boolean;
+  data_limite_acesso: string | null;
+  bloqueado: boolean;
+  mensagem_bloqueio: string | null;
+};
+
+/**
+ * Configuração pública da loja para cliente e visitante (e para o aviso de bloqueio de todos):
+ * nome, logo, endereço, taxas e bloqueio, nunca CNPJ nem NF-e. Nulo quando a loja não existe
+ * ou não está visível. Erros sobem.
+ */
+export async function buscarEmpresaPublica(depositoId: string): Promise<EmpresaPublica | null> {
+  // TODO(Task 11): empresa_config_publica (0051) entra nos tipos gerados na regeneração.
+  const rpc = supabase as unknown as {
+    rpc: (fn: "empresa_config_publica", args: { _deposito_id: string }) => PromiseLike<{ data: EmpresaPublica | null; error: Error | null }>;
+  };
+  const { data, error } = await rpc.rpc("empresa_config_publica", { _deposito_id: depositoId });
+  if (error) throw error;
+  return data ?? null;
+}

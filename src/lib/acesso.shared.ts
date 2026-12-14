@@ -125,3 +125,60 @@ export function resumirEndereco(e: { logradouro?: string | null; bairro?: string
   const bairro = String(e.bairro ?? "").trim();
   return [rua, bairro].filter(Boolean).join(" · ");
 }
+
+/** Chaves das rotas do menu da equipe (o caminho sem a barra; "/" é o painel). */
+export const CHAVES_DE_MENU = [
+  "painel", "caixa", "pdv", "comandas", "entregas", "minhas-entregas", "cortesias",
+  "produtos", "categorias", "tags", "clientes", "fornecedores", "equipe", "cargos",
+  "fiado", "pagamentos", "relatorios", "auditoria", "configuracoes",
+] as const;
+
+/** Gestão: só admin, gerente ou Master (seção 8 do spec; a equipe deixa de ver). */
+const SO_GERENTE = new Set<string>(["equipe", "cargos", "configuracoes", "pagamentos", "auditoria"]);
+
+/**
+ * Itens do menu (chaves de rota) que o nível na loja ativa abre. A equipe vê a operação,
+ * os cadastros e os relatórios; gerente e admin também a gestão. Entregador, cliente e quem
+ * não tem nível não usam as telas da equipe (o entregador fica em /portal e /portal/entregas).
+ */
+export function itensDeMenuPermitidos(nivel: Nivel | null, master: boolean): Set<string> {
+  if (!nivelAtende(nivel, "equipe", master)) return new Set();
+  const gerente = nivelAtende(nivel, "gerente", master);
+  return new Set(CHAVES_DE_MENU.filter((chave) => gerente || !SO_GERENTE.has(chave)));
+}
+
+/** Chave do menu de um caminho ("/" → painel); nulo quando o caminho não é do menu da equipe. */
+export function chaveDaRota(pathname: string): string | null {
+  const primeira = String(pathname ?? "").split("/").filter(Boolean)[0] ?? "painel";
+  return (CHAVES_DE_MENU as readonly string[]).includes(primeira) ? primeira : null;
+}
+
+/** O nível abre esta rota? Caminhos fora do menu da equipe (portal, trocar senha…) passam. */
+export function rotaPermitida(pathname: string, nivel: Nivel | null, master: boolean): boolean {
+  const chave = chaveDaRota(pathname);
+  return chave === null || itensDeMenuPermitidos(nivel, master).has(chave);
+}
+
+/** Rótulos do campo "Nível de acesso" da tela Cargos. */
+export const ROTULO_NIVEL: Record<Nivel, string> = {
+  admin: "Admin", gerente: "Gerente", equipe: "Equipe", entregador: "Entregador", cliente: "Cliente",
+};
+
+/**
+ * Níveis que a tela Cargos oferece. "Admin" só para admin da loja ou Master: com gerente, o
+ * gatilho do banco (R13) recusaria com 42501. Cliente nunca é nível de cargo.
+ */
+export function niveisDeCargoOferecidos(nivel: Nivel | null, master: boolean): Nivel[] {
+  const base: Nivel[] = ["gerente", "equipe", "entregador"];
+  return master || nivel === "admin" ? ["admin", ...base] : base;
+}
+
+/**
+ * Nome de quem abriu ou fechou o caixa. Sem nome visível (perfil e equipe_resumo), mostra
+ * um rótulo neutro: "Master" ou "Ex-funcionário" (cadastro de equipe que já não existe).
+ */
+export function rotuloOperador(nome: string | null | undefined, master: boolean): string {
+  const limpo = String(nome ?? "").trim();
+  if (limpo) return limpo;
+  return master ? "Master" : "Ex-funcionário";
+}

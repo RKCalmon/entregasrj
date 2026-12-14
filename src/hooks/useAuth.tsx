@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { limparDepositoSelecionado } from "@/hooks/depositoStore";
 import { useQuery } from "@tanstack/react-query";
-import { cargoEntregador } from "@/lib/entregador.shared";
+import { nivelAtende, nivelDe, type Nivel } from "@/lib/acesso.shared";
+import { buscarEquipeResumo } from "@/lib/equipe-resumo";
 
 export interface ProfileInfo {
   id: string;
@@ -12,8 +13,32 @@ export interface ProfileInfo {
   cpf: string | null;
   cargo_id: string | null;
   cargo_nome: string | null;
-  roles: string[];
+  deposito_ativo_id: string | null;
   must_change_password: boolean;
+}
+
+/** Nível na loja ativa (meu_nivel), Master (sou_master) e o cargo da pessoa nessa loja. */
+type Acesso = { nivel: Nivel | null; master: boolean; cargoNome: string | null };
+
+// TODO(Task 11): meu_nivel e sou_master (0049) entram nos tipos gerados na regeneração.
+const rpcAcesso = supabase as unknown as {
+  rpc: (fn: "meu_nivel" | "sou_master") => PromiseLike<{ data: unknown; error: Error | null }>;
+};
+
+async function carregarAcesso(uid: string): Promise<Acesso> {
+  const [nivelRes, masterRes] = await Promise.all([rpcAcesso.rpc("meu_nivel"), rpcAcesso.rpc("sou_master")]);
+  // Falha na consulta não é "sem nível": o erro sobe e a tela mostra a falha (AGENTS.md).
+  if (nivelRes.error) throw nivelRes.error;
+  if (masterRes.error) throw masterRes.error;
+  const nivel = nivelDe(nivelRes.data);
+  const master = masterRes.data === true;
+  // O cargo exibido é o do cadastro de equipe na loja ativa (equipe_resumo, sem ler funcionarios).
+  let cargoNome: string | null = null;
+  if (nivelAtende(nivel, "equipe", master)) {
+    const equipe = await buscarEquipeResumo();
+    cargoNome = equipe.find((f) => f.user_id === uid && f.ativo)?.cargo_nome ?? null;
+  }
+  return { nivel, master, cargoNome };
 }
 
 export function useAuth() {
@@ -36,51 +61,21 @@ export function useAuth() {
   }, []);
 
   const loadProfile = useCallback(async (uid: string) => {
-    const [{ data: prof }, { data: roles }] = await Promise.all([
-      supabase
-        .from("profiles")
-        .select("id, nome, email, cpf, cargo_id, must_change_password, cargos(nome)")
-        .eq("id", uid)
-        .maybeSingle(),
-      supabase.from("user_roles").select("role").eq("user_id", uid),
-    ]);
-
-    let cargoNome: string | null = (prof as any)?.cargos?.nome ?? null;
-    let cargoId: string | null = prof?.cargo_id ?? null;
-
-    // Fallback: buscar cargo via funcionarios (por user_id ou cpf)
-    if (!cargoNome) {
-      const cpf = (prof as any)?.cpf ?? null;
-      let func: any = null;
-      const byUser = await supabase
-        .from("funcionarios")
-        .select("cargo_id, cargos(nome)")
-        .eq("user_id", uid)
-        .maybeSingle();
-      func = byUser.data;
-      if (!func && cpf) {
-        const byCpf = await supabase
-          .from("funcionarios")
-          .select("cargo_id, cargos(nome)")
-          .eq("cpf", cpf)
-          .maybeSingle();
-        func = byCpf.data;
-      }
-      if (func) {
-        cargoId = func.cargo_id ?? cargoId;
-        cargoNome = (func as any)?.cargos?.nome ?? cargoNome;
-      }
-    }
-
+    const { data: prof, error } = await supabase
+      .from("profiles")
+      .select("id, nome, email, cpf, cargo_id, must_change_password, deposito_ativo_id, cargos(nome)")
+      .eq("id", uid)
+      .maybeSingle();
+    if (error) throw error;
     return {
       id: uid,
       nome: prof?.nome ?? "",
       email: prof?.email ?? "",
-      cpf: (prof as any)?.cpf ?? null,
-      cargo_id: cargoId,
-      cargo_nome: cargoNome,
-      roles: (roles ?? []).map((r) => r.role),
-      must_change_password: (prof as any)?.must_change_password ?? false,
+      cpf: prof?.cpf ?? null,
+      cargo_id: prof?.cargo_id ?? null,
+      cargo_nome: (prof as { cargos?: { nome?: string } | null } | null)?.cargos?.nome ?? null,
+      deposito_ativo_id: (prof as { deposito_ativo_id?: string | null } | null)?.deposito_ativo_id ?? null,
+      must_change_password: prof?.must_change_password ?? false,
     } satisfies ProfileInfo;
   }, []);
 
@@ -92,17 +87,44 @@ export function useAuth() {
     enabled: !!user,
     staleTime: 30_000,
   });
-  const profile = user ? profileQuery.data ?? null : null;
+  const perfil = user ? profileQuery.data ?? null : null;
+
+  // O nível é por loja: a chave acompanha a loja ativa gravada no perfil, e a troca de loja
+  // (useDepositoAtual) invalida tudo, então o nível é buscado de novo na loja nova.
+  const acessoQuery = useQuery({
+    queryKey: ["auth-nivel", user?.id, perfil?.deposito_ativo_id ?? null],
+    queryFn: () => carregarAcesso(user!.id),
+    enabled: !!user && !!perfil,
+    staleTime: 30_000,
+  });
+  const acesso = user ? acessoQuery.data ?? null : null;
+
+  const profile: ProfileInfo | null = useMemo(() => perfil
+    ? { ...perfil, cargo_nome: acesso?.cargoNome ?? perfil.cargo_nome ?? (acesso?.master ? "Master" : null) }
+    : null, [perfil, acesso]);
   const refetchProfile = useCallback(async () => {
-    if (user) await profileQuery.refetch();
-  }, [user, profileQuery.refetch]);
+    if (user) await Promise.all([profileQuery.refetch(), acessoQuery.refetch()]);
+  }, [user, profileQuery.refetch, acessoQuery.refetch]);
+  const refetchAcesso = useCallback(async () => {
+    if (user) await Promise.all([profileQuery.refetch(), acessoQuery.refetch()]);
+  }, [user, profileQuery.refetch, acessoQuery.refetch]);
 
-  const isAdminOrManager = (profile?.roles ?? []).some((r) => r === "admin" || r === "manager");
-  const isCaixa = (profile?.cargo_nome ?? "").toLowerCase() === "caixa";
-  const canRegister = isAdminOrManager || isCaixa;
-  const isEntregador = cargoEntregador(profile?.cargo_nome);
-  const cpfDigits = (profile?.cpf ?? "").replace(/\D/g, "");
-  const isMaster = cpfDigits === "12553244738";
+  const nivel = acesso?.nivel ?? null;
+  const isMaster = acesso?.master ?? false;
+  const isAdminOrManager = nivelAtende(nivel, "gerente", isMaster);
+  const isCaixa = nivelAtende(nivel, "equipe", isMaster);
+  const canRegister = isCaixa;
+  const isEntregador = nivel === "entregador";
+  // Sem dado ainda, a falha da consulta (do perfil ou do nível) sobe para a tela; nunca vira
+  // "sem acesso". Com dado anterior, uma nova falha mantém o que já foi conferido.
+  const erroAcesso = user
+    ? (!profileQuery.data && profileQuery.error) || (!acessoQuery.data && acessoQuery.error) || null
+    : null;
+  const carregandoAcesso = !!user && !erroAcesso && (profileQuery.isPending || acessoQuery.isPending);
 
-  return { session, user, profile, loading: loading || (!!user && profileQuery.isPending), isAdminOrManager, isCaixa, canRegister, isMaster, isEntregador, refetchProfile };
+  return {
+    session, user, profile, nivel, erroAcesso, refetchAcesso,
+    loading: loading || carregandoAcesso,
+    isAdminOrManager, isCaixa, canRegister, isMaster, isEntregador, refetchProfile,
+  };
 }

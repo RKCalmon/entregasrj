@@ -10,7 +10,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { filtrarProdutosDaTag, decisaoDeAberturaDaTag } from "@/lib/produtos-tags";
 import { useDisponibilidadeEntregas } from "@/hooks/useDisponibilidadeEntregas";
-import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
+import { useCatalogoRefresh } from "@/hooks/useRealtimeRefresh";
 import { AvisoEntregas } from "@/components/AvisoEntregas";
 import { AtivarAvisosPush } from "@/components/AtivarAvisosPush";
 import { MENSAGEM_ENTREGAS_PAUSADAS, podeReceberEntregas } from "@/lib/disponibilidade-entregas";
@@ -20,7 +20,8 @@ import { erroSenhaCadastro } from "@/lib/cadastro-senha";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
 import { identificarCelularPedido, enviarPedidoConvidado } from "@/lib/pedido-convidado.functions";
 import { enviarPedidoCliente, meuSolicitantePedidoFn } from "@/lib/pedido.functions";
-import type { SolicitanteDaTela } from "@/lib/pedido.shared";
+import { mensagemDoSolicitante, type SolicitanteDaTela } from "@/lib/pedido.shared";
+import { sincronizarDepositosCliente } from "@/lib/depositos.functions";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -183,6 +184,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   const enviarConvidado = useServerFn(enviarPedidoConvidado);
   const enviarCliente = useServerFn(enviarPedidoCliente);
   const carregarSolicitante = useServerFn(meuSolicitantePedidoFn);
+  const sincronizarDepositos = useServerFn(sincronizarDepositosCliente);
   // Pedido pelo link do estabelecimento sem login: cliente identificado só pelo celular.
   // O servidor devolve só o primeiro nome e os endereços resumidos (rua · bairro).
   const [convidado, setConvidado] = useState<Convidado | null>(null);
@@ -224,11 +226,9 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   const telefoneCadastro = useTelefoneCadastro(depositoAtual?.slug, cad.telefone, identOpen && identStep === "cadastro");
   const { data: disponivel, refetch: conferirDisponibilidade } = useDisponibilidadeEntregas(depositoAtual?.id);
 
-  // Tempo real: catálogo, tags e disponibilidade de entregas atualizam na hora.
-  useRealtimeRefresh(
-    ["produtos", "produto_tags", "tags", "empresa_config", "caixa_sessoes"],
-    [["portal-pedido-publico"], ["disponibilidade-entregas"]],
-  );
+  // Tempo real: catálogo, tags e disponibilidade de entregas atualizam na hora, pelo aviso
+  // sem dados do canal catalogo:<loja> (cliente e visitante não leem essas tabelas).
+  useCatalogoRefresh(depositoAtual?.id, [["portal-pedido-publico"], ["disponibilidade-entregas"]]);
   const todosDepositos: Array<{ id: string; nome: string; slug: string; logo_url?: string | null }> =
     (dadosPublicos as any)?.depositos ?? [];
 
@@ -340,9 +340,28 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   // 2) Quem pede (usuário logado) e os endereços dele nesta loja, pela mesma regra do envio
   //    (R30): cliente ligado à conta com permissão de app; senão, o cadastro da equipe.
   const qc = useQueryClient();
+  // Antes, a mesma sincronização de lojas do portal (sincronizarDepositosCliente): o cadastro
+  // achado pelo CPF ou pelo celular de login, ainda não ligado à conta, passa a valer aqui.
+  // Uma vez por conta na página; a falha não impede o pedido (fica o vínculo que já existe).
+  const { isSuccess: sincronizado } = useQuery({
+    queryKey: ["sincronizar-depositos-cliente", user?.id],
+    enabled: !!user?.id,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async () => {
+      try {
+        await sincronizarDepositos({});
+        void qc.invalidateQueries({ queryKey: ["portal-meus-depositos"] });
+        void qc.invalidateQueries({ queryKey: ["meus_depositos"] });
+      } catch (e) {
+        console.warn("Não foi possível sincronizar as lojas da conta.", e);
+      }
+      return true;
+    },
+  });
   const { data: solicitante } = useQuery({
     queryKey: ["portal-solicitante", user?.id, depositoAtual?.id],
-    enabled: !!user?.id && !!depositoAtual?.id,
+    enabled: !!user?.id && !!depositoAtual?.id && sincronizado,
     queryFn: () => carregarSolicitante({ data: { depositoId: depositoAtual!.id } }),
   });
   const solicitanteOk = solicitante?.ok ? (solicitante as Extract<SolicitanteDaTela, { ok: true }>) : null;
@@ -895,7 +914,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       <div className="max-w-2xl mx-auto p-4 space-y-3">
         <Link to="/portal"><Button variant="outline" className="w-full"><ArrowLeft className="h-4 w-4 mr-2" /> Voltar</Button></Link>
         <Card><CardContent className="p-6 text-center text-sm text-muted-foreground">
-          {(solicitante as Extract<SolicitanteDaTela, { ok: false }>).mensagem}
+          {mensagemDoSolicitante((solicitante as Extract<SolicitanteDaTela, { ok: false }>).mensagem)}
         </CardContent></Card>
       </div>
     );

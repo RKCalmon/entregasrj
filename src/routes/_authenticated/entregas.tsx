@@ -27,6 +27,9 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { appMessage } from "@/components/AppMessage";
 import { PedidosAppPendentes } from "@/components/PedidosAppPendentes";
+import { useAuth } from "@/hooks/useAuth";
+import { buscarEquipeResumo } from "@/lib/equipe-resumo";
+import { MSG_SEM_PERMISSAO } from "@/lib/acesso.shared";
 
 export const Route = createFileRoute("/_authenticated/entregas")({
   head: () => ({ meta: [
@@ -68,6 +71,8 @@ function EntregasPage() {
   const sincronizarTraccar = useServerFn(sincronizarTraccarEntrega);
   const qc = useQueryClient();
   const { depositoId } = useDepositoAtual();
+  // Faixas de taxa ficam em empresa_config: só gerente, admin ou Master gravam (0051).
+  const { isAdminOrManager } = useAuth();
   const navigate = Route.useNavigate();
   const { pedido: pedidoIdParam } = Route.useSearch();
   const { data: caixa } = useCaixaAberto();
@@ -93,17 +98,11 @@ function EntregasPage() {
   // evita que a troca de clienteId sobrescreva com o endereço principal do cadastro.
   const skipClienteAutofillRef = useRef(false);
 
+  // A equipe não lê funcionarios (0051): os entregadores vêm de equipe_resumo, pelo nível do cargo.
   const { data: entregadores = [] } = useQuery({
-    queryKey: ["entregadores_ativos"],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("funcionarios")
-        .select("id, nome, cargos!inner(nome)")
-        .eq("ativo", true)
-        .ilike("cargos.nome", "entregador")
-        .order("nome");
-      return data ?? [];
-    },
+    queryKey: ["entregadores_ativos", depositoId],
+    enabled: !!depositoId,
+    queryFn: async () => (await buscarEquipeResumo()).filter((f) => f.ativo && f.nivel === "entregador"),
   });
 
   const online = useEntregadoresOnline(depositoId);
@@ -192,13 +191,19 @@ function EntregasPage() {
 
   /** Salva uma faixa de distância/taxa (colunas faixa_N_km / faixa_N_taxa). */
   async function salvarFaixa(indice: number, campo: "km" | "taxa", v: number) {
+    if (!isAdminOrManager) return;
     setFaixas((prev) => prev.map((f, i) => (i === indice ? { ...f, [campo]: v || 0 } : f)));
-    const { error } = await supabase
+    const { data: gravadas, error } = await supabase
       .from("empresa_config")
       .update({ [`faixa_${indice + 1}_${campo}`]: v || 0 } as any)
-      .eq("deposito_id", depositoId!);
+      .eq("deposito_id", depositoId!)
+      .select("deposito_id");
+    // Sem linha devolvida, o RLS não deixou gravar (sem erro): avisa em vez de fingir sucesso.
     if (error) toast.error(error.message);
-    else {
+    else if (!gravadas?.length) {
+      toast.error(MSG_SEM_PERMISSAO);
+      if (taxaCfg) setFaixas(taxaCfg.faixas);
+    } else {
       await qc.invalidateQueries({ queryKey: ["entrega_config", depositoId] });
       await qc.invalidateQueries({ queryKey: ["entrega_config"] });
     }
@@ -414,6 +419,7 @@ function EntregasPage() {
         <CardContent className="p-3 space-y-3">
           <div className="space-y-2">
             <p className="text-sm font-semibold">Taxa de entrega por distância</p>
+            {!isAdminOrManager && <p className="text-xs text-muted-foreground">Só o gerente altera as faixas.</p>}
             <div className="grid gap-x-3 gap-y-2 sm:grid-cols-3">
               {faixas.map((f, i) => (
                 <div key={i} className="flex flex-nowrap items-center gap-1.5">
@@ -426,6 +432,7 @@ function EntregasPage() {
                       aria-label={`Distância da faixa ${i + 1} (km)`}
                       value={f.km || ""}
                       placeholder="km"
+                      disabled={!isAdminOrManager}
                       onChange={(e) => setFaixas((prev) => prev.map((x, j) => (j === i ? { ...x, km: Number(e.target.value) || 0 } : x)))}
                       onBlur={(e) => salvarFaixa(i, "km", Number(e.target.value) || 0)}
                     />
@@ -435,6 +442,7 @@ function EntregasPage() {
                     <CurrencyInput
                       value={String(f.taxa)}
                       aria-label={`Taxa da faixa ${i + 1}`}
+                      disabled={!isAdminOrManager}
                       onChange={(n) => setFaixas((prev) => prev.map((x, j) => (j === i ? { ...x, taxa: Number(n) || 0 } : x)))}
                       onBlur={() => salvarFaixa(i, "taxa", faixas[i].taxa)}
                     />

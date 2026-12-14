@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { MSG_SEM_PERMISSAO, contaConfereComCadastro, ehNivelDeEquipe, primeiroNome, resumirEndereco, excluiContaDeAcesso, nivelAtende, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha } from '../src/lib/acesso.shared';
+import { MSG_SEM_PERMISSAO, ROTULO_NIVEL, chaveDaRota, contaConfereComCadastro, ehNivelDeEquipe, itensDeMenuPermitidos, niveisDeCargoOferecidos, primeiroNome, resumirEndereco, excluiContaDeAcesso, nivelAtende, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha, rotaPermitida, rotuloOperador } from '../src/lib/acesso.shared';
+import { MSG_SEM_CADASTRO_NA_LOJA, cadastroParaMeusDados, mensagemDoSolicitante } from '../src/lib/pedido.shared';
 
 describe('nivelAtende', () => {
   test('equipe não atende o exigido gerente', () => {
@@ -150,5 +151,87 @@ describe('dados públicos resumidos (Task 7)', () => {
     expect(resumirEndereco({ logradouro: 'Rua das Flores nº 45', bairro: null })).toBe('Rua das Flores');
     expect(resumirEndereco({ logradouro: null, bairro: 'Centro' })).toBe('Centro');
     expect(resumirEndereco({ logradouro: 'Rua 7 de Setembro', bairro: 'Centro' })).toBe('Rua 7 de Setembro · Centro');
+  });
+});
+
+describe('menu e rotas por nível (Task 9)', () => {
+  test('equipe não vê gestão, mas vê relatórios, caixa e PDV', () => {
+    const itens = itensDeMenuPermitidos('equipe', false);
+    for (const chave of ['equipe', 'cargos', 'configuracoes', 'pagamentos', 'auditoria']) expect(itens.has(chave)).toBe(false);
+    for (const chave of ['relatorios', 'caixa', 'pdv']) expect(itens.has(chave)).toBe(true);
+  });
+  test('gerente e admin veem contas a pagar e o resto da gestão', () => {
+    expect(itensDeMenuPermitidos('gerente', false).has('pagamentos')).toBe(true);
+    for (const chave of ['equipe', 'cargos', 'configuracoes', 'auditoria', 'painel']) {
+      expect(itensDeMenuPermitidos('admin', false).has(chave)).toBe(true);
+    }
+  });
+  test('Master vê tudo mesmo sem nível na loja', () => {
+    expect(itensDeMenuPermitidos(null, true).has('auditoria')).toBe(true);
+    expect(itensDeMenuPermitidos(null, true).has('caixa')).toBe(true);
+  });
+  test('entregador, cliente e sem nível não veem o menu da equipe', () => {
+    for (const nivel of ['entregador', 'cliente', null] as const) expect(itensDeMenuPermitidos(nivel, false).size).toBe(0);
+  });
+  test('chaveDaRota: painel, primeira parte do caminho, ou nulo fora do menu', () => {
+    expect(chaveDaRota('/')).toBe('painel');
+    expect(chaveDaRota('/caixa')).toBe('caixa');
+    expect(chaveDaRota('/pagamentos/x')).toBe('pagamentos');
+    expect(chaveDaRota('/portal/pedido')).toBeNull();
+    expect(chaveDaRota('/trocar-senha')).toBeNull();
+  });
+  test('rotaPermitida: gestão só para gerente; caminhos fora do menu passam', () => {
+    expect(rotaPermitida('/cargos', 'equipe', false)).toBe(false);
+    expect(rotaPermitida('/auditoria', 'equipe', false)).toBe(false);
+    expect(rotaPermitida('/caixa', 'equipe', false)).toBe(true);
+    expect(rotaPermitida('/', 'equipe', false)).toBe(true);
+    expect(rotaPermitida('/cargos', 'gerente', false)).toBe(true);
+    expect(rotaPermitida('/selecionar-deposito', 'equipe', false)).toBe(true);
+    expect(rotaPermitida('/pagamentos', null, true)).toBe(true);
+  });
+});
+
+describe('nível de acesso na tela Cargos (Task 9)', () => {
+  test('gerente não oferece Admin (o gatilho R13 recusaria)', () => {
+    expect(niveisDeCargoOferecidos('gerente', false)).toEqual(['gerente', 'equipe', 'entregador']);
+  });
+  test('admin e Master oferecem Admin', () => {
+    expect(niveisDeCargoOferecidos('admin', false)).toEqual(['admin', 'gerente', 'equipe', 'entregador']);
+    expect(niveisDeCargoOferecidos(null, true)).toEqual(['admin', 'gerente', 'equipe', 'entregador']);
+  });
+  test('rótulos do nível', () => {
+    expect(ROTULO_NIVEL.admin).toBe('Admin');
+    expect(ROTULO_NIVEL.entregador).toBe('Entregador');
+  });
+});
+
+describe('operador do caixa (Task 9)', () => {
+  test('nome quando visível; senão Master ou Ex-funcionário', () => {
+    expect(rotuloOperador('Ana Souza', false)).toBe('Ana Souza');
+    expect(rotuloOperador('  ', true)).toBe('Master');
+    expect(rotuloOperador(null, true)).toBe('Master');
+    expect(rotuloOperador(undefined, false)).toBe('Ex-funcionário');
+  });
+});
+
+describe('Meus dados e o pedido usam o mesmo cadastro (Task 9)', () => {
+  const cli = (id: string, ativo = true, pode_pedir_app = true) => ({ id, ativo, pode_pedir_app });
+  test('cliente ligado, ativo e com app vence o funcionário (como o pedido)', () => {
+    expect(cadastroParaMeusDados([cli('a', true, false), cli('b')], { id: 'f' })).toEqual({ tipo: 'cliente', cliente: cli('b') });
+  });
+  test('sem cliente que pode pedir, o funcionário ativo (como o pedido)', () => {
+    expect(cadastroParaMeusDados([cli('a', true, false)], { id: 'f' })).toEqual({ tipo: 'funcionario', funcionario: { id: 'f' } });
+  });
+  test('sem funcionário, mostra o próprio cadastro de cliente mesmo sem app ou inativo', () => {
+    expect(cadastroParaMeusDados([cli('i', false), cli('a', true, false)], null)).toEqual({ tipo: 'cliente', cliente: cli('a', true, false) });
+    expect(cadastroParaMeusDados([cli('i', false)], null)).toEqual({ tipo: 'cliente', cliente: cli('i', false) });
+  });
+  test('nada ligado: nulo', () => {
+    expect(cadastroParaMeusDados([], null)).toBeNull();
+  });
+  test('tela do pedido: sem cadastro na loja vira a mensagem própria', () => {
+    expect(mensagemDoSolicitante(MSG_SEM_PERMISSAO)).toBe(MSG_SEM_CADASTRO_NA_LOJA);
+    expect(MSG_SEM_CADASTRO_NA_LOJA).toBe('Você ainda não tem cadastro nesta loja.');
+    expect(mensagemDoSolicitante('Seu cadastro nesta loja está inativo. Fale com a loja.')).toBe('Seu cadastro nesta loja está inativo. Fale com a loja.');
   });
 });

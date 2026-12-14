@@ -3,6 +3,7 @@ import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useAuth } from "@/hooks/useAuth";
+import { nivelAtende } from "@/lib/acesso.shared";
 import { supabase } from "@/integrations/supabase/client";
 import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
 import { Card, CardContent } from "@/components/ui/card";
@@ -25,20 +26,17 @@ export const Route = createFileRoute("/_authenticated/selecionar-deposito")({
 
 function SelecionarDeposito() {
   const { depositos, depositoId, trocar, isLoading } = useDepositoAtual();
-  const { profile } = useAuth();
+  const { profile, isEntregador, nivel, isMaster } = useAuth();
+  // Cliente (ou sem nível de equipe): vê a distância e a disponibilidade de entregas.
+  const isCliente = !nivelAtende(nivel, "equipe", isMaster) && !isEntregador;
   const navigate = useNavigate();
 
   const cpf = (profile?.cpf ?? "").replace(/\D/g, "");
   // Cliente cadastrado sem CPF entra com o celular (conta tel<celular>@gestao.local)
   const celular = (profile?.email ?? "").match(/^tel(\d+)@/)?.[1] ?? "";
-  const isCliente = (profile?.roles ?? []).includes("cliente");
-  // Cliente e entregador voltam ao app; a equipe vai ao painel.
-  const destinoAposEscolha =
-    (profile?.cargo_nome ?? "").trim().toLowerCase().includes("entregador") && !isCliente
-      ? "/portal/pedido"
-      : isCliente
-      ? "/portal"
-      : "/";
+  // O nível é por loja e muda com a escolha: o entregador vai fazer o pedido; os demais vão
+  // ao painel, e o layout manda cliente (ou quem não é da equipe na loja escolhida) ao app.
+  const destinoAposEscolha = isEntregador ? "/portal/pedido" : "/";
 
   // Endereço do cliente (para medir a distância até cada estabelecimento)
   const { data: cliente } = useQuery({
@@ -112,8 +110,9 @@ function SelecionarDeposito() {
     }
   }, [isLoading, depositoId, depositos.length, navigate]);
 
-  function escolher(id: string) {
-    trocar(id);
+  async function escolher(id: string) {
+    // Espera a troca (e o nível da loja nova) antes de navegar: o layout decide pela loja nova.
+    await trocar(id);
     navigate({ to: destinoAposEscolha, replace: true });
   }
 

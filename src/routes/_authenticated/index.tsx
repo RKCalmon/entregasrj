@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, Package, Truck, Briefcase, ShoppingCart, AlertTriangle, Wallet, TrendingUp } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { buscarEquipeResumo } from "@/lib/equipe-resumo";
 
 export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
@@ -40,7 +41,8 @@ function Dashboard() {
         supabase.from("clientes").select("id", { count: "exact", head: true }),
         supabase.from("produtos").select("id", { count: "exact", head: true }),
         supabase.from("fornecedores").select("id", { count: "exact", head: true }),
-        supabase.from("funcionarios").select("id", { count: "exact", head: true }),
+        // A equipe não lê funcionarios (0051): conta pela visão resumida da loja ativa.
+        buscarEquipeResumo(),
         supabase
           .from("produtos")
           .select("id, descricao, estoque_atual, estoque_minimo, unidade")
@@ -96,7 +98,7 @@ function Dashboard() {
         clientes: clientes.count ?? 0,
         produtos: produtos.count ?? 0,
         fornecedores: fornecedores.count ?? 0,
-        funcionarios: funcionarios.count ?? 0,
+        funcionarios: funcionarios.length,
         estoqueBaixo: baixo,
         faturamentoDias: dias,
         totalFaturamento,

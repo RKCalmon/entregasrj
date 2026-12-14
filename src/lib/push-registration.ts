@@ -36,3 +36,33 @@ export function mensagemFalhaAvisos(error: unknown): string {
   if (name === "InvalidStateError") return "A inscrição de avisos deste navegador está desatualizada. Feche e reabra o app para tentar novamente.";
   return "Não foi possível salvar a ativação dos avisos. Confira sua conexão e tente novamente.";
 }
+/**
+ * Ao sair: apaga a inscrição de avisos DESTE aparelho (pelo endpoint) antes do signOut, para
+ * outra conta no mesmo celular não receber os avisos da anterior. A política "own push delete"
+ * (0051) deixa cada um apagar só as próprias linhas. Nunca impede a saída: sem service worker,
+ * sem inscrição, demora ou erro, registra e segue.
+ */
+export async function apagarInscricaoDoAparelho(
+  obterRegistro: () => Promise<ServiceWorkerRegistration | undefined>,
+  apagar: (endpoint: string) => Promise<PersistError>,
+  prazoMs = 3000,
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const tentativa = (async () => {
+      const registro = await obterRegistro();
+      const inscricao = await registro?.pushManager.getSubscription();
+      if (!inscricao?.endpoint) return;
+      const error = await apagar(inscricao.endpoint);
+      if (error) throw error;
+    })();
+    const prazo = new Promise<never>((_, rejeitar) => {
+      timer = setTimeout(() => rejeitar(new Error("Tempo esgotado ao apagar a inscrição de avisos.")), prazoMs);
+    });
+    await Promise.race([tentativa, prazo]);
+  } catch (error) {
+    console.warn("Não foi possível apagar a inscrição de avisos deste aparelho; a saída continua.", error);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}

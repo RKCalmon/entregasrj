@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useEffect, useSyncExternalStore } from "react";
 import { sincronizarDepositosCliente } from "@/lib/depositos.functions";
 import type { Endereco } from "@/lib/distancia-entrega";
+import { buscarEmpresaPublica, type EmpresaPublica } from "@/lib/empresa-publica";
 import {
   subscribeDeposito,
   getDepositoSelecionado,
@@ -39,6 +40,8 @@ export function useDepositoAtual() {
       // antes de listar, para que a lista venha completa já na primeira entrada.
       try {
         await sincronizar({});
+        // Um cadastro recém-ligado muda o nível (cliente) nesta loja: confere de novo.
+        void qc.invalidateQueries({ queryKey: ["auth-nivel", user!.id] });
       } catch {
         // Sem CPF no perfil ou sem vínculo de cliente: segue com os vínculos atuais.
       }
@@ -53,17 +56,16 @@ export function useDepositoAtual() {
 
       if (!lista.length) return lista;
 
-      // Nome fantasia + logomarca + endereço vêm da configuração da empresa de cada estabelecimento
-      const { data: configs } = await supabase
-        .from("empresa_config")
-        .select("deposito_id, nome_fantasia, logo_url, cep, logradouro, numero, bairro, cidade, uf")
-        .in("deposito_id", lista.map((d) => d.id));
+      // Nome fantasia + logomarca + endereço vêm da configuração PÚBLICA de cada estabelecimento
+      // (empresa_config_publica): cliente e entregador não leem empresa_config, e a equipe só
+      // lê a da loja ativa. Sem a configuração, fica o nome da loja (só aparência).
+      const configs = await Promise.all(lista.map((d) => buscarEmpresaPublica(d.id).catch(() => null)));
 
-      return lista.map((d) => {
-        const cfg = (configs ?? []).find((c: any) => c.deposito_id === d.id) as any;
+      return lista.map((d, i) => {
+        const cfg: EmpresaPublica | null = configs[i];
         return {
           ...d,
-          nome: (cfg?.nome_fantasia?.trim() || d.nome) as string,
+          nome: (cfg?.nome?.trim() || d.nome) as string,
           logo_url: cfg?.logo_url ?? null,
           endereco: cfg
             ? {
