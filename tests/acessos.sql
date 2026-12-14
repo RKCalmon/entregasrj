@@ -1436,6 +1436,50 @@ select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set carg
                        'servidor: Master dá o cargo Diretor ao caixa1');
 select pg_temp.como('postgres');
 
+-- ---- I2 (revisão final): o cadastro de um admin (Diretor) só é mexido por admin ou Master ----
+-- A política de gerente em funcionarios é FOR ALL: sem o gatilho, gerente desativaria, apagaria
+-- ou trocaria a identidade do Diretor. Equipe continua sendo gerida pelo gerente.
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set ativo = false where user_id = %L and deposito_id = %L',
+                         pg_temp.pessoa('admin1'), '00000000-0000-0000-0000-0000000000a1')) = -1,
+                       'I2: gerente1 não desativa o cadastro do admin1 (42501)');
+select pg_temp.esperar(pg_temp.afeta(format('delete from public.funcionarios where user_id = %L and deposito_id = %L',
+                         pg_temp.pessoa('admin1'), '00000000-0000-0000-0000-0000000000a1')) = -1,
+                       'I2: gerente1 não apaga o cadastro do admin1 (42501)');
+select pg_temp.esperar(pg_temp.tenta(format('delete from public.funcionarios where user_id = %L and deposito_id = %L',
+                         pg_temp.pessoa('admin1'), '00000000-0000-0000-0000-0000000000a1')) = '42501',
+                       'I2: a recusa de apagar o admin1 é 42501');
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set %I = %L where user_id = %L and deposito_id = %L',
+                         c, v, pg_temp.pessoa('admin1'), '00000000-0000-0000-0000-0000000000a1')) = -1,
+                       'I2: gerente1 não troca ' || c || ' do admin1 (42501)')
+  from (values ('nome', 'Outro Nome'), ('cpf', '99999999999'), ('telefone', '11999990000'),
+               ('whatsapp', '11999990000'), ('email', 'outro@exemplo.com')) x(c, v);
+select pg_temp.esperar(pg_temp.afeta($q$delete from public.cargos where deposito_id = '00000000-0000-0000-0000-0000000000a1' and nome = 'Diretor'$q$) = -1,
+                       'I2: gerente1 não apaga o cargo Diretor (42501)');
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set ativo = false where user_id = %L and deposito_id = %L',
+                         pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1')) = 1,
+                       'I2: gerente1 continua desativando um cadastro de equipe (caixa1)');
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set telefone = %L where user_id = %L and deposito_id = %L',
+                         '11999990001', pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1')) = 1,
+                       'I2: gerente1 continua editando um cadastro de equipe (caixa1)');
+select pg_temp.como('admin1', 'L1');
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set ativo = false where user_id = %L and deposito_id = %L',
+                         pg_temp.pessoa('admin1'), '00000000-0000-0000-0000-0000000000a1')) = 1,
+                       'I2: admin1 desativa um cadastro de admin');
+select pg_temp.esperar(pg_temp.afeta(format('delete from public.funcionarios where user_id = %L and deposito_id = %L',
+                         pg_temp.pessoa('admin1'), '00000000-0000-0000-0000-0000000000a1')) = 1,
+                       'I2: admin1 apaga um cadastro de admin');
+select pg_temp.como('master', 'L1');
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set ativo = false where user_id = %L and deposito_id = %L',
+                         pg_temp.pessoa('admin1'), '00000000-0000-0000-0000-0000000000a1')) = 1,
+                       'I2: Master desativa o cadastro do admin1');
+select pg_temp.esperar(pg_temp.afeta(format('delete from public.funcionarios where user_id = %L and deposito_id = %L',
+                         pg_temp.pessoa('admin1'), '00000000-0000-0000-0000-0000000000a1')) = 1,
+                       'I2: Master apaga o cadastro do admin1');
+select pg_temp.esperar(pg_temp.afeta($q$delete from public.cargos where deposito_id = '00000000-0000-0000-0000-0000000000a1' and nome = 'Diretor'$q$) = 1,
+                       'I2: Master apaga o cargo Diretor');
+select pg_temp.como('postgres');
+
 -- ---- R20: funcionarios.user_id e clientes.portal_usuario_id só pelo servidor ----
 -- A identidade (R18) confia nessas colunas: escrita direta de quem está logado é recusada
 -- (42501); o servidor (service_role) e as funções SECURITY DEFINER continuam gravando.

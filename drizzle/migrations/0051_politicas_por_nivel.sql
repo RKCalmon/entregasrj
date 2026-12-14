@@ -486,8 +486,9 @@ CREATE POLICY "Ver próprio profile" ON public.profiles
     OR public.ligado_a_minha_loja(id)
   );
 
--- 13) Nível admin: só admin da loja ou o Master criam/alteram um cargo de nível admin, ou dão
---     (e tiram) um cargo admin de um funcionário. Gerente recebe 42501. O servidor
+-- 13) Nível admin: só admin da loja ou o Master criam/alteram/apagam um cargo de nível admin,
+--     dão (e tiram) um cargo admin de um funcionário, ou desativam, apagam ou trocam a
+--     identidade do cadastro de um admin (I2). Gerente recebe 42501. O servidor
 --     (service_role) e migrações/seed (sem claim) passam: a criação de loja grava o Diretor.
 CREATE OR REPLACE FUNCTION public.pode_mexer_em_admin(_deposito_id uuid)
 RETURNS boolean
@@ -506,6 +507,13 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  -- I2: apagar um cargo de nível admin também tira o admin de quem o tem.
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.nivel = 'admin' AND NOT public.pode_mexer_em_admin(OLD.deposito_id) THEN
+      RAISE EXCEPTION 'Você não tem permissão para isso.' USING ERRCODE = '42501';
+    END IF;
+    RETURN OLD;
+  END IF;
   IF ((TG_OP = 'INSERT' AND NEW.nivel = 'admin')
       OR (TG_OP = 'UPDATE' AND NEW.nivel IS DISTINCT FROM OLD.nivel
           AND (NEW.nivel = 'admin' OR OLD.nivel = 'admin')))
@@ -518,7 +526,7 @@ REVOKE ALL ON FUNCTION public.tg_cargos_proteger_admin() FROM PUBLIC, anon, auth
 
 DROP TRIGGER IF EXISTS cargos_proteger_admin ON public.cargos;
 CREATE TRIGGER cargos_proteger_admin
-  BEFORE INSERT OR UPDATE ON public.cargos
+  BEFORE INSERT OR UPDATE OR DELETE ON public.cargos
   FOR EACH ROW EXECUTE FUNCTION public.tg_cargos_proteger_admin();
 
 CREATE OR REPLACE FUNCTION public.tg_funcionarios_proteger_admin()
@@ -529,16 +537,33 @@ SET search_path = public
 AS $$
 DECLARE novo_admin boolean := false; antigo_admin boolean := false;
 BEGIN
-  IF TG_OP = 'UPDATE' AND NEW.cargo_id IS NOT DISTINCT FROM OLD.cargo_id THEN
+  -- I2: o cadastro de quem tem (ou passa a ter) cargo admin só é criado, desativado, apagado
+  -- ou tem a identidade trocada por admin da loja ou pelo Master. Mudança só em outros campos
+  -- (endereço, updated_at...) passa direto.
+  IF TG_OP = 'UPDATE'
+     AND NEW.cargo_id IS NOT DISTINCT FROM OLD.cargo_id
+     AND NEW.ativo IS NOT DISTINCT FROM OLD.ativo
+     AND NEW.user_id IS NOT DISTINCT FROM OLD.user_id
+     AND NEW.cpf IS NOT DISTINCT FROM OLD.cpf
+     AND NEW.nome IS NOT DISTINCT FROM OLD.nome
+     AND NEW.telefone IS NOT DISTINCT FROM OLD.telefone
+     AND NEW.whatsapp IS NOT DISTINCT FROM OLD.whatsapp
+     AND NEW.email IS NOT DISTINCT FROM OLD.email
+     AND NEW.deposito_id IS NOT DISTINCT FROM OLD.deposito_id THEN
     RETURN NEW;
   END IF;
-  SELECT COALESCE(c.nivel = 'admin', false) INTO novo_admin FROM public.cargos c WHERE c.id = NEW.cargo_id;
-  IF TG_OP = 'UPDATE' THEN
+  IF TG_OP <> 'DELETE' THEN
+    SELECT COALESCE(c.nivel = 'admin', false) INTO novo_admin FROM public.cargos c WHERE c.id = NEW.cargo_id;
+  END IF;
+  IF TG_OP <> 'INSERT' THEN
     SELECT COALESCE(c.nivel = 'admin', false) INTO antigo_admin FROM public.cargos c WHERE c.id = OLD.cargo_id;
   END IF;
-  IF (COALESCE(novo_admin, false) OR COALESCE(antigo_admin, false))
-     AND NOT public.pode_mexer_em_admin(NEW.deposito_id) THEN
+  IF (COALESCE(novo_admin, false) AND NOT public.pode_mexer_em_admin(NEW.deposito_id))
+     OR (COALESCE(antigo_admin, false) AND NOT public.pode_mexer_em_admin(OLD.deposito_id)) THEN
     RAISE EXCEPTION 'Você não tem permissão para isso.' USING ERRCODE = '42501';
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
   END IF;
   RETURN NEW;
 END $$;
@@ -546,7 +571,7 @@ REVOKE ALL ON FUNCTION public.tg_funcionarios_proteger_admin() FROM PUBLIC, anon
 
 DROP TRIGGER IF EXISTS funcionarios_proteger_admin ON public.funcionarios;
 CREATE TRIGGER funcionarios_proteger_admin
-  BEFORE INSERT OR UPDATE OF cargo_id ON public.funcionarios
+  BEFORE INSERT OR UPDATE OR DELETE ON public.funcionarios
   FOR EACH ROW EXECUTE FUNCTION public.tg_funcionarios_proteger_admin();
 
 -- 14) R20: funcionarios.user_id e clientes.portal_usuario_id são identidade (R18 confia neles)
