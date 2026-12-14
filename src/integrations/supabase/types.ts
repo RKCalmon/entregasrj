@@ -319,6 +319,7 @@ export type Database = {
           deposito_id: string
           id: string
           is_system: boolean
+          nivel: Database["public"]["Enums"]["nivel_acesso"]
           nome: string
         }
         ComputedFields: never
@@ -327,6 +328,7 @@ export type Database = {
           deposito_id?: string
           id?: string
           is_system?: boolean
+          nivel?: Database["public"]["Enums"]["nivel_acesso"]
           nome: string
         }
         Update: {
@@ -334,6 +336,7 @@ export type Database = {
           deposito_id?: string
           id?: string
           is_system?: boolean
+          nivel?: Database["public"]["Enums"]["nivel_acesso"]
           nome?: string
         }
         Relationships: [
@@ -1376,6 +1379,25 @@ export type Database = {
           },
         ]
       }
+      limites_consulta: {
+        Row: {
+          chave: string
+          contagem: number
+          janela: string
+        }
+        ComputedFields: never
+        Insert: {
+          chave: string
+          contagem?: number
+          janela: string
+        }
+        Update: {
+          chave?: string
+          contagem?: number
+          janela?: string
+        }
+        Relationships: []
+      }
       nfce_notas: {
         Row: {
           ambiente: string
@@ -1867,7 +1889,7 @@ export type Database = {
           cpf: string | null
           created_at: string
           deposito_ativo_id: string | null
-          deposito_id: string
+          deposito_id: string | null
           email: string
           id: string
           must_change_password: boolean
@@ -1880,7 +1902,7 @@ export type Database = {
           cpf?: string | null
           created_at?: string
           deposito_ativo_id?: string | null
-          deposito_id?: string
+          deposito_id?: string | null
           email: string
           id: string
           must_change_password?: boolean
@@ -1892,7 +1914,7 @@ export type Database = {
           cpf?: string | null
           created_at?: string
           deposito_ativo_id?: string | null
-          deposito_id?: string
+          deposito_id?: string | null
           email?: string
           id?: string
           must_change_password?: boolean
@@ -1993,6 +2015,22 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      super_admins: {
+        Row: {
+          criado_em: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          user_id: string
+        }
+        Update: {
+          criado_em?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       tags: {
         Row: {
@@ -2252,6 +2290,15 @@ export type Database = {
       }
     }
     Views: {
+      acessos_pendentes: {
+        Row: {
+          deposito_id: string | null
+          motivo: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       v_cliente_saldo: {
         Row: {
           cliente_id: string | null
@@ -2271,6 +2318,15 @@ export type Database = {
         Returns: string
       }
       atualizar_meu_cadastro: { Args: { _dados: Json }; Returns: boolean }
+      cadastros_por_identificador: {
+        Args: {
+          _celulares: string[]
+          _cpfs: string[]
+          _depositos: string[]
+          _tabela: string
+        }
+        Returns: string[]
+      }
       caixa_corrigir_autorizado: {
         Args: {
           _dados: Json
@@ -2299,8 +2355,13 @@ export type Database = {
         Args: { _deposito: string; _precos: string; _slug: string }
         Returns: undefined
       }
+      cliente_historico: { Args: Record<PropertyKey, never>; Returns: Json }
       cliente_telefone_cadastrado: {
         Args: { _deposito: string; _ignorar?: string; _telefone: string }
+        Returns: boolean
+      }
+      consumir_limite: {
+        Args: { _chave: string; _janela_seg: number; _max: number }
         Returns: boolean
       }
       criar_deposito: {
@@ -2321,6 +2382,7 @@ export type Database = {
         Returns: string
       }
       empresa_config_email: { Args: { p_deposito: string }; Returns: string }
+      empresa_config_publica: { Args: { _deposito_id: string }; Returns: Json }
       entrega_aviso_consumir: {
         Args: { _entrega: string; _geracao: string; _hash: string }
         Returns: boolean
@@ -2352,6 +2414,18 @@ export type Database = {
         Returns: undefined
       }
       entregas_disponiveis: { Args: { _deposito_id: string }; Returns: boolean }
+      equipe_resumo: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          ativo: boolean
+          cargo_id: string
+          cargo_nome: string
+          id: string
+          nivel: Database["public"]["Enums"]["nivel_acesso"]
+          nome: string
+          user_id: string
+        }[]
+      }
       exigir_deposito_ativo: {
         Args: { _deposito_id: string }
         Returns: undefined
@@ -2384,10 +2458,24 @@ export type Database = {
       is_admin_or_manager: { Args: { _user_id: string }; Returns: boolean }
       is_caixa: { Args: { _user_id: string }; Returns: boolean }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      ligado_a_minha_loja: { Args: { _user_id: string }; Returns: boolean }
+      meu_nivel: {
+        Args: Record<PropertyKey, never>
+        Returns: Database["public"]["Enums"]["nivel_acesso"]
+      }
+      nivel_na_loja_ativa: {
+        Args: { _user_id: string }
+        Returns: Database["public"]["Enums"]["nivel_acesso"]
+      }
+      nivel_usuario: {
+        Args: { _deposito_id: string; _user_id: string }
+        Returns: Database["public"]["Enums"]["nivel_acesso"]
+      }
       pertence_deposito: {
         Args: { _deposito_id: string; _user_id: string }
         Returns: boolean
       }
+      pode_mexer_em_admin: { Args: { _deposito_id: string }; Returns: boolean }
       produtos_importar: {
         Args: { _deposito_id: string; _itens: Json }
         Returns: Json
@@ -2416,6 +2504,10 @@ export type Database = {
         }
         Returns: string
       }
+      sou_entregador: { Args: Record<PropertyKey, never>; Returns: boolean }
+      sou_equipe: { Args: Record<PropertyKey, never>; Returns: boolean }
+      sou_gerente: { Args: Record<PropertyKey, never>; Returns: boolean }
+      sou_master: { Args: Record<PropertyKey, never>; Returns: boolean }
       traccar_configurar: { Args: { _acao: string }; Returns: Json }
       traccar_receber: {
         Args: {
@@ -2436,6 +2528,7 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "manager" | "staff" | "cliente"
+      nivel_acesso: "admin" | "gerente" | "equipe" | "entregador" | "cliente"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -2564,6 +2657,7 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "manager", "staff", "cliente"],
+      nivel_acesso: ["admin", "gerente", "equipe", "entregador", "cliente"],
     },
   },
 } as const

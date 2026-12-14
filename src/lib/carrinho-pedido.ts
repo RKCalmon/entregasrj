@@ -69,6 +69,28 @@ export function removerItemCarrinho(
   return restante;
 }
 
+/** Contador do carrinho: grava a quantidade inteira; zero ou menos tira o item; os adicionais ficam como estão. */
+export function definirQuantidadeCarrinho(
+  carrinho: Record<string, ItemCarrinhoPedido>,
+  id: string,
+  qtd: number,
+): Record<string, ItemCarrinhoPedido> {
+  const item = carrinho[id];
+  if (!item) return carrinho;
+  const inteira = Math.floor(qtd);
+  if (!(inteira > 0)) return removerItemCarrinho(carrinho, id);
+  return { ...carrinho, [id]: { ...item, qtd: inteira } };
+}
+
+/** "Desfazer" no carrinho: devolve só o item que saiu, sobre o carrinho lido agora, e só se ele não voltou. */
+export function desfazerRemocaoCarrinho(
+  atual: Record<string, ItemCarrinhoPedido>,
+  removido: ItemCarrinhoPedido,
+): Record<string, ItemCarrinhoPedido> {
+  if (atual[removido.id]) return atual;
+  return { ...atual, [removido.id]: removido };
+}
+
 export function removerAdicionalCarrinho(
   carrinho: Record<string, ItemCarrinhoPedido>,
   produtoId: string,

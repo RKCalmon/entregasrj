@@ -1,20 +1,29 @@
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';
 import { queryOptions, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { ShoppingCart, Search, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { carregarCardapio } from '@/lib/cardapio.functions';
 import { listarPortalPedidoDados } from '@/lib/portal-publico.functions';
-import { chaveCarrinhoPedido, incluirItemCarrinho, lerCarrinhoPedido, quantidadeItemCarrinho, removerAdicionalCarrinho, removerItemCarrinho, valorItemCarrinho, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido';
+import { chaveCarrinhoPedido, definirQuantidadeCarrinho, desfazerRemocaoCarrinho, incluirItemCarrinho, lerCarrinhoPedido, quantidadeItemCarrinho, removerAdicionalCarrinho, valorItemCarrinho, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido';
 import { ehTagSemGelo } from '@/lib/sem-gelo';
 import { useCatalogoRefresh } from '@/hooks/useRealtimeRefresh';
+import { useDisponibilidadeEntregas } from '@/hooks/useDisponibilidadeEntregas';
+import { useScrollSpy } from '@/hooks/useScrollSpy';
+import { useCampoEmFoco } from '@/hooks/useCampoEmFoco';
+import { estiloDaCategoria, fatosDaLoja, filtrarCardapio } from '@/lib/loja-visual';
+import { CorDaLoja, TemaLoja, headLoja } from '@/components/loja/TemaLoja';
+import { CabecalhoLoja } from '@/components/loja/CabecalhoLoja';
+import { BuscaCardapio } from '@/components/loja/BuscaCardapio';
+import { AbasCategorias } from '@/components/loja/AbasCategorias';
+import { LinhaProduto } from '@/components/loja/LinhaProduto';
+import { ListaBebidas } from '@/components/loja/ListaBebidas';
+import { BarraCarrinho } from '@/components/loja/BarraCarrinho';
+import { FolhaCarrinho } from '@/components/loja/FolhaCarrinho';
 import { adicionaisDoProdutoCardapio, modosCardapio, ordenarCategoriasCardapio, produtosPrincipaisCardapio, type ProdutoCardapio } from '@/lib/cardapio';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
 const menuQuery = (slug: string) => queryOptions({ queryKey: ['cardapio-publico', slug], queryFn: () => carregarCardapio({ data: { slug } }), staleTime: 60_000 });
 export const Route = createFileRoute('/$slug')({
@@ -26,11 +35,12 @@ export const Route = createFileRoute('/$slug')({
   head: ({ loaderData }) => {
     const title = loaderData ? `${loaderData.nome} — Cardápio` : 'Cardápio indisponível — Entregas.net.br';
     const description = loaderData ? `Consulte o cardápio de ${loaderData.nome} e adicione os produtos ao seu pedido de entrega.` : 'Cardápio do estabelecimento.';
-    return { meta: [{ title }, { name: 'description', content: description }, { property: 'og:title', content: title }, { property: 'og:description', content: description }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary' }] };
+    const loja = headLoja('cardapio');
+    return { meta: [{ title }, { name: 'description', content: description }, { property: 'og:title', content: title }, { property: 'og:description', content: description }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary' }, ...loja.meta], links: loja.links };
   },
   component: CardapioPage,
-  notFoundComponent: () => <main className="mx-auto max-w-lg px-5 py-20 text-center"><h1 className="text-2xl">Cardápio não encontrado</h1><p className="mt-3 text-muted-foreground">Confira o endereço da loja.</p></main>,
-  errorComponent: ({ reset }) => <main className="mx-auto max-w-lg px-5 py-20 text-center"><h1 className="text-2xl">Não foi possível carregar o cardápio</h1><Button className="mt-5" onClick={reset}>Tentar novamente</Button></main>,
+  notFoundComponent: () => <TemaLoja estilo="cardapio"><main className="mx-auto max-w-lg px-5 py-20 text-center"><h1 className="text-2xl">Cardápio não encontrado</h1><p className="mt-3 text-muted-foreground">Confira o endereço da loja.</p></main></TemaLoja>,
+  errorComponent: ({ reset }) => <TemaLoja estilo="cardapio"><main className="mx-auto max-w-lg px-5 py-20 text-center"><h1 className="text-2xl">Não foi possível carregar o cardápio</h1><Button className="mt-5" onClick={reset}>Tentar novamente</Button></main></TemaLoja>,
 });
 function CardapioPage() {
   const { slug } = Route.useParams();
@@ -41,6 +51,9 @@ function CardapioPage() {
   const adicionando = useRef(false);
   const [carrinhoAberto, setCarrinhoAberto] = useState(false);
   const [carrinho, setCarrinho] = useState<Record<string, ItemCarrinhoPedido>>({});
+  // Último item que saiu pela folha: só o "Desfazer" de dentro dela o devolve, e some ao fechar ou sair da página.
+  const [removido, setRemovido] = useState<{ chave: string; item: ItemCarrinhoPedido } | null>(null);
+  const barraRef = useRef<HTMLButtonElement>(null);
   const [produtoComAdicionais, setProdutoComAdicionais] = useState<ProdutoCardapio | null>(null);
   const [adicionaisSelecionados, setAdicionaisSelecionados] = useState<string[]>([]);
   const [salvandoProduto, setSalvandoProduto] = useState(false);
@@ -51,7 +64,7 @@ function CardapioPage() {
     staleTime: 30_000,
   });
   // Cardápio ao vivo: aviso sem dados do canal catalogo:<loja> (0051) busca de novo.
-  useCatalogoRefresh(catalogo?.deposito?.id, [['cardapio-publico', slug], ['portal-pedido-publico', menu?.slug]]);
+  useCatalogoRefresh(catalogo?.deposito?.id, [['cardapio-publico', slug], ['portal-pedido-publico', menu?.slug], ['disponibilidade-entregas', catalogo?.deposito?.id]]);
   useEffect(() => {
     if (!catalogo?.deposito) return;
     try {
@@ -60,12 +73,33 @@ function CardapioPage() {
       setCarrinho({});
     }
   }, [catalogo?.deposito?.id]);
+  // Sem useRealtimeSync nesta página pública: o "Recebendo pedidos" se refaz a cada 60s.
+  const { data: disponivel } = useDisponibilidadeEntregas(catalogo?.deposito?.id, 60_000);
+  const buscando = busca.trim().length > 0;
+  const produtos = filtrarCardapio(produtosPrincipaisCardapio(menu?.produtos ?? []), busca);
+  const categorias = ordenarCategoriasCardapio([...new Set(produtos.map(p => p.categoria))]);
+  const idsCategorias = buscando ? [] : categorias.map((_, i) => `categoria-${i}`);
+  const ativa = useScrollSpy(idsCategorias, 72);
+  const campoEmFoco = useCampoEmFoco();
   if (!menu) return null;
   const modos = modosCardapio(menu.precos);
   const modo = modos.includes(modoSelecionado) ? modoSelecionado : modos[0] ?? 'loja';
-  const produtos = produtosPrincipaisCardapio(menu.produtos).filter(p => p.descricao.toLocaleLowerCase('pt-BR').includes(busca.toLocaleLowerCase('pt-BR')));
-  const categorias = ordenarCategoriasCardapio([...new Set(produtos.map(p => p.categoria))]);
+  const fatos = fatosDaLoja({ disponivel, taxaPadrao: catalogo?.taxaEntrega ?? 0, faixas: catalogo?.faixasEntrega ?? [] });
+  function irParaCategoria(id: string) {
+    const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(id)?.scrollIntoView({ behavior: suave ? 'smooth' : 'auto', block: 'start' });
+  }
+  function escolherPorId(id: string) {
+    const produto = produtos.find(p => p.id === id);
+    if (produto) selecionarProduto(produto);
+  }
+  const linha = (p: ProdutoCardapio) => <LinhaProduto key={p.id} nome={p.descricao} descricao={p.detalhes} preco={p[modo]} imagem={p.imagem} onEscolher={() => selecionarProduto(p)} />;
+  const tituloSecao = 'm-0 text-[30px] uppercase leading-[.95] tracking-[.01em] [font-stretch:66%] [font-weight:900]';
+  const contagem = (n: number) => `${n} ${n === 1 ? 'item' : 'itens'}`;
   const adicionaisAbertos = produtoComAdicionais ? adicionaisDoProdutoCardapio(menu.produtos, produtoComAdicionais) : [];
+  const itensCarrinho = Object.values(carrinho);
+  const quantidadeTotal = itensCarrinho.reduce((s, p) => s + quantidadeItemCarrinho(p), 0);
+  const subtotal = itensCarrinho.reduce((s, item) => s + valorItemCarrinho(item), 0);
   const dinheiro = (valor: number | null) => Number(valor ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   function selecionarProduto(produto: ProdutoCardapio) {
     if (adicionaisDoProdutoCardapio(menu?.produtos ?? [], produto).length) {
@@ -123,14 +157,39 @@ function CardapioPage() {
       setSalvandoProduto(false);
     }
   }
-  function removerProduto(id: string) {
-    const depositoId = catalogo?.deposito?.id;
-    if (!depositoId) return;
-    const chave = chaveCarrinhoPedido(depositoId);
-    const atualizado = removerItemCarrinho(lerCarrinhoPedido(window.localStorage.getItem(chave)), id);
+  function gravarCarrinho(chave: string, atualizado: Record<string, ItemCarrinhoPedido>) {
     if (Object.keys(atualizado).length) window.localStorage.setItem(chave, JSON.stringify(atualizado));
     else window.localStorage.removeItem(chave);
     setCarrinho(atualizado);
+  }
+  function mudarQuantidade(id: string, qtd: number) {
+    const depositoId = catalogo?.deposito?.id;
+    if (!depositoId) return;
+    const chave = chaveCarrinhoPedido(depositoId);
+    const anterior = lerCarrinhoPedido(window.localStorage.getItem(chave));
+    const atualizado = definirQuantidadeCarrinho(anterior, id, qtd);
+    if (atualizado === anterior) return;
+    gravarCarrinho(chave, atualizado);
+    const saiu = anterior[id];
+    if (saiu && !atualizado[id]) setRemovido({ chave, item: saiu });
+  }
+  function desfazerRemocao() {
+    const depositoId = catalogo?.deposito?.id;
+    const alvo = removido;
+    setRemovido(null);
+    if (!alvo || !depositoId || alvo.chave !== chaveCarrinhoPedido(depositoId)) return;
+    // Lê o carrinho de agora: devolve só o item que saiu, sem desfazer o que mudou depois.
+    gravarCarrinho(alvo.chave, desfazerRemocaoCarrinho(lerCarrinhoPedido(window.localStorage.getItem(alvo.chave)), alvo.item));
+  }
+  function fecharCarrinho() {
+    setCarrinhoAberto(false);
+    setRemovido(null);
+  }
+  function focoAoFecharCarrinho(evento: Event) {
+    evento.preventDefault();
+    if (quantidadeTotal > 0) barraRef.current?.focus();
+    // Sem itens, o foco vai ao nome da loja: a busca abriria o teclado no celular.
+    else document.querySelector<HTMLElement>('.loja header h1')?.focus({ preventScroll: true });
   }
   function removerAdicional(produtoId: string, adicionalId: string) {
     const depositoId = catalogo?.deposito?.id;
@@ -140,54 +199,52 @@ function CardapioPage() {
     window.localStorage.setItem(chave, JSON.stringify(atualizado));
     setCarrinho(atualizado);
   }
-  return <main className="min-h-dvh bg-background pb-32">
-    <header className="border-b border-border"><div className="mx-auto flex max-w-4xl items-center gap-4 px-5 py-2 sm:gap-5 sm:py-8">
-      {menu.logo && <img src={menu.logo} alt={menu.nome} className="h-16 w-16 shrink-0 rounded-md object-contain sm:h-28 sm:w-28" />}
-      <div className="min-w-0"><h1 className="break-words text-2xl sm:text-3xl">{menu.nome}</h1>{menu.slogan && <p className="mt-0.5 text-muted-foreground sm:mt-2">{menu.slogan}</p>}<p className="mt-0.5 text-sm text-primary sm:mt-2">Cardápio</p></div>
-    </div></header>
-    <div className="mx-auto max-w-4xl space-y-4 px-5 pt-0 pb-3 sm:space-y-8 sm:py-6">
-      <div className={modos.length > 1 ? 'flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between' : 'hidden sm:flex sm:flex-row sm:items-center sm:justify-between'}>
-        {modos.length > 1 && <Tabs value={modo} onValueChange={v => { if (v === 'loja' || v === 'estoque') setModo(v); }}><TabsList><TabsTrigger value="loja">Cardápio 1</TabsTrigger><TabsTrigger value="estoque">Cardápio 2</TabsTrigger></TabsList></Tabs>}
-        <div className="relative hidden sm:block sm:w-72"><Search aria-hidden className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input aria-label="Buscar produto no cardápio" placeholder="Buscar produto" className="pl-9" value={busca} onChange={e => setBusca(e.target.value)} /></div>
-      </div>
-      {categorias.length > 1 && <nav aria-label="Categorias" className="sticky top-0 z-20 -mx-5 border-b border-border bg-background/95 px-5 pb-2 pt-1 backdrop-blur sm:py-3"><h2 className="mb-1 font-sans text-base font-semibold sm:mb-3 sm:text-lg">Categorias</h2><div className="flex gap-4 overflow-x-auto pb-2 [scrollbar-width:none]">{categorias.map((categoria, i) => { const img = produtos.find(p => p.categoria === categoria && p.categoriaImagem)?.categoriaImagem ?? produtos.find(p => p.categoria === categoria && p.imagem)?.imagem; return <button key={categoria} type="button" onClick={() => document.getElementById(`categoria-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="flex w-20 shrink-0 flex-col items-center gap-2 text-center">
-        <span className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-2 border-primary bg-muted">{img ? <img src={img} alt="" loading="lazy" className="h-full w-full object-cover" /> : <span className="text-2xl font-semibold text-primary">{categoria.charAt(0).toUpperCase()}</span>}</span>
-        <span className="line-clamp-2 text-xs font-medium">{categoria}</span></button>; })}</div></nav>}
-      {categorias.map((categoria, i) => <section key={categoria} id={`categoria-${i}`} className="scroll-mt-64"><h2 className="border-b border-border pb-3 text-xl text-primary">{categoria}</h2><div className="grid sm:grid-cols-2 sm:gap-x-8">{produtos.filter(p => p.categoria === categoria).map(p => <Button key={p.id} variant="ghost" aria-label={`Adicionar ${p.descricao} ao carrinho`} onClick={() => selecionarProduto(p)} className="h-auto w-full items-start justify-start gap-3 whitespace-normal rounded-none border-b border-border px-0 py-5 text-left">
-        {p.imagem && <img src={p.imagem} alt={p.descricao} loading="lazy" className="h-20 w-20 shrink-0 rounded-md object-cover" />}
-        <span className="min-w-0 flex-1"><span className="block break-words font-sans text-lg font-semibold">{p.descricao}</span>{p.detalhes && <span className="mt-1 block break-words text-sm font-normal text-muted-foreground">{p.detalhes}</span>}<span className="mt-2 block font-semibold">{dinheiro(p[modo])}</span></span><Plus aria-hidden className="mt-1 shrink-0 text-primary" />
-      </Button>)}</div></section>)}
-      {!produtos.length && <p className="py-12 text-center text-muted-foreground">{busca ? 'Nenhum produto encontrado.' : 'Nenhum produto disponível no cardápio.'}</p>}
+  return <TemaLoja estilo="cardapio"><CorDaLoja cor={menu.corDestaque} estilo="cardapio" /><main className="min-h-dvh bg-background pb-[calc(96px+env(safe-area-inset-bottom))]">
+    <div className="mx-auto max-w-[680px]">
+      <CabecalhoLoja estilo="cardapio" nome={menu.nome} logo={menu.logo} slogan={menu.slogan} fatos={fatos} />
+      {modos.length > 1 && <div role="group" aria-label="Escolha o cardápio" className="mx-[18px] mt-2 flex w-fit gap-1 rounded-full bg-[var(--loja-poco)] p-1">
+        {(['loja', 'estoque'] as const).map((m, i) => <button key={m} type="button" aria-pressed={modo === m} onClick={() => setModo(m)} className={'min-h-10 rounded-full px-4 text-[15px] font-semibold ' + (modo === m ? 'bg-[var(--loja-tinta)] text-[var(--loja-papel)]' : 'text-[var(--loja-apagado)]')}>Cardápio {i + 1}</button>)}
+      </div>}
+      <BuscaCardapio valor={busca} onMudar={setBusca} />
+      {!buscando && categorias.length > 1 && <AbasCategorias categorias={categorias.map((nome, i) => ({ id: `categoria-${i}`, nome }))} ativa={ativa} onEscolher={irParaCategoria} />}
+      {buscando && produtos.length > 0 && <section aria-label="Resultados da busca" className="px-[18px] pb-1.5 pt-[22px]">
+        <div className="mb-1.5 flex items-end justify-between gap-3"><h2 className={tituloSecao}>Resultados</h2><span className="pb-[3px] text-[13px] text-[var(--loja-apagado)]">{contagem(produtos.length)}</span></div>
+        {produtos.map(linha)}
+      </section>}
+      {!buscando && categorias.map((categoria, i) => {
+        const lista = produtos.filter(p => p.categoria === categoria);
+        const banner = lista.find(p => p.categoriaImagem)?.categoriaImagem;
+        return <section key={categoria} id={`categoria-${i}`} aria-labelledby={`categoria-${i}-titulo`} className="scroll-mt-16 px-[18px] pb-1.5 pt-[22px]">
+          <div className="mb-1.5 flex items-end justify-between gap-3"><h2 id={`categoria-${i}-titulo`} className={tituloSecao}>{categoria}</h2><span className="pb-[3px] text-[13px] text-[var(--loja-apagado)]">{contagem(lista.length)}</span></div>
+          {banner && <img src={banner} alt="" loading="lazy" decoding="async" className="mb-1 mt-2.5 block h-28 w-full rounded-2xl bg-[var(--loja-poco)] object-cover" />}
+          {estiloDaCategoria(lista) === 'lista'
+            ? <ListaBebidas itens={lista.map(p => ({ id: p.id, nome: p.descricao, preco: p[modo] }))} onEscolher={escolherPorId} />
+            : lista.map(linha)}
+        </section>;
+      })}
+      {!produtos.length && <div className="px-6 py-10 text-center text-[15px] leading-normal text-[var(--loja-apagado)]">
+        {buscando ? <><p className="m-0">Nada encontrado para <b className="text-[var(--loja-tinta)]">"{busca.trim()}"</b>.</p><button type="button" onClick={() => setBusca('')} className="mt-3 min-h-11 rounded-xl bg-[var(--loja-tinta)] px-4 font-semibold text-[var(--loja-papel)]">Limpar busca</button></> : <p className="m-0">Nenhum produto disponível no cardápio.</p>}
+      </div>}
     </div>
-    <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"><div className="mx-auto max-w-4xl"><Button size="lg" className="w-full gap-3" onClick={() => setCarrinhoAberto(true)}><ShoppingCart className="h-5 w-5" />Ver carrinho{Object.values(carrinho).length > 0 && <span>({Object.values(carrinho).reduce((s, p) => s + quantidadeItemCarrinho(p), 0)})</span>}</Button></div></footer>
-    <Dialog open={carrinhoAberto} onOpenChange={setCarrinhoAberto}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
-        <DialogHeader><DialogTitle>Seu carrinho</DialogTitle><DialogDescription>{menu.nome}</DialogDescription></DialogHeader>
-        <div className="divide-y divide-border">
-          {Object.values(carrinho).map(item => <div key={item.id} className="py-3">
-            <div className="flex items-start justify-between gap-4"><div className="min-w-0"><p className="break-words font-semibold">{item.descricao}</p><p className="mt-1 text-sm text-muted-foreground">{item.qtd} {item.unidade} × {dinheiro(item.preco)}</p></div><div className="flex shrink-0 items-center gap-1"><p className="font-semibold">{dinheiro(valorItemCarrinho(item))}</p><Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remover ${item.descricao} do carrinho`} onClick={() => removerProduto(item.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button></div></div>
-            {item.adicionais?.map(adicional => <div key={adicional.id} className="ml-4 mt-2 flex items-start justify-between gap-3 border-l-2 border-primary/40 pl-3"><div className="min-w-0"><p className="break-words text-sm font-medium">+ {adicional.qtd} × {adicional.descricao}</p>{adicional.subcategoria && <p className="text-xs text-muted-foreground">{adicional.subcategoria} · adicional de {item.descricao}</p>}</div><div className="flex shrink-0 items-center gap-1"><p className="text-sm">{dinheiro(adicional.preco * adicional.qtd)}</p><Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remover ${adicional.descricao} de ${item.descricao}`} onClick={() => removerAdicional(item.id, adicional.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button></div></div>)}
-          </div>)}
-          {!Object.values(carrinho).length && <p className="py-6 text-center text-muted-foreground">Seu carrinho está vazio.</p>}
-        </div>
-        <div className="flex justify-between gap-3 border-t border-border pt-4 font-semibold"><span>Subtotal</span><span>{dinheiro(Object.values(carrinho).reduce((s, item) => s + valorItemCarrinho(item), 0))}</span></div>
-        <div className="grid gap-3 sm:grid-cols-2"><Button variant="outline" className="h-auto min-h-10 whitespace-normal" onClick={() => setCarrinhoAberto(false)}>Continuar comprando</Button>{Object.values(carrinho).length ? <Button asChild className="h-auto min-h-10 whitespace-normal"><Link to="/pedidos/$slug" params={{ slug: menu.slug }} search={{ carrinho: true }}>Finalizar pedido</Link></Button> : <Button disabled>Finalizar pedido</Button>}</div>
-      </DialogContent>
-    </Dialog>
+    <BarraCarrinho ref={barraRef} estilo="cardapio" quantidade={quantidadeTotal} valor={subtotal} visivel={quantidadeTotal > 0 && !carrinhoAberto && !campoEmFoco} onAbrir={() => setCarrinhoAberto(true)} />
+    <FolhaCarrinho aberta={carrinhoAberto} onFechar={fecharCarrinho} onCloseAutoFocus={focoAoFecharCarrinho} removido={removido?.item.descricao ?? null} onDesfazer={desfazerRemocao} titulo="Seu pedido" descricao={menu.nome} itens={itensCarrinho} subtotal={subtotal} onQuantidade={mudarQuantidade} onRemoverAdicional={removerAdicional} rodape={<div className="flex gap-2.5">
+      <Button variant="outline" className="h-[52px] flex-1 whitespace-normal rounded-[14px] border-[1.5px] border-[var(--loja-linha)] px-3 text-[15px] font-semibold leading-tight" onClick={fecharCarrinho}>Continuar comprando</Button>
+      {itensCarrinho.length ? <Button asChild className="h-[52px] flex-[1.3] whitespace-normal rounded-[14px] px-3 text-base leading-tight [font-weight:750]"><Link to="/pedidos/$slug" params={{ slug: menu.slug }} search={{ carrinho: true }} onClick={() => setRemovido(null)}>Finalizar pedido</Link></Button> : <Button disabled className="h-[52px] flex-[1.3] rounded-[14px] text-base [font-weight:750]">Finalizar pedido</Button>}
+    </div>} />
     <Dialog open={!!produtoComAdicionais} onOpenChange={aberto => { if (!aberto && !salvandoProduto) setProdutoComAdicionais(null); }}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
-        <DialogHeader><DialogTitle>Adicionais para {produtoComAdicionais?.descricao}</DialogTitle><DialogDescription>Escolha um ou mais itens, ou adicione o produto sem adicionais.</DialogDescription></DialogHeader>
-        {[...new Set(adicionaisAbertos.map(item => item.subcategoria ?? 'Adicionais'))].map(nome => <section key={nome}>
-          <h3 className="mb-2 font-semibold text-primary">{nome}</h3>
-          <div className="divide-y divide-border">{adicionaisAbertos.filter(item => (item.subcategoria ?? 'Adicionais') === nome).map(adicional => {
+      <DialogContent className="max-h-[90dvh] gap-0 overflow-y-auto rounded-[22px] border-0 bg-[var(--loja-papel)] p-[18px] text-[var(--loja-tinta)] [&>button:last-child]:grid [&>button:last-child]:h-11 [&>button:last-child]:w-11 [&>button:last-child]:place-items-center [&>button:last-child]:right-2.5 [&>button:last-child]:top-2.5 [&>button:last-child]:rounded-full [&>button:last-child]:opacity-100">
+        <DialogTitle className="mb-0.5 mt-2.5 pr-11 text-[28px] uppercase leading-none [font-stretch:70%] [font-weight:900]">{produtoComAdicionais?.descricao}</DialogTitle>
+        <DialogDescription className="mt-1 text-[15px] leading-[1.45] text-[var(--loja-apagado)]">Escolha um ou mais adicionais, ou adicione o produto sem eles.</DialogDescription>
+        {[...new Set(adicionaisAbertos.map(item => item.subcategoria ?? 'Adicionais'))].map(nome => <section key={nome} aria-label={nome} className="mt-[18px] overflow-hidden rounded-2xl border border-[var(--loja-linha)] bg-[var(--loja-papel)]">
+          <div className="flex items-center justify-between gap-2.5 bg-[var(--loja-poco)] px-3.5 py-3"><h3 className="m-0 text-base font-bold">{nome}</h3><span className="whitespace-nowrap rounded-md border border-[var(--loja-linha)] px-2 py-1 text-xs font-bold text-[var(--loja-apagado)]">Opcional</span></div>
+          <div>{adicionaisAbertos.filter(item => (item.subcategoria ?? 'Adicionais') === nome).map(adicional => {
             const id = `adicional-${adicional.id}`;
             const selecionado = adicionaisSelecionados.includes(adicional.id);
-            return <div key={adicional.id} className="flex items-center gap-3 py-3"><Checkbox id={id} checked={selecionado} onCheckedChange={() => setAdicionaisSelecionados(atual => selecionado ? atual.filter(item => item !== adicional.id) : [...atual, adicional.id])} /><Label htmlFor={id} className="min-w-0 flex-1 cursor-pointer whitespace-normal"><span className="block break-words">{adicional.descricao}</span><span className="mt-1 block text-sm font-normal text-muted-foreground">+ {dinheiro(adicional[modo])}</span></Label></div>;
+            return <div key={adicional.id} className="flex min-h-[54px] items-center border-t border-[var(--loja-linha)] pl-3.5 first:border-t-0"><Checkbox id={id} checked={selecionado} onCheckedChange={() => setAdicionaisSelecionados(atual => selecionado ? atual.filter(item => item !== adicional.id) : [...atual, adicional.id])} className="h-[22px] w-[22px] rounded-md border-2 border-[#BDAF98] shadow-none data-[state=checked]:border-[var(--loja-destaque)] data-[state=checked]:bg-[var(--loja-destaque)] data-[state=checked]:text-[var(--loja-sobre-destaque)]" /><Label htmlFor={id} className="flex min-h-[54px] min-w-0 flex-1 cursor-pointer items-center gap-3 self-stretch whitespace-normal py-2 pl-3 pr-3.5 text-[15px] font-normal leading-snug"><span className="min-w-0 flex-1 break-words">{adicional.descricao}</span><span className="num shrink-0 text-sm text-[var(--loja-apagado)]">+ {dinheiro(adicional[modo])}</span></Label></div>;
           })}</div>
         </section>)}
-        <div className="flex justify-between border-t border-border pt-4 font-semibold"><span>Total com adicionais</span><span>{dinheiro(Number(produtoComAdicionais?.[modo] ?? 0) + adicionaisAbertos.filter(item => adicionaisSelecionados.includes(item.id)).reduce((total, item) => total + Number(item[modo] ?? 0), 0))}</span></div>
-        <Button disabled={salvandoProduto} onClick={() => { if (produtoComAdicionais) void adicionarProduto(produtoComAdicionais, adicionaisAbertos.filter(item => adicionaisSelecionados.includes(item.id))); }}>{salvandoProduto ? 'Adicionando...' : 'Adicionar ao carrinho'}</Button>
+        <Button disabled={salvandoProduto} className="mt-[18px] h-[52px] w-full justify-between rounded-[14px] px-4 text-base [font-weight:750]" onClick={() => { if (produtoComAdicionais) void adicionarProduto(produtoComAdicionais, adicionaisAbertos.filter(item => adicionaisSelecionados.includes(item.id))); }}><span>{salvandoProduto ? 'Adicionando...' : 'Adicionar ao carrinho'}</span><span className="num"><span className="sr-only">Total com adicionais: </span>{dinheiro(Number(produtoComAdicionais?.[modo] ?? 0) + adicionaisAbertos.filter(item => adicionaisSelecionados.includes(item.id)).reduce((total, item) => total + Number(item[modo] ?? 0), 0))}</span></Button>
       </DialogContent>
     </Dialog>
-  </main>;
+  </main></TemaLoja>;
 }

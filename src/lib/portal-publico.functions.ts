@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { lerCoresDasLojas } from "./cor-loja";
 
 /**
  * Dados públicos usados na tela "Fazer pedido" quando o cliente ainda
@@ -27,6 +28,9 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
       .select("deposito_id, nome_fantasia, logo_url, slogan, data_limite_acesso, cep, logradouro, numero, bairro, cidade, uf, cardapio_slug")
       .in("deposito_id", base.map((d) => d.id));
 
+    // Cor de destaque de cada loja (tolerante: antes da 0065 vira null).
+    const cores = await lerCoresDasLojas(supabaseAdmin, base.map((d) => d.id));
+
     // Estabelecimentos com o sistema bloqueado (data limite vencida) não aparecem para clientes.
     const hojeIso = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
     const bloqueados = new Set(
@@ -39,6 +43,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         nome: (cfg?.nome_fantasia?.trim() || d.nome) as string,
         logo_url: (cfg?.logo_url ?? null) as string | null,
         slogan: (cfg?.slogan ?? null) as string | null,
+        cor_destaque: (cores[d.id] ?? null) as string | null,
         endereco: {
           cep: (cfg?.cep ?? null) as string | null,
           logradouro: (cfg?.logradouro ?? null) as string | null,
