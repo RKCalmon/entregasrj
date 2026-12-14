@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { MSG_CADASTRO_EXISTENTE, conferirCadastroPublicoNovo } from '../src/lib/cadastro-publico.server';
 
 /**
@@ -66,4 +66,106 @@ test('I3: telefone ou CPF já cadastrado dão a mesma mensagem', async () => {
     .rejects.toThrow(MSG_CADASTRO_EXISTENTE);
   // Nada existente: passa.
   expect(await conferirCadastroPublicoNovo(admin(), h, { depositoId: LOJA, cpf: '12345678901', telefone: '21988875050', celular: '21988875050' })).toBeUndefined();
+});
+
+// ---- D1 (decisões do Ryan): CPF sozinho nunca reaproveita a conta; CPF mais celular, sim ----
+import { MSG_ACESSO_EXISTENTE, cadastrarClientePublicoNoServidor } from '../src/lib/cadastro-publico.server';
+
+const VITIMA = 'conta-vitima';
+const CPF = '12345678901';
+
+/** Banco e Auth em memória para o corpo do cadastro público. */
+function banco(inicial: Record<string, any[]>) {
+  const tabelas: Record<string, any[]> = { depositos: [{ id: LOJA, slug: 'loja', ativo: true }], empresa_config: [], ...inicial };
+  const gravacoes: Array<{ tabela: string; op: string; dados: any }> = [];
+  const criadas: string[] = [];
+  const fake = {
+    tabelas, gravacoes, criadas,
+    rpc: async (fn: string) => ({ data: fn === 'consumir_limite' ? true : false, error: null }),
+    auth: { admin: {
+      createUser: async ({ email }: { email: string }) => {
+        if ((tabelas.auth ?? []).some((u) => u.email === email)) return { data: { user: null }, error: { message: 'User already registered' } };
+        const id = `nova-${criadas.length + 1}`;
+        criadas.push(id);
+        (tabelas.auth ??= []).push({ id, email });
+        (tabelas.profiles ??= []).push({ id, email, cpf: null });
+        return { data: { user: { id } }, error: null };
+      },
+      listUsers: async () => ({ data: { users: tabelas.auth ?? [] }, error: null }),
+      deleteUser: async () => ({ error: null }),
+    } },
+    from(tabela: string) {
+      tabelas[tabela] ??= [];
+      const filtros: Array<(r: any) => boolean> = [];
+      let op = 'select'; let dados: any = null;
+      const linhas = () => tabelas[tabela].filter((r) => filtros.every((f) => f(r)));
+      const executar = () => {
+        if (op === 'select') return { data: linhas(), error: null };
+        gravacoes.push({ tabela, op, dados });
+        if (op === 'insert') { const linha = { id: `${tabela}-${tabelas[tabela].length + 1}`, ...dados }; tabelas[tabela].push(linha); return { data: [linha], error: null }; }
+        if (op === 'update') { const alvo = linhas(); for (const r of alvo) Object.assign(r, dados); return { data: alvo, error: null }; }
+        return { data: null, error: null };
+      };
+      const chain: any = {
+        select: () => chain,
+        insert: (v: any) => { op = 'insert'; dados = v; return chain; },
+        update: (v: any) => { op = 'update'; dados = v; return chain; },
+        upsert: (v: any) => { op = 'upsert'; dados = v; return chain; },
+        eq: (k: string, v: unknown) => { filtros.push((r) => r[k] === v); return chain; },
+        is: (k: string, v: unknown) => { filtros.push((r) => (r[k] ?? null) === v); return chain; },
+        maybeSingle: async () => { const r = executar(); return { data: r.data?.[0] ?? null, error: r.error }; },
+        single: async () => { const r = executar(); return { data: r.data?.[0] ?? null, error: r.data?.length ? null : { message: 'nenhuma' } }; },
+        then: (ok: any, erro: any) => Promise.resolve(executar()).then(ok, erro),
+      };
+      return chain;
+    },
+  };
+  return fake;
+}
+
+/** A vítima: conta pelo CPF, com um cadastro numa outra loja ligado a ela (celular 21999990000). */
+function comVitima() {
+  return banco({
+    auth: [{ id: VITIMA, email: `${CPF}@gestao.local` }],
+    profiles: [{ id: VITIMA, email: `${CPF}@gestao.local`, cpf: CPF }],
+    clientes: [{ id: 'da-vitima', deposito_id: 'outra-loja', cpf: CPF, telefone: '21999990000', whatsapp: null, portal_usuario_id: VITIMA }],
+    funcionarios: [],
+  });
+}
+
+const dados = (telefone: string) => ({ nome: 'Fulano de Tal', senha: 'senha-de-teste', cpf: CPF, telefone, deposito_slug: 'loja' });
+
+describe('D1: cadastro público com o CPF de uma conta que já existe', () => {
+  test('estranho com o CPF da vítima e outro celular: recusado, sem cadastro nem vínculo gravado', async () => {
+    expect(MSG_ACESSO_EXISTENTE).toBe('Já existe um acesso com este CPF ou telefone. Entre com a sua senha ou fale com o estabelecimento.');
+    const b = comVitima();
+    await expect(cadastrarClientePublicoNoServidor(b, h, dados('21977776666'))).rejects.toThrow(MSG_ACESSO_EXISTENTE);
+    expect(b.gravacoes).toEqual([]);
+    expect(b.criadas).toEqual([]);
+    expect(b.tabelas.clientes.map((c) => c.id)).toEqual(['da-vitima']);
+  });
+
+  test('a própria pessoa (mesmo CPF e mesmo celular, só dígitos): reaproveita a conta', async () => {
+    const b = comVitima();
+    const r = await cadastrarClientePublicoNoServidor(b, h, dados('(21) 99999-0000'));
+    expect(r.novaConta).toBe(false);
+    expect(b.criadas).toEqual([]);
+    const novo = b.tabelas.clientes.find((c) => c.deposito_id === LOJA);
+    expect(novo?.portal_usuario_id).toBe(VITIMA);
+  });
+
+  test('conta só no Auth (perfil sem CPF) e celular diferente: recusado antes de gravar o CPF no perfil', async () => {
+    const b = comVitima();
+    b.tabelas.profiles[0].cpf = null;
+    await expect(cadastrarClientePublicoNoServidor(b, h, dados('21977776666'))).rejects.toThrow(MSG_ACESSO_EXISTENTE);
+    expect(b.gravacoes).toEqual([]);
+    expect(b.tabelas.profiles[0].cpf).toBeNull();
+  });
+
+  test('CPF sem conta nenhuma: cria a conta nova, como antes', async () => {
+    const b = banco({ clientes: [], funcionarios: [] });
+    const r = await cadastrarClientePublicoNoServidor(b, h, dados('21977776666'));
+    expect(r.novaConta).toBe(true);
+    expect(b.criadas).toEqual(['nova-1']);
+  });
 });
