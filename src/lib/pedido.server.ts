@@ -334,8 +334,8 @@ export async function meuSolicitantePedido(admin: any, userId: string, depositoI
  * - cliente → endereço salvo dele (principal ou cliente_enderecos) completado aqui, ou um
  *   endereço novo completo (salvo na lista dele depois do pedido, se pedido);
  * - funcionário → o endereço do cadastro da equipe ("principal") ou um endereço novo completo.
- * Gravado o pedido, a loja dele vira a loja ativa da conta (se a conta é vinculada a ela), para
- * "Meus pedidos" mostrar o pedido.
+ * Gravado o pedido, a loja dele vira a loja ativa da conta (se a conta é vinculada a ela e não é
+ * da equipe na loja ativa de agora), para "Meus pedidos" mostrar o pedido.
  */
 export async function registrarPedidoCliente(admin: any, userId: string, data: {
   depositoId: string;
@@ -381,10 +381,29 @@ export async function registrarPedidoCliente(admin: any, userId: string, data: {
       ...enderecoDe(endereco),
     });
   }
-  const { data: vinculo } = await admin.from('usuario_depositos').select('deposito_id')
-    .eq('user_id', userId).eq('deposito_id', depositoId).maybeSingle();
-  if (vinculo) await admin.from('profiles').update({ deposito_ativo_id: depositoId }).eq('id', userId);
+  if (await podeTrocarLojaAtivaParaOPedido(admin, userId, depositoId)) {
+    await admin.from('profiles').update({ deposito_ativo_id: depositoId }).eq('id', userId);
+  }
   return res;
+}
+
+/**
+ * R31 (estreitado na revisão final): depois do pedido, a loja dele vira a loja ativa só se a
+ * conta é vinculada a ela E não é da equipe (admin, gerente, equipe ou entregador) na loja
+ * ativa de agora: um funcionário que pede como cliente em outra loja continua na tela da loja
+ * em que trabalha. Qualquer falha de leitura: não troca (é só conveniência).
+ */
+async function podeTrocarLojaAtivaParaOPedido(admin: any, userId: string, depositoId: string): Promise<boolean> {
+  const { data: vinculo, error: vinculoError } = await admin.from('usuario_depositos').select('deposito_id')
+    .eq('user_id', userId).eq('deposito_id', depositoId).maybeSingle();
+  if (vinculoError || !vinculo) return false;
+  const { data: perfil, error: perfilError } = await admin.from('profiles').select('deposito_ativo_id').eq('id', userId).maybeSingle();
+  if (perfilError) return false;
+  const ativa = perfil?.deposito_ativo_id as string | null | undefined;
+  if (!ativa || ativa === depositoId) return true;
+  const { data: nivel, error } = await admin.rpc('nivel_usuario', { _user_id: userId, _deposito_id: ativa });
+  if (error) return false;
+  return !ehNivelDeEquipe(nivelDe(nivel));
 }
 
 const CAMPOS_MEUS_DADOS = 'id, deposito_id, nome, cpf, telefone, whatsapp, email, cep, logradouro, numero, complemento, bairro, cidade, uf, ponto_referencia, ativo, pode_pedir_app, created_at';

@@ -52,7 +52,7 @@ const CONFIG = {
   cep: '20000001', logradouro: 'Rua da Loja', numero: '1', bairro: 'Centro', cidade: 'Rio', uf: 'RJ',
 };
 
-function adminFalso(opcoes: { nivel?: string | null; tabelas?: Record<string, any[]>; falhas?: string[] } = {}) {
+function adminFalso(opcoes: { nivel?: string | null; niveis?: Record<string, string | null>; tabelas?: Record<string, any[]>; falhas?: string[] } = {}) {
   const inseridos: Array<{ table: string; row: any }> = [];
   const atualizados: Array<{ table: string; row: any; filtros: Record<string, unknown> }> = [];
   const falhas = new Set(opcoes.falhas ?? []);
@@ -88,7 +88,10 @@ function adminFalso(opcoes: { nivel?: string | null; tabelas?: Record<string, an
       rpcs.push({ fn, args });
       if (falhas.has(fn)) return { data: null, error: { message: 'falha' } };
       if (fn === 'entregas_disponiveis') return { data: true, error: null };
-      if (fn === 'nivel_usuario') return { data: opcoes.nivel === undefined ? 'cliente' : opcoes.nivel, error: null };
+      if (fn === 'nivel_usuario') {
+        if (opcoes.niveis && args._deposito_id in opcoes.niveis) return { data: opcoes.niveis[args._deposito_id], error: null };
+        return { data: opcoes.nivel === undefined ? 'cliente' : opcoes.nivel, error: null };
+      }
       return { data: null, error: null };
     },
     from(table: string) {
@@ -300,4 +303,21 @@ test('I1: cliente logado com preço 0 num produto sem preço de loja: recusado n
   // O preço de loja real continua aceito.
   const ok = await registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: E1, itens: [{ produto_id: AGUA, quantidade: 1, preco: 12 }], taxaEsperada: 9 }), tresKm);
   expect(ok).toEqual({ ok: true, total: 21, taxa_entrega: 9 });
+});
+
+// ---- R31 estreitado (revisão final): o pedido não tira da loja ativa quem é da equipe nela ----
+test('R31: com a loja ativa onde é da equipe, o pedido como cliente em outra loja não troca a loja ativa', async () => {
+  for (const nivel of ['admin', 'gerente', 'equipe', 'entregador']) {
+    const admin = adminFalso({ niveis: { [OUTRA]: nivel, [LOJA]: 'cliente' }, tabelas: { profiles: [{ id: USUARIO, deposito_ativo_id: OUTRA }] } });
+    expect((await registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: 'principal' }), tresKm)).ok).toBe(true);
+    expect(admin.atualizados).toEqual([]);
+  }
+});
+
+test('R31: com a loja ativa onde é só cliente (ou sem nível), o pedido troca a loja ativa para a do pedido', async () => {
+  for (const nivel of ['cliente', null]) {
+    const admin = adminFalso({ niveis: { [OUTRA]: nivel, [LOJA]: 'cliente' }, tabelas: { profiles: [{ id: USUARIO, deposito_ativo_id: OUTRA }] } });
+    expect((await registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: 'principal' }), tresKm)).ok).toBe(true);
+    expect(admin.atualizados).toEqual([{ table: 'profiles', row: { deposito_ativo_id: LOJA }, filtros: { id: USUARIO } }]);
+  }
 });
