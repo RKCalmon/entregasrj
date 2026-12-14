@@ -55,6 +55,12 @@ export const CATALOGO_RECUPERACAO_MS = 60_000;
  * realtime-js (channel(topico) devolveria o canal ainda saindo e o subscribe dele não faria nada).
  */
 export const CATALOGO_GRACA_MS = 5_000;
+/**
+ * Espera do aviso "mudou" (minor da revisão final): o tópico catalogo:<deposito_id> é público e
+ * qualquer pessoa pode mandar "mudou" nele. Os avisos de uma janela viram UM refresh no fim
+ * dela; a janela não é reiniciada por avisos novos, então uma rajada não adia para sempre.
+ */
+export const CATALOGO_ESPERA_MS = 1_500;
 
 type Canal = ReturnType<SupabaseClient["channel"]>;
 type CanalCatalogo = {
@@ -63,6 +69,7 @@ type CanalCatalogo = {
   conectado: boolean;
   recuperacao: number | undefined;
   saida: number | undefined;
+  espera: number | undefined;
 };
 type Registro = { ativos: Map<string, CanalCatalogo>; saindo: Map<string, Promise<unknown>> };
 const catalogos = new WeakMap<object, Registro>();
@@ -76,7 +83,8 @@ const catalogos = new WeakMap<object, Registro>();
  * por ouvintes). Quando a última sai, o canal só é removido depois de CATALOGO_GRACA_MS; uma
  * tela que chega durante a remoção espera a saída terminar antes de criar o canal novo, porque
  * o realtime-js devolve o canal do mesmo tópico enquanto ele não sai do cliente.
- * Atualiza no evento e ao (re)conectar; consulta periodicamente só enquanto desconectado.
+ * Atualiza no evento (no fim de CATALOGO_ESPERA_MS) e ao (re)conectar; consulta periodicamente
+ * só enquanto desconectado.
  */
 export function subscribeToCatalogo(
   client: Pick<SupabaseClient, "channel" | "removeChannel">,
@@ -89,6 +97,14 @@ export function subscribeToCatalogo(
   const { ativos, saindo } = registro;
 
   const todos = (e: CanalCatalogo) => { for (const ouvinte of [...e.ouvintes]) ouvinte(); };
+  const pararEspera = (e: CanalCatalogo) => {
+    if (e.espera !== undefined) window.clearTimeout(e.espera);
+    e.espera = undefined;
+  };
+  const avisoMudou = (e: CanalCatalogo) => {
+    if (e.espera !== undefined || e.ouvintes.size === 0) return; // Já há um refresh marcado.
+    e.espera = window.setTimeout(() => { e.espera = undefined; todos(e); }, CATALOGO_ESPERA_MS);
+  };
   const pararRecuperacao = (e: CanalCatalogo) => {
     if (e.recuperacao !== undefined) window.clearInterval(e.recuperacao);
     e.recuperacao = undefined;
@@ -100,7 +116,7 @@ export function subscribeToCatalogo(
     if (ativos.get(topico) !== e || e.canal) return; // Saiu antes de abrir, ou já aberto.
     const canal = client.channel(topico);
     e.canal = canal;
-    canal.on("broadcast", { event: "mudou" }, () => todos(e));
+    canal.on("broadcast", { event: "mudou" }, () => avisoMudou(e));
     canal.subscribe((status: string, error?: Error) => {
       if (ativos.get(topico) !== e) return;
       e.conectado = status === "SUBSCRIBED";
@@ -123,7 +139,7 @@ export function subscribeToCatalogo(
       if (entrada.canal && !entrada.conectado) iniciarRecuperacao(entrada);
     }
   } else {
-    const nova: CanalCatalogo = { canal: null, ouvintes: new Set(), conectado: false, recuperacao: undefined, saida: undefined };
+    const nova: CanalCatalogo = { canal: null, ouvintes: new Set(), conectado: false, recuperacao: undefined, saida: undefined, espera: undefined };
     ativos.set(topico, nova);
     entrada = nova;
     const pendente = saindo.get(topico);
@@ -148,6 +164,7 @@ export function subscribeToCatalogo(
     document.removeEventListener("visibilitychange", foreground);
     if (canal.ouvintes.size > 0 || ativos.get(topico) !== canal) return;
     pararRecuperacao(canal); // Sem ninguém olhando, não consulta enquanto espera.
+    pararEspera(canal);
     canal.saida = window.setTimeout(() => {
       canal.saida = undefined;
       if (canal.ouvintes.size > 0 || ativos.get(topico) !== canal) return;

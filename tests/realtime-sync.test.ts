@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { CATALOGO_GRACA_MS, REALTIME_TABLES, subscribeToCatalogo, subscribeToChanges } from "../src/lib/realtime-sync";
+import { CATALOGO_ESPERA_MS, CATALOGO_GRACA_MS, REALTIME_TABLES, subscribeToCatalogo, subscribeToChanges } from "../src/lib/realtime-sync";
 
 type Client = Parameters<typeof subscribeToChanges>[0];
 const globals = globalThis as unknown as { window: unknown; document: unknown };
@@ -118,7 +118,10 @@ describe("aviso de catálogo (catalogo:<deposito_id>, evento mudou)", () => {
       setTimeout: (fn: () => void, ms: number) => { proximo += 1; timeouts.set(proximo, { fn, ms }); return proximo; },
       clearTimeout: (id: number) => { timeouts.delete(id); },
     });
-    const passarGraca = () => { for (const [id, t] of [...timeouts]) { timeouts.delete(id); t.fn(); } };
+    const passarGraca = () => { for (const [id, t] of [...timeouts]) { if (t.ms !== CATALOGO_GRACA_MS) continue; timeouts.delete(id); t.fn(); } };
+    // Espera do aviso "mudou" (minor da revisão final): um refresh por janela, no fim dela.
+    const passarEspera = () => { for (const [id, t] of [...timeouts]) { if (t.ms !== CATALOGO_ESPERA_MS) continue; timeouts.delete(id); t.fn(); } };
+    const esperas = () => [...timeouts.values()].filter((t) => t.ms === CATALOGO_ESPERA_MS).length;
     const documentTarget = Object.assign(new EventTarget(), { visibilityState: "visible" });
     globals.window = windowTarget;
     globals.document = documentTarget;
@@ -136,10 +139,10 @@ describe("aviso de catálogo (catalogo:<deposito_id>, evento mudou)", () => {
       },
       removeChannel() { removidos += 1; },
     } as unknown as Client;
-    return { client, canais, intervals, timeouts, passarGraca, windowTarget, removidos: () => removidos };
+    return { client, canais, intervals, timeouts, passarGraca, passarEspera, esperas, windowTarget, removidos: () => removidos };
   }
 
-  it("escuta o broadcast mudou no canal da loja e atualiza no evento", () => {
+  it("escuta o broadcast mudou no canal da loja e atualiza no fim da espera", () => {
     const c = catalogo();
     let refreshes = 0;
     const cleanup = subscribeToCatalogo(c.client, "dep-1", () => { refreshes += 1; });
@@ -149,8 +152,36 @@ describe("aviso de catálogo (catalogo:<deposito_id>, evento mudou)", () => {
     c.canais[0].status("SUBSCRIBED");
     refreshes = 0;
     c.canais[0].broadcast();
+    expect(refreshes).toBe(0);
+    c.passarEspera();
     expect(refreshes).toBe(1);
     cleanup();
+  });
+
+  it("minor da revisão final: uma rajada de mudou (o tópico é público) vira um refresh por janela, sem adiar para sempre", () => {
+    const c = catalogo();
+    let refreshes = 0;
+    const cleanup = subscribeToCatalogo(c.client, "dep-1b", () => { refreshes += 1; });
+    c.canais[0].status("SUBSCRIBED");
+    refreshes = 0;
+    for (let i = 0; i < 50; i++) c.canais[0].broadcast();
+    expect(refreshes).toBe(0);
+    expect(c.esperas()).toBe(1);
+    expect(CATALOGO_ESPERA_MS).toBeGreaterThanOrEqual(1000);
+    expect(CATALOGO_ESPERA_MS).toBeLessThanOrEqual(2000);
+    c.passarEspera();
+    expect(refreshes).toBe(1);
+    // Nova rajada depois da janela: mais um refresh.
+    c.canais[0].broadcast(); c.canais[0].broadcast();
+    c.passarEspera();
+    expect(refreshes).toBe(2);
+    // Ao sair com uma espera pendente, ela é cancelada.
+    c.canais[0].broadcast();
+    expect(c.esperas()).toBe(1);
+    cleanup();
+    c.passarGraca();
+    expect(c.esperas()).toBe(0);
+    expect(refreshes).toBe(2);
   });
 
   it("duas telas na mesma loja dividem um único canal e só a última remove", () => {
@@ -161,10 +192,12 @@ describe("aviso de catálogo (catalogo:<deposito_id>, evento mudou)", () => {
     expect(c.canais).toHaveLength(1);
     expect(c.canais[0].subscribes).toBe(1);
     c.canais[0].broadcast();
+    c.passarEspera();
     expect([a, b]).toEqual([1, 1]);
     sairA();
     expect(c.removidos()).toBe(0);
     c.canais[0].broadcast();
+    c.passarEspera();
     expect([a, b]).toEqual([1, 2]);
     sairB();
     expect(c.removidos()).toBe(0);
@@ -216,6 +249,7 @@ describe("aviso de catálogo (catalogo:<deposito_id>, evento mudou)", () => {
     expect(c.removidos()).toBe(0);
     expect(c.canais).toHaveLength(1);
     c.canais[0].broadcast();
+    c.passarEspera();
     expect([antes, depois]).toEqual([1, 1]);
     sairPedido();
     c.passarGraca();
@@ -264,6 +298,7 @@ describe("aviso de catálogo (catalogo:<deposito_id>, evento mudou)", () => {
     novo.status("SUBSCRIBED");
     expect(refreshes).toBe(1);
     novo.broadcast();
+    c.passarEspera();
     expect(refreshes).toBe(2);
     sairB();
   });
