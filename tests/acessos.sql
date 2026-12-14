@@ -1007,6 +1007,7 @@ insert into _auth_ok values
   ('nivel_usuario'), ('nivel_na_loja_ativa'), ('meu_nivel'), ('sou_master'), ('sou_equipe'), ('sou_gerente'),
   ('has_role'), ('is_admin_or_manager'), ('is_super_admin'), ('is_caixa'), ('deposito_ativo'),
   ('deposito_atual_usuario'), ('entregador_da_entrega'), ('rastreio_topico_ativo'), ('exigir_deposito_ativo'),
+  ('ligado_a_minha_loja'),
   -- chamadas do navegador (.rpc com o cliente do usuário)
   ('abrir_caixa'), ('atualizar_meu_cadastro'), ('caixa_responsaveis'), ('cancelar_venda'),
   ('cliente_telefone_cadastrado'), ('definir_entregas_habilitadas'), ('empresa_config_email'),
@@ -1348,6 +1349,62 @@ select pg_temp.esperar(pg_temp.tenta($q$do $d$ declare v uuid; begin
       values (v, '00000000-0000-0000-0000-0000000000d2', 1, 10, '00000000-0000-0000-0000-0000000000a2');
     perform public.finalizar_venda(v, 'dinheiro');
   end $d$$q$) = '00000', 'servidor: Master (sem funcionário) finaliza venda na L2');
+select pg_temp.como('postgres');
+
+-- ---- R12: perfis — cada um lê o próprio; gerente os da loja ativa; Master todos ----
+select count(distinct user_id) as perfis_l1 from public.usuario_depositos
+ where deposito_id = '00000000-0000-0000-0000-0000000000a1' \gset
+select count(*) as perfis_total from public.profiles \gset
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.conta('profiles') = 1 and pg_temp.conta('profiles', format('id = %L', pg_temp.pessoa('clienteA'))) = 1,
+                       'servidor: clienteA lê só o próprio perfil');
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.conta('profiles') = 1 and pg_temp.conta('profiles', format('id = %L', pg_temp.pessoa('caixa1'))) = 1,
+                       'servidor: caixa1 lê só o próprio perfil');
+select pg_temp.como('entregador1', 'L1');
+select pg_temp.esperar(pg_temp.conta('profiles') = 1, 'servidor: entregador1 lê só o próprio perfil');
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.conta('profiles') = :perfis_l1 and :perfis_l1 > 1,
+                       'servidor: gerente1 lê os perfis ligados à L1');
+select pg_temp.esperar(pg_temp.conta('profiles', format('id = %L', pg_temp.pessoa('caixa2'))) = 0,
+                       'servidor: gerente1 não lê perfil só da L2');
+select pg_temp.como('master', 'L1');
+select pg_temp.esperar(pg_temp.conta('profiles') = :perfis_total, 'servidor: Master lê todos os perfis');
+select pg_temp.como('postgres');
+
+-- ---- R13: nível admin só por admin ou Master ----
+select (select id from public.cargos where deposito_id = '00000000-0000-0000-0000-0000000000a1' and nome = 'Diretor') as cargo_dir_l1,
+       (select id from public.cargos where deposito_id = '00000000-0000-0000-0000-0000000000a1' and nome = 'Caixa') as cargo_caixa_l1
+\gset
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$update public.cargos set nivel = 'admin' where deposito_id = '00000000-0000-0000-0000-0000000000a1' and nome = 'Gerente'$q$) = -1,
+                       'servidor: gerente1 não põe nível admin num cargo (42501)');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.cargos (nome, nivel, deposito_id) values ('Sócio', 'admin', '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'servidor: gerente1 não cria cargo de nível admin (42501)');
+select pg_temp.esperar(pg_temp.afeta($q$update public.cargos set nivel = 'gerente' where deposito_id = '00000000-0000-0000-0000-0000000000a1' and nome = 'Diretor'$q$) = -1,
+                       'servidor: gerente1 não rebaixa o cargo Diretor (42501)');
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set cargo_id = %L where user_id = %L and deposito_id = %L',
+                         :'cargo_dir_l1', pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1')) = -1,
+                       'servidor: gerente1 não dá o cargo Diretor ao caixa1 (42501)');
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set cargo_id = %L where user_id = %L and deposito_id = %L',
+                         :'cargo_caixa_l1', pg_temp.pessoa('admin1'), '00000000-0000-0000-0000-0000000000a1')) = -1,
+                       'servidor: gerente1 não tira o cargo Diretor do admin1 (42501)');
+select pg_temp.esperar(pg_temp.tenta(format('update public.funcionarios set cargo_id = %L where user_id = %L and deposito_id = %L',
+                         :'cargo_dir_l1', pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1')) = '42501',
+                       'servidor: a recusa do cargo Diretor é 42501');
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set cargo_id = %L where user_id = %L and deposito_id = %L',
+                         :'cargo_caixa_l1', pg_temp.pessoa('entregador1'), '00000000-0000-0000-0000-0000000000a1')) = 1,
+                       'servidor: gerente1 dá o cargo Caixa');
+select pg_temp.como('admin1', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$update public.cargos set nivel = 'admin' where deposito_id = '00000000-0000-0000-0000-0000000000a1' and nome = 'Gerente'$q$) = 1,
+                       'servidor: admin1 põe nível admin num cargo');
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set cargo_id = %L where user_id = %L and deposito_id = %L',
+                         :'cargo_dir_l1', pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1')) = 1,
+                       'servidor: admin1 dá o cargo Diretor ao caixa1');
+select pg_temp.como('master', 'L1');
+select pg_temp.esperar(pg_temp.afeta(format('update public.funcionarios set cargo_id = %L where user_id = %L and deposito_id = %L',
+                         :'cargo_dir_l1', pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1')) = 1,
+                       'servidor: Master dá o cargo Diretor ao caixa1');
 select pg_temp.como('postgres');
 
 -- ===================== FIM =====================

@@ -20,7 +20,10 @@ export const authorizeCashCorrection = createServerFn({ method: "POST" }).middle
     const { depositoId, responsaveis } = await operatorDepot(context.supabase, context.userId);
     if (!responsaveis.some((r) => r.id === data.responsavelId)) throw new Error("O responsável não tem permissão neste estabelecimento.");
     // Verify the supervisor through Auth, on a separate non-persistent client. Never replace the operator session.
-    const { data: profile } = await context.supabase.from("profiles").select("email").eq("id", data.responsavelId).maybeSingle();
+    // O e-mail de acesso do responsável vem pelo cliente de serviço: a equipe não lê perfis de
+    // outras pessoas (0051). Só depois de conferir que ele é responsável desta loja, acima.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: profile } = await supabaseAdmin.from("profiles").select("email").eq("id", data.responsavelId).maybeSingle();
     if (!profile?.email) throw new Error("O responsável não possui acesso cadastrado.");
     const { createClient } = await import("@supabase/supabase-js");
     const url = process.env["SUPABASE_URL"];
@@ -35,7 +38,6 @@ export const authorizeCashCorrection = createServerFn({ method: "POST" }).middle
     const { data: auth, error: authError } = await authClient.auth.signInWithPassword({ email: profile.email, password: data.senha });
     if (authError || auth.user?.id !== data.responsavelId) throw new Error("Senha incorreta ou acesso indisponível. Confira a senha do responsável.");
     await authClient.auth.signOut({ scope: "local" });
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: version, error: versionError } = await supabaseAdmin.rpc("caixa_registro_versao", { _tipo: data.kind, _id: data.id, _deposito_id: depositoId });
     if (versionError || !version) throw new Error("Registro não encontrado neste estabelecimento.");
     const token = crypto.randomUUID() + crypto.randomUUID();

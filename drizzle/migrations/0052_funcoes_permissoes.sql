@@ -632,6 +632,7 @@ GRANT EXECUTE ON FUNCTION public.deposito_ativo(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.deposito_atual_usuario() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.entregador_da_entrega(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.exigir_deposito_ativo(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ligado_a_minha_loja(uuid) TO authenticated;  -- política de SELECT de profiles (0051)
 
 GRANT EXECUTE ON FUNCTION public.abrir_caixa(numeric, text, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.atualizar_meu_cadastro(jsonb) TO authenticated;

@@ -147,15 +147,20 @@ export async function fetchCaixaReport(sessaoId: string): Promise<CaixaReportDat
     .from("vendas").select("id, total, forma_pagamento, status, taxa_servico, taxa_entrega")
     .eq("sessao_caixa_id", sessaoId).eq("status", "finalizada");
   const { data: empresa } = await supabase.from("empresa_config").select(EMPRESA_COLUNAS).eq("deposito_id", sessao?.deposito_id ?? "").maybeSingle();
-  let abertoPorNome: string | null = null;
-  let fechadoPorNome: string | null = null;
-  if (sessao?.aberto_por) {
-    const { data } = await supabase.from("profiles").select("nome").eq("id", sessao.aberto_por).maybeSingle();
-    abertoPorNome = data?.nome ?? null;
+  // A equipe só lê o próprio perfil (0051): o nome de outro operador vem da visão resumida
+  // da equipe da loja ativa (equipe_resumo), quando o perfil não está visível.
+  let equipe: Array<{ user_id: string | null; nome: string }> | null = null;
+  async function nomeDe(userId: string): Promise<string | null> {
+    const { data } = await supabase.from("profiles").select("nome").eq("id", userId).maybeSingle();
+    if (data?.nome) return data.nome;
+    if (!equipe) {
+      // TODO(Task 11): equipe_resumo (0051) entra nos tipos gerados na regeneração.
+      const rpc = supabase as unknown as { rpc: (fn: "equipe_resumo") => PromiseLike<{ data: Array<{ user_id: string | null; nome: string }> | null }> };
+      equipe = (await rpc.rpc("equipe_resumo")).data ?? [];
+    }
+    return equipe.find((f) => f.user_id === userId)?.nome ?? null;
   }
-  if (sessao?.fechado_por) {
-    const { data } = await supabase.from("profiles").select("nome").eq("id", sessao.fechado_por).maybeSingle();
-    fechadoPorNome = data?.nome ?? null;
-  }
+  const abertoPorNome = sessao?.aberto_por ? await nomeDe(sessao.aberto_por) : null;
+  const fechadoPorNome = sessao?.fechado_por ? await nomeDe(sessao.fechado_por) : null;
   return { sessao, movimentos: movimentos ?? [], vendas: vendas ?? [], empresa, abertoPorNome, fechadoPorNome };
 }

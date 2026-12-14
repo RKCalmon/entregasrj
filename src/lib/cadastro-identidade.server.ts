@@ -22,10 +22,17 @@ export async function contaDoCadastro(admin: any, row: any, equipe: boolean): Pr
   return daLoja ? data.id : null;
 }
 
-/** Save contact and access identity together, compensating Auth if the database write fails. */
-export async function editarCadastroEConta(admin: any, tabela: 'clientes' | 'funcionarios', anterior: any, dados: any) {
+/**
+ * Save contact and access identity together, compensating Auth if the database write fails.
+ * conferirConta recebe a conta ligada antes de qualquer alteração e lança se quem chama não
+ * pode mexer nela (exigirPodeAlterarConta: gerente não alcança admin; Master e quem é equipe
+ * em outra loja, só o Master).
+ */
+export async function editarCadastroEConta(admin: any, tabela: 'clientes' | 'funcionarios', anterior: any, dados: any,
+  conferirConta: (userId: string) => Promise<void>) {
   const equipe = tabela === 'funcionarios';
   const userId = await contaDoCadastro(admin, anterior, equipe);
+  if (userId) await conferirConta(userId);
   if (!userId) {
     const { error } = await admin.from(tabela).update(dados).eq('id', anterior.id).eq('deposito_id', anterior.deposito_id);
     if (error) throw new Error(error.message);

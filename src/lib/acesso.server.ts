@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { MSG_SEM_PERMISSAO, nivelAtende, nivelDe, podeResetarSenha, type Nivel } from "./acesso.shared";
+import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, nivelAtende, nivelDe, podeResetarSenha, type Nivel } from "./acesso.shared";
 
 type Cliente = SupabaseClient<Database>;
 
@@ -76,16 +76,28 @@ export async function vinculosDeEntregador(admin: Cliente, userId: string): Prom
 /**
  * Confere se quem chamou (já aprovado por exigirNivel) pode mexer no acesso da conta alvo:
  * senha, login (CPF/telefone) ou exclusão. Usa podeResetarSenha com o nível do alvo na
- * loja ativa; "mesma loja" = tem nível ou vínculo (usuario_depositos) nela.
+ * loja ativa; "mesma loja" = tem nível ou vínculo (usuario_depositos) nela; "equipe em outra
+ * loja" = nivel_usuario de equipe em qualquer outra loja dele (vínculos ou cadastros de
+ * funcionário ativos). Master e equipe de outra loja: só o Master.
  */
 export async function exigirPodeAlterarConta(admin: Cliente, chamador: AcessoLoja, alvoUserId: string): Promise<void> {
-  const [nivel, masterR, vinculoR] = await Promise.all([
+  const [nivel, masterR, lojasR, cadastrosR] = await Promise.all([
     nivelDoUsuario(admin, alvoUserId, chamador.depositoId),
     admin.rpc("is_super_admin", { _user_id: alvoUserId }),
-    admin.from("usuario_depositos").select("user_id").eq("user_id", alvoUserId).eq("deposito_id", chamador.depositoId).maybeSingle(),
+    admin.from("usuario_depositos").select("deposito_id").eq("user_id", alvoUserId),
+    admin.from("funcionarios").select("deposito_id").eq("user_id", alvoUserId).eq("ativo", true),
   ]);
-  if (masterR.error || vinculoR.error) throw new Error(MSG_FALHA_CONFERENCIA);
-  const alvo = { nivel, master: masterR.data === true, mesmaLoja: nivel !== null || !!vinculoR.data };
+  if (masterR.error || lojasR.error || cadastrosR.error) throw new Error(MSG_FALHA_CONFERENCIA);
+  const vinculadoAqui = (lojasR.data ?? []).some((v) => v.deposito_id === chamador.depositoId);
+  const outrasLojas = [...new Set([...(lojasR.data ?? []), ...(cadastrosR.data ?? [])].map((v) => v.deposito_id))]
+    .filter((loja) => loja !== chamador.depositoId);
+  const niveisFora = await Promise.all(outrasLojas.map((loja) => nivelDoUsuario(admin, alvoUserId, loja)));
+  const alvo = {
+    nivel,
+    master: masterR.data === true,
+    mesmaLoja: nivel !== null || vinculadoAqui,
+    staffEmOutraLoja: niveisFora.some(ehNivelDeEquipe),
+  };
   if (!podeResetarSenha({ nivel: chamador.nivel, master: chamador.master }, alvo)) throw new Error(MSG_SEM_PERMISSAO);
 }
 

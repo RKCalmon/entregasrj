@@ -30,11 +30,10 @@ export const editarCadastroSistema = createServerFn({ method: 'POST' })
       if (!cargo) throw new Error('Cargo não encontrado neste estabelecimento.');
     }
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-    const { contaDoCadastro, editarCadastroEConta } = await import('./cadastro-identidade.server');
+    const { editarCadastroEConta } = await import('./cadastro-identidade.server');
     // O login (CPF/telefone) da conta ligada muda junto: mesma regra do reset de senha.
-    const conta = await contaDoCadastro(supabaseAdmin, anterior, data.tabela === 'funcionarios');
-    if (conta) await exigirPodeAlterarConta(supabaseAdmin, acesso, conta);
-    await editarCadastroEConta(supabaseAdmin, data.tabela, anterior, dados);
+    await editarCadastroEConta(supabaseAdmin, data.tabela, anterior, dados,
+      (conta) => exigirPodeAlterarConta(supabaseAdmin, acesso, conta));
     return { ok: true };
   });
 

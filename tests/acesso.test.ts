@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MSG_SEM_PERMISSAO, nivelAtende, podeResetarSenha } from '../src/lib/acesso.shared';
+import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, nivelAtende, podeResetarSenha } from '../src/lib/acesso.shared';
 
 describe('nivelAtende', () => {
   test('equipe não atende o exigido gerente', () => {
@@ -45,6 +45,22 @@ describe('podeResetarSenha', () => {
       expect(podeResetarSenha({ nivel: 'gerente', master: false }, { nivel, master: false, mesmaLoja: true })).toBe(true);
     }
   });
+  test('gerente não alcança quem é equipe em outra loja (R11)', () => {
+    expect(podeResetarSenha({ nivel: 'gerente', master: false }, { nivel: 'cliente', master: false, mesmaLoja: true, staffEmOutraLoja: true })).toBe(false);
+    expect(podeResetarSenha({ nivel: 'admin', master: false }, { nivel: 'equipe', master: false, mesmaLoja: true, staffEmOutraLoja: true })).toBe(false);
+  });
+  test('Master alcança quem é equipe em outra loja (R11)', () => {
+    expect(podeResetarSenha({ nivel: 'admin', master: true }, { nivel: 'cliente', master: false, mesmaLoja: true, staffEmOutraLoja: true })).toBe(true);
+  });
+  test('gerente alcança cliente que também é cliente em outra loja (R11)', () => {
+    expect(podeResetarSenha({ nivel: 'gerente', master: false }, { nivel: 'cliente', master: false, mesmaLoja: true, staffEmOutraLoja: false })).toBe(true);
+  });
+});
+
+test('níveis de equipe', () => {
+  expect(['admin', 'gerente', 'equipe', 'entregador'].every((n) => ehNivelDeEquipe(n as any))).toBe(true);
+  expect(ehNivelDeEquipe('cliente')).toBe(false);
+  expect(ehNivelDeEquipe(null)).toBe(false);
 });
 
 test('mensagem de permissão negada', () => {

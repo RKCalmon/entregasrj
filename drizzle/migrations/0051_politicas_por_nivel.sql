@@ -417,3 +417,102 @@ DROP TRIGGER IF EXISTS empresa_config_proteger_bloqueio ON public.empresa_config
 CREATE TRIGGER empresa_config_proteger_bloqueio
   BEFORE INSERT OR UPDATE ON public.empresa_config
   FOR EACH ROW EXECUTE FUNCTION public.tg_empresa_config_proteger_bloqueio();
+
+-- 12) Perfis: cada um lê o próprio; o Master lê todos; admin/gerente leem os perfis das
+--     pessoas ligadas (usuario_depositos) à sua loja ativa. Cliente, equipe e entregador não
+--     leem CPF/e-mail de mais ninguém (antes, qualquer pessoa que dividisse uma loja lia).
+DO $$
+DECLARE pol record;
+BEGIN
+  FOR pol IN
+    SELECT policyname FROM pg_policies
+     WHERE schemaname = 'public' AND tablename = 'profiles' AND cmd = 'SELECT'
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.profiles', pol.policyname);
+  END LOOP;
+END $$;
+
+-- Gerente (ou admin) da loja ativa e a pessoa ligada a ela. SECURITY DEFINER porque
+-- usuario_depositos só mostra as próprias linhas; devolve false para quem não é gerente.
+CREATE OR REPLACE FUNCTION public.ligado_a_minha_loja(_user_id uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+  SELECT public.sou_gerente()
+     AND EXISTS (SELECT 1 FROM public.usuario_depositos ud
+                  WHERE ud.user_id = _user_id
+                    AND ud.deposito_id = public.deposito_ativo(auth.uid()))
+$$;
+REVOKE ALL ON FUNCTION public.ligado_a_minha_loja(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ligado_a_minha_loja(uuid) TO authenticated;
+
+CREATE POLICY "Ver próprio profile" ON public.profiles
+  FOR SELECT TO authenticated
+  USING (
+    id = (select auth.uid())
+    OR (select public.sou_master())
+    OR public.ligado_a_minha_loja(id)
+  );
+
+-- 13) Nível admin: só admin da loja ou o Master criam/alteram um cargo de nível admin, ou dão
+--     (e tiram) um cargo admin de um funcionário. Gerente recebe 42501. O servidor
+--     (service_role) e migrações/seed (sem claim) passam: a criação de loja grava o Diretor.
+CREATE OR REPLACE FUNCTION public.pode_mexer_em_admin(_deposito_id uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+  SELECT auth.role() IS NULL OR auth.role() = 'service_role'
+      OR public.is_super_admin(auth.uid())
+      OR COALESCE(public.nivel_usuario(auth.uid(), _deposito_id) = 'admin', false)
+$$;
+REVOKE ALL ON FUNCTION public.pode_mexer_em_admin(uuid) FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.tg_cargos_proteger_admin()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF ((TG_OP = 'INSERT' AND NEW.nivel = 'admin')
+      OR (TG_OP = 'UPDATE' AND NEW.nivel IS DISTINCT FROM OLD.nivel
+          AND (NEW.nivel = 'admin' OR OLD.nivel = 'admin')))
+     AND NOT public.pode_mexer_em_admin(NEW.deposito_id) THEN
+    RAISE EXCEPTION 'Você não tem permissão para isso.' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.tg_cargos_proteger_admin() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS cargos_proteger_admin ON public.cargos;
+CREATE TRIGGER cargos_proteger_admin
+  BEFORE INSERT OR UPDATE ON public.cargos
+  FOR EACH ROW EXECUTE FUNCTION public.tg_cargos_proteger_admin();
+
+CREATE OR REPLACE FUNCTION public.tg_funcionarios_proteger_admin()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE novo_admin boolean := false; antigo_admin boolean := false;
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.cargo_id IS NOT DISTINCT FROM OLD.cargo_id THEN
+    RETURN NEW;
+  END IF;
+  SELECT COALESCE(c.nivel = 'admin', false) INTO novo_admin FROM public.cargos c WHERE c.id = NEW.cargo_id;
+  IF TG_OP = 'UPDATE' THEN
+    SELECT COALESCE(c.nivel = 'admin', false) INTO antigo_admin FROM public.cargos c WHERE c.id = OLD.cargo_id;
+  END IF;
+  IF (COALESCE(novo_admin, false) OR COALESCE(antigo_admin, false))
+     AND NOT public.pode_mexer_em_admin(NEW.deposito_id) THEN
+    RAISE EXCEPTION 'Você não tem permissão para isso.' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.tg_funcionarios_proteger_admin() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS funcionarios_proteger_admin ON public.funcionarios;
+CREATE TRIGGER funcionarios_proteger_admin
+  BEFORE INSERT OR UPDATE OF cargo_id ON public.funcionarios
+  FOR EACH ROW EXECUTE FUNCTION public.tg_funcionarios_proteger_admin();
