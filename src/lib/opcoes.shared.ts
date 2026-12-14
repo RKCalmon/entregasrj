@@ -287,12 +287,17 @@ export function linhasDasEscolhas(retrato: RetratoEscolhas | null, observacao?: 
   return linhas;
 }
 
-/** Descrição para a nota fiscal: descrição, embalagem e escolhas separadas por ", ", cortada em `max` com "…". */
-export function descricaoFiscal(descricao: string, retrato: RetratoEscolhas | null, max = 120): string {
+/**
+ * Descrição para a nota fiscal: descrição, embalagem e escolhas separadas por ", ", cortada em `max` com "…".
+ * Com `comGrupo`, cada grupo comum sai como "<Grupo>: <Opção>, <Opção>" (o xProd da NFC-e, Task 8).
+ */
+export function descricaoFiscal(descricao: string, retrato: RetratoEscolhas | null, max = 120,
+                                { comGrupo = false }: { comGrupo?: boolean } = {}): string {
   const partes = [descricao];
   if (retrato?.embalagem) partes.push(retrato.embalagem.nome);
   for (const g of retrato?.grupos ?? []) {
     if (g.tipo === 'sabores' && g.opcoes.length > 1) partes.push(textoSabores(g));
+    else if (comGrupo && g.opcoes.length > 0) partes.push(`${g.nome}: ${g.opcoes.map(nomeComQuantidade).join(', ')}`);
     else partes.push(...g.opcoes.map(nomeComQuantidade));
   }
   const texto = partes.join(', ');

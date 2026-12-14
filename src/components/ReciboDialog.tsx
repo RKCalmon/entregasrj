@@ -27,7 +27,7 @@ import { emitirNfce } from "@/lib/nfce.functions";
 import { appMessage } from "@/components/AppMessage";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { printThermalHtml, thermalReceiptStyles, money } from "@/lib/thermalPrint";
+import { cupomItensHtml, printThermalHtml, thermalReceiptStyles, money } from "@/lib/thermalPrint";
 import { reabrirVendaDireto } from "@/lib/cash-corrections.functions";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -282,16 +282,12 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
                 <thead>
                   <tr ><th className="text-left">Item</th><th className="text-right">Qtd</th><th className="text-right">Unitário</th><th className="text-right">Total</th></tr>
                 </thead>
-                <tbody>
-                  {((venda as any)?.itens ?? []).map((i: any) => (
-                    <tr key={i.id}>
-                      <td>{i.produto?.descricao}{i.observacoes ? <><br />{i.observacoes}</> : null}</td>
-                      <td className="text-right">{Number(i.quantidade)}</td>
-                      <td className="text-right">{fmt(Number(i.preco_unitario))}</td>
-                      <td className="text-right">{fmt(Number(i.quantidade) * Number(i.preco_unitario))}</td>
-                    </tr>
-                  ))}
-                </tbody>
+                {/* Markup confiável montado por cupomItensHtml (texto escapado): o item e, abaixo,
+                    as escolhas e a observação recuadas, iguais na tela, na impressão e no PDF. */}
+                <tbody dangerouslySetInnerHTML={{ __html: cupomItensHtml(((venda as any)?.itens ?? []).map((i: any) => ({
+                  descricao: i.produto?.descricao ?? "", quantidade: Number(i.quantidade), preco_unitario: Number(i.preco_unitario),
+                  escolhas: i.escolhas ?? null, observacoes: i.observacoes ?? null,
+                }))) }} />
               </table>
             </div>
             <div className="receipt-section">

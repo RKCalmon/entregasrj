@@ -1,3 +1,5 @@
+import { linhasDasEscolhas, type RetratoEscolhas } from "./opcoes.shared";
+
 type Pedido = {
   status: string;
   total: number | string | null;
@@ -26,21 +28,25 @@ type LinhaHistorico = {
   id: string; numero: number; tipo: string; status: string;
   total: number | string | null; taxa_entrega: number | string | null; taxa_servico: number | string | null;
   desconto: number | string | null; forma_pagamento: string | null; finalizada_em: string | null; created_at: string;
-  itens?: { descricao: string | null; quantidade: number | string; preco_unitario: number | string; observacoes: string | null }[] | null;
+  itens?: { descricao: string | null; quantidade: number | string; preco_unitario: number | string; observacoes: string | null;
+    escolhas?: RetratoEscolhas | null }[] | null;
   entrega?: { id: string; status: string; entregador_primeiro_nome: string | null } | null;
 };
 
 /**
  * Compras do cliente pela função cliente_historico() (inclusive as vendas abertas), no formato
  * que "Meus pedidos" já usava: itens com produto.descricao e a entrega com entregador.nome
- * (só o primeiro nome). Rascunhos vazios saem (pedidoVisivel).
+ * (só o primeiro nome). Cada item traz o retrato das escolhas e as linhas para a tela
+ * (linhasDasEscolhas, com a observação). Rascunhos vazios saem (pedidoVisivel).
  */
 export function pedidosDoHistorico(dados: unknown) {
   const linhas = (Array.isArray(dados) ? dados : []) as LinhaHistorico[];
   return linhas.map((v) => ({
     ...v,
     itens: (v.itens ?? []).map((i) => ({
-      quantidade: i.quantidade, preco_unitario: i.preco_unitario, observacoes: i.observacoes, produto: { descricao: i.descricao },
+      quantidade: i.quantidade, preco_unitario: i.preco_unitario, observacoes: i.observacoes,
+      escolhas: i.escolhas ?? null, linhas: linhasDasEscolhas(i.escolhas ?? null, i.observacoes),
+      produto: { descricao: i.descricao },
     })),
     entrega: v.entrega
       ? { id: v.entrega.id, status: v.entrega.status, entregador: v.entrega.entregador_primeiro_nome ? { nome: v.entrega.entregador_primeiro_nome } : null }

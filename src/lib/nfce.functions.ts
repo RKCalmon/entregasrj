@@ -3,6 +3,29 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { exigirNivel } from "./acesso.server";
 import { formasPagamentoNfce, valorTrocoNfce, type ParteNfce } from "./nfce-pagamentos";
+import { descricaoFiscal, type RetratoEscolhas } from "./opcoes.shared";
+
+/**
+ * Unidade comercial do item vendido numa embalagem (caixa/engradado). Pergunta aberta 3 do spec,
+ * à espera do contador: por enquanto o engradado sai como 1 "CX" ao preço do engradado. Se o
+ * contador pedir N "UN", a troca é só aqui e em itemFiscal (quantidade × unidades, preço ÷ unidades).
+ */
+export const UNIDADE_FISCAL_EMBALAGEM = "CX";
+
+/**
+ * O item da NFC-e a partir do item da venda: xProd com a embalagem e as escolhas (até 120
+ * caracteres), uCom "CX" quando há embalagem e vUnCom = preco_unitario (o acréscimo das escolhas
+ * já está dentro dele).
+ */
+export function itemFiscal(item: { descricao: string; unidade: string; quantidade: number; preco_unitario: number; escolhas: RetratoEscolhas | null }):
+  { xProd: string; uCom: string; qCom: number; vUnCom: number } {
+  return {
+    xProd: descricaoFiscal(item.descricao, item.escolhas, 120, { comGrupo: true }),
+    uCom: item.escolhas?.embalagem ? UNIDADE_FISCAL_EMBALAGEM : item.unidade || "UN",
+    qCom: item.quantidade,
+    vUnCom: item.preco_unitario,
+  };
+}
 
 
 function host(ambiente: string) {
@@ -52,18 +75,22 @@ export const emitirNfce = createServerFn({ method: "POST" })
     const items = (venda.itens ?? []).map((i: any, idx: number) => {
       const bruto = Number((Number(i.quantidade) * Number(i.preco_unitario)).toFixed(2));
       const desc = subtotal > 0 ? Number(((bruto / subtotal) * desconto).toFixed(2)) : 0;
+      const fiscal = itemFiscal({
+        descricao: i.produto?.descricao ?? "Produto", unidade: i.produto?.unidade ?? "",
+        quantidade: Number(i.quantidade), preco_unitario: Number(i.preco_unitario), escolhas: i.escolhas ?? null,
+      });
       return {
         numero_item: idx + 1,
         codigo_produto: i.produto?.codigo || String(idx + 1),
-        descricao: i.produto?.descricao ?? "Produto",
+        descricao: fiscal.xProd,
         codigo_ncm: digits(i.produto?.ncm),
         cfop: digits(i.produto?.cfop) || "5102",
-        unidade_comercial: i.produto?.unidade || "UN",
-        unidade_tributavel: i.produto?.unidade || "UN",
-        quantidade_comercial: Number(i.quantidade),
-        quantidade_tributavel: Number(i.quantidade),
-        valor_unitario_comercial: Number(i.preco_unitario),
-        valor_unitario_tributavel: Number(i.preco_unitario),
+        unidade_comercial: fiscal.uCom,
+        unidade_tributavel: fiscal.uCom,
+        quantidade_comercial: fiscal.qCom,
+        quantidade_tributavel: fiscal.qCom,
+        valor_unitario_comercial: fiscal.vUnCom,
+        valor_unitario_tributavel: fiscal.vUnCom,
         valor_bruto: bruto,
         valor_desconto: desc > 0 ? desc : undefined,
         icms_origem: 0,
