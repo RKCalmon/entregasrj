@@ -3,6 +3,8 @@
  * chamada a venda_item_adicionar, pela mesma regra de preço do banco. O banco decide o preço
  * de verdade; a consulta é recarregada depois de cada chamada.
  */
+import { chaveLinha, type EscolhaEnviada, type RetratoEscolhas } from "./opcoes.shared";
+
 export type ModoPreco = "deposito" | "loja";
 
 export type ItemVenda = {
@@ -11,6 +13,14 @@ export type ItemVenda = {
   quantidade: number;
   preco_unitario: number;
   produto?: { descricao: string; codigo: string | null; estoque_atual: number };
+  /** Retrato das escolhas gravado pelo banco (0068); na linha provisória, a prévia dele. */
+  escolhas?: RetratoEscolhas | null;
+  embalagem_id?: string | null;
+  observacoes?: string | null;
+  /** Quantidade já enviada à cozinha: a linha com algo enviado não junta mais (0068). */
+  cozinha_qtd?: number;
+  /** Só na linha provisória: as escolhas enviadas (ids e quantidades), para juntar pela chave. */
+  escolhas_enviadas?: EscolhaEnviada[];
 };
 
 export type ProdutoVenda = {
@@ -22,6 +32,18 @@ export type ProdutoVenda = {
   preco_loja: number | null;
 };
 
+/** O que a folha de escolhas manda junto do produto. Sem nada, é o clique do Bloco 2. */
+export type ExtraItem = {
+  escolhas?: EscolhaEnviada[];
+  embalagemId?: string | null;
+  observacao?: string | null;
+  /** Preço unitário da prévia (previaPreco); sem ele, a regra de preço do produto. */
+  previa?: number;
+  /** Prévia do retrato, só para o texto da linha provisória. */
+  retrato?: RetratoEscolhas | null;
+  quantidade?: number;
+};
+
 /** Prefixo do id de uma linha que ainda não voltou do banco. */
 export const PREFIXO_OTIMISTA = "otimista:";
 
@@ -31,18 +53,63 @@ export function precoDoItem(p: { preco_venda: number; preco_loja: number | null 
   return modo === "loja" && loja > 0 ? loja : Number(p.preco_venda);
 }
 
-/** Soma 1 na linha do mesmo produto e preço, ou acrescenta uma linha provisória. */
-export function adicionarItemOtimista(itens: ItemVenda[], produto: ProdutoVenda, modo: ModoPreco): ItemVenda[] {
-  const preco = precoDoItem(produto, modo);
-  const i = itens.findIndex((x) => x.produto_id === produto.id && Number(x.preco_unitario) === preco);
-  if (i >= 0) return itens.map((x, k) => (k === i ? { ...x, quantidade: Number(x.quantidade) + 1 } : x));
+// O retrato traz as opções por grupo; para a chave valem só os ids e as quantidades.
+function escolhasDoRetrato(r: RetratoEscolhas | null | undefined): EscolhaEnviada[] {
+  return (r?.grupos ?? []).flatMap((g) => g.opcoes.map((o) => ({ opcao_id: o.opcao_id, quantidade: Number(o.quantidade) })));
+}
+
+/**
+ * Chave da linha da venda, pela chaveLinha do carrinho. A venda não guarda o modo de preço; no
+ * lugar dele entra o preço unitário, como no banco (venda_item_adicionar junta por produto, preço,
+ * embalagem, retrato e observação).
+ */
+function chaveDaLinha(produtoId: string, preco: number, embalagemId: string | null | undefined,
+                      escolhas: EscolhaEnviada[], observacao: string | null | undefined): string {
+  return chaveLinha({ produtoId, modo: String(Math.round(preco * 100)), embalagemId: embalagemId ?? null, escolhas, observacao });
+}
+
+function chaveDoItem(i: ItemVenda): string {
+  return chaveDaLinha(i.produto_id, Number(i.preco_unitario), i.embalagem_id,
+    i.escolhas_enviadas ?? escolhasDoRetrato(i.escolhas), i.observacoes);
+}
+
+function chaveDoPedido(produto: ProdutoVenda, modo: ModoPreco, extra?: ExtraItem) {
+  const preco = extra?.previa ?? precoDoItem(produto, modo);
+  const observacao = extra?.observacao?.trim() || null;
+  return { preco, observacao, chave: chaveDaLinha(produto.id, preco, extra?.embalagemId, extra?.escolhas ?? [], observacao) };
+}
+
+/**
+ * Soma na linha de mesma chave (produto, preço, embalagem, escolhas e observação) que ainda não foi
+ * à cozinha, ou acrescenta uma linha provisória.
+ */
+export function adicionarItemOtimista(itens: ItemVenda[], produto: ProdutoVenda, modo: ModoPreco, extra?: ExtraItem): ItemVenda[] {
+  const { preco, observacao, chave } = chaveDoPedido(produto, modo, extra);
+  const qtd = extra?.quantidade ?? 1;
+  const i = itens.findIndex((x) => !(Number(x.cozinha_qtd ?? 0) > 0) && chaveDoItem(x) === chave);
+  if (i >= 0) return itens.map((x, k) => (k === i ? { ...x, quantidade: Number(x.quantidade) + qtd } : x));
   return [...itens, {
-    id: `${PREFIXO_OTIMISTA}${produto.id}:${preco}`,
+    id: `${PREFIXO_OTIMISTA}${chave}`,
     produto_id: produto.id,
-    quantidade: 1,
+    quantidade: qtd,
     preco_unitario: preco,
     produto: { descricao: produto.descricao, codigo: produto.codigo, estoque_atual: Number(produto.estoque_atual) },
+    escolhas: extra?.retrato ?? null,
+    embalagem_id: extra?.embalagemId ?? null,
+    observacoes: observacao,
+    cozinha_qtd: 0,
+    ...(extra?.escolhas?.length ? { escolhas_enviadas: extra.escolhas } : {}),
   }];
+}
+
+/** Desfaz um adicionarItemOtimista que o banco recusou: tira a quantidade da linha de mesma chave. */
+export function desfazerItemOtimista(itens: ItemVenda[], produto: ProdutoVenda, modo: ModoPreco, extra?: ExtraItem): ItemVenda[] {
+  const { chave } = chaveDoPedido(produto, modo, extra);
+  const qtd = extra?.quantidade ?? 1;
+  const i = itens.findIndex((x) => !(Number(x.cozinha_qtd ?? 0) > 0) && chaveDoItem(x) === chave);
+  if (i < 0) return itens;
+  return itens.flatMap((x, k) => (k !== i ? [x]
+    : Number(x.quantidade) > qtd ? [{ ...x, quantidade: Number(x.quantidade) - qtd }] : []));
 }
 
 /** Aviso (sem bloquear) quando a venda pede mais do que o estoque do sistema. */
