@@ -32,9 +32,10 @@
   - Toda função nova chamada pela tela entra em `_auth_ok` em `tests/acessos.sql`, na mesma task que a cria. Nenhuma entra em `_anon_ok`.
   - O cliente e o entregador não ganham função nova.
 - **Dinheiro:** contas em centavos com arredondamento meio-para-cima. No SQL, `numeric(12,2)` e `round(x, 2)`. No TypeScript, inteiros em centavos com `Math.round`. A taxa de serviço é `round((subtotal − desconto) × 0,10, 2)`, só em mesa.
-- **Taxa de entrega da equipe:** a taxa pela faixa é calculada no servidor (`calcularTaxaEntregaVenda`, mesma regra do R24, com a taxa padrão da loja quando a geocodificação falha) e gravada por função só de `service_role`. O navegador nunca manda `taxa_entrega_calculada`.
+- **Taxa de entrega da equipe:** a taxa pela faixa é calculada no servidor (`calcularTaxaEntregaVenda`, mesma regra do R24) e gravada por função só de `service_role`. Se a geocodificação falha, a taxa padrão da loja só é sugerida em `taxa_entrega`, e `taxa_entrega_calculada` fica nula (sem comparação de desconto). O navegador nunca manda `taxa_entrega_calculada`.
 - **Datas de relatório:** sempre no fuso `America/Sao_Paulo`, inclusive o "hoje" padrão.
 - **Mensagens:** em português. Permissão negada usa exatamente `Você não tem permissão para isso.`. Textos fixados pelo spec, usados como estão: `Dividir por N pessoas`, `+ outra forma`, `estoque do sistema: N`, `O cliente vai ficar com R$ X de crédito`, `Ajustar estoque`, `na rua com o entregador`, `dinheiro de entrega de caixa anterior`, `estornos de vendas de outros caixas`.
+- **Dinheiro na rua:** o predicado "dinheiro de entrega ainda na rua" existe uma vez só no SQL, em `venda_dinheiro_na_rua(venda)` (Task 4), e todo ponto do SQL o chama. Em TS, só se mostram totais calculados pelo banco; a única conta local é `calcularTotaisVenda`, que as outras telas chamam, sem copiar.
 - **Tipos do Supabase:** `src/integrations/supabase/types.ts` é do Lovable e não é editado. RPC nova é chamada por um wrapper tipado, no padrão de `src/lib/equipe-resumo.ts`.
 - **Pacotes:** nenhuma dependência nova. Antes de qualquer `bun`: `export PATH="$HOME/.bun/bin:$PATH"`. Depois de `bun run build`, rode `git checkout -- src/routeTree.gen.ts`.
 - **Banco local:** `bash scripts/db-local/reset.sh` recria tudo; `bash scripts/db-local/test.sh tests/<arquivo>.sql` roda um arquivo. Não editar `supabase/config.toml`.
@@ -53,7 +54,7 @@
 ### Task 1: Inventário de quem grava e base de testes do bloco
 
 **Files:**
-- Create: `tests/caixa-fiado-estoque.sql`
+- Create: `tests/caixa-fiado-estoque.sql`, `tests/caixa-fiado-estoque-gravacao-direta.sql`
 - Create: `scripts/db-local/concorrencia.sh`
 
 **Interfaces:**
@@ -61,6 +62,7 @@
   - Em `tests/caixa-fiado-estoque.sql`, os helpers copiados do topo de `tests/acessos.sql` (o `alter default privileges ... to public`, `pg_temp.pessoa`, `pg_temp.como`, `pg_temp.esperar`, `pg_temp.conta`, `pg_temp.afeta`, a tabela `_falhas` e o bloco FIM), mais:
     - `pg_temp.erro(comando text) RETURNS text`: roda o comando num bloco desfeito por exceção sentinela (`T0001`). Devolve `NULL` se não houve erro, senão `SQLERRM`.
     - `pg_temp.autorizar(operador text, responsavel text, tipo text, registro uuid, acao text, motivos text[]) RETURNS text`: `SECURITY DEFINER`. Grava em `caixa_autorizacoes` um token aleatório (hash `encode(extensions.digest(token,'sha256'),'hex')`, `versao = caixa_registro_versao(tipo, registro, loja)`) e devolve o token em texto. Só funciona depois da Task 2.
+    - O arquivo `tests/caixa-fiado-estoque-gravacao-direta.sql` repete os mesmos helpers e dados e guarda só as asserções de gravação direta, que falham até a Task 11. O arquivo principal passa em toda task.
     - Dados do arquivo, criados como `postgres` e desfeitos no ROLLBACK, todos na L1:
       - Cerveja `…0000000000d3`, `preco_venda` 8,00, estoque 50;
       - Refri `…0000000000d4`, `preco_venda` 6,00 e `preco_loja` 7,00, estoque 3;
@@ -121,15 +123,15 @@
   - "Finalizar e imprimir" finaliza a venda antes de sair. O entregador é ligado depois da finalização.
   - Status da entrega: `pendente`, `recebido`, `preparando`, `em_rota`, `entregue` e `cancelada`. A equipe muda direto (`entregas.tsx:400`), e o entregador muda com `entregador_alterar_status` (`em_rota`, `entregue`).
   - Hoje a tela do caixa e Relatórios já só contam a venda de entrega quando a entrega está `entregue` (`caixa.tsx:93-98`, `relatorios.tsx:65`).
-- [ ] **Step 2: Escrever `tests/caixa-fiado-estoque.sql`** com os helpers, os dados e a primeira seção, `-- ===== SEÇÃO: gravação direta =====`:
+- [ ] **Step 2: Escrever `tests/caixa-fiado-estoque.sql`** só com os helpers e os dados (as seções entram nas tasks seguintes; sem asserção ainda). Escrever `tests/caixa-fiado-estoque-gravacao-direta.sql` com os mesmos helpers e dados e a seção `-- ===== SEÇÃO: gravação direta =====`:
   - `como('caixa1','L1')`: `pg_temp.afeta($$insert into public.caixa_movimentos (sessao_id, tipo, valor, deposito_id) values (<caixa aberto pelo arquivo na L1>, 'sangria', 1, '…a1')$$) = -1`.
   - `pg_temp.afeta($$update public.venda_itens set preco_unitario = 0$$) = -1`.
   - `pg_temp.afeta($$delete from public.cliente_lancamentos$$) = -1`.
-  - `pg_temp.afeta($$update public.produtos set estoque_atual = 0 where id = '…d3'$$) = -1`, ou um erro com `Use Ajustar estoque`.
+  - `pg_temp.erro($$update public.produtos set estoque_atual = 0 where id = '…d3'$$) = 'Use Ajustar estoque.'`.
   - `pg_temp.afeta($$delete from public.cortesias$$) = -1`.
 - [ ] **Step 3: Escrever `scripts/db-local/concorrencia.sh`** com o caso `abrir`.
-- [ ] **Step 4: Rodar `bash scripts/db-local/reset.sh`, `bash scripts/db-local/test.sh tests/caixa-fiado-estoque.sql` e `bash scripts/db-local/concorrencia.sh abrir`.**
-  - Esperado: **FALHA** nas cinco asserções de gravação direta (hoje a equipe grava tudo). Esta seção só passa na Task 11.
+- [ ] **Step 4: Rodar `bash scripts/db-local/reset.sh`, `bash scripts/db-local/test.sh tests/caixa-fiado-estoque.sql tests/caixa-fiado-estoque-gravacao-direta.sql` e `bash scripts/db-local/concorrencia.sh abrir`.**
+  - Esperado: `tests/caixa-fiado-estoque.sql` passa (só helpers e dados). `tests/caixa-fiado-estoque-gravacao-direta.sql` **FALHA** nas cinco asserções (hoje a equipe grava tudo) e só passa na Task 11. Nas Tasks 2 a 10, rode só o arquivo principal.
   - O caso `abrir` **FALHA** com 2 sessões abertas, porque a sessão B não vê a sessão A ainda sem commit.
 - [ ] **Step 5: Commit.** Mensagem: `Bloco 2: base de testes de caixa, fiado e estoque (falhando no estado atual)`.
 
@@ -199,7 +201,7 @@
 **Interfaces:**
 - Produces (SQL), todas com `sou_equipe()`, loja ativa e a venda travada `FOR UPDATE` com `status='aberta'` (senão `A venda já foi finalizada ou cancelada.`):
   - `vendas.taxa_entrega_calculada numeric(12,2)` e `vendas.taxa_calculada_em timestamptz`. Só o servidor grava as duas; **o navegador nunca manda a taxa calculada**.
-  - `venda_gravar_taxa_calculada(_venda uuid, _taxa numeric) RETURNS void`. **Só `service_role`** (sem grant para `authenticated`, fora de `_auth_ok`). Exige venda `aberta` de `tipo='entrega'` e `_taxa >= 0`; grava `taxa_entrega_calculada = _taxa`, `taxa_calculada_em = now()` e, se `taxa_entrega` ainda é 0, também `taxa_entrega = _taxa`.
+  - `venda_gravar_taxa_calculada(_venda uuid, _taxa numeric, _calculada boolean DEFAULT true) RETURNS void`. **Só `service_role`** (sem grant para `authenticated`, fora de `_auth_ok`). Exige venda `aberta` de `tipo='entrega'` e `_taxa >= 0`. Com `_calculada = true`, grava `taxa_entrega_calculada = _taxa`; com `_calculada = false` (geocodificação falhou, taxa só sugerida), deixa `taxa_entrega_calculada` nula, sem comparação de desconto. Nos dois casos grava `taxa_calculada_em = now()` e, se `taxa_entrega` ainda é 0, também `taxa_entrega = _taxa`.
   - Gatilho `tg_entrega_endereco_mudou`, `AFTER INSERT OR UPDATE OF cep, logradouro, numero, complemento, bairro, cidade, uf ON entregas`, `SECURITY DEFINER`: se a venda está `aberta`, zera `taxa_entrega_calculada` e `taxa_calculada_em`. Endereço novo exige cálculo novo.
   - `venda_criar(_tipo text, _cliente_id uuid DEFAULT NULL, _mesa_numero int DEFAULT NULL, _taxa_entrega numeric DEFAULT 0) RETURNS uuid`.
     - `sessao_caixa_id` recebe o caixa aberto da loja, ou `NULL`; ele é refeito ao finalizar.
@@ -212,15 +214,15 @@
   - `venda_item_remover(_item uuid) RETURNS void`.
   - `venda_atualizar(_venda uuid, _dados jsonb) RETURNS void`. Só aceita as chaves `cliente_id` e `observacoes`; outra chave → `Campo não permitido.`. O cliente precisa ser da loja.
   - `venda_descartar_rascunho(_venda uuid) RETURNS boolean`. Apaga só venda `aberta` sem itens (a entrega `pendente` cai junto pelo `ON DELETE CASCADE`). Venda com item → devolve `false` sem apagar.
-  - `vincular_pedido_app(_pedido, _venda, _endereco)`: mesmo corpo e retorno, agora `SECURITY DEFINER`. Depois de inserir a entrega, grava `taxa_entrega_calculada = NULL` e `taxa_calculada_em = now()`: a taxa do pedido já foi calculada no servidor no Bloco 1 e não conta como desconto (decisão 7 do spec).
+  - `vincular_pedido_app(_pedido, _venda, _endereco)`: mesmo corpo e retorno, agora `SECURITY DEFINER`. No começo, `sou_equipe()` e a loja do pedido igual à loja ativa de quem chama (`exigir_deposito_ativo`); senão `Você não tem permissão para isso.` com SQLSTATE `42501`, porque o DEFINER perde a RLS que antes autorizava. Depois de inserir a entrega, grava `taxa_entrega_calculada = NULL` e `taxa_calculada_em = now()`: a taxa do pedido já foi calculada no servidor no Bloco 1 e não conta como desconto (decisão 7 do spec).
 - Produces (TS):
   - `venda-rpc.ts`: `criarVenda(p: { tipo: "balcao" | "mesa" | "entrega"; clienteId?: string | null; mesaNumero?: number | null; taxaEntrega?: number }): Promise<string>`, `adicionarItem(vendaId: string, produtoId: string, modo: "deposito" | "loja"): Promise<string>`, `mudarQuantidade(itemId: string, quantidade: number): Promise<void>`, `removerItem(itemId: string): Promise<void>`, `atualizarVenda(vendaId: string, dados: { cliente_id?: string | null; observacoes?: string | null }): Promise<void>`, `descartarRascunho(vendaId: string): Promise<boolean>`. Cada uma lança `Error(error.message)`.
-  - `taxa-venda.server.ts`: `taxaDaVendaEntrega(config: ConfigTaxaEndereco, endereco: EnderecoPedido, calcular?: CalculoDistancia): Promise<number>`. Chama `taxaDoPedidoConvidado` de `pedido.server.ts` (R24): fora da área → `MSG_FORA_DA_AREA`; sem geocodificação → `taxa_entrega_padrao`, e, se ela for 0 e houver faixas, a maior faixa.
-  - `taxa-venda.functions.ts`: `calcularTaxaEntregaVenda`, server function `POST` com `requireSupabaseAuth`, entrada `{ vendaId: string }` (uuid), retorno `{ taxa: number }`. Em ordem:
+  - `taxa-venda.server.ts`: `taxaDaVendaEntrega(config: ConfigTaxaEndereco, endereco: EnderecoPedido, calcular?: CalculoDistancia): Promise<{ taxa: number; calculada: boolean }>`. Chama `taxaDoPedidoConvidado` de `pedido.server.ts` (R24): fora da área → `MSG_FORA_DA_AREA`; sem geocodificação → `{ taxa: taxa_entrega_padrao, calculada: false }` (sem a maior faixa como alternativa).
+  - `taxa-venda.functions.ts`: `calcularTaxaEntregaVenda`, server function `POST` com `requireSupabaseAuth`, entrada `{ vendaId: string }` (uuid), retorno `{ taxa: number; calculada: boolean }`. Em ordem:
     1. `exigirNivel(context.supabase, "equipe", context.userId)`;
     2. com `supabaseAdmin`, lê a venda da loja ativa (`aberta`, `tipo='entrega'`; senão `Venda de entrega não encontrada neste estabelecimento.`), o endereço da `entregas` dela e o `empresa_config` (colunas de `ConfigTaxaEndereco`);
     3. `taxaDaVendaEntrega`;
-    4. `supabaseAdmin.rpc("venda_gravar_taxa_calculada", { _venda, _taxa })`.
+    4. `supabaseAdmin.rpc("venda_gravar_taxa_calculada", { _venda, _taxa, _calculada })`.
   - `venda-otimista.ts`:
     - `precoDoItem(p: { preco_venda: number; preco_loja: number | null }, modo: "deposito" | "loja"): number`;
     - `adicionarItemOtimista(itens: ItemVenda[], produto: ProdutoVenda, modo: "deposito" | "loja"): ItemVenda[]`, onde `ItemVenda = { id: string; produto_id: string; quantidade: number; preco_unitario: number; produto?: { descricao: string; codigo: string | null; estoque_atual: number } }`;
@@ -249,26 +251,29 @@
     - `como('clienteA','L1')`: `venda_criar('balcao')` → `Você não tem permissão para isso.`
     - `venda_descartar_rascunho` de venda vazia → `true`, e a venda some; de venda com item → `false`.
     - `vincular_pedido_app` continua convertendo o `pedidos_app` do seed, e a venda fica com `taxa_calculada_em` preenchido e `taxa_entrega_calculada` nula. Antes, como postgres, grave `itens` com um item do produto `…d1`.
-    - Como caixa1, `venda_gravar_taxa_calculada(v, 8)` → `Você não tem permissão para isso.` ou erro de permissão (a função não é de `authenticated`). Como postgres → grava 8 e `taxa_calculada_em`.
+    - Como caixa1, `venda_gravar_taxa_calculada(v, 8)` → erro `permission denied for function venda_gravar_taxa_calculada` (SQLSTATE `42501`; a função não é de `authenticated`). Como postgres → grava 8 e `taxa_calculada_em`.
+    - Como postgres, `venda_gravar_taxa_calculada(v2, 7, false)` numa venda nova → `taxa_entrega = 7`, `taxa_entrega_calculada` nula e `taxa_calculada_em` preenchido.
+    - Como `clienteA` na L1, `vincular_pedido_app(...)` → `Você não tem permissão para isso.`, e nada é gravado.
     - Depois, `update entregas set logradouro = 'Rua Nova'` na entrega da venda → `taxa_entrega_calculada` e `taxa_calculada_em` voltam a `NULL`.
   - `tests/taxa-venda.test.ts`, com `calcular` falso e a config da loja `{ taxa_entrega_padrao: 7, faixa_1_km: 3, faixa_1_taxa: 5, ... }`:
-    - distância 2 → `5`;
-    - distância `null` (geocodificação falhou) → `7`;
-    - distância 2 com `taxa_entrega_padrao: 0` e `calcular` devolvendo `null` → `5` (a maior faixa);
+    - distância 2 → `{ taxa: 5, calculada: true }`;
+    - `calcular` devolvendo `null` (geocodificação falhou) → `{ taxa: 7, calculada: false }`;
+    - `calcular` devolvendo `null` com `taxa_entrega_padrao: 0` → `{ taxa: 0, calculada: false }` (sem maior faixa);
     - distância acima da última faixa → lança `MSG_FORA_DA_AREA`.
 - [ ] **Step 2: Rodar `bun test tests/venda-otimista.test.ts tests/taxa-venda.test.ts` e `test.sh tests/caixa-fiado-estoque.sql`.** Esperado: FALHA.
 - [ ] **Step 3: Implementar a `0058`, os módulos TS e a troca das gravações do `VendaEditor`.**
   - Nenhum `supabase.from("vendas" | "venda_itens")` com insert, update ou delete sobra no `VendaEditor`.
   - O `ensureVendaId` não manda taxa calculada nenhuma. A taxa vem de `calcularTaxaEntregaVenda`, como em Interfaces.
   - A lista de itens mostra `avisoEstoque(i.quantidade, i.produto.estoque_atual)` abaixo do item, sem bloquear.
-- [ ] **Step 4: Rodar `reset.sh`, `test.sh tests/caixa-fiado-estoque.sql tests/acessos.sql`, `bun test` e `bunx tsc --noEmit`.** Esperado: PASS nas seções até aqui (a "gravação direta" continua falhando).
+- [ ] **Step 4: Rodar `reset.sh`, `test.sh tests/caixa-fiado-estoque.sql tests/acessos.sql`, `bun test` e `bunx tsc --noEmit`.** Esperado: PASS nas seções até aqui.
 - [ ] **Step 5: Commit.** Mensagem: `Venda aberta por função: criar, itens com preço do banco, cliente e rascunho`.
 
 ### Task 4: Pagamento dividido e finalizar numa transação só
 
 **Files:**
 - Create: `drizzle/migrations/0059_pagamento_dividido.sql`
-- Modify: `drizzle/migrations/meta/_journal.json`, `src/lib/realtime-sync.ts` (`REALTIME_TABLES` ganha `"venda_pagamentos"`), `tests/realtime-sync.test.ts` (se ele fixa a lista), `tests/acessos.sql` (`_auth_ok`), `scripts/db-local/concorrencia.sh` (caso `finalizar`), `scripts/db-local/seed.sql` (última linha)
+- Modify: `drizzle/migrations/meta/_journal.json`, `src/lib/realtime-sync.ts` (`REALTIME_TABLES` ganha `"venda_pagamentos"`), `tests/realtime-sync.test.ts` (se ele fixa a lista), `tests/acessos.sql` (`_auth_ok`), `scripts/db-local/concorrencia.sh` (caso `finalizar`), `scripts/db-local/reset.sh` (aplica o `seed-bloco2.sql` só se `to_regproc('public.bloco2_migrar_pagamentos')` existe)
+- Create: `scripts/db-local/seed-bloco2.sql`
 - Test: `tests/caixa-fiado-estoque.sql` (seção "finalizar")
 
 **Interfaces:**
@@ -292,16 +297,17 @@
     - backfill de `motivo` pela `descricao` atual ('Venda finalizada' → venda; 'Cancelamento%' → cancelamento; 'Reabertura%' → reabertura; 'Correção%' → correcao; 'Cortesia' → cortesia; 'Desperdício' → desperdicio; o resto → ajuste_outro).
   - Tabela `_bloco2_antes(tabela text, id uuid, coluna text, valor numeric, PRIMARY KEY (tabela, id, coluna))`, com RLS ligada, sem políticas e sem grant para `anon`/`authenticated`. Guarda o valor de antes de cada backfill de número, para o script de volta.
   - Formato de `_pagamentos`, igual em `venda_conferir_finalizacao`, `finalizar_venda` e na correção: `[{"forma": "dinheiro", "valor": 31, "recebido": 50}, {"forma": "pix", "valor": 20}]`. `recebido` é opcional e só vale para dinheiro.
-  - **Backfill** em `public.bloco2_migrar_pagamentos() RETURNS jsonb`: interna, idempotente, devolve as contagens. A `0059` a chama no fim, e `scripts/db-local/seed.sql` ganha `select public.bloco2_migrar_pagamentos();` na última linha, porque o seed entra depois das migrações. São dados de teste; o runbook lista os valores antes:
+  - **Backfill** em `public.bloco2_migrar_pagamentos() RETURNS jsonb`: interna, idempotente, devolve as contagens. A `0059` a chama no fim, e `scripts/db-local/seed-bloco2.sql` (novo; as Tasks 6 e 8 acrescentam as suas chamadas) a chama num bloco `DO` com `to_regproc('public.bloco2_migrar_pagamentos') IS NOT NULL`, porque o seed entra depois das migrações. O `seed.sql` base não muda. São dados de teste; o runbook lista os valores antes:
     1. Vendas com `taxa_servico > 0` e status `finalizada` ou `cancelada`: grava `total` em `_bloco2_antes` e faz `total = total + taxa_servico`. Daqui em diante, `total` inclui a taxa de serviço.
     2. Para cada venda `finalizada` sem linha em `venda_pagamentos`: uma linha com `forma = forma_pagamento`, `valor = total` e `valor_recebido` = `valor_recebido` da venda quando é dinheiro e `>= total`. Uma forma fora das cinco faz a migração parar com `Forma de pagamento desconhecida: <valor>`.
     3. `caixa_movimentos.forma`:
        - tipo `venda` → a forma da venda;
        - `entrada` ligada a `cliente_lancamento_id` → a `forma_pagamento` do lançamento, ou `sem_forma`;
        - os outros tipos → `dinheiro`.
-       - `na_rua = true` nos `venda` em dinheiro de venda de entrega cuja entrega não está `entregue`.
+       - `na_rua = true` nos `venda` em dinheiro cuja venda tem `venda_dinheiro_na_rua(venda)` verdadeiro.
        - `venda_pagamento_id` liga ao pagamento da venda.
   - Internas:
+    - `venda_dinheiro_na_rua(_venda uuid) RETURNS boolean`: o único predicado de "dinheiro de entrega na rua". Verdadeiro quando a venda é `tipo='entrega'` e a entrega dela existe com status diferente de `entregue`. Quem olha a forma (dinheiro) e o estorno é o chamador, por parte. `venda_lancar`, o backfill, `venda_estornar` (Task 9) e `caixa_calcular` (Task 6) a chamam.
     - `cliente_saldo_fiado(_cliente uuid) RETURNS numeric`: débitos − créditos de `cliente_lancamentos`.
     - `estoque_mover(_produto uuid, _delta numeric, _motivo text, _descricao text, _operador uuid, _venda uuid DEFAULT NULL, _cortesia uuid DEFAULT NULL) RETURNS void`:
       - faz `set_config('app.estoque_por_funcao','1',true)`, `UPDATE produtos SET estoque_atual = estoque_atual + _delta` e `set_config(...,'0',true)`;
@@ -330,7 +336,7 @@
       Devolve as chaves `subtotal`, `desconto`, `taxa_entrega`, `taxa_servico`, `total`, `pago`, `falta`, `troco` (soma de `valor_recebido − valor` das partes em dinheiro), `limite_desconto`, `desconto_efetivo`, `motivos` (text[]), `fiado` (`{saldo, limite, depois}`, ou `null` sem parte fiado) e `avisos_estoque` (`[{produto_id, descricao, pedido, estoque}]`, só quando o pedido passa do estoque).
     - `venda_lancar(_venda uuid, _operador uuid, _sessao uuid, _pagamentos jsonb) RETURNS void`:
       - grava uma linha de `venda_pagamentos` por parte;
-      - para cada parte que não é fiado, grava um `caixa_movimentos` `tipo='venda'` com `forma`, `valor`, `venda_pagamento_id` e `na_rua` (verdadeiro se é dinheiro e a venda é de entrega com entrega em status diferente de `entregue`);
+      - para cada parte que não é fiado, grava um `caixa_movimentos` `tipo='venda'` com `forma`, `valor`, `venda_pagamento_id` e `na_rua` (verdadeiro se é dinheiro e `venda_dinheiro_na_rua(venda)`);
       - a parte fiado vira um `cliente_lancamentos` `debito` com `venda_id`;
       - baixa o estoque com `estoque_mover(..., 'venda', ...)`, produtos em ordem de id.
   - Públicas:
@@ -362,7 +368,7 @@
     - como caixa1, `venda_conferir_finalizacao` devolve `motivos = '{desconto_acima_limite}'`, e `finalizar_venda` sem código → erro `Esta operação precisa de autorização do gerente: Desconto acima do limite.`;
     - com `pg_temp.autorizar('caixa1','gerente1','venda',v,'finalizar','{desconto_acima_limite}')` → passa;
     - como gerente1, sem código → passa.
-  - **Taxa reduzida:** venda de entrega com `venda_gravar_taxa_calculada(v, 8)` (como postgres), finalizada com taxa 2 e desconto 0, subtotal 51 → `motivos = '{taxa_entrega_reduzida}'`. A venda vinda do pedido do app (`taxa_entrega_calculada` nula) → sem motivo.
+  - **Taxa reduzida:** venda de entrega com `venda_gravar_taxa_calculada(v, 8)` (como postgres), finalizada com taxa 2 e desconto 0, subtotal 51 → `motivos = '{taxa_entrega_reduzida}'`. A venda vinda do pedido do app (`taxa_entrega_calculada` nula) → sem motivo. O mesmo para uma venda com `venda_gravar_taxa_calculada(v, 7, false)` finalizada com taxa 2.
   - **Taxa não calculada:** venda de entrega da equipe sem `venda_gravar_taxa_calculada` → `Calcule a taxa de entrega do endereço antes de finalizar.`
   - **Fiado:**
     - clienteA (limite 50, saldo 10 do seed): parte fiado 43 → `motivos` contém `fiado_acima_limite` e `fiado.depois = 53`;
@@ -380,7 +386,7 @@
   - Finalizar de novo a mesma venda → `Venda já finalizada ou cancelada.`
 - [ ] **Step 2: Acrescentar o caso `finalizar` ao `concorrencia.sh`.** A sessão A e a sessão B finalizam a mesma venda (1 Cerveja, pix 8). Esperado: 1 linha em `venda_pagamentos`, estoque baixado uma vez só e a sessão B com `Venda já finalizada ou cancelada.`
 - [ ] **Step 3: Rodar o teste e o caso.** Esperado: FALHA (a função nova não existe).
-- [ ] **Step 4: Implementar a `0059`.** As colunas novas entram antes das funções. Na ordem: backfill, internas, públicas, grants e `_auth_ok` (`venda_conferir_finalizacao`; `finalizar_venda` já está na lista).
+- [ ] **Step 4: Implementar a `0059`.** As colunas novas entram antes das funções. Na ordem: backfill (com `venda_dinheiro_na_rua` criada antes), internas, públicas, grants e `_auth_ok` (`venda_conferir_finalizacao`; `finalizar_venda` já está na lista).
 - [ ] **Step 5: Rodar `reset.sh`, `test.sh tests/caixa-fiado-estoque.sql tests/acessos.sql` e `concorrencia.sh finalizar`.** Esperado: PASS. O `VendaEditor` ainda chama a assinatura antiga e quebra ao finalizar; isso se resolve na Task 5. Anote no commit.
 - [ ] **Step 6: Commit.** Mensagem: `Pagamento dividido: finalizar grava pagamentos, caixa, fiado e estoque numa transação`.
 
@@ -388,8 +394,8 @@
 
 **Files:**
 - Create: `src/lib/venda-totais.shared.ts`, `src/components/PagamentoDividido.tsx`
-- Modify: `src/lib/venda-rpc.ts` (`conferirFinalizacao`, `finalizarVenda`), `src/components/VendaEditor.tsx` (`finalizar`, a área de pagamento; sai `salvarPagamentoEntrega` e o `canEditPagamento` de venda finalizada), `src/components/ReciboDialog.tsx` (lista de pagamentos e total já com serviço), `src/routes/_authenticated/comandas.tsx:263`, `src/components/TotalizacaoVendasDialog.tsx`, `src/lib/meus-pedidos.ts` (só se a conta usar `total + taxa_servico`)
-- Test: `tests/venda-totais.test.ts`, `tests/meus-pedidos.test.ts`
+- Modify: `src/lib/venda-rpc.ts` (`conferirFinalizacao`, `finalizarVenda`), `src/components/VendaEditor.tsx` (`finalizar`, a área de pagamento; sai `salvarPagamentoEntrega` e o `canEditPagamento` de venda finalizada), `src/components/ReciboDialog.tsx` (lista de pagamentos e total já com serviço), `src/routes/_authenticated/comandas.tsx:263`, `src/components/TotalizacaoVendasDialog.tsx`, `src/lib/meus-pedidos.ts` (só se a conta soma `total + taxa_servico`)
+- Test: `tests/venda-totais.test.ts`, `tests/meus-pedidos.test.ts` (só se `meus-pedidos.ts` mudar)
 
 **Interfaces:**
 - Consumes: `venda_conferir_finalizacao`, `finalizar_venda` (Task 4); `AutorizacaoGerenteDialog` (Task 2).
@@ -397,7 +403,7 @@
   - `venda-totais.shared.ts`:
     - `type FormaPagamento = "dinheiro" | "pix" | "debito" | "credito" | "fiado"`;
     - `type ParteDePagamento = { forma: FormaPagamento; valor: number; recebido?: number | null }`;
-    - `calcularTotaisVenda(e: { subtotal: number; desconto: number; taxaEntrega: number; cobrarServico: boolean; tipo: "balcao" | "mesa" | "entrega" }): { subtotal: number; desconto: number; taxaEntrega: number; taxaServico: number; total: number }`: a mesma conta do banco, em centavos;
+    - `calcularTotaisVenda(e: { subtotal: number; desconto: number; taxaEntrega: number; cobrarServico: boolean; tipo: "balcao" | "mesa" | "entrega" }): { subtotal: number; desconto: number; taxaEntrega: number; taxaServico: number; total: number }`: a única conta de total em TS, em centavos, igual à do banco; serve só de pré-visualização, e a tela mostra os totais que `conferirFinalizacao` e `finalizarVenda` devolvem;
     - `dividirEmPartes(total: number, n: number): number[]`: partes iguais, com a diferença de centavos na última;
     - `adicionarForma(partes: ParteDePagamento[], forma: FormaPagamento, total: number): ParteDePagamento[]`: se falta valor, a nova parte recebe o que falta; senão, divide a última parte ao meio, com o centavo a mais na nova;
     - `resumoPagamentos(partes: ParteDePagamento[], total: number): { pago: number; falta: number; troco: number }`;
@@ -412,7 +418,7 @@
     - "Falta R$ X" enquanto `falta > 0`.
   - **Fluxo de `finalizar()` no `VendaEditor`:**
     1. `conferirFinalizacao`;
-    2. com `fiado.depois > fiado.limite`, mostra o aviso de limite antes;
+    2. só com `fiado.limite > 0` e `fiado.depois > fiado.limite` (limite 0 é sem limite), mostra o aviso de limite antes;
     3. com `motivos` não vazio, abre `AutorizacaoGerenteDialog` com `alvo = {kind:"venda", id, action:"finalizar"}` e os motivos;
     4. `finalizarVenda` com o token.
 
@@ -428,8 +434,8 @@
   - `adicionarForma([{forma:"pix",valor:20}], "dinheiro", 51)` → a segunda parte vale `31`.
   - `adicionarForma([{forma:"pix",valor:51}], "dinheiro", 51)` → `[{pix,25.5},{dinheiro,25.5}]`.
   - `resumoPagamentos([{forma:"pix",valor:20},{forma:"dinheiro",valor:31,recebido:50}], 51)` → `{pago:51,falta:0,troco:19}`.
-  - Em `meus-pedidos.test.ts`: `totalExibidoPedido` de pedido finalizado com `total: 71.5, taxa_servico: 6.5` → `71.5`. A taxa já está no total.
-- [ ] **Step 2: Rodar `bun test tests/venda-totais.test.ts tests/meus-pedidos.test.ts`.** Esperado: FALHA.
+  - Antes, rode `grep -n taxa_servico src/lib/meus-pedidos.ts`. Só se a conta soma `taxa_servico` ao `total`, acrescente em `meus-pedidos.test.ts` um caso que falha hoje: `totalExibidoPedido` com `total: 71.5, taxa_servico: 6.5` → `71.5` (a taxa já está no total), e mude o arquivo. Se não soma, nem o teste nem o arquivo mudam.
+- [ ] **Step 2: Rodar `bun test tests/venda-totais.test.ts tests/meus-pedidos.test.ts`.** Esperado: FALHA só nos casos novos (o módulo `venda-totais.shared.ts` não existe; e o caso de `meus-pedidos`, se foi acrescentado). Nenhum teste que já passa conta como falha esperada.
 - [ ] **Step 3: Implementar.**
   - Criar os módulos e o componente.
   - No `VendaEditor`: tirar o select de forma única, o `salvarPagamentoEntrega` e o bloco das linhas 275-284. A taxa de serviço passa a ir como `_cobrar_servico`. O checkbox de 10% continua, só em mesa, para a equipe desmarcar se o cliente recusar.
@@ -443,7 +449,7 @@
 
 **Files:**
 - Create: `drizzle/migrations/0060_caixa_fechamento.sql`
-- Modify: `drizzle/migrations/meta/_journal.json`, `tests/acessos.sql` (`_auth_ok`), `scripts/db-local/concorrencia.sh` (casos `abrir` passando e `fechar`), `scripts/db-local/seed.sql` (última linha)
+- Modify: `drizzle/migrations/meta/_journal.json`, `tests/acessos.sql` (`_auth_ok`), `scripts/db-local/concorrencia.sh` (casos `abrir` passando e `fechar`), `scripts/db-local/seed-bloco2.sql` (chamada de `bloco2_migrar_caixas`)
 - Test: `tests/caixa-fiado-estoque.sql` (seções "caixa", "resumo" e "entrega")
 
 **Interfaces:**
@@ -466,7 +472,7 @@
   - Gatilho `tg_entrega_dinheiro_recebido`, `AFTER UPDATE OF status ON entregas`, `SECURITY DEFINER`. Quando o status muda para `entregue`:
     - se a venda é `finalizada` e tem dinheiro na rua: chama `caixa_lancar_entregas_recebidas` no caixa aberto da loja, se houver um;
     - sem caixa aberto, nada; a próxima abertura recolhe.
-  - Gatilho `tg_entrega_entregue_fixa`, `BEFORE UPDATE OF status ON entregas`. Se a entrega sai de `entregue` e já existe `entrega_recebida` da venda → `A entrega já foi concluída e o dinheiro já entrou no caixa.`
+  - Gatilho `tg_entrega_entregue_fixa`, `BEFORE UPDATE OF status ON entregas`. Se a entrega sai de `entregue` e já existe `entrega_recebida` da venda → `A entrega já foi concluída e o dinheiro já entrou no caixa.` **Exceção única:** a saída `entregue` → `cancelada` passa quando `current_setting('app.venda_desfazendo', true) = '1'`. Só `cancelar_venda` e `caixa_corrigir_autorizado` ligam esse marcador, com `set_config('app.venda_desfazendo','1',true)` (vale só na transação) antes de mexer na entrega e `'0'` logo depois (Task 9). Nenhum outro caminho da equipe tira uma entrega de `entregue`.
   - `caixa_calcular(_sessao uuid) RETURNS jsonb`. Interna, sempre ao vivo. Chaves:
 
     ```text
@@ -491,7 +497,7 @@
     - `esperado_gaveta` = abertura + vendas + entregas_caixa_anterior + suprimentos + fiado_recebido + entradas_outras − sangrias − saidas − estornos;
     - `por_forma.<f>` = Σ `venda` de S na forma f, menos os `estorno` em S cujo original é de S; o `fiado` é Σ das partes fiado não estornadas das vendas de S;
     - `estornos.de_outros_caixas` = Σ dos `estorno` em S cujo original é de outra sessão;
-    - `na_rua.entregas`: vendas `finalizada` de S, de entrega com entrega em status diferente de `entregue`, com partes em dinheiro não estornadas. O `entregador` é `funcionarios.nome`;
+    - `na_rua.entregas`: vendas `finalizada` de S com `venda_dinheiro_na_rua(venda)` verdadeiro e partes em dinheiro não estornadas. O `entregador` é `funcionarios.nome`;
     - `qtd_vendas`: vendas `finalizada` com `sessao_caixa_id = S`;
     - `qtd_cancelamentos`: vendas com `cancelada_sessao_id = S`;
     - `qtd_cortesias`: `cortesias` com `sessao_caixa_id = S`;
@@ -514,7 +520,7 @@
 
     Grava com `forma='dinheiro'`, `descricao=_motivo` e `created_by=auth.uid()`.
   - `relatorio_vendas_periodo(_de date, _ate date) RETURNS jsonb`. Equipe, loja ativa. Vendas `finalizada` com `finalizada_em` entre `(_de)::timestamp AT TIME ZONE 'America/Sao_Paulo'` e `(_ate + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo'`; as de entrega só se a entrega está `entregue`. Chaves: `qtd`, `total`, `ticket`, `taxa_servico`, `por_tipo{balcao,mesa,entrega}` e `por_forma{dinheiro,pix,debito,credito,fiado}` (partes não estornadas).
-  - **Backfill** em `public.bloco2_migrar_caixas() RETURNS jsonb`: interna, idempotente. A `0060` a chama no fim, e o `seed.sql` também, na última linha. Sessões `fechada` sem `resumo` recebem `resumo` e `valor_esperado` de `caixa_calcular` (com `contado = valor_fechamento`). O `valor_esperado` antigo vai antes para `_bloco2_antes`.
+  - **Backfill** em `public.bloco2_migrar_caixas() RETURNS jsonb`: interna, idempotente. A `0060` a chama no fim, e o `seed-bloco2.sql` também, num bloco `DO` com `to_regproc('public.bloco2_migrar_caixas') IS NOT NULL`. Sessões `fechada` sem `resumo` recebem `resumo` e `valor_esperado` de `caixa_calcular` (com `contado = valor_fechamento`). O `valor_esperado` antigo vai antes para `_bloco2_antes`.
 - Consumes: `autorizacao_consumir` (Task 2); `venda_pagamentos`, `caixa_movimentos.forma/na_rua` (Task 4).
 
 - [ ] **Step 1: Escrever os testes.**
@@ -563,7 +569,7 @@
       5. o `resumo` do caixa fechado não mudou;
       6. abrir e fechar de novo não grava um segundo.
     - Entregue com caixa aberto → `entrega_recebida` no caixa aberto, na hora.
-    - `update entregas set status='em_rota'` depois disso → `A entrega já foi concluída e o dinheiro já entrou no caixa.`
+    - `update entregas set status='em_rota'` depois disso → `A entrega já foi concluída e o dinheiro já entrou no caixa.`; o mesmo para `update entregas set status='cancelada'` direto, porque o marcador `app.venda_desfazendo` não está ligado.
   - `relatorio_vendas_periodo(hoje SP, hoje SP)` com os dados da seção "resumo" → `total = 131.50`, `por_forma.dinheiro = 40.83`.
   - Como postgres, uma sessão `fechada` sem `resumo` → `bloco2_migrar_caixas()` grava `resumo` e `valor_esperado`; rodar de novo não muda nada.
 - [ ] **Step 2: Acrescentar o caso `fechar` ao `concorrencia.sh`.** A sessão A e a sessão B fecham o mesmo caixa. Esperado: B com `Este caixa já está fechado.`, e `fechado_em` gravado uma vez.
@@ -618,8 +624,9 @@
 
 **Files:**
 - Create: `drizzle/migrations/0061_fiado.sql`
-- Modify: `drizzle/migrations/meta/_journal.json`, `src/routes/_authenticated/fiado.tsx`, `src/lib/fiado.shared.ts`, `tests/acessos.sql` (a assinatura nova de `registrar_pagamento_fiado` continua na lista pelo nome), `scripts/db-local/concorrencia.sh` (caso `fiado`), `scripts/db-local/seed.sql` (última linha)
-- Test: `tests/caixa-fiado-estoque.sql` (seção "fiado"), `tests/fiado-autorizacao.test.ts`
+- Modify: `drizzle/migrations/meta/_journal.json`, `src/routes/_authenticated/fiado.tsx`, `src/lib/fiado.shared.ts`, `tests/acessos.sql` (a assinatura nova de `registrar_pagamento_fiado` continua na lista pelo nome), `scripts/db-local/concorrencia.sh` (caso `fiado`), `scripts/db-local/seed-bloco2.sql` (chamada de `bloco2_migrar_fiado`)
+- Create: `src/lib/fiado-rpc.ts`
+- Test: `tests/caixa-fiado-estoque.sql` (seção "fiado"), `tests/fiado-autorizacao.test.ts`, `tests/fiado-autorizacao.sql` (existente; só roda)
 
 **Interfaces:**
 - Produces (SQL):
@@ -627,7 +634,7 @@
     - `chave uuid`, com `CREATE UNIQUE INDEX ... ON cliente_lancamentos (deposito_id, chave) WHERE chave IS NOT NULL`;
     - `estorno_de uuid REFERENCES cliente_lancamentos(id)`;
     - `CHECK (forma_pagamento IS NULL OR forma_pagamento IN ('dinheiro','pix','debito','credito','fiado','sem_forma'))`.
-  - Backfill em `public.bloco2_migrar_fiado() RETURNS jsonb` (interna, idempotente, chamada no fim da `0061` e na última linha do `seed.sql`): crédito sem `venda_id` e sem forma → `forma_pagamento = 'sem_forma'`, e o `caixa_movimentos` ligado (`cliente_lancamento_id`) → `forma = 'sem_forma'`. Esses valores não entram em fechamento nenhum.
+  - Backfill em `public.bloco2_migrar_fiado() RETURNS jsonb` (interna, idempotente, chamada no fim da `0061` e no `seed-bloco2.sql`, num bloco `DO` com `to_regproc('public.bloco2_migrar_fiado') IS NOT NULL`): crédito sem `venda_id` e sem forma → `forma_pagamento = 'sem_forma'`, e o `caixa_movimentos` ligado (`cliente_lancamento_id`) → `forma = 'sem_forma'`. Esses valores não entram em fechamento nenhum.
   - `validar_autorizacao_debito_fiado()` recriada: débito com `estorno_de IS NOT NULL` passa sem conferir `pode_comprar_fiado`. O débito que compensa um crédito não é compra nova, e o histórico fica intacto mesmo com o fiado revogado.
   - `registrar_pagamento_fiado(_cliente_id uuid, _valor numeric, _forma_pagamento text, _chave uuid, _descricao text DEFAULT NULL) RETURNS jsonb`, com o retorno `{lancamento_id, saldo_depois, repetido}`. Antes, `DROP FUNCTION IF EXISTS public.registrar_pagamento_fiado(uuid, numeric, text, text)`. Em ordem:
     1. equipe e loja do cliente;
@@ -640,7 +647,8 @@
 
     Pagar mais do que deve é aceito: o saldo fica negativo, ou seja, crédito do cliente. A conferência de chave repetida usa `INSERT ... ON CONFLICT (deposito_id, chave) WHERE chave IS NOT NULL DO NOTHING` e depois lê a linha, para que duas chamadas ao mesmo tempo gravem uma vez só.
 - Produces (TS), em `fiado.shared.ts`: `mensagemCredito(saldoDevedor: number, valorPago: number): string | null`, que devolve `"O cliente vai ficar com R$ X de crédito"` (X formatado em pt-BR) quando `valorPago > saldoDevedor`, senão `null`.
-- `fiado.tsx`:
+- `fiado-rpc.ts`: wrapper tipado e estreito de `registrar_pagamento_fiado`, no padrão de `src/lib/equipe-resumo.ts`, com um comentário `TODO: remover quando o Lovable regerar types.ts`. `registrarPagamentoFiado(p: { clienteId: string; valor: number; forma: "dinheiro" | "pix" | "debito" | "credito"; chave: string; descricao?: string }): Promise<{ lancamento_id: string; saldo_depois: number; repetido: boolean }>`, que lança `Error(error.message)`. Sem ele o `tsc` falha com a assinatura nova, porque `types.ts` não é editado.
+- `fiado.tsx` (chama `registrarPagamentoFiado`, nunca `supabase.rpc` direto):
   - o formulário de pagamento exige a forma (sem "fiado");
   - a `chave` é `crypto.randomUUID()`, gerada quando o formulário abre e trocada só depois de sucesso;
   - o botão fica desabilitado durante o envio;
@@ -674,23 +682,24 @@
 - Produces (SQL):
   - `venda_estornar(_venda uuid, _sessao_destino uuid, _operador uuid, _motivo_estoque text, _descricao text) RETURNS void`. Interna. Para cada `venda_pagamentos` não estornado da venda:
     - marca `estornado_em` e `estorno_motivo = _descricao`;
-    - **parte que não é fiado:** grava em `_sessao_destino` um `caixa_movimentos` `estorno` com a mesma `forma` e o mesmo `valor`, `estorno_de` = o movimento original e `venda_id`. `na_rua` = (o original estava `na_rua` e a venda não tem `entrega_recebida`). Uma parte em dinheiro com `na_rua = false` maior que o `esperado_gaveta` do destino → `O caixa não tem dinheiro suficiente para devolver R$ X.`;
+    - **parte que não é fiado:** grava em `_sessao_destino` um `caixa_movimentos` `estorno` com a mesma `forma` e o mesmo `valor`, `estorno_de` = o movimento original e `venda_id`. `na_rua` = `venda_dinheiro_na_rua(venda)` (Task 4) para a parte em dinheiro. Uma parte em dinheiro com `na_rua = false` maior que o `esperado_gaveta` do destino → `O caixa não tem dinheiro suficiente para devolver R$ X.`;
     - **parte fiado:** grava um `cliente_lancamentos` `credito` com o valor, `venda_id`, `forma_pagamento='fiado'` e a descrição. Se o cliente já tinha pago a dívida, ele fica com crédito.
 
     Depois, devolve o estoque com `estoque_mover(+qtd, _motivo_estoque, ...)` de cada item, em ordem de produto. Nada é apagado.
   - `cancelar_venda(_venda_id uuid, _motivo text DEFAULT NULL, _autorizacao text DEFAULT NULL) RETURNS uuid`. Antes, `DROP FUNCTION IF EXISTS public.cancelar_venda(uuid)`. Trava a venda.
-    - **`aberta`:** equipe, sem autorização. `status='cancelada'`, `cancelada_em=now()`, a entrega vai para `cancelada`.
+    - **`aberta`:** equipe, sem autorização. `status='cancelada'`, `cancelada_em=now()`, a entrega vai para `cancelada`. Antes de mexer na entrega, liga `app.venda_desfazendo` (Task 6) e desliga depois; assim também passa a entrega já `entregue`.
     - **`finalizada`:**
       1. motivo com menos de 3 caracteres → `Informe o motivo do cancelamento.`;
       2. NFC-e ativa → a mesma mensagem do `venda_reabrir_direto`;
       3. sem caixa aberto → `Abra o caixa para cancelar uma venda finalizada.`;
       4. `autorizacao_consumir(..., 'venda', v, 'cancelar', '{cancelamento}')`;
       5. `venda_estornar(v, caixa aberto, auth.uid(), 'cancelamento', 'Cancelamento da venda #n: <motivo>')`;
-      6. `status='cancelada'`, `cancelada_em`, `cancelada_sessao_id` = caixa aberto, entrega `cancelada`;
+      6. `status='cancelada'`, `cancelada_em`, `cancelada_sessao_id` = caixa aberto, entrega `cancelada` (com o marcador `app.venda_desfazendo` ligado, inclusive se a entrega já estava `entregue`);
       7. `caixa_auditoria` com `acao='cancelar'`, `antes` e `depois`.
     - **`cancelada`:** devolve o id sem fazer nada (age uma vez só).
   - `venda_reabrir_direto(_venda uuid)`: mesma assinatura e as mesmas conferências e mensagens. Os laços de estoque e fiado e o `DELETE FROM caixa_movimentos` dão lugar a `venda_estornar(v, v.sessao_caixa_id, user_id, 'reabertura', 'Reabertura da venda #n (botão Voltar)')`. Continua gravando `caixa_auditoria`.
   - `caixa_corrigir_autorizado(_token_hash, _operador_id, _deposito_id, _dados, _motivo)`: mesma assinatura e as mesmas conferências.
+    - **O marcador `app.venda_desfazendo`** é ligado nas ações `excluir` e `reabrir` de venda antes de mexer na entrega, e desligado logo depois.
     - **Venda `excluir`:** `venda_estornar` (motivo de estoque `correcao`, destino = caixa da venda, que precisa estar aberto como hoje), `status='cancelada'`, `cancelada_sessao_id`, entrega `cancelada`.
     - **Venda `reabrir`:** `venda_estornar` (motivo `reabertura`) e `status='aberta'`.
     - **Venda `editar`:**
@@ -701,7 +710,7 @@
     - **Movimento `editar`:** o mesmo estorno, mais um movimento novo com o tipo e o valor novos (e um crédito novo, se o original era recebimento de fiado). Nenhum `UPDATE` ou `DELETE` em `caixa_movimentos` ou `cliente_lancamentos`.
 - Produces (TS):
   - `cash-correction-rules.ts`: `saleCorrectionSchema` troca `forma_pagamento` e `valor_recebido` por `pagamentos: z.array(z.object({ forma: z.enum(["dinheiro","pix","debito","credito","fiado"]), valor: z.number().finite().positive(), recebido: z.number().finite().positive().optional() })).min(1)`. Fiado sem `cliente_id` → `Selecione o cliente para a venda no fiado.`
-  - `correctionTotals(sale)` → `{ subtotal, desconto, taxaServico, total }` pela mesma conta de `calcularTotaisVenda`; sai o `pagar`.
+  - `correctionTotals(sale)` → `{ subtotal, desconto, taxaServico, total }` chamando `calcularTotaisVenda` (Task 5), sem copiar a conta; sai o `pagar`. O que vale na correção é o total do banco (`venda_calcular`).
   - `CashCorrectionDialog` usa `PagamentoDividido` (Task 5).
   - `venda-rpc.ts`: `cancelarVenda(vendaId: string, p: { motivo?: string; autorizacao?: string | null }): Promise<void>`.
   - `ReciboDialog`: botão "Cancelar venda" para venda `finalizada`. Pede o motivo; se quem opera não é gerente, abre `AutorizacaoGerenteDialog` com `{kind:"venda", action:"cancelar"}` e `["cancelamento"]`.
@@ -719,6 +728,7 @@
       - chamar de novo → sem novos lançamentos.
     - **`cancelar: dinheiro maior que a gaveta`:** depois de sangria até a gaveta ficar com 10, cancelar uma venda de 31 em dinheiro → `O caixa não tem dinheiro suficiente para devolver R$ 31,00.`
     - **`cancelar: entrega na rua não tira da gaveta`:** entrega em dinheiro `em_rota` cancelada → o `estorno` tem `na_rua = true`, e o `esperado_gaveta` não muda.
+    - **`cancelar: venda de entrega já entregue`:** entrega em dinheiro `entregue` com `entrega_recebida` no caixa, cancelada por gerente1 → a venda fica `cancelada`, a entrega fica `cancelada`, o `estorno` tem `na_rua = false` e o `esperado_gaveta` cai o valor da venda. Depois, como caixa1, `update entregas set status='cancelada'` direto numa entrega `entregue` → `A entrega já foi concluída e o dinheiro já entrou no caixa.`
     - **Venda de caixa já fechado**, cancelada com outro caixa aberto:
       - o estorno vai para o caixa aberto;
       - o `resumo` do fechado não muda;
@@ -736,7 +746,7 @@
 - [ ] **Step 2: Acrescentar o caso `cancelar` ao `concorrencia.sh`.** gerente1 cancela a mesma venda finalizada nas duas sessões. Esperado: um conjunto de estornos só.
 - [ ] **Step 3: Rodar `bun test tests/cash-correction-rules.test.ts`, `test.sh tests/caixa-fiado-estoque.sql` e `concorrencia.sh cancelar`.** Esperado: FALHA.
 - [ ] **Step 4: Implementar a `0062` e as telas.**
-- [ ] **Step 5: Rodar `reset.sh`, `test.sh` (todos os `tests/*.sql`), `concorrencia.sh`, `bun test`, `bunx tsc --noEmit` e `bun run build` (depois `git checkout -- src/routeTree.gen.ts`).** Esperado: PASS. Um SQL antigo que falhava antes do bloco continua listado no runbook do Bloco 1 e não conta.
+- [ ] **Step 5: Rodar `reset.sh`, `test.sh` (todos os `tests/*.sql`, menos `tests/caixa-fiado-estoque-gravacao-direta.sql`, que só passa na Task 11), `concorrencia.sh`, `bun test`, `bunx tsc --noEmit` e `bun run build` (depois `git checkout -- src/routeTree.gen.ts`).** Esperado: PASS. Um SQL antigo que falhava antes do bloco continua listado no runbook do Bloco 1 e não conta.
 - [ ] **Step 6: Commit.** Mensagem: `Cancelar, reabrir e corrigir lançam estornos: estoque, caixa, fiado e pagamentos juntos`.
 
 ### Task 10: Estoque com histórico completo e cortesias por função
@@ -749,7 +759,7 @@
 **Interfaces:**
 - Consumes: `estoque_mover` (Task 4).
 - Produces (SQL):
-  - Gatilho `tg_produtos_estoque_protegido`, `BEFORE UPDATE OF estoque_atual ON produtos`. `NEW.estoque_atual IS DISTINCT FROM OLD.estoque_atual`, com `current_setting('app.estoque_por_funcao', true)` diferente de `'1'` e `auth.role()` diferente de `service_role` → `O estoque só muda por venda, cortesia ou "Ajustar estoque".`
+  - Gatilho `tg_produtos_estoque_protegido`, `BEFORE UPDATE OF estoque_atual ON produtos`. `NEW.estoque_atual IS DISTINCT FROM OLD.estoque_atual`, com `current_setting('app.estoque_por_funcao', true)` diferente de `'1'` e `auth.role()` diferente de `service_role` → `Use Ajustar estoque.` (a mesma mensagem que a Task 1 espera)
   - Gatilho `tg_produtos_estoque_inicial`, `AFTER INSERT ON produtos`, `SECURITY DEFINER`. Com `estoque_atual <> 0`, grava `estoque_movimentos` `entrada` (ou `saida`, se negativo) com `motivo='estoque_inicial'`.
   - `estoque_ajustar(_produto uuid, _nova_quantidade numeric, _motivo text, _observacao text DEFAULT NULL) RETURNS numeric`, que devolve o delta.
     - Equipe e loja ativa; trava o produto.
@@ -773,7 +783,7 @@
 
 - [ ] **Step 1: Escrever os testes.**
   - Seção "estoque":
-    - como caixa1, `update produtos set estoque_atual = 0 where id = Cerveja` → erro `O estoque só muda%`;
+    - como caixa1, `update produtos set estoque_atual = 0 where id = Cerveja` → `pg_temp.erro(...) = 'Use Ajustar estoque.'`;
     - **`estoque: salvar produto não mexe no estoque`** (Review Focus 5): `update produtos set preco_venda = 9, descricao = 'Cerveja' where id = Cerveja` → ok, e o estoque não muda;
     - `estoque_ajustar(Cerveja, 44, 'contagem')` com estoque 45 → devolve `-1`, e o movimento tem `motivo='ajuste_contagem'` e `created_by = caixa1`;
     - `estoque_ajustar(..., 'outro')` sem observação → `Descreva o motivo.`;
@@ -787,7 +797,7 @@
     - `cortesia_salvar` com justificativa vazia → `Justificativa é obrigatória.`
 - [ ] **Step 2: Rodar `test.sh tests/caixa-fiado-estoque.sql`.** Esperado: FALHA.
 - [ ] **Step 3: Implementar a `0063`, o diálogo e as telas.** Ponha `estoque_ajustar`, `cortesia_salvar` e `cortesia_excluir` em `_auth_ok`.
-- [ ] **Step 4: Rodar `reset.sh`, `test.sh` (todos), `bun test`, `bunx tsc --noEmit` e `bun run build` (depois `git checkout -- src/routeTree.gen.ts`).** Esperado: PASS.
+- [ ] **Step 4: Rodar `reset.sh`, `test.sh` (todos, menos `tests/caixa-fiado-estoque-gravacao-direta.sql`, que só passa na Task 11), `bun test`, `bunx tsc --noEmit` e `bun run build` (depois `git checkout -- src/routeTree.gen.ts`).** Esperado: PASS.
 - [ ] **Step 5: Commit.** Mensagem: `Estoque só muda por função e sempre deixa movimento; cortesias numa transação`.
 
 ### Task 11: A equipe só lê as tabelas de dinheiro e estoque
@@ -795,12 +805,13 @@
 **Files:**
 - Create: `drizzle/migrations/0064_somente_leitura.sql`
 - Modify: `drizzle/migrations/meta/_journal.json`, `tests/acessos.sql` (os "controles positivos" que hoje inserem `caixa_movimentos` como equipe, por volta das linhas 146 e 267, e a lista "Nenhuma política velha sobra"); `src/lib/cadastro-identidade.server.ts` só se a decisão D3 do Bloco 1 ainda não estiver no branch
-- Test: `tests/caixa-fiado-estoque.sql` (seção "gravação direta", da Task 1), `tests/acessos.sql`, `tests/cadastro-identidade.test.ts`
+- Test: `tests/caixa-fiado-estoque-gravacao-direta.sql` (da Task 1), `tests/acessos.sql`, `tests/cadastro-identidade.test.ts`
 
 **Interfaces:**
 - Produces (SQL):
   - Tabelas: `vendas`, `venda_itens`, `venda_pagamentos`, `caixa_sessoes`, `caixa_movimentos`, `cliente_lancamentos`, `estoque_movimentos`, `cortesias` e `cortesia_itens`. Em cada uma:
     - `DROP POLICY IF EXISTS "Equipe opera a loja ativa"`;
+    - `DROP POLICY IF EXISTS "Equipe lê a loja ativa"` (a Task 4 já a criou em `venda_pagamentos`; sem o DROP a migração falha ou duplica);
     - `CREATE POLICY "Equipe lê a loja ativa" FOR SELECT TO authenticated USING (deposito_id = (select public.deposito_ativo((select auth.uid()))) AND (select public.sou_equipe()))`;
     - `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ... FROM PUBLIC, anon, authenticated`.
   - As políticas "Cliente lê as próprias linhas" de `vendas` e `cliente_lancamentos` (0051) continuam.
@@ -815,15 +826,15 @@
   - Em `tests/acessos.sql`:
     - os inserts de `caixa_movimentos`/`venda_itens` como equipe passam a esperar `-1`;
     - acrescentar, para caixa1 na L1, `afeta` = `-1` em insert, update e delete de cada uma das nove tabelas;
-    - a mesma persona continua lendo: `conta('vendas') > 0` e `conta('venda_pagamentos') >= 0`;
+    - a mesma persona continua lendo: `conta('vendas') > 0` e `conta('venda_pagamentos') = 1` (o pagamento que o backfill do seed grava na venda `…a11`, da L1; confira no seed);
     - `como('clienteA')`: `conta('vendas')` continua 1, `conta('cliente_lancamentos')` continua 1 e `conta('venda_pagamentos') = 0`;
-    - `como('anon')`: `conta('venda_pagamentos') <= 0`;
-    - toda política dessas nove tabelas é `SELECT` (`select count(*) from pg_policies where tablename in (...) and cmd <> 'SELECT'` = 0).
+    - `como('anon')`: `conta('venda_pagamentos') = 0`;
+    - toda política dessas nove tabelas é `SELECT` (`select count(*) from pg_policies where tablename in (...) and cmd <> 'SELECT'` = 0), e cada tabela tem exatamente uma política `"Equipe lê a loja ativa"` (`count(*) = 1` por tabela).
   - Rode `grep -nE "from\('(vendas|cliente_lancamentos)'\)\.(update|delete)" src/lib/cadastro-identidade.server.ts`. Esperado: nenhuma linha. E `bun test tests/cadastro-identidade.test.ts` passa com o teste do D3.
-- [ ] **Step 2: Rodar `test.sh tests/acessos.sql tests/caixa-fiado-estoque.sql`.** Esperado: FALHA (a equipe ainda grava).
+- [ ] **Step 2: Rodar `test.sh tests/acessos.sql tests/caixa-fiado-estoque-gravacao-direta.sql`.** Esperado: FALHA (a equipe ainda grava).
 - [ ] **Step 3: Implementar a `0064`.**
 - [ ] **Step 4: Rodar `reset.sh`, `test.sh` (todos), `concorrencia.sh`, `bun test` e `bun run build` (depois `git checkout -- src/routeTree.gen.ts`).**
-  - Esperado: PASS, com a seção "gravação direta" da Task 1 passando agora.
+  - Esperado: PASS, com `tests/caixa-fiado-estoque-gravacao-direta.sql` (Task 1) passando agora.
   - Depois rode `grep -rnE -A4 "from\(\"(vendas|venda_itens|venda_pagamentos|caixa_sessoes|caixa_movimentos|cliente_lancamentos|estoque_movimentos|cortesias|cortesia_itens)\"\)" src | grep -E "\.(insert|update|delete|upsert)\("`. Esperado: nenhuma linha.
 - [ ] **Step 5: Commit.** Mensagem: `Equipe só lê vendas, caixa, fiado, estoque e cortesias; grava só pelas funções`.
 
@@ -875,7 +886,7 @@
 - Modify: `AGENTS.md`
 
 - [ ] **Step 1: Exportar o "antes".**
-  - Recrie o banco local só até a última migração do Bloco 1. Remova temporariamente da pasta copiada pelo `reset.sh` as migrações do bloco 2, sem apagá-las do repositório.
+  - Recrie o banco local só até a última migração do Bloco 1. Remova temporariamente da pasta copiada pelo `reset.sh` as migrações do bloco 2, sem apagá-las do repositório. Sem as funções `bloco2_migrar_*`, o `reset.sh` não aplica o `seed-bloco2.sql`, e o seed base roda sem erro.
   - Rode `docs/superpowers/runbooks/bloco1-exportar-estado.sql` (genérico; é reaproveitado sem mudança) e salve o resultado em `bloco2-estado-local-antes.csv`.
   - Recrie o banco completo e rode o export de novo, para a comparação do Step 3.
 - [ ] **Step 2: Escrever `bloco2-conferir-dados.sql`**, só leitura, para o SQL editor do Lovable:
