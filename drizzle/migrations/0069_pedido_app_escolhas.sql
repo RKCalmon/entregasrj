@@ -5,8 +5,8 @@
 -- Mesmas assinaturas e retornos. Idempotente (CREATE OR REPLACE, REVOKE/GRANT repetíveis).
 
 -- 1) Pedido do app virando venda: corpo da 0058 §10 (SECURITY DEFINER, equipe e loja do pedido).
---    Cada item grava escolhas (o retrato do pedido, nulo se ausente), embalagem_id,
---    unidades_estoque (1 se ausente) e a observação do item; sem ela, o "(sem gelo)" antigo. O
+--    Cada item grava escolhas (o retrato do pedido, nulo se ausente), embalagem_id (nulo se a
+--    embalagem foi apagada ou não é da loja e do produto), unidades_estoque (1 se ausente) e a observação do item; sem ela, o "(sem gelo)" antigo. O
 --    preço é o do pedido, já calculado pelo servidor.
 --    Taxa (correção do Bloco 2, trazida aqui para a junção não perdê-la): a taxa que o cliente
 --    confirmou vira a taxa calculada da venda. Manter é livre; baixar pede o código do gerente.
@@ -58,7 +58,15 @@ BEGIN
    INSERT INTO public.venda_itens(venda_id,produto_id,quantidade,preco_unitario,deposito_id,
                                   escolhas, embalagem_id, unidades_estoque, observacoes)
    VALUES(_venda,(item->>'produto_id')::uuid,(item->>'quantidade')::numeric,(item->>'preco')::numeric,p.deposito_id,
-          v_escolhas, NULLIF(item->>'embalagem_id','')::uuid, v_unidades, v_obs);
+          v_escolhas,
+          -- A embalagem do JSON só vale se ainda existe, na loja do pedido e do mesmo produto; apagada
+          -- com o pedido pendente, fica nula (como o ON DELETE SET NULL dos itens já lançados): o
+          -- retrato e as unidades do pedido bastam para o estoque e o cupom.
+          (SELECT pe.id FROM public.produto_embalagens pe
+            WHERE pe.id = NULLIF(item->>'embalagem_id','')::uuid
+              AND pe.deposito_id = p.deposito_id
+              AND pe.produto_id = (item->>'produto_id')::uuid),
+          v_unidades, v_obs);
  END LOOP;
  UPDATE public.vendas SET cliente_id=p.cliente_id,forma_pagamento=p.forma_pagamento,taxa_entrega=p.taxa_entrega,valor_recebido=CASE WHEN p.forma_pagamento='dinheiro' THEN p.troco_para END WHERE id=_venda;
  INSERT INTO public.entregas(venda_id,destinatario,telefone,referencia,cep,logradouro,numero,complemento,bairro,cidade,uf,deposito_id)
@@ -75,6 +83,8 @@ GRANT EXECUTE ON FUNCTION public.vincular_pedido_app(uuid, uuid, jsonb) TO authe
 
 -- 2) Cardápio público: corpo da 0065 (Bloco 4, com corDestaque) e a chave "opcoes" = catalogo_opcoes(loja). catalogo_opcoes é
 --    SECURITY INVOKER sem grant; aqui roda como o dono (cardapio_publico é SECURITY DEFINER).
+--    O visitante só vê as opções dos produtos do cardápio, e o preço de loja da embalagem só num
+--    cardápio que mostra o preço de loja ('loja' ou 'ambos').
 CREATE OR REPLACE FUNCTION public.cardapio_publico(_slug text)
  RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public'
 AS $function$
@@ -105,9 +115,34 @@ AS $function$
      LEFT JOIN public.subcategorias s ON s.id=p.subcategoria_id AND s.deposito_id=d.id
      WHERE p.deposito_id=d.id AND p.ativo AND p.mostrar_cardapio AND coalesce(c.mostrar_cardapio,true)
    ),'[]'::jsonb),
-   'opcoes',public.catalogo_opcoes(d.id))
+   'opcoes',jsonb_build_object(
+     'regra_sabores',cat.o->'regra_sabores',
+     'grupos',coalesce((
+       SELECT jsonb_agg(g ORDER BY n) FROM jsonb_array_elements(cat.o->'grupos') WITH ORDINALITY gs(g, n)
+        WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(cat.o->'vinculos') v
+                       WHERE v->>'grupo_id'=g->>'id' AND (v->>'produto_id')::uuid=ANY(m.ids))
+     ),'[]'::jsonb),
+     'vinculos',coalesce((
+       SELECT jsonb_agg(v ORDER BY n) FROM jsonb_array_elements(cat.o->'vinculos') WITH ORDINALITY vs(v, n)
+        WHERE (v->>'produto_id')::uuid=ANY(m.ids)
+     ),'[]'::jsonb),
+     'embalagens',coalesce((
+       SELECT jsonb_agg(CASE WHEN e.cardapio_precos IN ('loja','ambos') THEN em
+                             ELSE jsonb_set(em,'{preco_loja}','null'::jsonb) END ORDER BY n)
+         FROM jsonb_array_elements(cat.o->'embalagens') WITH ORDINALITY es(em, n)
+        WHERE (em->>'produto_id')::uuid=ANY(m.ids)
+     ),'[]'::jsonb)))
  FROM public.depositos d
  JOIN public.empresa_config e ON e.deposito_id=d.id
+ -- Os produtos do cardápio (o mesmo filtro de 'produtos'): as opções só trazem grupos, vínculos e
+ -- embalagens deles, e o preço de loja da embalagem só quando o cardápio mostra o preço de loja.
+ CROSS JOIN LATERAL (
+   SELECT coalesce(array_agg(p.id),'{}'::uuid[]) AS ids
+     FROM public.produtos p
+     LEFT JOIN public.categorias c ON c.id=p.categoria_id AND c.deposito_id=d.id
+    WHERE p.deposito_id=d.id AND p.ativo AND p.mostrar_cardapio AND coalesce(c.mostrar_cardapio,true)
+ ) m
+ CROSS JOIN LATERAL (SELECT public.catalogo_opcoes(d.id) AS o) cat
  WHERE d.ativo
    AND (e.data_limite_acesso IS NULL OR e.data_limite_acesso >= (now() AT TIME ZONE 'America/Sao_Paulo')::date)
    AND coalesce(e.cardapio_slug,d.slug)=_slug

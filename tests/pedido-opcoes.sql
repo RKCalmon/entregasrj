@@ -1,7 +1,6 @@
 -- Bloco 3 (estrutura do pedido): base de testes. Rodar com:
 --   bash scripts/db-local/test.sh tests/pedido-opcoes.sql
--- As seções entram nas tasks seguintes, ANTES do bloco FIM.
--- que só passa na Task 11.
+-- Cada seção tem as suas asserções; o bloco FIM, no fim do arquivo, lista as que falharam.
 
 -- Privilégios padrão: SÓ nesta transação de teste (o test.sh a desfaz no fim), PUBLIC volta a
 -- executar as funções novas do postgres: os helpers pg_temp.* são chamados com a persona ativa.
@@ -1186,6 +1185,54 @@ select pg_temp.esperar(pg_temp.erro(format($q$select public.vincular_pedido_app(
                          = 'Observação muito longa (máximo 140 letras).',
                        'app: observação de 141 letras no pedido é recusada');
 
+-- Embalagem apagada com o pedido pendente: aceitar o pedido não trava. A venda fica sem a
+-- embalagem (embalagem_id nulo, como o ON DELETE SET NULL das vendas já lançadas), mas com o
+-- retrato e as unidades do pedido, que bastam para o estoque e o cupom.
+select pg_temp.como('postgres');
+insert into public.produto_embalagens (id, deposito_id, produto_id, nome, unidades, preco, ordem)
+values (pg_temp.b3('b30000000007'), '00000000-0000-0000-0000-0000000000a1', pg_temp.b3('b30000000005'),
+        'Fardo 12', 12, 95.00, 2);
+select pg_temp.preco('b30000000005', null, 'deposito', 'b30000000007') as app_fardo \gset
+insert into public.pedidos_app (deposito_id, cliente_nome, itens, total, taxa_entrega, status, forma_pagamento)
+values ('00000000-0000-0000-0000-0000000000a1', 'Cliente App', jsonb_build_array(jsonb_build_object(
+          'produto_id', pg_temp.b3('b30000000005'), 'descricao', 'Brahma 600 ml', 'quantidade', 1,
+          'preco', (:'app_fardo'::jsonb->>'preco_unitario')::numeric, 'modo_preco', 'deposito',
+          'embalagem_id', pg_temp.b3('b30000000007'),
+          'unidades_estoque', (:'app_fardo'::jsonb->>'unidades_estoque')::numeric,
+          'escolhas', :'app_fardo'::jsonb->'escolhas')),
+        95, 0, 'pendente', 'pix')
+returning id as app_ped3 \gset
+delete from public.produto_embalagens where id = pg_temp.b3('b30000000007');
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('entrega') as app_venda3 \gset
+select pg_temp.esperar(pg_temp.erro(format($q$select public.vincular_pedido_app(%L, %L, '{}')$q$, :'app_ped3', :'app_venda3'))
+                         is null,
+                       'app: embalagem apagada com o pedido pendente não impede aceitar o pedido');
+select public.vincular_pedido_app(:'app_ped3', :'app_venda3', '{}');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select embalagem_id is null and unidades_estoque = 12 and preco_unitario = 95
+                               and escolhas = :'app_fardo'::jsonb->'escolhas'
+                               and escolhas->'embalagem'->>'nome' = 'Fardo 12'
+                          from public.venda_itens where venda_id = :'app_venda3'),
+                       'app: sem a embalagem, o item fica com embalagem_id nulo, 12 unidades, o preço e o retrato do pedido');
+-- Embalagem de outra loja no JSON do pedido: não é gravada (só a da loja do pedido).
+insert into public.produto_embalagens (id, deposito_id, produto_id, nome, unidades, preco, ordem)
+select pg_temp.b3('b30000000008'), '00000000-0000-0000-0000-0000000000a2', p.id, 'Caixa L2', 6, 30, 1
+  from public.produtos p where p.deposito_id = '00000000-0000-0000-0000-0000000000a2' order by p.id limit 1;
+insert into public.pedidos_app (deposito_id, cliente_nome, itens, total, taxa_entrega, status, forma_pagamento)
+values ('00000000-0000-0000-0000-0000000000a1', 'Cliente App', jsonb_build_array(jsonb_build_object(
+          'produto_id', pg_temp.b3('b30000000005'), 'quantidade', 1, 'preco', 95,
+          'embalagem_id', pg_temp.b3('b30000000008'), 'unidades_estoque', 12)),
+        95, 0, 'pendente', 'pix')
+returning id as app_ped4 \gset
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('entrega') as app_venda4 \gset
+select public.vincular_pedido_app(:'app_ped4', :'app_venda4', '{}');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select embalagem_id is null and unidades_estoque = 12
+                          from public.venda_itens where venda_id = :'app_venda4'),
+                       'app: embalagem de outra loja no pedido não é gravada na venda');
+
 -- Cardápio público: ganha as opções da loja (catalogo_opcoes) e continua aberto ao visitante.
 select pg_temp.como('anon');
 select pg_temp.esperar(jsonb_array_length(public.cardapio_publico('loja-um')->'opcoes'->'grupos') > 0,
@@ -1193,7 +1240,39 @@ select pg_temp.esperar(jsonb_array_length(public.cardapio_publico('loja-um')->'o
 select pg_temp.esperar(public.cardapio_publico('loja-um')->'opcoes' ? 'embalagens'
                        and jsonb_array_length(public.cardapio_publico('loja-um')->'produtos') > 0,
                        'app: cardapio_publico traz as embalagens e continua trazendo os produtos');
+-- O cardápio só mostra as opções dos produtos do cardápio: escondendo a massa, os vínculos e os
+-- grupos só dela somem; os grupos que voltam são todos de algum vínculo que voltou.
 select pg_temp.como('postgres');
+update public.produtos set mostrar_cardapio = false where id = pg_temp.b3('b30000000001');
+update public.produto_embalagens set preco_loja = 189.90 where id = pg_temp.b3('b30000000006');
+select public.cardapio_publico('loja-um')->'opcoes' as cp_op \gset
+select pg_temp.esperar(
+  not exists (select 1 from jsonb_array_elements(:'cp_op'::jsonb->'vinculos') v
+               where (v->>'produto_id')::uuid = pg_temp.b3('b30000000001'))
+  and not exists (select 1 from jsonb_array_elements(:'cp_op'::jsonb->'grupos') g
+                   where (g->>'id')::uuid = pg_temp.b3('b30000000101'))
+  and not exists (select 1 from jsonb_array_elements(:'cp_op'::jsonb->'grupos') g
+                   where not exists (select 1 from jsonb_array_elements(:'cp_op'::jsonb->'vinculos') v
+                                      where v->>'grupo_id' = g->>'id'))
+  and exists (select 1 from jsonb_array_elements(:'cp_op'::jsonb->'vinculos') v
+               where (v->>'produto_id')::uuid = pg_temp.b3('b30000000002')),
+  'app: cardapio_publico só traz vínculos e grupos dos produtos do cardápio');
+update public.produtos set mostrar_cardapio = true where id = pg_temp.b3('b30000000001');
+update public.produtos set mostrar_cardapio = false where id = pg_temp.b3('b30000000005');
+select pg_temp.esperar(jsonb_array_length(public.cardapio_publico('loja-um')->'opcoes'->'embalagens') = 0,
+                       'app: cardapio_publico não traz a embalagem de produto fora do cardápio');
+update public.produtos set mostrar_cardapio = true where id = pg_temp.b3('b30000000005');
+-- Preço de loja da embalagem só aparece quando o cardápio mostra o preço de loja.
+update public.empresa_config set cardapio_precos = 'estoque' where deposito_id = '00000000-0000-0000-0000-0000000000a1';
+select pg_temp.esperar((select bool_and(e->'preco_loja' = 'null'::jsonb) and bool_and((e->>'preco')::numeric = 179.90)
+                          from jsonb_array_elements(public.cardapio_publico('loja-um')->'opcoes'->'embalagens') e),
+                       'app: cardápio só de estoque não mostra o preço de loja da embalagem');
+update public.empresa_config set cardapio_precos = 'ambos' where deposito_id = '00000000-0000-0000-0000-0000000000a1';
+select pg_temp.esperar((select bool_and((e->>'preco_loja')::numeric = 189.90)
+                          from jsonb_array_elements(public.cardapio_publico('loja-um')->'opcoes'->'embalagens') e),
+                       'app: cardápio com os dois preços mostra o preço de loja da embalagem');
+update public.produto_embalagens set preco_loja = null where id = pg_temp.b3('b30000000006');
+update public.empresa_config set cardapio_precos = 'loja' where deposito_id = '00000000-0000-0000-0000-0000000000a1';
 do $$ begin raise notice 'app: tamanho de cardapio_publico(loja-um) = % caracteres',
   length(public.cardapio_publico('loja-um')::text); end $$;
 
@@ -1245,6 +1324,34 @@ select pg_temp.esperar(
   jsonb_array_length(:'vk_sep3'::jsonb) = 1 and ((:'vk_sep3'::jsonb)->0->>'quantidade')::numeric = 1
   and (select cozinha_qtd = 4 from public.venda_itens where id = :'vk_m'),
   'cozinha: aumentar a linha enviada separa só a diferença (1) e marca 4');
+
+-- Baixar a linha enviada e aumentar de novo: o que foi baixado volta a ir para a cozinha
+-- (cozinha_qtd acompanha a baixa; sem isso, 4 → 2 → 4 nunca mais iria para a cozinha).
+select pg_temp.como('caixa1', 'L1');
+select public.venda_item_quantidade(:'vk_m', 2);
+select pg_temp.como('postgres');
+select pg_temp.esperar((select quantidade = 2 and cozinha_qtd = 2 from public.venda_itens where id = :'vk_m'),
+                       'cozinha: baixar a linha enviada para 2 baixa cozinha_qtd para 2');
+select pg_temp.como('caixa1', 'L1');
+select public.venda_item_quantidade(:'vk_m', 4);
+select public.venda_itens_cozinha_marcar(:'vk') as vk_sep5 \gset
+select pg_temp.como('postgres');
+select pg_temp.esperar(
+  jsonb_array_length(:'vk_sep5'::jsonb) = 1 and ((:'vk_sep5'::jsonb)->0->>'quantidade')::numeric = 2
+  and (select cozinha_qtd = 4 from public.venda_itens where id = :'vk_m'),
+  'cozinha: baixar de 4 para 2 e voltar para 4 separa as 2 de novo e marca 4');
+select pg_temp.esperar(
+  (select prosecdef from pg_proc where oid = to_regprocedure('public.venda_item_quantidade(uuid, numeric)'))
+  and has_function_privilege('authenticated', 'public.venda_item_quantidade(uuid, numeric)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.venda_item_quantidade(uuid, numeric)', 'EXECUTE'),
+  'cozinha: venda_item_quantidade continua SECURITY DEFINER, só para authenticated');
+-- A trava da venda é FOR NO KEY UPDATE, como o Bloco 2 nas vendas finalizadas: não segura o
+-- KEY SHARE da chave estrangeira do gatilho de entregas.
+select pg_temp.esperar(
+  strpos(pg_get_functiondef('public.venda_itens_cozinha_marcar(uuid)'::regprocedure), 'FOR NO KEY UPDATE') > 0
+  and strpos(regexp_replace(pg_get_functiondef('public.venda_itens_cozinha_marcar(uuid)'::regprocedure),
+                            'FOR NO KEY UPDATE', '', 'g'), 'vendas WHERE id = _venda FOR UPDATE') = 0,
+  'cozinha: venda_itens_cozinha_marcar trava a venda com FOR NO KEY UPDATE');
 
 -- Loja com a comanda desligada: não separa nem marca nada.
 update public.empresa_config set comanda_cozinha = false where deposito_id = '00000000-0000-0000-0000-0000000000a1';
