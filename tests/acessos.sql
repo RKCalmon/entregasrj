@@ -925,6 +925,27 @@ delete from public.tags where id = (select id from public.tags where deposito_id
 select pg_temp.esperar(exists (select 1 from realtime.messages where inserted_at >= timezone('utc', now()) and topic = 'catalogo:00000000-0000-0000-0000-0000000000a2' and event = 'mudou'),
                        'tabelas: apagar uma tag avisa o canal da loja (DELETE via OLD)');
 
+-- ---- Bloqueio do sistema (data_limite_acesso): só Master ou servidor alteram ----
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.afeta('update public.empresa_config set data_limite_acesso = current_date + 30') = -1,
+                       'tabelas: gerente1 não altera data_limite_acesso');
+select pg_temp.esperar(pg_temp.afeta('update public.empresa_config set entregas_habilitadas = not entregas_habilitadas') = 1,
+                       'tabelas: gerente1 altera um campo comum de empresa_config');
+select pg_temp.como('admin1', 'L1');
+select pg_temp.esperar(pg_temp.afeta('update public.empresa_config set data_limite_acesso = current_date + 30') = -1,
+                       'tabelas: admin1 não altera data_limite_acesso');
+select pg_temp.como('master', 'L1');
+select pg_temp.esperar(pg_temp.afeta('update public.empresa_config set data_limite_acesso = current_date + 30') = 1,
+                       'tabelas: master altera data_limite_acesso');
+select pg_temp.como('postgres');
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select pg_temp.esperar(pg_temp.afeta($q$update public.empresa_config set data_limite_acesso = current_date + 30 where deposito_id = '00000000-0000-0000-0000-0000000000a1'$q$) = 1,
+                       'tabelas: service_role altera data_limite_acesso');
+select set_config('request.jwt.claims', json_build_object('sub', pg_temp.pessoa('gerente1'), 'role', 'authenticated')::text, true);
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.empresa_config (deposito_id, data_limite_acesso) values ('00000000-0000-0000-0000-0000000000a2', current_date + 30) on conflict (deposito_id) do nothing$q$) = -1,
+                       'tabelas: gatilho nega insert com data_limite_acesso para quem não é Master');
+select pg_temp.como('postgres');
+
 -- ---- Nenhuma política velha sobra nas tabelas da seção 4 ----
 select pg_temp.esperar(not exists (
   select 1 from pg_policies where schemaname = 'public'

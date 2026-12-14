@@ -392,3 +392,28 @@ BEGIN
       'FOR EACH ROW EXECUTE FUNCTION public.tg_catalogo_aviso()', t);
   END LOOP;
 END $$;
+
+-- 11) Bloqueio do sistema: empresa_config.data_limite_acesso é a única coluna que decide o
+--     bloqueio (SystemBlockGate, useSystemBlocked, cadastro e portal públicos). Só o Master
+--     ou o servidor (service_role / sem claim: migrações, seed) a alteram; gerente e admin
+--     gravam o resto da configuração. Mesmo padrão do gatilho de profiles (0050).
+CREATE OR REPLACE FUNCTION public.tg_empresa_config_proteger_bloqueio()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF auth.role() IS NOT NULL AND auth.role() <> 'service_role'
+     AND NOT COALESCE(public.sou_master(), false)
+     AND ((TG_OP = 'INSERT' AND NEW.data_limite_acesso IS NOT NULL)
+          OR (TG_OP = 'UPDATE' AND NEW.data_limite_acesso IS DISTINCT FROM OLD.data_limite_acesso)) THEN
+    RAISE EXCEPTION 'Você não tem permissão para isso.' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.tg_empresa_config_proteger_bloqueio() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS empresa_config_proteger_bloqueio ON public.empresa_config;
+CREATE TRIGGER empresa_config_proteger_bloqueio
+  BEFORE INSERT OR UPDATE ON public.empresa_config
+  FOR EACH ROW EXECUTE FUNCTION public.tg_empresa_config_proteger_bloqueio();
