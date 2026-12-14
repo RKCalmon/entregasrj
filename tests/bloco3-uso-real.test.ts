@@ -10,3 +10,24 @@ describe('/opcoes a 375 px', () => {
     expect(tela).toContain('grid grid-cols-1 gap-4 md:grid-cols-[280px_minmax(0,1fr)]');
   });
 });
+
+describe('estoque do sistema conta em unidades (spec §3)', () => {
+  test('2 Engradado 24 + 3 soltas pedem 51 unidades do produto: avisa com estoque 48', async () => {
+    const { unidadesNaVenda, avisoEstoque } = await import('../src/lib/venda-otimista');
+    const brahma = 'b305';
+    const itens = [
+      { id: 'e', produto_id: brahma, quantidade: 2, preco_unitario: 179.9,
+        escolhas: { v: 1, preco_base: 179.9, embalagem: { id: 'x', nome: 'Engradado 24', unidades: 24 }, regra_sabores: null, grupos: [], acrescimo: 0 } },
+      { id: 's', produto_id: brahma, quantidade: 3, preco_unitario: 7.99, escolhas: null },
+      { id: 'c', produto_id: 'outro', quantidade: 9, preco_unitario: 1 },
+    ];
+    expect(unidadesNaVenda(itens as never, brahma)).toBe(51);
+    expect(avisoEstoque(unidadesNaVenda(itens as never, brahma), 48)).toBe('estoque do sistema: 48');
+    expect(avisoEstoque(unidadesNaVenda(itens as never, brahma), 51)).toBeNull();
+  });
+  test('a tela da venda usa as unidades do produto na venda, não a quantidade da linha', () => {
+    const tela = ler('src/components/VendaEditor.tsx');
+    expect(tela).toContain('avisoEstoque(unidadesNaVenda(itens, i.produto_id)');
+    expect(tela.includes('avisoEstoque(Number(i.quantidade)')).toBe(false);
+  });
+});

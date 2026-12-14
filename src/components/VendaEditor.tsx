@@ -27,7 +27,7 @@ import { calcularTotaisVenda, type ParteDePagamento } from "@/lib/venda-totais.s
 import { PagamentoDividido } from "@/components/PagamentoDividido";
 import { AutorizacaoGerenteDialog, type ReferenciasAutorizacao } from "@/components/AutorizacaoGerenteDialog";
 import { gerenteAprovaSemCodigo, type MotivoAutorizacao, type ValoresAutorizados } from "@/lib/autorizacao.shared";
-import { PREFIXO_OTIMISTA, adicionarItemOtimista, avisoEstoque, desfazerItemOtimista, type ExtraItem, type ItemVenda, type ModoPreco } from "@/lib/venda-otimista";
+import { PREFIXO_OTIMISTA, adicionarItemOtimista, avisoEstoque, desfazerItemOtimista, unidadesNaVenda, type ExtraItem, type ItemVenda, type ModoPreco } from "@/lib/venda-otimista";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { estadoDoCatalogo, temEscolhas, useCatalogoOpcoesEquipe } from "@/lib/opcoes-catalogo";
 import { linhasDasEscolhas } from "@/lib/opcoes.shared";
@@ -719,8 +719,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                         ))}
                         {i.observacoes && <p className="text-xs font-semibold text-primary">OBS: {i.observacoes}</p>}
                         <p className="text-xs text-muted-foreground">{fmt(Number(i.preco_unitario))} cada</p>
-                        {canEdit && i.produto && avisoEstoque(Number(i.quantidade), Number(i.produto.estoque_atual)) && (
-                          <p className="text-xs text-warning">{avisoEstoque(Number(i.quantidade), Number(i.produto.estoque_atual))}</p>
+                        {canEdit && i.produto && avisoEstoque(unidadesNaVenda(itens, i.produto_id), Number(i.produto.estoque_atual)) && (
+                          <p className="text-xs text-warning">{avisoEstoque(unidadesNaVenda(itens, i.produto_id), Number(i.produto.estoque_atual))}</p>
                         )}
                       </div>
                       <Input
