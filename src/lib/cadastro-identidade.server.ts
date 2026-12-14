@@ -148,7 +148,17 @@ export async function editarCadastroEConta(admin: any, tabela: 'clientes' | 'fun
   // Assim a equipe que corrige o celular para o celular real da pessoa religa o cadastro (I3),
   // e um celular qualquer posto no cadastro nunca liga a conta de outra pessoa nem entra nela:
   // os telefones do cadastro não são copiados para app_metadata.
-  if (porCpf && !cadastroTemCelularDaConta({ ...anterior, ...dados }, telefonesDoUsuarioAuth(auth.user))) throw new Error(MSG_CPF_COM_OUTRO_CELULAR);
+  // - a edição não mexe nos celulares (muda o nome, por exemplo): grava só o cadastro, sem
+  //   ligar nem tocar na conta;
+  // - a edição troca o celular por outro que também não é da conta: recusa.
+  const depois = { ...anterior, ...dados };
+  if (porCpf && !cadastroTemCelularDaConta(depois, telefonesDoUsuarioAuth(auth.user))) {
+    const mesmosCelulares = digitos(depois.telefone) === digitos(anterior.telefone) && digitos(depois.whatsapp) === digitos(anterior.whatsapp);
+    if (!mesmosCelulares) throw new Error(MSG_CPF_COM_OUTRO_CELULAR);
+    const { error } = await admin.from(tabela).update(dados).eq('id', anterior.id).eq('deposito_id', anterior.deposito_id);
+    if (error) throw new Error(error.message);
+    return;
+  }
   const { data: perfil, error: perfilError } = await admin.from('profiles').select('*').eq('id', userId).single();
   if (perfilError) throw new Error(perfilError.message);
   const cpf = dados.cpf ?? '';

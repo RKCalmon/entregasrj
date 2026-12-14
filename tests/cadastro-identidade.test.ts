@@ -248,13 +248,22 @@ describe('I2: conta achada pelo CPF só é a do cadastro se o celular também é
     expect(await contaForteDoCadastro(admin, { ...row, whatsapp: '(21) 95555-0000' }, false)).toBe('conta-cpf');
   });
 
-  test('editarCadastroEConta: CPF de conta com outro celular é recusado, sem ligar nem gravar nada', async () => {
+  test('editarCadastroEConta: trocar o celular por outro que não é da conta do CPF é recusado, sem ligar nem gravar nada', async () => {
     const admin = adminDeEdicao({ '16383586807@gestao.local': 'conta-cpf' }, ['conta-cpf'], ['21955550000']);
     await expect(editarCadastroEConta(admin, 'clientes',
       { id: 'c', deposito_id: 'loja', portal_usuario_id: null, nome: 'Fulano', cpf: '16383586807', telefone: '21988875052', whatsapp: null },
-      { nome: 'Fulano de Tal', cpf: '16383586807', telefone: '21988875052', whatsapp: null }, async () => {}))
+      { nome: 'Fulano', cpf: '16383586807', telefone: '21977776666', whatsapp: null }, async () => {}))
       .rejects.toThrow(MSG_CPF_COM_OUTRO_CELULAR);
     expect(admin.writes).toEqual([]);
+    expect(admin.toques.some((t) => t.startsWith('updateUserById'))).toBe(false);
+  });
+
+  test('celular de fora da conta sem mudar na edição (só o nome): grava só o cadastro, sem ligar nem mexer na conta', async () => {
+    const admin = adminDeEdicao({ '16383586807@gestao.local': 'conta-cpf' }, ['conta-cpf'], ['21955550000']);
+    await editarCadastroEConta(admin, 'clientes',
+      { id: 'c', deposito_id: 'loja', portal_usuario_id: null, nome: 'Fulano', cpf: '16383586807', telefone: '21988875052', whatsapp: null },
+      { nome: 'Fulano de Tal', cpf: '16383586807', telefone: '(21) 98887-5052', whatsapp: null }, async () => {});
+    expect(admin.writes).toEqual([{ table: 'clientes', data: { nome: 'Fulano de Tal', cpf: '16383586807', telefone: '(21) 98887-5052', whatsapp: null } }]);
     expect(admin.toques.some((t) => t.startsWith('updateUserById'))).toBe(false);
   });
 
