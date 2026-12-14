@@ -23,7 +23,7 @@ import { fiadoAutorizado } from "@/lib/fiado.shared";
 import type { Endereco } from "@/lib/distancia-entrega";
 import { adicionarItem, atualizarVenda, cancelarVenda, conferirFinalizacao, criarVenda, descartarRascunho, finalizarVenda, mudarObservacao, mudarQuantidade, removerItem, vendaTemLancamentos, type ConferenciaFinalizacao } from "@/lib/venda-rpc";
 import { useAuth } from "@/hooks/useAuth";
-import { calcularTotaisVenda, parteInicialDaVenda, type ParteDePagamento } from "@/lib/venda-totais.shared";
+import { calcularTotaisVenda, ordenarItensDaVenda, parteInicialDaVenda, type ParteDePagamento } from "@/lib/venda-totais.shared";
 import { PagamentoDividido } from "@/components/PagamentoDividido";
 import { AutorizacaoGerenteDialog, type ReferenciasAutorizacao } from "@/components/AutorizacaoGerenteDialog";
 import { gerenteAprovaSemCodigo, type MotivoAutorizacao, type ValoresAutorizados } from "@/lib/autorizacao.shared";
@@ -264,7 +264,9 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     ).slice(0, 30);
   }, [busca, produtos]);
 
-  const itens = (venda as any)?.itens ?? [];
+  // Na ordem de lançamento, a mesma da comanda da cozinha (ordenarItensDaVenda).
+  const itensLidos = (venda as any)?.itens;
+  const itens = useMemo(() => ordenarItensDaVenda<any>(itensLidos ?? []), [itensLidos]);
   const subtotal = itens.reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
   // Aviso de estoque em unidades (embalagem × quantidade e produtos ligados às opções), somado por
   // produto na venda inteira, pela mesma conta de venda_baixas_estoque.

@@ -87,3 +87,19 @@ export function partesParaRpc(partes: ParteDePagamento[]): Array<{ forma: FormaP
     return parte;
   });
 }
+
+/**
+ * Os itens da venda na ordem em que foram lançados: created_at e, no empate (itens gravados na
+ * mesma transação, como os do pedido do app), o id — a mesma ordem com que o banco separa a
+ * comanda (venda_itens_cozinha_marcar). Sem ordem explícita o PostgREST devolve a ordem física, que
+ * muda a cada UPDATE. Item sem created_at (provisório da tela) fica no fim, na ordem em que veio.
+ */
+export function ordenarItensDaVenda<T extends { id?: string | null; created_at?: string | null }>(itens: readonly T[]): T[] {
+  const ms = (t: string) => { const n = Date.parse(t); return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY; };
+  return itens.map((item, pos) => ({ item, pos })).sort((a, b) => {
+    const ca = a.item.created_at ?? null, cb = b.item.created_at ?? null;
+    if (!ca || !cb) return (ca ? 0 : 1) - (cb ? 0 : 1) || a.pos - b.pos;
+    const ida = String(a.item.id ?? ""), idb = String(b.item.id ?? "");
+    return ms(ca) - ms(cb) || (ca < cb ? -1 : ca > cb ? 1 : 0) || (ida < idb ? -1 : ida > idb ? 1 : 0) || a.pos - b.pos;
+  }).map((x) => x.item);
+}

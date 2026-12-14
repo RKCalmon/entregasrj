@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { adicionarForma, calcularTotaisVenda, dividirEmPartes, parteInicialDaVenda, partesParaRpc, resumoPagamentos } from "../src/lib/venda-totais.shared";
+import { adicionarForma, calcularTotaisVenda, dividirEmPartes, ordenarItensDaVenda, parteInicialDaVenda, partesParaRpc, resumoPagamentos } from "../src/lib/venda-totais.shared";
 
 describe("calcularTotaisVenda", () => {
   test("mesa com 10%: 65 + 6,50 = 71,50", () => {
@@ -78,5 +78,19 @@ describe("forma inicial do pagamento (pedido do app)", () => {
     expect(parteInicialDaVenda({ forma_pagamento: null }, 5)).toEqual({ forma: "dinheiro", valor: 5 });
     expect(parteInicialDaVenda({ forma_pagamento: "misto" }, 5)).toEqual({ forma: "dinheiro", valor: 5 });
     expect(parteInicialDaVenda({ forma_pagamento: "fiado" }, 5)).toEqual({ forma: "dinheiro", valor: 5 });
+  });
+});
+
+describe("ordem dos itens da venda", () => {
+  test("created_at, depois id; provisórios no fim", () => {
+    const itens = [
+      { id: "c", created_at: "2026-12-14T10:00:02.5+00:00" },
+      { id: "tmp-1", created_at: null },
+      { id: "b", created_at: "2026-12-14T10:00:01+00:00" },
+      { id: "a", created_at: "2026-12-14T10:00:01+00:00" },
+      { id: "d", created_at: "2026-12-14T10:00:01.0001+00:00" },
+    ];
+    expect(ordenarItensDaVenda(itens).map((i) => i.id)).toEqual(["a", "b", "d", "c", "tmp-1"]);
+    expect(ordenarItensDaVenda([])).toEqual([]);
   });
 });

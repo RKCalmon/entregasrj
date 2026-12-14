@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { linhasDasEscolhas, type RetratoEscolhas } from "./opcoes.shared";
 import { escapeHtml, printThermalHtml, thermalDocumentHtml, type ThermalEmpresa } from "./thermalPrint";
 import { marcarCozinha } from "./venda-rpc";
+import { ordenarItensDaVenda } from "./venda-totais.shared";
 
 /**
  * Comanda da cozinha (Bloco 3, Task 9): impressa à parte do cupom, só com os itens das categorias
@@ -71,7 +72,7 @@ export async function comandaCozinhaLigada(depositoId: string): Promise<boolean>
 type VendaLida = {
   id: string; numero: number; tipo: string; mesa_numero: number | null; deposito_id: string; vendedor_id: string | null;
   itens: Array<{
-    id: string; quantidade: number | string; cozinha_qtd: number | string; escolhas: RetratoEscolhas | null; observacoes: string | null;
+    id: string; created_at: string | null; quantidade: number | string; cozinha_qtd: number | string; escolhas: RetratoEscolhas | null; observacoes: string | null;
     produto: { descricao: string; categoria: { imprime_cozinha: boolean } | null } | null;
   }>;
 };
@@ -102,7 +103,7 @@ const depoisDePintar = () => new Promise<void>((resolve) =>
 export async function imprimirComandaCozinha(vendaId: string, p: { todos?: boolean }): Promise<boolean> {
   const todos = p.todos === true;
   const { data, error } = await db().from("vendas")
-    .select("id, numero, tipo, mesa_numero, deposito_id, vendedor_id, itens:venda_itens(id, quantidade, cozinha_qtd, escolhas, observacoes, produto:produtos(descricao, categoria:categorias(imprime_cozinha)))")
+    .select("id, numero, tipo, mesa_numero, deposito_id, vendedor_id, itens:venda_itens(id, created_at, quantidade, cozinha_qtd, escolhas, observacoes, produto:produtos(descricao, categoria:categorias(imprime_cozinha)))")
     .eq("id", vendaId).maybeSingle();
   if (error) throw new Error(error.message);
   const venda = data as VendaLida | null;
@@ -114,7 +115,7 @@ export async function imprimirComandaCozinha(vendaId: string, p: { todos?: boole
   if (empresa?.comanda_cozinha !== true) return false;
 
   const itens: ItemDaComanda[] = todos
-    ? itensParaCozinha((venda.itens ?? []).map((i) => ({
+    ? itensParaCozinha(ordenarItensDaVenda(venda.itens ?? []).map((i) => ({
         id: i.id, quantidade: Number(i.quantidade), cozinha_qtd: Number(i.cozinha_qtd ?? 0),
         categoria_imprime_cozinha: i.produto?.categoria?.imprime_cozinha === true,
         descricao: i.produto?.descricao ?? "Produto", escolhas: i.escolhas ?? null, observacoes: i.observacoes ?? null,
