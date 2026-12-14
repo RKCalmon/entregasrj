@@ -576,19 +576,18 @@ END; $$;
 -- 7b) I1: celulares das contas que já existem, uma vez, em app_metadata.telefones (o servidor
 --     grava os das contas novas). Só as contas ainda sem a chave: os telefones e whatsapps dos
 --     cadastros de cliente e de funcionário ligados a cada conta no momento da aplicação, só
---     dígitos com DDD. Depois disso, editar um cadastro não muda mais os celulares da conta.
+--     dígitos com DDD, ou a lista vazia (toda conta sai com a chave, então rodar de novo não
+--     muda nada). Depois disso, editar um cadastro não muda mais os celulares da conta.
 UPDATE auth.users u
-   SET raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('telefones', t.lista)
-  FROM (
-    SELECT s.uid, jsonb_agg(DISTINCT s.d ORDER BY s.d) AS lista FROM (
-      SELECT c.portal_usuario_id AS uid, regexp_replace(coalesce(x.v,''),'\D','','g') AS d
-        FROM public.clientes c, LATERAL (VALUES (c.telefone),(c.whatsapp)) x(v) WHERE c.portal_usuario_id IS NOT NULL
-      UNION ALL
-      SELECT f.user_id, regexp_replace(coalesce(x.v,''),'\D','','g')
-        FROM public.funcionarios f, LATERAL (VALUES (f.telefone),(f.whatsapp)) x(v) WHERE f.user_id IS NOT NULL
-    ) s WHERE length(s.d) >= 10 GROUP BY s.uid
-  ) t
- WHERE u.id = t.uid AND NOT (coalesce(u.raw_app_meta_data, '{}'::jsonb) ? 'telefones');
+   SET raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('telefones', coalesce((
+     SELECT jsonb_agg(DISTINCT s.d ORDER BY s.d) FROM (
+       SELECT regexp_replace(coalesce(x.v,''),'\D','','g') AS d
+         FROM public.clientes c, LATERAL (VALUES (c.telefone),(c.whatsapp)) x(v) WHERE c.portal_usuario_id = u.id
+       UNION ALL
+       SELECT regexp_replace(coalesce(x.v,''),'\D','','g')
+         FROM public.funcionarios f, LATERAL (VALUES (f.telefone),(f.whatsapp)) x(v) WHERE f.user_id = u.id
+     ) s WHERE length(s.d) >= 10), '[]'::jsonb))
+ WHERE NOT (coalesce(u.raw_app_meta_data, '{}'::jsonb) ? 'telefones');
 
 -- 8) Aviso de catálogo (0051): baixa de estoque de cada venda não avisa as telas públicas.
 --    Em produtos, uma alteração só de estoque_atual/updated_at não avisa, a não ser que o

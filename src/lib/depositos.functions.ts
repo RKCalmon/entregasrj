@@ -98,6 +98,9 @@ export const criarDeposito = createServerFn({ method: "POST" })
         const { data: created, error: authErr, senhaProvisoria: novaSenha } = await criarAcessoProvisorio(supabaseAdmin, {
           email,
           email_confirm: true,
+          // I1: a conta nasce com a chave dos celulares (vazia: o Diretor é cadastrado só com
+          // nome e CPF). Celulares entram depois por "Adicionar celular ao acesso".
+          app_metadata: { telefones: [] },
           user_metadata: { nome: data.diretor.nome, cpf, must_change_password: true },
         });
         if (authErr) throw new Error(authErr.message);

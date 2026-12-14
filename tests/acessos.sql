@@ -1656,6 +1656,8 @@ update public.profiles set cpf = '66666666666', email = 'clienteA@teste.local' w
 select pg_temp.como('postgres');
 select pg_temp.esperar((select raw_app_meta_data->'telefones' = '["11981000001"]'::jsonb from auth.users where id = pg_temp.pessoa('clienteA')),
                        'I1: a conta tem em app_metadata.telefones os celulares dos cadastros dela no seed (0052 7b)');
+select pg_temp.esperar((select raw_app_meta_data->'telefones' = '[]'::jsonb from auth.users where id = pg_temp.pessoa('master')),
+                       'I1: conta sem cadastro com celular fica com app_metadata.telefones vazio (0052 7b é de uma vez só)');
 insert into public.clientes (id, nome, cpf, telefone, deposito_id) values
   ('00000000-0000-0000-0000-0000000000ef', 'Outra Pessoa', '666.666.666-66', '11977770000', '00000000-0000-0000-0000-0000000000a2');
 select pg_temp.como('clienteA', 'L1');
