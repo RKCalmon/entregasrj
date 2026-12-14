@@ -23,6 +23,8 @@ import { FileSpreadsheet, FileUp } from "lucide-react";
 import { gerarFormulario, lerPlanilha } from "@/lib/produtos-planilha";
 import { removerProdutoPreservandoHistorico } from "@/lib/produto-remocao";
 import { AjustarEstoqueDialog } from "@/components/AjustarEstoqueDialog";
+import { ProdutoOpcoesSection } from "@/components/ProdutoOpcoesSection";
+import { ProdutoEmbalagensSection } from "@/components/ProdutoEmbalagensSection";
 
 export const Route = createFileRoute("/_authenticated/produtos")({
   head: () => ({ meta: [
@@ -637,6 +639,16 @@ function ProdutosPage() {
                 </strong>
               </div>
             </div>
+            {/* Bloco 3: grupos de opções e embalagens, só gerente (RLS da 0066); gravam na hora. */}
+            {podeImportar && depositoId && editId && (
+              <>
+                <ProdutoOpcoesSection produtoId={editId} depositoId={depositoId} />
+                <ProdutoEmbalagensSection produtoId={editId} depositoId={depositoId} />
+              </>
+            )}
+            {podeImportar && !editId && (
+              <p className="col-span-12 text-xs text-muted-foreground">Salve o produto para ligar grupos de opções e embalagens.</p>
+            )}
           </div>
 
           <DialogFooter>

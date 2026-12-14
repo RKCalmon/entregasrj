@@ -197,12 +197,12 @@ export function resumirEndereco(e: { logradouro?: string | null; bairro?: string
 /** Chaves das rotas do menu da equipe (o caminho sem a barra; "/" é o painel). */
 export const CHAVES_DE_MENU = [
   "painel", "caixa", "pdv", "comandas", "entregas", "minhas-entregas", "cortesias",
-  "produtos", "categorias", "tags", "clientes", "fornecedores", "equipe", "cargos",
+  "produtos", "opcoes", "categorias", "tags", "clientes", "fornecedores", "equipe", "cargos",
   "fiado", "pagamentos", "relatorios", "auditoria", "configuracoes",
 ] as const;
 
 /** Gestão: só admin, gerente ou Master (seção 8 do spec; a equipe deixa de ver). */
-const SO_GERENTE = new Set<string>(["equipe", "cargos", "configuracoes", "pagamentos", "auditoria"]);
+const SO_GERENTE = new Set<string>(["equipe", "cargos", "configuracoes", "pagamentos", "auditoria", "opcoes"]);
 
 /**
  * Itens do menu (chaves de rota) que o nível na loja ativa abre. A equipe vê a operação,
