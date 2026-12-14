@@ -47,7 +47,7 @@ roteiro, estes dados foram criados no banco local e somem no `reset.sh`:
 | 5 | Venda no fiado para clienteA | caixa1 | ok | Venda #5, R$ 10,00 no fiado. Aparece no extrato do clienteA (item 21). |
 | 6 | Sangria | caixa1 | ok | Sangria de R$ 5,00 registrada. |
 | 7 | Fechar caixa | caixa1 | ok | Na primeira tentativa, o fechamento foi barrado porque havia entregas abertas, e essa regra está certa. Depois das entregas, fechou com o resumo: Dinheiro R$ 41,00, Fiado R$ 30,00, Serviço R$ 1,00, total R$ 71,00. Gerou o relatório "Fechamento de Caixa — Nº 1 do dia". |
-| 8 | Clientes sem "criar acesso" nem controles de edição | caixa1 | ok | Só aparecem "Novo cliente" e "Boas Vindas". Não há editar, criar acesso nem botão de salvar mensagem. |
+| 8 | Clientes sem "criar acesso" nem controles de edição | caixa1 | ok | Só aparecem "Novo cliente" e "Boas Vindas". Não há editar, criar acesso nem botão de salvar mensagem. Ver também a pendência sobre caixa1 ver "Minhas entregas" na barra lateral. |
 | 9 | Sair pela barra lateral da equipe | caixa1 | ok | Volta a `/auth`. |
 | 10 | Criar entrega com entregador1 | gerente1 | ok | Entrega #6 "Destino Gerente", Rua C, 3, com Entregador Um. |
 | 11 | Resetar a senha de caixa1 | gerente1 | ok | A tela mostrou uma senha temporária. |
@@ -59,7 +59,7 @@ roteiro, estes dados foram criados no banco local e somem no `reset.sh`:
 | 17 | Com a L3 (só cliente) ativa, ainda vê "Minhas entregas" | entregador1 | ok | O portal e o menu mostram "Minhas entregas". `/portal/entregas` lista a #6, e ele a entregou com a L3 ativa. |
 | 18 | Sair pelo portal | entregador1, clienteA, clienteAmbas | ok | Menu → Sair leva a `/auth` e as chaves `sb-` do localStorage somem. |
 | 19 | Visitante identifica pelo celular | visitante (celular de clienteB) | ok | A resposta traz só `nome: "Cliente"` (primeiro nome) e `resumo: "Rua B · Centro"`. |
-| 20 | Visitante envia o pedido; taxa mostrada = taxa gravada | visitante | ok | <ul><li>A Rua Barata Ribeiro 200 mostrou R$ 5,00 e gravou R$ 5,00 (total R$ 15,00).</li><li>Com a faixa 1 mudada para R$ 6 com a tela aberta, o realtime atualizou a tela, que gravou R$ 6,00.</li><li>Forçando a diferença (realtime desligado e faixa em R$ 7,50), o servidor recusou com "A taxa de entrega para este endereço é R$ 7,50. Confira o total e envie de novo." No reenvio gravou R$ 7,50 (total R$ 17,50).</li><li>A geocodificação usou o Nominatim, que respondeu no navegador e no servidor. A taxa padrão não foi usada.</li><li>O endereço salvo "Rua B, Cidade/SP" foi recusado com "fora da área de entrega", igual à tela.</li></ul> |
+| 20 | Visitante envia o pedido; taxa mostrada = taxa gravada | visitante | ok (aviso em toast, não diálogo; diferença forçada com realtime desligado) | <ul><li>A Rua Barata Ribeiro 200 mostrou R$ 5,00 e gravou R$ 5,00 (total R$ 15,00).</li><li>Com a faixa 1 mudada para R$ 6 com a tela aberta, o realtime atualizou a tela, que gravou R$ 6,00.</li><li>Forçando a diferença (realtime desligado e faixa em R$ 7,50), o servidor recusou com "A taxa de entrega para este endereço é R$ 7,50. Confira o total e envie de novo." No reenvio gravou R$ 7,50 (total R$ 17,50).</li><li>A geocodificação usou o Nominatim, que respondeu no navegador e no servidor. A taxa padrão não foi usada.</li><li>O endereço salvo "Rua B, Cidade/SP" foi recusado com "fora da área de entrega", igual à tela.</li></ul> |
 | 21 | Fazer pedido logado | clienteA | ok | Pedido com Rua Barata Ribeiro 500, PIX. A tela mostrou taxa R$ 7,50 e total R$ 17,50, e o `pedidos_app` gravou 7.5 / 17.50. A equipe atendeu o pedido como a venda #7 e a taxa foi mantida. |
 | 22 | Histórico com o nome do entregador | clienteA | ok | `/portal/pedidos` lista os pedidos do app e as vendas #7, #5 e #1. Com a #7 em rota, aparece "Seu pedido #7 saiu para a entrega e será entregue por Entregador." `cliente_historico` devolve `entregador_primeiro_nome: "Entregador"`. |
 | 23 | Ver o fiado | clienteA | ok | `/portal/conta` mostra saldo R$ 20,00: fiado do seed R$ 10 + venda #5 R$ 10. |
@@ -88,6 +88,7 @@ roteiro, estes dados foram criados no banco local e somem no `reset.sh`:
 ## Pendente — decisão do Ryan
 
 - **Rastreamento aponta para o site publicado.** O link "Acompanhe sua entrega" sempre leva a `https://entregasrj.lovable.app/rastrear/...`, porque `TRACKING_ORIGIN` está fixo, mesmo rodando no localhost. Além disso, um `/rastrear/<token>` já encerrado e sem `de` redireciona para `https://entregas.net.br/portal/pedidos`, porque `APP_ORIGIN` também está fixo. No teste local o link não foi seguido. Decidir se a origem do rastreio deve vir da própria página ou do ambiente.
+- **Confirmação de taxa em toast ou diálogo.** Quando a taxa muda, o aviso sai como toast e o cliente precisa reenviar o pedido (item 20). Decidir se deve ser toast ou diálogo.
 - **caixa1 (equipe) vê "Minhas entregas" na barra lateral**, e o card "Equipe" do painel leva a `/equipe`. Decidir se a equipe deve ver esses itens.
 
 ## Observações (sem mudança)
