@@ -444,8 +444,43 @@ select pg_temp.esperar(pg_temp.erro($$insert into public.produto_embalagens (dep
                                        values ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-b30000000005', 'Caixa', 12, 90)$$)
                        like 'Registro de outro depósito não pode ser usado aqui%',
                        'estrutura: embalagem da L2 de um produto da L1 é recusada');
+-- Trocar o grupo de sabores de um produto por outro grupo de sabores (a própria linha não conta).
+select pg_temp.esperar(pg_temp.erro($$update public.produto_opcao_grupos set grupo_id = '00000000-0000-0000-0000-b30000000f01'
+                                       where produto_id = '00000000-0000-0000-0000-b30000000002'
+                                         and grupo_id = '00000000-0000-0000-0000-b30000000112'$$) is null,
+                       'estrutura: trocar o grupo de sabores do produto por outro de sabores é aceito');
+
+-- Produto ligado a uma opção não some com a opção: apagar dá 23503 (pela FK de opcoes, sem ON
+-- DELETE), e a remoção do app (produto-remocao.ts) então o inativa. Produto novo, sem estoque nem
+-- histórico, para a única FK em jogo ser a de opcoes.
+insert into public.produtos (id, deposito_id, codigo, descricao, preco_venda)
+values ('00000000-0000-0000-0000-b30000000f05', '00000000-0000-0000-0000-0000000000a1', 'B3F5', 'Lata avulsa', 5);
+insert into public.opcoes (id, deposito_id, grupo_id, nome, produto_id)
+values ('00000000-0000-0000-0000-b30000000f06', '00000000-0000-0000-0000-0000000000a1',
+        '00000000-0000-0000-0000-b30000000f02', 'Lata avulsa', '00000000-0000-0000-0000-b30000000f05');
+do $$
+declare v_estado text; v_msg text;
+begin
+  begin
+    delete from public.produtos where id = '00000000-0000-0000-0000-b30000000f05';
+    v_estado := 'apagou';
+    raise exception using errcode = 'T0001', message = 'desfaz';
+  exception
+    when sqlstate 'T0001' then null;
+    when others then v_estado := sqlstate; v_msg := sqlerrm;
+  end;
+  perform pg_temp.esperar(v_estado = '23503' and v_msg like '%opcoes%',
+    'estrutura: apagar produto ligado a uma opção é recusado com 23503 (estado: ' || coalesce(v_estado, '?') || ')');
+end $$;
+select pg_temp.esperar(pg_temp.afeta($$update public.produtos set ativo = false
+                                        where id = '00000000-0000-0000-0000-b30000000f05'$$) = 1
+                       and (select produto_id from public.opcoes where id = '00000000-0000-0000-0000-b30000000f06')
+                           = '00000000-0000-0000-0000-b30000000f05',
+                       'estrutura: o produto ligado a uma opção pode ser inativado, e a opção continua ligada');
+
 delete from public.opcao_grupos where id in ('00000000-0000-0000-0000-b30000000f01', '00000000-0000-0000-0000-b30000000f02',
                                              '00000000-0000-0000-0000-b30000000f03');
+delete from public.produtos where id = '00000000-0000-0000-0000-b30000000f05';
 
 -- ===================== PREÇO =====================
 -- item_preco_calcular (Task 3): preço, conferências e retrato decididos no banco. Como postgres.

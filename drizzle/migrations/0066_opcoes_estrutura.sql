@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS public.opcoes (
   ordem int NOT NULL DEFAULT 0,
   ativo boolean NOT NULL DEFAULT true,
   acrescimo numeric(12,2) NOT NULL DEFAULT 0 CHECK (acrescimo >= 0),
-  produto_id uuid REFERENCES public.produtos(id) ON DELETE SET NULL,
+  -- Sem ON DELETE: apagar o produto ligado dá 23503 e a remoção do produto o inativa (AGENTS.md).
+  produto_id uuid REFERENCES public.produtos(id),
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT opcoes_grupo_nome_key UNIQUE (grupo_id, nome)
 );
@@ -159,7 +160,9 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM public.opcao_grupos g WHERE g.id = NEW.grupo_id AND g.tipo = 'sabores')
      AND EXISTS (SELECT 1 FROM public.produto_opcao_grupos pg JOIN public.opcao_grupos g ON g.id = pg.grupo_id
-                  WHERE pg.produto_id = NEW.produto_id AND pg.grupo_id <> NEW.grupo_id AND g.tipo = 'sabores') THEN
+                  WHERE pg.produto_id = NEW.produto_id AND pg.grupo_id <> NEW.grupo_id AND g.tipo = 'sabores'
+                    -- Num UPDATE, a própria linha (chave antiga) não conta como "outro" grupo.
+                    AND NOT (TG_OP = 'UPDATE' AND pg.produto_id = OLD.produto_id AND pg.grupo_id = OLD.grupo_id)) THEN
     RAISE EXCEPTION 'O produto já tem um grupo de sabores.';
   END IF;
   RETURN NEW;
