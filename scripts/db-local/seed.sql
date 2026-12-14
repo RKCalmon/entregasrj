@@ -43,7 +43,10 @@ insert into auth.users (
   email_change_token_current, reauthentication_token, phone_change, phone_change_token
 )
 select id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
-       persona || '@teste.local', crypt('teste123', gen_salt('bf')), now(),
+       -- O Master entra pelo CPF (e-mail <cpf>@gestao.local, como o app cria); os demais têm
+       -- CPF de teste inválido e entram pelo celular do cadastro de funcionário ou cliente.
+       case persona when 'master' then cpf || '@gestao.local' else persona || '@teste.local' end,
+       crypt('teste123', gen_salt('bf')), now(),
        '{"provider":"email","providers":["email"]}'::jsonb,
        jsonb_build_object('nome', nome, 'cpf', cpf, 'role', papel,
                           'deposito_id', loja, 'must_change_password', false),
@@ -83,20 +86,22 @@ where user_id = '00000000-0000-0000-0000-0000000000b5'
   and deposito_id = '00000000-0000-0000-0000-0000000000a1';
 
 -- Funcionários (cargo = o da loja com aquele nome).
+-- Celular só com dígitos e que não é um CPF válido (11 dígitos que passam no dígito
+-- verificador o login trata como CPF): é por ele que a equipe entra no app local.
 insert into public.funcionarios (user_id, nome, cpf, telefone, deposito_id, cargo_id, ativo)
-select p.id, p.nome, p.cpf, '1190000' || right(p.id::text, 4), l.loja,
+select p.id, p.nome, p.cpf, l.telefone, l.loja,
        (select c.id from public.cargos c where c.deposito_id = l.loja and c.nome = l.cargo),
        l.ativo
 from (values
-  ('admin1',      '00000000-0000-0000-0000-0000000000a1'::uuid, 'Diretor',      true),
-  ('gerente1',    '00000000-0000-0000-0000-0000000000a1'::uuid, 'Gerente',      true),
-  ('caixa1',      '00000000-0000-0000-0000-0000000000a1'::uuid, 'Caixa',        true),
-  ('entregador1', '00000000-0000-0000-0000-0000000000a1'::uuid, 'Entregador',   true),
-  ('entregador1', '00000000-0000-0000-0000-0000000000a2'::uuid, 'Entregador',   true),
-  ('caixa2',      '00000000-0000-0000-0000-0000000000a2'::uuid, 'Caixa',        true),
-  ('misto',       '00000000-0000-0000-0000-0000000000a2'::uuid, 'Atendente',    true),
-  ('exfunc',      '00000000-0000-0000-0000-0000000000a1'::uuid, 'Atendente',    false)
-) as l(persona, loja, cargo, ativo)
+  ('admin1',      '00000000-0000-0000-0000-0000000000a1'::uuid, 'Diretor',    '11990000001', true),
+  ('gerente1',    '00000000-0000-0000-0000-0000000000a1'::uuid, 'Gerente',    '11990000008', true),
+  ('caixa1',      '00000000-0000-0000-0000-0000000000a1'::uuid, 'Caixa',      '11990000003', true),
+  ('entregador1', '00000000-0000-0000-0000-0000000000a1'::uuid, 'Entregador', '11990000004', true),
+  ('entregador1', '00000000-0000-0000-0000-0000000000a2'::uuid, 'Entregador', '11990000004', true),
+  ('caixa2',      '00000000-0000-0000-0000-0000000000a2'::uuid, 'Caixa',      '11990000005', true),
+  ('misto',       '00000000-0000-0000-0000-0000000000a2'::uuid, 'Atendente',  '11990000006', true),
+  ('exfunc',      '00000000-0000-0000-0000-0000000000a1'::uuid, 'Atendente',  '11990000007', false)
+) as l(persona, loja, cargo, telefone, ativo)
 join _pessoas p on p.persona = l.persona;
 
 -- Clientes (cada pessoa-cliente com login; um cliente sem login na L2).
