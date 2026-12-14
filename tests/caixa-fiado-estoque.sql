@@ -304,6 +304,212 @@ select pg_temp.esperar((select desconto_limite_pct from public.empresa_config
   'autorização: limite de desconto padrão é 10%');
 
 
+-- ===================== VENDA ABERTA (Task 3) =====================
+-- Venda aberta só por função; o preço vem do produto, decidido pelo banco.
+select pg_temp.como('postgres');
+-- SQLSTATE do erro do comando (NULL sem erro); o efeito nunca persiste.
+create function pg_temp.sqlstate(comando text) returns text
+language plpgsql as $$
+declare st text;
+begin
+  begin
+    execute comando;
+    raise exception using errcode = 'T0001', message = 'sem erro';
+  exception
+    when sqlstate 'T0001' then return null;
+    when others then get stacked diagnostics st = returned_sqlstate; return st;
+  end;
+end $$;
+select id as va_ped from public.pedidos_app where deposito_id = '00000000-0000-0000-0000-0000000000a1' limit 1 \gset
+
+select pg_temp.como('caixa1', 'L1');
+select public.abrir_caixa(0) as va_caixa \gset
+select public.venda_criar('balcao') as va_v \gset
+select pg_temp.esperar((select sessao_caixa_id from public.vendas where id = :'va_v') = :'va_caixa'::uuid,
+  'venda aberta: venda_criar(balcao) entra no caixa aberto');
+select pg_temp.esperar((select status = 'aberta' and tipo = 'balcao' and vendedor_id = pg_temp.pessoa('caixa1')
+                               and deposito_id = '00000000-0000-0000-0000-0000000000a1'
+                          from public.vendas where id = :'va_v'),
+  'venda aberta: venda_criar grava aberta, balcão, vendedor e loja ativa');
+select public.venda_criar('mesa', null, 7) as va_mesa \gset
+select pg_temp.esperar((select mesa_numero from public.vendas where id = :'va_mesa') = 7,
+  'venda aberta: venda_criar(mesa) grava o número da mesa');
+select pg_temp.esperar(pg_temp.erro($q$select public.venda_criar('entrega', null, null, -1)$q$) = 'Taxa de entrega inválida.',
+  'venda aberta: taxa de entrega negativa é recusada');
+select pg_temp.esperar(pg_temp.erro($q$select public.venda_criar('balcao', '00000000-0000-0000-0000-0000000000e6')$q$) is not null,
+  'venda aberta: venda_criar recusa cliente de outra loja');
+
+-- Itens: preço de loja, soma na mesma linha, linha nova quando o preço muda.
+select public.venda_item_adicionar(:'va_v', '00000000-0000-0000-0000-0000000000d4', 'loja') as va_i7 \gset
+select pg_temp.esperar((select preco_unitario = 7 and quantidade = 1 from public.venda_itens where id = :'va_i7'),
+  'venda aberta: item no modo loja grava preco_loja (7)');
+select pg_temp.esperar(public.venda_item_adicionar(:'va_v', '00000000-0000-0000-0000-0000000000d4', 'loja') = :'va_i7'::uuid,
+  'venda aberta: repetir o item devolve a mesma linha');
+select pg_temp.esperar((select quantidade from public.venda_itens where id = :'va_i7') = 2,
+  'venda aberta: repetir o item soma quantidade = 2');
+select pg_temp.como('postgres');
+update public.produtos set preco_loja = 9 where id = '00000000-0000-0000-0000-0000000000d4';
+select pg_temp.como('caixa1', 'L1');
+select public.venda_item_adicionar(:'va_v', '00000000-0000-0000-0000-0000000000d4', 'loja') as va_i9 \gset
+select pg_temp.esperar(:'va_i9'::uuid <> :'va_i7'::uuid
+    and (select preco_unitario = 9 and quantidade = 1 from public.venda_itens where id = :'va_i9'),
+  'venda aberta: preço novo do produto cria linha nova a 9');
+select pg_temp.esperar((select preco_unitario = 7 and quantidade = 2 from public.venda_itens where id = :'va_i7'),
+  'venda aberta: a linha a 7 continua como estava');
+select public.venda_item_adicionar(:'va_v', '00000000-0000-0000-0000-0000000000d4') as va_i6 \gset
+select pg_temp.esperar((select preco_unitario from public.venda_itens where id = :'va_i6') = 6,
+  'venda aberta: modo padrão (deposito) usa preco_venda (6)');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_item_adicionar(%L, %L, %L)', :'va_v',
+    '00000000-0000-0000-0000-0000000000d4', 'outro')) is not null,
+  'venda aberta: modo de preço fora da lista é recusado');
+
+-- Quantidade e remoção.
+select public.venda_item_quantidade(:'va_i7', 5);
+select pg_temp.esperar((select quantidade from public.venda_itens where id = :'va_i7') = 5,
+  'venda aberta: venda_item_quantidade muda a quantidade');
+select public.venda_item_quantidade(:'va_i9', 0);
+select pg_temp.esperar(not exists (select 1 from public.venda_itens where id = :'va_i9'),
+  'venda aberta: quantidade 0 apaga a linha');
+select public.venda_item_remover(:'va_i6');
+select pg_temp.esperar(not exists (select 1 from public.venda_itens where id = :'va_i6'),
+  'venda aberta: venda_item_remover apaga a linha');
+select pg_temp.esperar((select count(*) from public.venda_itens where venda_id = :'va_v') = 1,
+  'venda aberta: sobra só a linha a 7');
+
+-- Cliente e observação; nenhuma outra chave.
+select pg_temp.esperar(pg_temp.erro(format($q$select public.venda_atualizar(%L, '{"total":0}')$q$, :'va_v')) = 'Campo não permitido.',
+  'venda aberta: venda_atualizar recusa outra chave (Campo não permitido.)');
+select public.venda_atualizar(:'va_v', '{"cliente_id":"00000000-0000-0000-0000-0000000000e1","observacoes":"sem cebola"}');
+select pg_temp.esperar((select cliente_id = '00000000-0000-0000-0000-0000000000e1' and observacoes = 'sem cebola'
+                          from public.vendas where id = :'va_v'),
+  'venda aberta: venda_atualizar grava cliente e observação');
+select pg_temp.esperar(pg_temp.erro(format($q$select public.venda_atualizar(%L, '{"cliente_id":"00000000-0000-0000-0000-0000000000e6"}')$q$, :'va_v'))
+    = 'Cliente não encontrado neste estabelecimento.',
+  'venda aberta: venda_atualizar recusa cliente de outra loja');
+select public.venda_atualizar(:'va_v', '{"cliente_id":null}');
+select pg_temp.esperar((select cliente_id is null and observacoes = 'sem cebola' from public.vendas where id = :'va_v'),
+  'venda aberta: cliente_id nulo tira o cliente e mantém a observação');
+
+-- Produto de outra loja ou inativo.
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_item_adicionar(%L, %L)', :'va_v', '00000000-0000-0000-0000-0000000000d2'))
+    = 'Produto não encontrado neste estabelecimento.',
+  'venda aberta: produto de outra loja é recusado');
+select pg_temp.como('postgres');
+update public.produtos set ativo = false where id = '00000000-0000-0000-0000-0000000000d5';
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_item_adicionar(%L, %L)', :'va_v', '00000000-0000-0000-0000-0000000000d5'))
+    = 'Produto não encontrado neste estabelecimento.',
+  'venda aberta: produto inativo é recusado');
+select pg_temp.como('postgres');
+update public.produtos set ativo = true where id = '00000000-0000-0000-0000-0000000000d5';
+
+-- Venda que não está aberta.
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.erro($q$select public.venda_item_adicionar('00000000-0000-0000-0000-000000000a11', '00000000-0000-0000-0000-0000000000d4')$q$)
+    = 'A venda já foi finalizada ou cancelada.',
+  'venda aberta: venda finalizada não recebe item');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_item_quantidade(%L, 1)',
+    (select id from public.venda_itens where venda_id = '00000000-0000-0000-0000-000000000a11' limit 1)))
+    = 'A venda já foi finalizada ou cancelada.',
+  'venda aberta: item de venda finalizada não muda');
+
+-- Outra loja e quem não é da equipe.
+select pg_temp.como('caixa2', 'L2');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_item_adicionar(%L, %L)', :'va_v', '00000000-0000-0000-0000-0000000000d2')) is not null,
+  'venda aberta: caixa2 (L2) não lança item na venda da L1');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_item_quantidade(%L, 9)', :'va_i7')) is not null,
+  'venda aberta: caixa2 (L2) não muda item da L1');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_descartar_rascunho(%L)', :'va_mesa')) is not null,
+  'venda aberta: caixa2 (L2) não descarta rascunho da L1');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.erro($q$select public.venda_criar('balcao')$q$) = 'Você não tem permissão para isso.',
+  'venda aberta: clienteA não cria venda');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_item_adicionar(%L, %L)', :'va_v', '00000000-0000-0000-0000-0000000000d4'))
+    = 'Você não tem permissão para isso.',
+  'venda aberta: clienteA não lança item');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select quantidade from public.venda_itens where id = :'va_i7') = 5,
+  'venda aberta: as tentativas recusadas não mudaram o item');
+
+-- Rascunho: só a venda vazia some; a entrega pendente cai junto.
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(public.venda_descartar_rascunho(:'va_mesa'), 'venda aberta: descartar venda vazia devolve true');
+select pg_temp.esperar(not exists (select 1 from public.vendas where id = :'va_mesa'), 'venda aberta: a venda vazia some');
+select pg_temp.esperar(not public.venda_descartar_rascunho(:'va_v'), 'venda aberta: descartar venda com item devolve false');
+select pg_temp.esperar(exists (select 1 from public.vendas where id = :'va_v'), 'venda aberta: a venda com item continua');
+select public.venda_criar('entrega') as va_rasc \gset
+insert into public.entregas (venda_id, destinatario, logradouro, deposito_id)
+  values (:'va_rasc', 'Fulano', 'Rua A', '00000000-0000-0000-0000-0000000000a1');
+select pg_temp.esperar(public.venda_descartar_rascunho(:'va_rasc'), 'venda aberta: descartar entrega vazia devolve true');
+select pg_temp.esperar(not exists (select 1 from public.entregas where venda_id = :'va_rasc'),
+  'venda aberta: a entrega pendente cai junto com o rascunho');
+
+-- Pedido do app: agora SECURITY DEFINER, com a conferência de equipe e loja.
+select pg_temp.como('postgres');
+update public.pedidos_app set itens = '[{"produto_id":"00000000-0000-0000-0000-0000000000d1","quantidade":1,"preco":10}]'
+ where id = :'va_ped';
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('entrega') as va_ent \gset
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.erro(format($q$select public.vincular_pedido_app(%L, %L, '{}')$q$, :'va_ped', :'va_ent'))
+    = 'Você não tem permissão para isso.',
+  'venda aberta: clienteA não atende pedido do app');
+select pg_temp.esperar(pg_temp.sqlstate(format($q$select public.vincular_pedido_app(%L, %L, '{}')$q$, :'va_ped', :'va_ent')) = '42501',
+  'venda aberta: clienteA no pedido do app recebe 42501');
+select pg_temp.como('caixa2', 'L2');
+select pg_temp.esperar(pg_temp.sqlstate(format($q$select public.vincular_pedido_app(%L, %L, '{}')$q$, :'va_ped', :'va_ent')) = '42501',
+  'venda aberta: caixa2 (L2) não atende pedido da L1 (42501)');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select status = 'pendente' and venda_id is null from public.pedidos_app where id = :'va_ped')
+    and not exists (select 1 from public.venda_itens where venda_id = :'va_ent')
+    and not exists (select 1 from public.entregas where venda_id = :'va_ent'),
+  'venda aberta: as tentativas recusadas não gravaram nada');
+select pg_temp.como('caixa1', 'L1');
+select public.vincular_pedido_app(:'va_ped', :'va_ent', '{"logradouro":"Rua do Pedido"}') as va_entrega \gset
+select pg_temp.esperar((select status = 'convertido' and venda_id = :'va_ent'::uuid from public.pedidos_app where id = :'va_ped')
+    and (select count(*) from public.venda_itens where venda_id = :'va_ent') = 1
+    and (select venda_id from public.entregas where id = :'va_entrega') = :'va_ent'::uuid,
+  'venda aberta: vincular_pedido_app continua convertendo o pedido');
+select pg_temp.esperar((select taxa_calculada_em is not null and taxa_entrega_calculada is null from public.vendas where id = :'va_ent'),
+  'venda aberta: pedido do app fica com taxa_calculada_em e sem taxa calculada (não conta como desconto)');
+
+-- Taxa calculada: só o servidor grava.
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_gravar_taxa_calculada(%L, 8)', :'va_ent'))
+    = 'permission denied for function venda_gravar_taxa_calculada',
+  'venda aberta: caixa1 não chama venda_gravar_taxa_calculada');
+select pg_temp.esperar(pg_temp.sqlstate(format('select public.venda_gravar_taxa_calculada(%L, 8)', :'va_ent')) = '42501',
+  'venda aberta: venda_gravar_taxa_calculada recusa authenticated com 42501');
+select pg_temp.como('postgres');
+select public.venda_gravar_taxa_calculada(:'va_ent', 8);
+select pg_temp.esperar((select taxa_entrega_calculada = 8 and taxa_calculada_em is not null from public.vendas where id = :'va_ent'),
+  'venda aberta: como postgres, grava a taxa calculada 8');
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('entrega') as va_ent2 \gset
+select pg_temp.como('postgres');
+select public.venda_gravar_taxa_calculada(:'va_ent2', 7, false);
+select pg_temp.esperar((select taxa_entrega = 7 and taxa_entrega_calculada is null and taxa_calculada_em is not null
+                          from public.vendas where id = :'va_ent2'),
+  'venda aberta: sem geocodificação, a taxa 7 é só sugerida (taxa_entrega 7, calculada nula)');
+select public.venda_gravar_taxa_calculada(:'va_ent2', 9);
+select pg_temp.esperar((select taxa_entrega = 7 and taxa_entrega_calculada = 9 from public.vendas where id = :'va_ent2'),
+  'venda aberta: taxa_entrega já preenchida não é sobrescrita pelo cálculo');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_gravar_taxa_calculada(%L, -1)', :'va_ent2')) = 'Taxa de entrega inválida.',
+  'venda aberta: venda_gravar_taxa_calculada recusa taxa negativa');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_gravar_taxa_calculada(%L, 5)', :'va_v')) is not null,
+  'venda aberta: venda_gravar_taxa_calculada recusa venda que não é de entrega');
+
+-- Endereço novo exige cálculo novo.
+update public.entregas set logradouro = 'Rua Nova' where venda_id = :'va_ent';
+select pg_temp.esperar((select taxa_entrega_calculada is null and taxa_calculada_em is null from public.vendas where id = :'va_ent'),
+  'venda aberta: mudar o endereço da entrega zera a taxa calculada');
+
+-- Limpeza: as vendas desta seção saem e o caixa fecha, para as próximas seções abrirem o seu.
+select pg_temp.como('postgres');
+delete from public.vendas where id in (:'va_v', :'va_ent', :'va_ent2');
+update public.produtos set preco_loja = 7 where id = '00000000-0000-0000-0000-0000000000d4';
+update public.caixa_sessoes set status = 'fechada', fechado_em = now() where id = :'va_caixa';
+
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');

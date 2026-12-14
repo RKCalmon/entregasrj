@@ -1026,7 +1026,7 @@ insert into _anon_ok values ('cardapio_publico'), ('rastreio_publico'), ('entreg
   ('empresa_config_publica'), ('rastreio_topico_ativo');
 create temp table _auth_ok (nome text);
 insert into _auth_ok values
-  -- nível e helpers das políticas / defaults / função invoker (vincular_pedido_app)
+  -- nível e helpers das políticas / defaults
   ('nivel_usuario'), ('nivel_na_loja_ativa'), ('meu_nivel'), ('sou_master'), ('sou_equipe'), ('sou_gerente'),
   ('sou_entregador'),  -- R33: app do entregador em qualquer loja (0054)
   ('has_role'), ('is_admin_or_manager'), ('is_super_admin'), ('is_caixa'), ('deposito_ativo'),
@@ -1039,6 +1039,9 @@ insert into _auth_ok values
   ('entregador_responder_entrega'), ('fechar_caixa'), ('finalizar_venda'), ('gerar_codigo_produto'),
   ('produtos_importar'), ('registrar_pagamento_fiado'), ('traccar_configurar'), ('venda_reabrir_direto'),
   ('vincular_pedido_app'), ('cliente_historico'), ('cardapio_salvar'), ('equipe_resumo'),
+  -- Bloco 2: venda aberta (0058)
+  ('venda_criar'), ('venda_item_adicionar'), ('venda_item_quantidade'), ('venda_item_remover'),
+  ('venda_atualizar'), ('venda_descartar_rascunho'),
   -- públicas
   ('cardapio_publico'), ('rastreio_publico'), ('entregas_disponiveis'), ('empresa_config_publica');
 
@@ -1067,7 +1070,10 @@ select pg_temp.esperar(not has_function_privilege('authenticated', 'public.' || 
                     'entrega_aviso_consumir(uuid,uuid,text)', 'entrega_avisos_tick()',
                     'registrar_auditoria(uuid,uuid,text,text,text,uuid,numeric,jsonb)',
                     -- Bloco 2: autorização do gerente (internas, 0057)
-                    'sou_responsavel(uuid,uuid)', 'autorizacao_consumir(text,uuid,uuid,text,uuid,text,text[])']) f;
+                    'sou_responsavel(uuid,uuid)', 'autorizacao_consumir(text,uuid,uuid,text,uuid,text,text[])',
+                    -- Bloco 2: venda aberta (internas, 0058)
+                    'venda_aberta_travar(uuid)', 'venda_gravar_taxa_calculada(uuid,numeric,boolean)',
+                    'tg_entrega_endereco_mudou()']) f;
 
 -- Toda função usada numa política (qualquer schema, inclusive storage e realtime) continua
 -- executável pelos papéis da política; idem as usadas em defaults de coluna.
@@ -1202,7 +1208,7 @@ select pg_temp.esperar(pg_temp.tenta(format($q$do $d$ declare v uuid; begin
     insert into public.vendas (tipo, status, sessao_caixa_id, deposito_id)
       values ('entrega', 'aberta', '00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1') returning id into v;
     perform public.vincular_pedido_app(%L, v, '{}'::jsonb);
-  end $d$$q$, :'ped_l1', :'ped_l1')) = '00000', 'funções: caixa1 atende pedido do app (função invoker)');
+  end $d$$q$, :'ped_l1', :'ped_l1')) = '00000', 'funções: caixa1 atende pedido do app (SECURITY DEFINER)');
 select pg_temp.esperar(pg_temp.tenta($q$select public.definir_entregas_habilitadas('00000000-0000-0000-0000-0000000000a1', false)$q$) = '00000',
                        'funções: caixa1 liga/desliga entregas');
 select pg_temp.esperar(pg_temp.tenta($q$select public.venda_reabrir_direto('00000000-0000-0000-0000-000000000a12')$q$) = '00000',
