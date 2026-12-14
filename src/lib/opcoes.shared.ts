@@ -260,6 +260,10 @@ export function chaveLinha(p: { produtoId: string; modo: string; embalagemId?: s
 
 const nomeComQuantidade = (o: RetratoOpcao) => (o.quantidade > 1 ? `${o.quantidade}x ${o.nome}` : o.nome);
 
+// "Sim"/"Não" sozinhos não dizem nada: saem sempre com o nome do grupo ("Transformar em trio?: Sim").
+const SIM_NAO = new Set(['sim', 'nao']);
+const ehSimNao = (o: RetratoOpcao) => SIM_NAO.has(o.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase());
+
 function textoSabores(g: RetratoGrupo) {
   if (g.opcoes.length === 1) return `${g.nome}: ${g.opcoes[0].nome}`;
   return g.opcoes.map((o) => `1/${g.opcoes.length} ${o.nome}`).join(' / ');
@@ -267,7 +271,7 @@ function textoSabores(g: RetratoGrupo) {
 
 /**
  * Linhas das escolhas para cupom, comanda e telas, sem valor em reais: a embalagem, cada grupo
- * ("<Grupo>: <Opção>"; opção com acréscimo vai em "+ <Opção>"), os sabores ("1/2 A / 1/2 B") e a
+ * ("<Grupo>: <Opção>"; opção com acréscimo vai em "+ <Opção>", menos Sim/Não, que fica com o grupo), os sabores ("1/2 A / 1/2 B") e a
  * observação ("OBS: <texto>").
  */
 export function linhasDasEscolhas(retrato: RetratoEscolhas | null, observacao?: string | null): string[] {
@@ -278,9 +282,9 @@ export function linhasDasEscolhas(retrato: RetratoEscolhas | null, observacao?: 
       linhas.push(textoSabores(g));
       continue;
     }
-    const simples = g.opcoes.filter((o) => !(o.acrescimo > 0));
+    const simples = g.opcoes.filter((o) => !(o.acrescimo > 0) || ehSimNao(o));
     if (simples.length > 0) linhas.push(`${g.nome}: ${simples.map(nomeComQuantidade).join(', ')}`);
-    for (const o of g.opcoes.filter((x) => x.acrescimo > 0)) linhas.push(`+ ${nomeComQuantidade(o)}`);
+    for (const o of g.opcoes.filter((x) => x.acrescimo > 0 && !ehSimNao(x))) linhas.push(`+ ${nomeComQuantidade(o)}`);
   }
   const obs = (observacao ?? '').trim();
   if (obs) linhas.push(`OBS: ${obs}`);
@@ -321,10 +325,19 @@ export function descricaoFiscal(descricao: string, retrato: RetratoEscolhas | nu
   for (const g of retrato?.grupos ?? []) {
     if (g.tipo === 'sabores' && g.opcoes.length > 1) partes.push(textoSabores(g));
     else if (comGrupo && g.opcoes.length > 0) partes.push(`${g.nome}: ${g.opcoes.map(nomeComQuantidade).join(', ')}`);
-    else partes.push(...g.opcoes.map(nomeComQuantidade));
+    else {
+      // Sim/Não leva o grupo junto, como no cupom.
+      const simNao = g.opcoes.filter(ehSimNao);
+      if (simNao.length > 0) partes.push(`${g.nome}: ${simNao.map(nomeComQuantidade).join(', ')}`);
+      partes.push(...g.opcoes.filter((o) => !ehSimNao(o)).map(nomeComQuantidade));
+    }
   }
   const texto = textoLatin1(partes.join(', '));
   if (texto.length <= max) return texto;
-  // Depois do textoLatin1 cada caractere é uma unidade só: o slice não parte nada.
-  return texto.slice(0, max).replace(/[\s,]+$/u, '');
+  // Depois do textoLatin1 cada caractere é uma unidade só: o slice não parte nada. Se o corte cai no
+  // meio de uma palavra, volta até o último espaço/vírgula dentro do limite (uma palavra só, maior
+  // que o limite, é cortada seca).
+  let corte = texto.slice(0, max);
+  if (!/[\s,]/u.test(texto[max]) && /[\s,]/u.test(corte)) corte = corte.replace(/[^\s,]+$/u, '');
+  return corte.replace(/[\s,]+$/u, '');
 }

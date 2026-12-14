@@ -251,3 +251,30 @@ describe('texto das escolhas', () => {
     expect(descricaoFiscal('Crème brûlée ŝ', null)).toBe('Crème brûlée s');
   });
 });
+
+describe('ajustes do uso real', () => {
+  const trio = (nome: string, acrescimo: number): RetratoEscolhas => ({
+    v: 1, preco_base: 30, embalagem: null, regra_sabores: null, acrescimo,
+    grupos: [{ grupo_id: id('c00000000001'), nome: 'Transformar em trio?', tipo: 'comum', valor: acrescimo,
+      opcoes: [{ opcao_id: id('c00000000002'), nome, quantidade: 1, acrescimo, produto_id: null }] }],
+  });
+  test('opção Sim/Não com acréscimo sai com o nome do grupo, não "+ Sim"', () => {
+    expect(linhasDasEscolhas(trio('Sim', 12))).toEqual(['Transformar em trio?: Sim']);
+    expect(linhasDasEscolhas(trio('sim', 12))).toEqual(['Transformar em trio?: sim']);
+    expect(linhasDasEscolhas(trio('Não', 0))).toEqual(['Transformar em trio?: Não']);
+    expect(linhasDasEscolhas(trio('NAO', 1))).toEqual(['Transformar em trio?: NAO']);
+    // Outras opções com acréscimo seguem como "+ <Opção>".
+    expect(linhasDasEscolhas(retratoPizza)).toContain('+ Catupiry');
+  });
+  test('descricaoFiscal: Sim/Não sai com o grupo mesmo sem comGrupo', () => {
+    expect(descricaoFiscal('Hambúrguer', trio('Sim', 12))).toBe('Hambúrguer, Transformar em trio?: Sim');
+  });
+  test('descricaoFiscal: corta na fronteira da palavra dentro do limite', () => {
+    const d = descricaoFiscal('a'.repeat(115) + ' Parmesão', null);
+    expect(d).toBe('a'.repeat(115));
+    const d2 = descricaoFiscal('Pizza, ' + 'b'.repeat(100) + ', Parmesão ralado', null, 115);
+    expect(d2).toBe('Pizza, ' + 'b'.repeat(100));
+    // Palavra que acaba exatamente no limite fica inteira.
+    expect(descricaoFiscal('a'.repeat(115) + ' bbbb ccc', null)).toBe('a'.repeat(115) + ' bbbb');
+  });
+});
