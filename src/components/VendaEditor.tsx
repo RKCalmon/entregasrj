@@ -28,7 +28,7 @@ import { AutorizacaoGerenteDialog, type ReferenciasAutorizacao } from "@/compone
 import type { MotivoAutorizacao, ValoresAutorizados } from "@/lib/autorizacao.shared";
 import { PREFIXO_OTIMISTA, adicionarItemOtimista, avisoEstoque, desfazerItemOtimista, type ExtraItem, type ItemVenda, type ModoPreco } from "@/lib/venda-otimista";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
-import { temEscolhas, useCatalogoOpcoesEquipe } from "@/lib/opcoes-catalogo";
+import { estadoDoCatalogo, temEscolhas, useCatalogoOpcoesEquipe } from "@/lib/opcoes-catalogo";
 import { linhasDasEscolhas } from "@/lib/opcoes.shared";
 import { EscolhasSheet, OBSERVACAO_MAX, retratoDaPrevia } from "@/components/EscolhasSheet";
 import { calcularTaxaEntregaVenda } from "@/lib/taxa-venda.functions";
@@ -92,7 +92,18 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const { data: empresaCfg } = useEmpresa();
   const { depositoId } = useDepositoAtual();
   // Grupos de opções e embalagens da loja (Bloco 3): produto com algum deles abre a folha de escolhas.
-  const { data: catalogoOpcoes, isLoading: carregandoOpcoes } = useCatalogoOpcoesEquipe(depositoId ?? undefined);
+  const catalogoQuery = useCatalogoOpcoesEquipe(depositoId ?? undefined);
+  const catalogoOpcoes = catalogoQuery.data;
+  // Sem o catálogo pronto (carregando, loja desconhecida ou erro), os botões de produto ficam desligados.
+  const estadoOpcoes = estadoDoCatalogo(catalogoQuery, depositoId);
+  const opcoesIndisponiveis = estadoOpcoes !== "pronto";
+  // O erro do catálogo vira um aviso só (não a cada nova tentativa que falha igual).
+  const erroOpcoesAvisado = useRef<string | null>(null);
+  useEffect(() => {
+    const msg = catalogoQuery.error ? (catalogoQuery.error as Error).message : null;
+    if (msg && erroOpcoesAvisado.current !== msg) toast.error(`Não foi possível carregar as opções dos produtos: ${msg}`);
+    erroOpcoesAvisado.current = msg;
+  }, [catalogoQuery.error]);
   const [folha, setFolha] = useState<{ produto: any; modo: ModoPreco } | null>(null);
   // Observação de um item já lançado (venda_item_observacao).
   const [obsItem, setObsItem] = useState<{ id: string; texto: string } | null>(null);
@@ -338,7 +349,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       toast.error(err?.message ?? "Não foi possível mudar a observação.");
     } finally {
       setSalvandoObs(false);
-      if (id) qc.invalidateQueries({ queryKey: ["venda", id] });
+      // Com item em andamento, o último a terminar recarrega (recarregar agora tiraria as linhas provisórias).
+      if (id && pendentesRef.current === 0) qc.invalidateQueries({ queryKey: ["venda", id] });
     }
   }
 
@@ -524,6 +536,12 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             <div>
               <Label>Buscar produto</Label>
               <Input placeholder="Digite código ou descrição..." value={busca} onChange={(e) => setBusca(e.target.value)} />
+              {estadoOpcoes === "erro" && (
+                <p className="mt-1 text-xs text-destructive" role="alert">
+                  Opções dos produtos não carregaram; os produtos ficam bloqueados.{" "}
+                  <button type="button" className="underline" onClick={() => void catalogoQuery.refetch()}>Tentar de novo</button>
+                </p>
+              )}
               <ScrollArea className="h-52 mt-1 border rounded-md">
                 <div className="divide-y">
                   {filtrados.map((p: any) => {
@@ -539,7 +557,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={!canEdit || finalizando || carregandoOpcoes}
+                            disabled={!canEdit || finalizando || opcoesIndisponiveis}
                             onClick={() => escolherProduto(p, "deposito")}
                             title="Adicionar com preço de estabelecimento"
                             className="h-8 flex flex-col leading-tight py-1 px-2"
@@ -551,7 +569,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={!canEdit || finalizando || !temLoja || carregandoOpcoes}
+                            disabled={!canEdit || finalizando || !temLoja || opcoesIndisponiveis}
                             onClick={() => escolherProduto(p, "loja")}
                             title={temLoja ? "Adicionar com preço de loja" : "Preço de loja não cadastrado"}
                             className="h-8 flex flex-col leading-tight py-1 px-2"
@@ -601,10 +619,10 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                       <span className="text-sm font-semibold w-20 text-right">
                         {fmt(Number(i.quantidade) * Number(i.preco_unitario))}
                       </span>
-                      <Button size="icon" variant="ghost" title="Observação" aria-label="Observação"
+                      <Button size="icon" variant="ghost" title="Observação" aria-label="Observação" className="h-11 w-11 shrink-0"
                               onClick={() => setObsItem({ id: i.id, texto: i.observacoes ?? "" })}
                               disabled={!canEdit || finalizando || String(i.id).startsWith(PREFIXO_OTIMISTA)}>
-                        <MessageSquare className="h-3 w-3" />
+                        <MessageSquare className="h-4 w-4" />
                       </Button>
                       <Button size="icon" variant="ghost" onClick={() => updQtd(i.id, 0)} disabled={!canEdit || finalizando || String(i.id).startsWith(PREFIXO_OTIMISTA)}>
                         <Trash2 className="h-3 w-3" />

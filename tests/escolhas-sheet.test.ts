@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { estadoDaFolha, podarEscolhas, retratoDaPrevia } from '../src/components/EscolhasSheet';
-import { montarCatalogoOpcoes, temEscolhas } from '../src/lib/opcoes-catalogo';
+import { estadoDaFolha, podarEscolhas, retratoDaPrevia, rotuloAdicionar } from '../src/components/EscolhasSheet';
+import { estadoDoCatalogo, montarCatalogoOpcoes, temEscolhas } from '../src/lib/opcoes-catalogo';
+import { apararObservacao } from '../src/lib/venda-otimista';
 import type { CatalogoOpcoes, EscolhaEnviada, GrupoOpcoes, Opcao } from '../src/lib/opcoes.shared';
 
 // Parte do catálogo de teste da Task 2 (scripts/db-local/seed-bloco3.sql): massa e hambúrguer.
@@ -126,5 +127,28 @@ describe('montarCatalogoOpcoes: as linhas das tabelas no formato de catalogo_opc
     expect(temEscolhas(c, 'p2')).toBe(true);
     expect(temEscolhas(c, 'p3')).toBe(false);
     expect(temEscolhas(undefined, 'p1')).toBe(false);
+  });
+});
+
+describe('estadoDoCatalogo: só o catálogo pronto libera os botões de produto', () => {
+  test('sucesso, carregando, consulta desligada e erro', () => {
+    expect(estadoDoCatalogo({ status: 'success', fetchStatus: 'idle' }, 'dep')).toBe('pronto');
+    expect(estadoDoCatalogo({ status: 'success', fetchStatus: 'fetching' }, 'dep')).toBe('pronto');
+    expect(estadoDoCatalogo({ status: 'pending', fetchStatus: 'fetching' }, 'dep')).toBe('carregando');
+    expect(estadoDoCatalogo({ status: 'pending', fetchStatus: 'idle' }, null)).toBe('sem-loja');
+    expect(estadoDoCatalogo({ status: 'pending', fetchStatus: 'idle' }, undefined)).toBe('sem-loja');
+    expect(estadoDoCatalogo({ status: 'error', fetchStatus: 'idle' }, 'dep')).toBe('erro');
+  });
+});
+
+describe('botão de confirmar e observação', () => {
+  test('o botão mostra o total da linha (prévia × quantidade)', () => {
+    expect(rotuloAdicionar(36.9, 1).replace(/\s/g, ' ')).toBe('Adicionar · R$ 36,90');
+    expect(rotuloAdicionar(36.9, 3).replace(/\s/g, ' ')).toBe('Adicionar · R$ 110,70');
+    expect(rotuloAdicionar(0.1, 3).replace(/\s/g, ' ')).toBe('Adicionar · R$ 0,30');
+  });
+  test('a observação é aparada como no banco', () => {
+    expect(apararObservacao('  sem cebola \n')).toBe('sem cebola');
+    expect(apararObservacao(null)).toBe('');
   });
 });

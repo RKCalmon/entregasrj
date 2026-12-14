@@ -44,6 +44,11 @@ export type ExtraItem = {
   quantidade?: number;
 };
 
+/** Apara a observação como o banco (regexp_replace('^\s+|\s+$'), 0068). */
+export function apararObservacao(texto: string | null | undefined): string {
+  return (texto ?? "").replace(/^\s+|\s+$/g, "");
+}
+
 /** Prefixo do id de uma linha que ainda não voltou do banco. */
 export const PREFIXO_OTIMISTA = "otimista:";
 
@@ -75,7 +80,7 @@ function chaveDoItem(i: ItemVenda): string {
 
 function chaveDoPedido(produto: ProdutoVenda, modo: ModoPreco, extra?: ExtraItem) {
   const preco = extra?.previa ?? precoDoItem(produto, modo);
-  const observacao = extra?.observacao?.trim() || null;
+  const observacao = apararObservacao(extra?.observacao) || null;
   return { preco, observacao, chave: chaveDaLinha(produto.id, preco, extra?.embalagemId, extra?.escolhas ?? [], observacao) };
 }
 

@@ -60,6 +60,20 @@ export function temEscolhas(catalogo: CatalogoOpcoes | undefined, produtoId: str
   return catalogo.vinculos.some((v) => v.produto_id === produtoId) || catalogo.embalagens.some((e) => e.produto_id === produtoId);
 }
 
+/**
+ * Estado do catálogo de opções para os botões de produto da equipe. Só "pronto" libera o botão:
+ * sem o catálogo não dá para saber se o produto abre a folha, e um produto com grupo ou embalagem
+ * não pode entrar pelo clique simples. Consulta desligada (loja ainda desconhecida) e carregando
+ * têm status "pending" no React Query v5; erro pede "Tentar de novo".
+ */
+export type EstadoCatalogo = "pronto" | "carregando" | "sem-loja" | "erro";
+export function estadoDoCatalogo(q: { status: "pending" | "error" | "success"; fetchStatus: "fetching" | "paused" | "idle" },
+                                 depositoId: string | null | undefined): EstadoCatalogo {
+  if (q.status === "success") return "pronto";
+  if (q.status === "error") return "erro";
+  return depositoId ? "carregando" : "sem-loja";
+}
+
 // TODO(tipos do Lovable): as tabelas da 0066 entram nos tipos gerados na regeneração.
 type TabelaOpcoes = "opcao_grupos" | "opcoes" | "opcao_precos" | "produto_opcao_grupos" | "produto_embalagens" | "empresa_config";
 type Consulta = PromiseLike<{ data: unknown; error: { message: string } | null }> & {

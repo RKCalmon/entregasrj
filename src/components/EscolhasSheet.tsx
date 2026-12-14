@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import {
@@ -19,6 +20,7 @@ import {
   type Opcao,
   type RetratoEscolhas,
 } from "@/lib/opcoes.shared";
+import { apararObservacao } from "@/lib/venda-otimista";
 
 /**
  * Folha de escolhas compartilhada (Bloco 3): grupos de opções, embalagem, observação e quantidade
@@ -99,6 +101,14 @@ export function retratoDaPrevia(catalogo: CatalogoOpcoes, produtoId: string, esc
   };
 }
 
+/** Texto do botão de confirmar: o total da linha (prévia unitária × quantidade), em centavos inteiros. */
+export function rotuloAdicionar(previa: number, quantidade: number): string {
+  return `Adicionar · ${fmt((Math.round(previa * 100) * quantidade) / 100)}`;
+}
+
+// Valor do rádio "Nenhuma" nos grupos opcionais de uma escolha só (o rádio não desmarca sozinho).
+const NENHUMA = "__nenhuma__";
+
 export interface ResultadoEscolhas {
   escolhas: EscolhaEnviada[];
   embalagemId: string | null;
@@ -141,12 +151,11 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
     return soma.get(o.id) ?? 0;
   }
 
-  // Rádio: a opção substitui a do grupo; clicar de novo num grupo opcional desmarca.
-  function escolherUma(g: GrupoOpcoes, o: Opcao) {
+  // Rádio: a opção substitui a do grupo; "Nenhuma" (grupo opcional) tira a escolha do grupo.
+  function escolherUma(g: GrupoOpcoes, opcaoId: string) {
     const doGrupo = new Set(g.opcoes.map((x) => x.id));
     const outras = escolhas.filter((e) => !doGrupo.has(e.opcao_id));
-    if (quantidadeDe(o) > 0 && g.minimo === 0) return mudar(outras);
-    mudar([...outras, { opcao_id: o.id, quantidade: 1 }]);
+    mudar(doGrupo.has(opcaoId) ? [...outras, { opcao_id: opcaoId, quantidade: 1 }] : outras);
   }
 
   function marcar(o: Opcao, marcado: boolean) {
@@ -165,7 +174,7 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
     onConfirmar({
       escolhas: [...soma].map(([opcao_id, q]) => ({ opcao_id, quantidade: q })),
       embalagemId,
-      observacao: observacao.trim() || null,
+      observacao: apararObservacao(observacao) || null,
       quantidade,
       previa: estado.previa,
     });
@@ -187,7 +196,7 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
                 {[null, ...embalagens].map((e) => {
                   const ativa = (e?.id ?? null) === embalagemId;
                   return (
-                    <Button key={e?.id ?? "unidade"} type="button" size="sm" variant={ativa ? "default" : "outline"}
+                    <Button key={e?.id ?? "unidade"} type="button" variant={ativa ? "default" : "outline"} className="min-h-11"
                             aria-pressed={ativa} onClick={() => setEmbalagemId(e?.id ?? null)}>
                       {e ? `${e.nome} (${e.unidades} un)` : "Unidade"}
                       <span className="ml-1 text-xs opacity-80">{fmt(precoBase(produto, modo, e))}</span>
@@ -202,49 +211,59 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
             const cheio = cheios.has(g.id);
             const radio = g.maximo === 1 && !g.permite_repetir;
             return (
-              <section key={g.id} className="space-y-2" role={radio ? "radiogroup" : "group"} aria-label={g.nome}>
+              <section key={g.id} className="space-y-2" role={radio ? undefined : "group"} aria-label={radio ? undefined : g.nome}>
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-semibold">{g.nome}</p>
                   <Badge variant={g.minimo > 0 ? "default" : "secondary"}>{g.minimo > 0 ? "Obrigatório" : "Opcional"}</Badge>
                   {g.maximo > 1 && <Badge variant="outline">Escolha até {g.maximo}</Badge>}
                 </div>
                 {g.instrucao && <p className="text-xs text-muted-foreground">{g.instrucao}</p>}
+                {radio ? (() => {
+                  const marcada = g.opcoes.find((o) => quantidadeDe(o) > 0)?.id ?? (g.minimo === 0 ? NENHUMA : "");
+                  return (
+                  <RadioGroup aria-label={g.nome} className="gap-0 divide-y rounded-md border"
+                              value={marcada}
+                              onValueChange={(v) => escolherUma(g, v)}>
+                    {[...(g.minimo === 0 ? [{ id: NENHUMA, nome: "Nenhuma", acrescimo: 0 }] : []),
+                      ...g.opcoes.map((o) => ({ id: o.id, nome: o.nome, acrescimo: acrescimoDaOpcao(o, escolhidas) }))].map((o) => (
+                      <label key={o.id} htmlFor={`${g.id}-${o.id}`}
+                             className={cn("flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm", marcada === o.id && "bg-primary/10")}>
+                        <RadioGroupItem id={`${g.id}-${o.id}`} value={o.id} />
+                        <span className="flex-1">{o.nome}</span>
+                        {o.acrescimo > 0 && <span className="text-xs text-muted-foreground">+ {fmt(o.acrescimo)}</span>}
+                      </label>
+                    ))}
+                  </RadioGroup>
+                  );
+                })() : (
                 <div className="divide-y rounded-md border">
                   {g.opcoes.map((o) => {
                     const q = quantidadeDe(o);
                     const acrescimo = acrescimoDaOpcao(o, escolhidas);
-                    // Grupo cheio: só as opções já marcadas continuam clicáveis (o rádio troca).
-                    const desligada = !radio && cheio && q === 0;
+                    // Grupo cheio: só as opções já marcadas continuam clicáveis.
+                    const desligada = cheio && q === 0;
                     const preco = acrescimo > 0 && <span className="text-xs text-muted-foreground">+ {fmt(acrescimo)}</span>;
                     if (g.permite_repetir) {
                       return (
-                        <div key={o.id} className={cn("flex items-center gap-2 p-2", desligada && "opacity-50")}>
-                          <span className="flex-1 text-sm">{o.nome}</span>
+                        <div key={o.id} className={cn("flex min-h-11 items-center gap-2 px-3 py-1", desligada && "opacity-50")}>
+                          <span className="min-w-0 flex-1 text-sm">{o.nome}</span>
                           {preco}
-                          <Button type="button" size="icon" variant="outline" className="h-7 w-7" aria-label={`Menos ${o.nome}`}
+                          <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0" aria-label={`Menos ${o.nome}`}
                                   disabled={q === 0} onClick={() => contar(o, -1)}>
-                            <Minus className="h-3 w-3" />
+                            <Minus className="h-4 w-4" />
                           </Button>
-                          <span className="w-6 text-center text-sm tabular-nums">{q}</span>
-                          <Button type="button" size="icon" variant="outline" className="h-7 w-7" aria-label={`Mais ${o.nome}`}
+                          <span className="w-6 text-center text-sm tabular-nums" aria-live="polite" aria-atomic="true">
+                            {q}<span className="sr-only"> {o.nome}</span>
+                          </span>
+                          <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0" aria-label={`Mais ${o.nome}`}
                                   disabled={cheio} onClick={() => contar(o, 1)}>
-                            <Plus className="h-3 w-3" />
+                            <Plus className="h-4 w-4" />
                           </Button>
                         </div>
                       );
                     }
-                    if (radio) {
-                      return (
-                        <button key={o.id} type="button" role="radio" aria-checked={q > 0} onClick={() => escolherUma(g, o)}
-                                className={cn("flex w-full items-center gap-2 p-2 text-left text-sm", q > 0 && "bg-primary/10")}>
-                          <span className={cn("h-4 w-4 shrink-0 rounded-full border border-primary", q > 0 && "border-[5px]")} />
-                          <span className="flex-1">{o.nome}</span>
-                          {preco}
-                        </button>
-                      );
-                    }
                     return (
-                      <label key={o.id} className={cn("flex items-center gap-2 p-2 text-sm", desligada ? "opacity-50" : "cursor-pointer")}>
+                      <label key={o.id} className={cn("flex min-h-11 items-center gap-3 px-3 py-2 text-sm", desligada ? "opacity-50" : "cursor-pointer")}>
                         <Checkbox checked={q > 0} disabled={desligada} onCheckedChange={(v) => marcar(o, !!v)} />
                         <span className="flex-1">{o.nome}</span>
                         {preco}
@@ -252,6 +271,7 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
                     );
                   })}
                 </div>
+                )}
               </section>
             );
           })}
@@ -267,17 +287,19 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
         <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
           {mensagem && <p className="text-sm text-destructive" role="alert">{mensagem}</p>}
           <div className="flex items-center gap-2">
-            <Button type="button" size="icon" variant="outline" aria-label="Diminuir quantidade"
+            <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0" aria-label="Diminuir quantidade"
                     disabled={quantidade <= 1} onClick={() => setQuantidade((q) => Math.max(1, q - 1))}>
               <Minus className="h-4 w-4" />
             </Button>
-            <span className="w-8 text-center font-semibold tabular-nums">{quantidade}</span>
-            <Button type="button" size="icon" variant="outline" aria-label="Aumentar quantidade"
+            <span className="w-8 text-center font-semibold tabular-nums" aria-live="polite" aria-atomic="true">
+              {quantidade}<span className="sr-only"> unidades</span>
+            </span>
+            <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0" aria-label="Aumentar quantidade"
                     disabled={quantidade >= 1000} onClick={() => setQuantidade((q) => Math.min(1000, q + 1))}>
               <Plus className="h-4 w-4" />
             </Button>
-            <Button type="button" className="flex-1" disabled={!!estado.mensagem} onClick={confirmar}>
-              Adicionar · {fmt(Math.round(estado.previa * 100) * quantidade / 100)}
+            <Button type="button" className="h-11 min-w-0 flex-1" disabled={!!estado.mensagem} onClick={confirmar}>
+              {rotuloAdicionar(estado.previa, quantidade)}
             </Button>
           </div>
         </DialogFooter>
