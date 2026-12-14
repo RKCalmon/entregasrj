@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MSG_SEM_PERMISSAO, contaConfereComCadastro, ehNivelDeEquipe, excluiContaDeAcesso, nivelAtende, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha } from '../src/lib/acesso.shared';
+import { MSG_SEM_PERMISSAO, contaConfereComCadastro, ehNivelDeEquipe, primeiroNome, resumirEndereco, excluiContaDeAcesso, nivelAtende, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha } from '../src/lib/acesso.shared';
 
 describe('nivelAtende', () => {
   test('equipe não atende o exigido gerente', () => {
@@ -134,5 +134,21 @@ describe('contaConfereComCadastro (0c)', () => {
     expect(contaConfereComCadastro({ email: 'tel21988875052@gestao.local', cpf: null }, { whatsapp: '21988875052' })).toBe(true);
     expect(contaConfereComCadastro({ email: 'tel21988875052@gestao.local', cpf: '16383586807' }, { telefone: '21988875052' })).toBe(false);
     expect(contaConfereComCadastro({ email: 'x@teste.local', cpf: null }, { telefone: '21988875052' })).toBe(false);
+  });
+});
+
+describe('dados públicos resumidos (Task 7)', () => {
+  test('primeiroNome', () => {
+    expect(primeiroNome('Déborah Calmon')).toBe('Déborah');
+    expect(primeiroNome('  Ana  ')).toBe('Ana');
+    expect(primeiroNome('')).toBe('');
+  });
+  test('resumirEndereco: rua e bairro, sem número nem complemento', () => {
+    expect(resumirEndereco({ logradouro: 'Rua A, 12', bairro: 'Centro' })).toBe('Rua A · Centro');
+    expect(resumirEndereco({ logradouro: 'Rua A', bairro: 'Centro' })).toBe('Rua A · Centro');
+    expect(resumirEndereco({ logradouro: 'Av. Brasil, 1500 apto 302', bairro: 'Vila Nova' })).toBe('Av. Brasil · Vila Nova');
+    expect(resumirEndereco({ logradouro: 'Rua das Flores nº 45', bairro: null })).toBe('Rua das Flores');
+    expect(resumirEndereco({ logradouro: null, bairro: 'Centro' })).toBe('Centro');
+    expect(resumirEndereco({ logradouro: 'Rua 7 de Setembro', bairro: 'Centro' })).toBe('Rua 7 de Setembro · Centro');
   });
 });

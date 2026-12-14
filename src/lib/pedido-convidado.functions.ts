@@ -17,38 +17,20 @@ async function depositoDoSlug(supabaseAdmin: any, slug: string) {
   return data as { id: string; slug: string };
 }
 
-async function clientesDoCelular(supabaseAdmin: any, depositoId: string, celular: string) {
-  const { data, error } = await supabaseAdmin
-    .from("clientes")
-    .select("id, nome, telefone, whatsapp, cep, logradouro, numero, complemento, bairro, cidade, uf, ponto_referencia, pode_pedir_app")
-    .eq("deposito_id", depositoId)
-    .eq("ativo", true)
-    .or(`telefone.eq.${celular},whatsapp.eq.${celular}`)
-    .order("created_at");
-  if (error) throw new Error("Não foi possível verificar seu cadastro. Tente novamente.");
-  return (data ?? []) as any[];
-}
-
+/**
+ * Busca pelo celular no pedido pelo link: só o primeiro nome e os endereços resumidos
+ * (rua · bairro, sem número nem complemento), cada um com um identificador opaco.
+ * Limite: 10 por minuto por IP e 5 por minuto por celular.
+ */
 export const identificarCelularPedido = createServerFn({ method: "POST" })
   .inputValidator(z.object({ slug: z.string().min(1).max(80), celular: celularSchema }))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { cabecalhosDaRequisicao, exigirLimiteDaBusca } = await import("./limite-consulta.server");
+    const { identificacaoDoCelular } = await import("./pedido-convidado.server");
+    await exigirLimiteDaBusca(supabaseAdmin, await cabecalhosDaRequisicao(), data.celular, "pedido");
     const dep = await depositoDoSlug(supabaseAdmin, data.slug);
-    const clientes = await clientesDoCelular(supabaseAdmin, dep.id, data.celular);
-    if (clientes.length === 0) return { encontrado: false as const, clientes: [] };
-    const ids = clientes.map((c) => c.id);
-    const { data: extras } = await supabaseAdmin
-      .from("cliente_enderecos")
-      .select("id, cliente_id, rotulo, cep, logradouro, numero, complemento, bairro, cidade, uf, ponto_referencia")
-      .in("cliente_id", ids)
-      .order("created_at", { ascending: false });
-    return {
-      encontrado: true as const,
-      clientes: clientes.map((c) => ({
-        ...c,
-        enderecos: (extras ?? []).filter((e: any) => e.cliente_id === c.id),
-      })),
-    };
+    return identificacaoDoCelular(supabaseAdmin, dep.id, data.celular);
   });
 
 const enderecoSchema = z.object({
@@ -67,8 +49,9 @@ export const enviarPedidoConvidado = createServerFn({ method: "POST" })
     z.object({
       slug: z.string().min(1).max(80),
       celular: celularSchema,
-      cliente_id: z.string().uuid(),
-      endereco: enderecoSchema,
+      // Endereço salvo (identificador devolvido por identificarCelularPedido) OU endereço novo completo.
+      enderecoId: z.string().min(1).max(64).optional(),
+      endereco: enderecoSchema.optional(),
       itens: z.array(z.object({
         produto_id: z.string().uuid(),
         quantidade: z.number().int().min(1).max(999),
@@ -79,14 +62,18 @@ export const enviarPedidoConvidado = createServerFn({ method: "POST" })
       taxa_entrega: z.number().min(0).max(1000),
       forma_pagamento: z.enum(["dinheiro", "pix", "debito", "credito"]),
       troco_para: z.number().min(0).max(100000),
-    }),
+    }).refine((d) => (d.enderecoId ? 1 : 0) + (d.endereco ? 1 : 0) === 1, { message: "Confirme o endereço de entrega." }),
   )
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { clienteDoCelular, enderecoSalvoDoCliente } = await import("./pedido-convidado.server");
     const dep = await depositoDoSlug(supabaseAdmin, data.slug);
-    const cliente = (await clientesDoCelular(supabaseAdmin, dep.id, data.celular))
-      .find((c) => c.id === data.cliente_id);
+    const cliente = await clienteDoCelular(supabaseAdmin, dep.id, data.celular);
     if (!cliente) throw new Error("Cadastro não encontrado para este celular.");
+    // Endereço salvo: completado aqui, só se for do cliente deste celular nesta loja.
+    const e = data.enderecoId
+      ? await enderecoSalvoDoCliente(supabaseAdmin, dep.id, cliente, data.enderecoId)
+      : data.endereco!;
     if (cliente.pode_pedir_app === false) {
       throw new Error("A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o estabelecimento.");
     }
@@ -137,7 +124,6 @@ export const enviarPedidoConvidado = createServerFn({ method: "POST" })
     const subtotal = itens.reduce((s, i) => s + i.preco * i.quantidade, 0);
     const total = Math.round((subtotal + data.taxa_entrega) * 100) / 100;
     const troco = data.forma_pagamento === "dinheiro" ? data.troco_para : 0;
-    const e = data.endereco;
     const { error } = await supabaseAdmin.from("pedidos_app").insert({
       deposito_id: dep.id,
       cliente_id: cliente.id, cliente_nome: cliente.nome, cliente_telefone: cliente.telefone ?? data.celular,

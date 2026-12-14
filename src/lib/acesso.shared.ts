@@ -105,3 +105,23 @@ export function contaConfereComCadastro(
   if (cpfConta || !celularConta) return false;
   return [digitosDe(cadastro.telefone), digitosDe(cadastro.whatsapp)].includes(celularConta);
 }
+
+/** Só o primeiro nome (as buscas públicas não devolvem o nome completo). */
+export function primeiroNome(nome: string): string {
+  return String(nome ?? "").trim().split(/\s+/)[0] ?? "";
+}
+
+/**
+ * Endereço resumido das buscas públicas: "<logradouro> · <bairro>", sem número nem
+ * complemento. O número que vier junto do logradouro também sai: o que vem depois da primeira
+ * vírgula, de " - " ou de "nº"/"n°"/"número".
+ */
+export function resumirEndereco(e: { logradouro?: string | null; bairro?: string | null }): string {
+  const rua = String(e.logradouro ?? "")
+    .split(",")[0]
+    .split(/\s+-\s+/)[0]
+    .replace(/\s+(n[º°o]|n\.|num\.?|número|numero)\s*\d.*$/i, "")
+    .trim();
+  const bairro = String(e.bairro ?? "").trim();
+  return [rua, bairro].filter(Boolean).join(" · ");
+}

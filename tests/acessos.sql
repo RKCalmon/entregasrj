@@ -1580,6 +1580,37 @@ delete from public.clientes where id in ('00000000-0000-0000-0000-0000000000ea',
 update public.clientes set nome = 'Cliente A', cpf = '66666666666', whatsapp = null, logradouro = null where id = '00000000-0000-0000-0000-0000000000e1';
 update public.profiles set cpf = '66666666666', email = 'clienteA@teste.local' where id = pg_temp.pessoa('clienteA');
 
+-- ===== SEÇÃO: limite =====
+-- Limite de tentativas das buscas públicas (0053): tabela só do servidor, contagem por janela.
+select pg_temp.como('postgres');
+select pg_temp.esperar(to_regclass('public.limites_consulta') is not null
+                       and (select relrowsecurity from pg_class where oid = to_regclass('public.limites_consulta'))
+                       and not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'limites_consulta'),
+                       'limite: limites_consulta existe, com RLS ligada e sem políticas');
+select pg_temp.esperar(not has_table_privilege('anon', 'public.limites_consulta', 'SELECT')
+                       and not has_table_privilege('authenticated', 'public.limites_consulta', 'SELECT')
+                       and not has_table_privilege('authenticated', 'public.limites_consulta', 'INSERT'),
+                       'limite: anon e authenticated não leem nem gravam limites_consulta');
+select pg_temp.esperar(to_regprocedure('public.consumir_limite(text,integer,integer)') is not null
+                       and not has_function_privilege('anon', 'public.consumir_limite(text,integer,integer)', 'EXECUTE')
+                       and not has_function_privilege('authenticated', 'public.consumir_limite(text,integer,integer)', 'EXECUTE')
+                       and has_function_privilege('service_role', 'public.consumir_limite(text,integer,integer)', 'EXECUTE'),
+                       'limite: consumir_limite só para service_role');
+-- Janela antiga (mais de 1 hora) é apagada na próxima consulta.
+insert into public.limites_consulta (chave, janela, contagem) values ('teste:velha', now() - interval '2 hours', 9);
+set local role service_role;
+select public.consumir_limite('x', 2, 60) as lim1 \gset
+select public.consumir_limite('x', 2, 60) as lim2 \gset
+select public.consumir_limite('x', 2, 60) as lim3 \gset
+select public.consumir_limite('y', 2, 60) as lim_outra \gset
+reset role;
+select pg_temp.esperar(:'lim1' = 't' and :'lim2' = 't' and :'lim3' = 'f',
+                       'limite: consumir_limite(''x'',2,60) três vezes = true, true, false');
+select pg_temp.esperar(:'lim_outra' = 't', 'limite: cada chave conta à parte');
+select pg_temp.esperar(not exists (select 1 from public.limites_consulta where chave = 'teste:velha'),
+                       'limite: janelas com mais de 1 hora são apagadas');
+select pg_temp.como('postgres');
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');

@@ -16,7 +16,7 @@ import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { AvisoEntregas } from "@/components/AvisoEntregas";
 import { AtivarAvisosPush } from "@/components/AtivarAvisosPush";
 import { MENSAGEM_ENTREGAS_PAUSADAS, podeReceberEntregas } from "@/lib/disponibilidade-entregas";
-import { resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
+import { entrarComCandidato, resolverLoginIdentificador, type CandidatoLogin } from "@/lib/auth-login.functions";
 import { emailDeIdentificador } from "@/lib/auth-login.shared";
 import { erroSenhaCadastro } from "@/lib/cadastro-senha";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
@@ -65,8 +65,13 @@ class ForaDaAreaError extends Error {
   }
 }
 
+/** Visitante do pedido pelo link: celular, primeiro nome e endereços resumidos. */
+type Convidado = { celular: string; nome: string; enderecos: Array<{ id: string; resumo: string }> };
+
 interface EnderecoEntrega {
   id?: string; // undefined = endereço principal do cadastro
+  /** Pedido pelo link: endereço salvo, completado no servidor (o navegador só tem o resumo). */
+  enderecoId?: string;
   rotulo?: string | null;
   cep: string | null;
   logradouro: string | null;
@@ -158,12 +163,13 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   }
   const carregarDados = useServerFn(listarPortalPedidoDados);
   const resolver = useServerFn(resolverLoginIdentificador);
+  const entrarServidor = useServerFn(entrarComCandidato);
   const cadastrar = useServerFn(cadastrarClientePublico);
   const identificarCelular = useServerFn(identificarCelularPedido);
   const enviarConvidado = useServerFn(enviarPedidoConvidado);
   // Pedido pelo link do estabelecimento sem login: cliente identificado só pelo celular.
-  const [convidado, setConvidado] = useState<{ celular: string; cliente: any } | null>(null);
-  const [convidadoOpcoes, setConvidadoOpcoes] = useState<any[]>([]);
+  // O servidor devolve só o primeiro nome e os endereços resumidos (rua · bairro).
+  const [convidado, setConvidado] = useState<Convidado | null>(null);
 
   const [view, setView] = useState<View>({ kind: "categorias" });
   const [tagAtual, setTagAtual] = useState<{ id: string; nome: string; modo_preco: string } | null>(null);
@@ -176,7 +182,8 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   const [identStep, setIdentStep] = useState<IdentStep>("phone");
   const [identTelefone, setIdentTelefone] = useState("");
   const [identSenha, setIdentSenha] = useState("");
-  const [identEmail, setIdentEmail] = useState(""); // e-mail sintético resolvido
+  const [identEmail, setIdentEmail] = useState(""); // e-mail da conta recém-cadastrada (login no navegador)
+  const [identToken, setIdentToken] = useState(""); // escolha opaca da busca (login no servidor)
   const [identCandidatos, setIdentCandidatos] = useState<CandidatoLogin[]>([]);
   const [identLoading, setIdentLoading] = useState(false);
   const [cad, setCad] = useState({ ...emptyCadastro });
@@ -347,8 +354,20 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
 
   const enderecosDisponiveis: EnderecoEntrega[] = useMemo(() => {
     const list: EnderecoEntrega[] = [];
-    const ci: any = !user && convidado ? convidado.cliente : clienteInfo;
-    const enderecosExtras: any[] = !user && convidado ? (convidado.cliente.enderecos ?? []) : enderecosExtrasLogado;
+    if (!user && convidado) {
+      // Endereço salvo do pedido pelo link: só rua e bairro; a cidade da loja ajuda a estimar a taxa.
+      for (const e of convidado.enderecos) {
+        const [logradouro, bairro] = e.resumo.split(" · ");
+        list.push({
+          id: e.id, enderecoId: e.id, rotulo: e.resumo,
+          cep: null, logradouro: logradouro || null, numero: null, complemento: null, bairro: bairro || null,
+          cidade: enderecoDeposito?.cidade ?? null, uf: enderecoDeposito?.uf ?? null, ponto_referencia: null,
+        });
+      }
+      return list;
+    }
+    const ci: any = clienteInfo;
+    const enderecosExtras: any[] = enderecosExtrasLogado;
     if (ci?.logradouro) {
       list.push({
         rotulo: "Endereço principal",
@@ -366,7 +385,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       });
     }
     return list;
-  }, [clienteInfo, enderecosExtrasLogado, convidado, user]);
+  }, [clienteInfo, enderecosExtrasLogado, convidado, user, enderecoDeposito]);
 
   // Calcula antes de abrir o carrinho; mudanças de endereço/faixas não reutilizam taxas antigas.
   const { data: avaliacoes = {}, isFetching: calculandoTaxa } = useQuery({
@@ -484,7 +503,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   }
 
   // Envia o pedido para pedidos_app + notificacoes (requer usuário autenticado)
-  async function enviarPedidoAutenticado(endereco: EnderecoEntrega, convidadoForcado?: { celular: string; cliente: any } | null) {
+  async function enviarPedidoAutenticado(endereco: EnderecoEntrega, convidadoForcado?: Convidado | null) {
     const conv = convidadoForcado ?? convidado;
     const disponibilidade = await conferirDisponibilidade();
     if (!podeReceberEntregas(disponibilidade.data === true)) throw new Error(MENSAGEM_ENTREGAS_PAUSADAS);
@@ -502,12 +521,13 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
         throw new Error("Não foi possível calcular a taxa de entrega. Confira o endereço e tente novamente.");
       }
       await enviarConvidado({ data: {
-        slug: depositoAtual.slug, celular: conv.celular, cliente_id: conv.cliente.id,
-        endereco: {
+        slug: depositoAtual.slug, celular: conv.celular,
+        // Endereço salvo vai só pelo identificador; o novo vai completo.
+        ...(endereco.enderecoId ? { enderecoId: endereco.enderecoId } : { endereco: {
           cep: endereco.cep, logradouro: endereco.logradouro, numero: endereco.numero,
           complemento: endereco.complemento, bairro: endereco.bairro, cidade: endereco.cidade,
           uf: endereco.uf, ponto_referencia: endereco.ponto_referencia,
-        },
+        } }),
         itens: itensParaPedido(cart),
         taxa_entrega: Number(avalC.taxa || 0),
         forma_pagamento: formaPagto as "dinheiro" | "pix" | "debito" | "credito",
@@ -561,7 +581,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   const submittingRef = useRef(false);
   const [pedidoEnviadoOpen, setPedidoEnviadoOpen] = useState(false);
   const enviarMut = useMutation({
-    mutationFn: async ({ endereco, convidado: convForcado }: { endereco: EnderecoEntrega; convidado?: { celular: string; cliente: any } | null }) => {
+    mutationFn: async ({ endereco, convidado: convForcado }: { endereco: EnderecoEntrega; convidado?: Convidado | null }) => {
       if (submittingRef.current) throw new Error("Já enviando...");
       submittingRef.current = true;
       try {
@@ -712,8 +732,8 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     setIdentTelefone("");
     setIdentSenha("");
     setIdentEmail("");
+    setIdentToken("");
     setCad({ ...emptyCadastro });
-    setConvidadoOpcoes([]);
     setIdentOpen(true);
   }
 
@@ -752,12 +772,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
           setIdentStep("cadastro");
           return;
         }
-        if (res.clientes.length > 1) {
-          setConvidadoOpcoes(res.clientes);
-          setIdentStep("escolher");
-          return;
-        }
-        escolherConvidado(digits, res.clientes[0]);
+        escolherConvidado({ celular: digits, nome: res.nome, enderecos: res.enderecos });
       } catch (err: any) {
         toast.error(err?.message ?? "Não foi possível verificar o celular.");
       } finally {
@@ -767,13 +782,14 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     }
     try {
       const res = await resolver({ data: { identificador: digits } });
-      if (!res.email && res.candidatos && res.candidatos.length > 1) {
+      if (res.candidatos.length > 1) {
         // O mesmo celular pertence a mais de um cadastro: o cliente escolhe o seu.
         setIdentCandidatos(res.candidatos);
         setIdentStep("escolher");
         return;
       }
-      setIdentEmail(res.email as string);
+      setIdentEmail("");
+      setIdentToken(res.candidatos[0].token);
       setIdentStep("login");
     } catch (err: any) {
       if (String(err?.message ?? "").includes("não encontrado")) {
@@ -787,12 +803,9 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     }
   }
 
-  function escolherConvidado(celular: string, cliente: any) {
-    if (cliente.pode_pedir_app === false) {
-      toast.error("A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o estabelecimento.");
-      return;
-    }
-    setConvidado({ celular, cliente });
+  // pode_pedir_app é conferido pelo servidor no envio (a busca não devolve o cadastro).
+  function escolherConvidado(conv: Convidado) {
+    setConvidado(conv);
     setIdentOpen(false);
     // Telefone confirmado: segue no carrinho para escolher a forma de pagamento.
     if (view.kind !== "carrinho") setView({ kind: "carrinho" });
@@ -803,8 +816,15 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     setIdentLoading(true);
     try {
       limparDepositoSelecionado();
-      const { error } = await supabase.auth.signInWithPassword({ email: identEmail, password: identSenha });
-      if (error) { toast.error("Senha incorreta."); return; }
+      if (identToken) {
+        // Escolha da busca: o login termina no servidor e só a sessão volta.
+        const sessao = await entrarServidor({ data: { token: identToken, senha: identSenha } });
+        const { error } = await supabase.auth.setSession(sessao);
+        if (error) { toast.error("Não foi possível entrar."); return; }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: identEmail, password: identSenha });
+        if (error) { toast.error("Senha incorreta."); return; }
+      }
       toast.success("Bem-vindo!");
       setIdentOpen(false);
       navigate({ to: "/selecionar-deposito", replace: true });
@@ -850,10 +870,9 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       if (depositoAtual?.slug) {
         const celular = onlyDigits(cad.telefone).length >= 10 ? onlyDigits(cad.telefone) : onlyDigits(cad.whatsapp);
         const ident = await identificarCelular({ data: { slug: depositoAtual.slug, celular } });
-        const novo = ident.encontrado ? ident.clientes.find((c: any) => c.id === res?.cliente_id) ?? ident.clientes[ident.clientes.length - 1] : null;
-        if (!novo) throw new Error("Cadastro feito, mas não foi possível localizar. Tente novamente.");
+        if (!ident.encontrado) throw new Error("Cadastro feito, mas não foi possível localizar. Tente novamente.");
         setCad({ ...cad, senha: "", confirmarSenha: "" });
-        setConvidado({ celular, cliente: novo });
+        setConvidado({ celular, nome: ident.nome, enderecos: ident.enderecos });
         toast.success("Cadastro realizado!");
         setIdentOpen(false);
         if (view.kind !== "carrinho") setView({ kind: "carrinho" });
@@ -866,6 +885,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       if (res?.novaConta === false) {
         toast.success("Cadastro realizado! Entre com sua senha atual.");
         setIdentStep("login");
+        setIdentToken("");
         setIdentEmail(email);
         setCad({ ...cad, senha: "", confirmarSenha: "" });
         return;
@@ -1368,33 +1388,22 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                 Este celular está cadastrado em mais de um nome. Escolha o seu para continuar.
               </p>
               <div className="space-y-2">
-                {convidadoOpcoes.map((c) => (
+                {identCandidatos.map((c) => (
                   <Button
-                    key={c.id}
-                    type="button"
-                    variant="outline"
-                    className="w-full justify-start text-left"
-                    disabled={identLoading}
-                    onClick={() => escolherConvidado(onlyDigits(identTelefone), c)}
-                  >
-                    <span className="font-semibold">{c.nome || "Cliente"}</span>
-                  </Button>
-                ))}
-                {convidadoOpcoes.length === 0 && identCandidatos.map((c) => (
-                  <Button
-                    key={c.identificador}
+                    key={c.token}
                     type="button"
                     variant="outline"
                     className="w-full justify-between text-left"
                     disabled={identLoading}
                     onClick={() => {
-                      setIdentEmail(c.email || emailDeIdentificador(c.identificador, c.tipo));
+                      setIdentEmail("");
+                      setIdentToken(c.token);
                       setIdentStep("login");
                     }}
                   >
                     <span>
                       <span className="block font-semibold">{c.nome || "Cliente"}</span>
-                      <span className="block text-xs text-muted-foreground">{c.deposito_nome}</span>
+                      <span className="block text-xs text-muted-foreground">{c.loja}</span>
                     </span>
                   </Button>
                 ))}
@@ -1528,9 +1537,12 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                         <MapPin className="h-4 w-4 mt-0.5 text-primary shrink-0" />
                         <div className="flex-1 text-sm">
                           {e.rotulo && <p className="font-semibold">{e.rotulo}</p>}
+                          {/* Endereço salvo do pedido pelo link: o navegador só tem o resumo (rua · bairro). */}
+                          {!e.enderecoId && <>
                           <p>{e.logradouro}, {e.numero}{e.complemento ? ` — ${e.complemento}` : ""}</p>
                           <p className="text-muted-foreground">{e.bairro} — {e.cidade}/{e.uf}{e.cep ? ` — CEP ${formatCEP(e.cep)}` : ""}</p>
                           {e.ponto_referencia && <p className="text-xs text-muted-foreground">Ref: {e.ponto_referencia}</p>}
+                          </>}
                         </div>
                       </div>
                       {!aval && <p className="text-xs text-muted-foreground">Calculando taxa de entrega...</p>}
