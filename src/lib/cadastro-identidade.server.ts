@@ -1,15 +1,25 @@
 import { emailDeIdentificador } from './auth-login.shared';
 
+/**
+ * Conta de acesso de um cadastro (funcionário ou cliente). Sem vínculo salvo, cai na busca
+ * pelo e-mail derivado do CPF/telefone, mas só aceita a conta se ela já pertence à loja do
+ * cadastro (usuario_depositos): um CPF digitado num cadastro não alcança a conta de quem é
+ * de outra loja.
+ */
 export async function contaDoCadastro(admin: any, row: any, equipe: boolean): Promise<string | null> {
   const vinculo = equipe ? row.user_id : row.portal_usuario_id;
   if (vinculo) return vinculo;
   const cpf = String(row.cpf ?? '').replace(/\D/g, '');
   const telefone = String(row.telefone || row.whatsapp || '').replace(/\D/g, '');
   const email = cpf ? emailDeIdentificador(cpf, 'cpf') : telefone ? emailDeIdentificador(telefone, 'telefone') : null;
-  if (!email) return null;
+  if (!email || !row.deposito_id) return null;
   const { data, error } = await admin.from('profiles').select('id').eq('email', email).maybeSingle();
   if (error) throw new Error(error.message);
-  return data?.id ?? null;
+  if (!data?.id) return null;
+  const { data: daLoja, error: lojaError } = await admin.from('usuario_depositos').select('user_id')
+    .eq('user_id', data.id).eq('deposito_id', row.deposito_id).maybeSingle();
+  if (lojaError) throw new Error(lojaError.message);
+  return daLoja ? data.id : null;
 }
 
 /** Save contact and access identity together, compensating Auth if the database write fails. */

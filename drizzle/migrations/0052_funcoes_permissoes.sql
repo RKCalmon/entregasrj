@@ -8,8 +8,8 @@
 --     (nivel_usuario(uid, entrega.deposito_id) = 'entregador'), não a loja ativa (decisão 0032).
 --   * registrar_auditoria com sessão de usuário grava sempre o próprio usuário; ninguém
 --     insere direto em auditoria. Perfis só nascem pelo handle_new_user.
---   * handle_new_user ignora role e deposito_id dos metadados (quem cria a pessoa grava os
---     vínculos no servidor).
+--   * handle_new_user ignora role, deposito_id e cpf dos metadados (quem cria a pessoa grava
+--     os vínculos e o CPF do perfil no servidor).
 --   * Aviso de catálogo não dispara por mudança só de estoque, salvo quando cruza o zero.
 -- Recusas de permissão: ERRCODE 42501, 'Você não tem permissão para isso.'
 -- Idempotente: pode rodar de novo sem estragar nada.
@@ -24,17 +24,16 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
-DECLARE
-  v_cpf text;
 BEGIN
-  -- Metadados só alimentam dados pessoais. role e deposito_id são ignorados: nível vem de
-  -- funcionarios/clientes e a loja de usuario_depositos, gravados explicitamente pelo servidor.
-  v_cpf := regexp_replace(COALESCE(NEW.raw_user_meta_data->>'cpf', ''), '\D', '', 'g');
+  -- Metadados só alimentam nome e troca de senha. role, deposito_id e cpf são ignorados:
+  -- nível vem de funcionarios/clientes, a loja de usuario_depositos e o CPF do perfil é
+  -- gravado pelo servidor (chave de serviço) logo depois de criar a conta. Assim um
+  -- cadastro aberto não consegue se apropriar do CPF (e da identidade) de outra pessoa.
   INSERT INTO public.profiles (id, nome, email, cpf, must_change_password, deposito_id, deposito_ativo_id)
     VALUES (NEW.id,
             COALESCE(NULLIF(btrim(NEW.raw_user_meta_data->>'nome'), ''), split_part(NEW.email, '@', 1)),
             NEW.email,
-            NULLIF(v_cpf, ''),
+            NULL,
             COALESCE((NEW.raw_user_meta_data->>'must_change_password')::boolean, true),
             NULL,
             NULL);

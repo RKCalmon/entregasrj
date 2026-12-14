@@ -2,9 +2,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { emailDeIdentificador } from "./auth-login.shared";
+import { MSG_SEM_PERMISSAO } from "./acesso.shared";
+import { exigirNivel, exigirPodeAlterarConta } from "./acesso.server";
 
-
-
+/** Edita cadastro de cliente ou funcionário da loja ativa (e a conta ligada). Só admin ou gerente. */
 export const editarCadastroSistema = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ id: z.string().uuid(), tabela: z.enum(['clientes', 'funcionarios']), dados: z.object({
@@ -17,9 +18,8 @@ export const editarCadastroSistema = createServerFn({ method: 'POST' })
     observacoes: z.string().nullable().optional(), ponto_referencia: z.string().nullable().optional(), pode_pedir_app: z.boolean().optional(),
   }).strict() }))
   .handler(async ({ data, context }) => {
-    await assertCanRegister(context.supabase, context.userId, 'staff');
-    if (data.tabela === 'funcionarios') await assertAdminOrManager(context.supabase, context.userId);
-    const { data: anterior, error } = await context.supabase.from(data.tabela).select('*').eq('id', data.id).single();
+    const acesso = await exigirNivel(context.supabase, 'gerente', context.userId);
+    const { data: anterior, error } = await context.supabase.from(data.tabela).select('*').eq('id', data.id).eq('deposito_id', acesso.depositoId).single();
     if (error || !anterior) throw new Error('Cadastro não encontrado neste estabelecimento.');
     if (data.tabela === 'funcionarios' && !data.dados.cpf) throw new Error('CPF é obrigatório para membros da equipe.');
     const dados = { ...data.dados };
@@ -30,16 +30,13 @@ export const editarCadastroSistema = createServerFn({ method: 'POST' })
       if (!cargo) throw new Error('Cargo não encontrado neste estabelecimento.');
     }
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-    const { editarCadastroEConta } = await import('./cadastro-identidade.server');
+    const { contaDoCadastro, editarCadastroEConta } = await import('./cadastro-identidade.server');
+    // O login (CPF/telefone) da conta ligada muda junto: mesma regra do reset de senha.
+    const conta = await contaDoCadastro(supabaseAdmin, anterior, data.tabela === 'funcionarios');
+    if (conta) await exigirPodeAlterarConta(supabaseAdmin, acesso, conta);
     await editarCadastroEConta(supabaseAdmin, data.tabela, anterior, dados);
     return { ok: true };
   });
-
-async function assertAdminOrManager(supabase: any, userId: string) {
-  const { data, error } = await supabase.rpc("is_admin_or_manager", { _user_id: userId });
-  if (error) throw new Error(error.message);
-  if (!data) throw new Error("Acesso negado: apenas Diretor ou Gerente.");
-}
 
 /** Registra na auditoria ações feitas com acesso privilegiado (sem sessão do usuário no banco). */
 async function auditar(
@@ -69,30 +66,9 @@ async function auditar(
 }
 
 /**
- * Permite Diretor/Gerente (qualquer role) ou Caixa (apenas role 'staff' ou 'cliente').
- * Caixa = funcionário cujo cargo se chama "Caixa".
- */
-async function assertCanRegister(supabase: any, userId: string, targetRole: string) {
-  const { data: isAdmin } = await supabase.rpc("is_admin_or_manager", { _user_id: userId });
-  if (isAdmin) return;
-  // Verificar se é Caixa
-  const { data: prof } = await supabase
-    .from("profiles")
-    .select("cargos(nome)")
-    .eq("id", userId)
-    .maybeSingle();
-  const cargoNome = ((prof as any)?.cargos?.nome ?? "").toLowerCase();
-  if (cargoNome !== "caixa") {
-    throw new Error("Acesso negado: apenas Diretor, Gerente ou Caixa podem cadastrar.");
-  }
-  if (targetRole === "admin" || targetRole === "manager") {
-    throw new Error("Caixa não pode cadastrar Diretor ou Gerente.");
-  }
-}
-
-/**
- * Cria uma conta de auth (email sintético baseado no CPF) com senha provisória individual.
- * Disponível apenas para admin/manager.
+ * Cria uma conta de auth (email sintético baseado no CPF) com senha provisória individual e
+ * a liga ao cadastro (funcionário ou cliente) já salvo na loja ativa.
+ * Disponível apenas para admin/gerente; gerente não cria acesso de Diretor.
  */
 export const criarUsuarioAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -105,7 +81,8 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    await assertCanRegister(context.supabase, context.userId, data.role);
+    const acesso = await exigirNivel(context.supabase, "gerente", context.userId);
+    if (data.role === "admin" && !acesso.master && acesso.nivel !== "admin") throw new Error(MSG_SEM_PERMISSAO);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const cpf = (data.cpf ?? "").replace(/\D/g, "");
@@ -120,10 +97,7 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     }
 
     // O novo usuário nasce no mesmo estabelecimento de quem o cadastrou
-    const { data: depAtual } = await context.supabase.rpc("deposito_ativo", {
-      _user_id: context.userId,
-    });
-    if (!depAtual) throw new Error("Selecione um estabelecimento antes de cadastrar.");
+    const depAtual = acesso.depositoId;
 
     const identificador = cpf || celular;
     const email = emailDeIdentificador(identificador, cpf ? "cpf" : "telefone");
@@ -140,18 +114,18 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     }
 
     let senhaProvisoria: string | null = null;
+    let novaConta: string | null = null;
     if (!userId) {
       const { criarAcessoProvisorio } = await import("./senha-provisoria.server");
       const { data: created, error, senhaProvisoria: novaSenha } = await criarAcessoProvisorio(supabaseAdmin, {
         email,
         email_confirm: true,
+        // Nível e loja não vêm dos metadados (o handle_new_user os ignora): são gravados abaixo.
         user_metadata: {
           nome: data.nome,
           cpf: cpf || null,
           telefone: celular || null,
-          role: data.role,
           must_change_password: true,
-          deposito_id: depAtual,
         },
       });
       if (error && !error.message.toLowerCase().includes("already")) {
@@ -159,6 +133,16 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
       }
       senhaProvisoria = novaSenha;
       userId = created?.user?.id ?? null;
+      novaConta = userId;
+
+      // O handle_new_user não copia o CPF dos metadados: o servidor grava no perfil.
+      if (novaConta && cpf) {
+        const { error: cpfError } = await supabaseAdmin.from("profiles").update({ cpf }).eq("id", novaConta);
+        if (cpfError) {
+          await supabaseAdmin.auth.admin.deleteUser(novaConta);
+          throw new Error("Não foi possível salvar o CPF do acesso. Tente novamente.");
+        }
+      }
 
       if (!userId) {
         // Conta existe no auth mas sem profile: localiza pelo e-mail
@@ -168,26 +152,28 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     }
 
     if (!userId) throw new Error("Não foi possível criar o acesso deste usuário.");
+    const contaId = userId;
 
+    // Se algo falhar daqui em diante, a conta recém-criada não fica solta sem cadastro.
+    async function desfazer(mensagem: string): Promise<never> {
+      if (novaConta) await supabaseAdmin.auth.admin.deleteUser(novaConta);
+      throw new Error(mensagem);
+    }
+
+    // Liga a conta ao cadastro já salvo na loja ativa: é ele que dá o nível (cliente ou o cargo).
     let registros = data.role === 'cliente'
-      ? supabaseAdmin.from('clientes').update({ portal_usuario_id: userId }).eq('deposito_id', depAtual)
-      : supabaseAdmin.from('funcionarios').update({ user_id: userId }).eq('deposito_id', depAtual);
-    registros = cpf ? registros.eq('cpf', cpf) : registros.eq('telefone', celular);
-    const { error: vinculoError } = await registros;
-    if (vinculoError) throw new Error(vinculoError.message);
+      ? supabaseAdmin.from('clientes').update({ portal_usuario_id: contaId }).eq('deposito_id', depAtual)
+      : supabaseAdmin.from('funcionarios').update({ user_id: contaId }).eq('deposito_id', depAtual);
+    registros = cpf ? registros.eq('cpf', cpf) : registros.or(`telefone.eq.${celular},whatsapp.eq.${celular}`);
+    const { data: ligados, error: vinculoError } = await registros.select('id');
+    if (vinculoError) return desfazer(vinculoError.message);
+    if (!ligados?.length) return desfazer("Cadastro não encontrado neste estabelecimento. Salve o cadastro antes de criar o acesso.");
 
     // Vincula ao estabelecimento atual (a pessoa pode pertencer a vários)
-    await supabaseAdmin
+    const { error: lojaError } = await supabaseAdmin
       .from("usuario_depositos")
-      .upsert({ user_id: userId, deposito_id: depAtual } as any);
-
-    // Garante o papel no sistema
-    await supabaseAdmin
-      .from("user_roles")
-      .upsert({ user_id: userId, role: data.role } as any, {
-        onConflict: "user_id,role",
-        ignoreDuplicates: true,
-      });
+      .upsert({ user_id: contaId, deposito_id: depAtual }, { onConflict: "user_id,deposito_id", ignoreDuplicates: true });
+    if (lojaError) return desfazer("Não foi possível vincular o acesso ao estabelecimento. Tente novamente.");
 
     await auditar(supabaseAdmin, depAtual, context.userId, "criacao_usuario", "profiles",
       `Usuário ${data.nome} (${cpf ? `CPF ${cpf}` : `celular ${celular}`}) cadastrado com perfil ${data.role}.`, userId, { cpf: cpf || null, telefone: celular || null, role: data.role });
@@ -198,9 +184,9 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
 
 /**
  * Reseta a senha do usuário para uma provisória individual e força troca no próximo login.
- * O cliente tem sempre a mesma senha no sistema todo: o reset alcança todas as
- * contas ligadas à mesma pessoa (pelo CPF e pelos celulares dos cadastros dela
- * em qualquer estabelecimento).
+ * Alcança só a pessoa cadastrada NA LOJA ATIVA: as contas ligadas aos cadastros dela nesta
+ * loja (funcionário ou cliente) e as contas dos CPFs/celulares desses cadastros que também
+ * pertencem a esta loja. Gerente não reseta admin; ninguém reseta o Master, só ele mesmo.
  */
 export const resetarSenhaUsuario = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -209,28 +195,36 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
     telefone: z.string().optional(),
   }))
   .handler(async ({ data, context }) => {
-    await assertAdminOrManager(context.supabase, context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const acesso = await exigirNivel(context.supabase, "gerente", context.userId);
+    const depId = acesso.depositoId;
 
     const cpf = (data.cpf ?? "").replace(/\D/g, "");
     const celular = (data.telefone ?? "").replace(/\D/g, "");
     if (!cpf && celular.length < 10) throw new Error("Informe o CPF ou o celular do usuário.");
 
-    // Reúne todos os identificadores da pessoa: o CPF/celular informado mais
-    // os CPFs e celulares de todos os cadastros dela em qualquer estabelecimento.
-    const cpfs = new Set<string>();
-    const celulares = new Set<string>();
-    if (cpf) cpfs.add(cpf);
-    if (celular.length >= 10) celulares.add(celular);
-
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const filtros: string[] = [];
     if (cpf) filtros.push(`cpf.eq.${cpf}`);
     if (celular.length >= 10) filtros.push(`telefone.eq.${celular}`, `whatsapp.eq.${celular}`);
-    const { data: cadastros } = await supabaseAdmin
-      .from("clientes")
-      .select("cpf, telefone, whatsapp, portal_usuario_id")
-      .or(filtros.join(","));
-    for (const row of cadastros ?? []) {
+    const [clientesR, equipeR] = await Promise.all([
+      supabaseAdmin.from("clientes").select("cpf, telefone, whatsapp, portal_usuario_id, deposito_id").eq("deposito_id", depId).or(filtros.join(",")),
+      supabaseAdmin.from("funcionarios").select("cpf, telefone, whatsapp, user_id, deposito_id").eq("deposito_id", depId).or(filtros.join(",")),
+    ]);
+    if (clientesR.error || equipeR.error) throw new Error("Não foi possível localizar o cadastro do usuário.");
+    const cadastros = [
+      ...(clientesR.data ?? []).map((row) => ({ row, equipe: false })),
+      ...(equipeR.data ?? []).map((row) => ({ row, equipe: true })),
+    ];
+    if (!cadastros.length) throw new Error("Usuário não encontrado neste estabelecimento.");
+
+    // Contas ligadas aos cadastros desta loja (ou achadas pelo identificador e já ligadas a ela).
+    const { contaDoCadastro } = await import("./cadastro-identidade.server");
+    const contas = new Set<string>();
+    const cpfs = new Set<string>(cpf ? [cpf] : []);
+    const celulares = new Set<string>(celular.length >= 10 ? [celular] : []);
+    for (const { row, equipe } of cadastros) {
+      const conta = await contaDoCadastro(supabaseAdmin, row, equipe);
+      if (conta) contas.add(conta);
       const c = String(row.cpf ?? "").replace(/\D/g, "");
       if (c.length === 11) cpfs.add(c);
       for (const v of [row.telefone, row.whatsapp]) {
@@ -238,27 +232,29 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
         if (d.length >= 10) celulares.add(d);
       }
     }
-
-    const emails = new Set<string>([
+    const emails = [
       ...[...cpfs].map((c) => emailDeIdentificador(c, "cpf")),
       ...[...celulares].map((t) => emailDeIdentificador(t, "telefone")),
-    ]);
-    const contasVinculadas = new Set((cadastros ?? []).map(row => row.portal_usuario_id).filter(Boolean));
+    ];
+    const { data: perfis, error: perfisError } = await supabaseAdmin.from("profiles").select("id").in("email", emails);
+    if (perfisError) throw new Error("Não foi possível localizar a conta do usuário.");
+    const candidatos = (perfis ?? []).map((p) => p.id).filter((id) => !contas.has(id));
+    if (candidatos.length) {
+      const { data: daLoja, error: lojaError } = await supabaseAdmin.from("usuario_depositos").select("user_id")
+        .eq("deposito_id", depId).in("user_id", candidatos);
+      if (lojaError) throw new Error("Não foi possível localizar a conta do usuário.");
+      for (const v of daLoja ?? []) contas.add(v.user_id);
+    }
+    if (!contas.size) throw new Error("Usuário não possui conta de acesso.");
 
-    const { data: list, error: listErr } = await supabaseAdmin.auth.admin.listUsers({
-      page: 1,
-      perPage: 1000,
-    });
-    if (listErr) throw new Error(listErr.message);
-    const usuarios = list.users.filter((u) => contasVinculadas.has(u.id) || (u.email && emails.has(u.email.toLowerCase())));
-    if (!usuarios.length) throw new Error("Usuário não possui conta de acesso.");
+    for (const conta of contas) await exigirPodeAlterarConta(supabaseAdmin, acesso, conta);
+    const usuarios = [...contas].map((id) => ({ id }));
 
     const { redefinirAcessosProvisorios } = await import('./senha-provisoria.server');
     const senhaProvisoria = await redefinirAcessosProvisorios(supabaseAdmin, usuarios);
 
-    const { data: depAtual } = await context.supabase.rpc("deposito_atual_usuario");
-    await auditar(supabaseAdmin, (depAtual as unknown as string | null) ?? null, context.userId,
-      "reset_senha", "acesso", `Senha do usuário ${cpf ? `de CPF ${cpf}` : `de celular ${celular}`} resetada para a senha inicial em todos os estabelecimentos.`, usuarios[0].id);
+    await auditar(supabaseAdmin, depId, context.userId,
+      "reset_senha", "acesso", `Senha do usuário ${cpf ? `de CPF ${cpf}` : `de celular ${celular}`} resetada para a senha inicial.`, usuarios[0].id);
 
     return { ok: true, contas: usuarios.length, senhaProvisoria };
   });
@@ -272,9 +268,10 @@ export const trocarSenhaPropria = createServerFn({ method: "POST" })
   .inputValidator(z.object({ novaSenha: z.string().min(6) }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    // Buscar role
-    const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", userId);
-    const isStaff = (roles ?? []).some((r: any) => ["admin", "manager", "staff"].includes(r.role));
+    // Regra forte para quem é da equipe (cadastro de funcionário ativo em alguma loja) ou Master.
+    const { temCadastroDeEquipe } = await import("./acesso.server");
+    const { supabaseAdmin: admin } = await import("@/integrations/supabase/client.server");
+    const isStaff = await temCadastroDeEquipe(admin, userId);
     const p = data.novaSenha;
     if (isStaff) {
       if (p.length < 8) throw new Error("A senha deve ter no mínimo 8 caracteres.");
@@ -305,8 +302,8 @@ export const trocarSenhaPropria = createServerFn({ method: "POST" })
   });
 
 /**
- * Exclui completamente um cadastro: registro em funcionarios/clientes,
- * profile, user_roles e a conta de auth associada ao CPF.
+ * Exclui o cadastro (funcionário ou cliente) da loja ativa e, se a conta não tiver mais
+ * vínculo nenhum, a conta de auth. Só admin ou gerente; mesma regra de conta do reset.
  */
 export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -319,13 +316,11 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    await assertAdminOrManager(context.supabase, context.userId);
+    const acesso = await exigirNivel(context.supabase, "gerente", context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     // Só age no estabelecimento ativo de quem está excluindo — os outros estabelecimentos não são afetados.
-    const { data: depAtual } = await context.supabase.rpc("deposito_atual_usuario");
-    const depId = depAtual as unknown as string | null;
-    if (!depId) throw new Error("Estabelecimento não identificado.");
+    const depId = acesso.depositoId;
 
     const tabela = data.funcionarioId ? 'funcionarios' : 'clientes';
     const id = data.funcionarioId || data.clienteId;
@@ -335,6 +330,7 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
     const { contaDoCadastro } = await import('./cadastro-identidade.server');
     const userId = await contaDoCadastro(supabaseAdmin, registro, tabela === 'funcionarios');
     if (userId === context.userId) throw new Error('Não é possível excluir seu próprio acesso.');
+    if (userId) await exigirPodeAlterarConta(supabaseAdmin, acesso, userId);
     async function conferir(resultado: any) { if (resultado.error) throw new Error(resultado.error.message); }
     if (userId) {
       const { count, error } = await supabaseAdmin.from('caixa_sessoes').select('id', { count: 'exact', head: true }).eq('aberto_por', userId);

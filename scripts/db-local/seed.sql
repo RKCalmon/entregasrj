@@ -50,10 +50,10 @@ select id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticat
        now(), now(), '', '', '', '', '', '', '', ''
 from _pessoas;
 
--- Desde 0052 o handle_new_user só cria o perfil (ignora role e deposito_id dos metadados);
--- o servidor grava os vínculos. O seed grava o que o sistema antigo gravaria: loja principal
--- no perfil, vínculo com ela e o papel antigo em user_roles.
-update public.profiles p set deposito_id = x.loja, deposito_ativo_id = x.loja
+-- Desde 0052 o handle_new_user só cria o perfil (ignora role, deposito_id e cpf dos
+-- metadados); o servidor grava os vínculos e o CPF. O seed grava o que o servidor gravaria:
+-- CPF e loja principal no perfil, vínculo com ela e o papel antigo em user_roles.
+update public.profiles p set cpf = x.cpf, deposito_id = x.loja, deposito_ativo_id = x.loja
 from _pessoas x where x.id = p.id;
 insert into public.user_roles (user_id, role)
 select id, papel::public.app_role from _pessoas

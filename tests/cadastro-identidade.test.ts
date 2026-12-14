@@ -30,3 +30,24 @@ test('edição muda o identificador antigo sem resetar a senha da conta', async 
   expect(writes[0].data.email).toBe('tel21988875052@gestao.local');
   expect(writes[1].data.portal_usuario_id).toBe('conta');
 });
+function adminDeBusca(vinculada: boolean) {
+  const consultas: Array<{ table: string; filtros: Record<string, string> }> = [];
+  return { consultas, from: (table: string) => {
+    const filtros: Record<string, string> = {};
+    consultas.push({ table, filtros });
+    const chain: any = {
+      select: () => chain,
+      eq: (k: string, v: string) => { filtros[k] = v; return chain; },
+      maybeSingle: async () => ({ data: table === 'profiles' ? { id: 'conta' } : vinculada ? { user_id: 'conta' } : null, error: null }),
+    };
+    return chain;
+  } };
+}
+
+test('sem vínculo salvo, a busca pelo e-mail derivado só alcança conta ligada à loja do cadastro', async () => {
+  const fora = adminDeBusca(false);
+  expect(await contaDoCadastro(fora, { cpf: '16383586807', deposito_id: 'loja' }, false)).toBeNull();
+  expect(fora.consultas).toContainEqual({ table: 'usuario_depositos', filtros: { user_id: 'conta', deposito_id: 'loja' } });
+  expect(await contaDoCadastro(adminDeBusca(true), { cpf: '16383586807', deposito_id: 'loja' }, false)).toBe('conta');
+  expect(await contaDoCadastro(adminDeBusca(false), { telefone: '21988875052', deposito_id: 'loja' }, true)).toBeNull();
+});

@@ -115,13 +115,12 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
         email,
         password: data.senha,
         email_confirm: true,
+        // Nível e loja não vêm dos metadados (o handle_new_user os ignora): são gravados abaixo.
         user_metadata: {
           nome: data.nome,
           cpf: cpf || null,
           telefone: celular || null,
-          role: "cliente",
           must_change_password: false,
-          deposito_id: dep.id,
         },
       });
       if (authErr && !authErr.message.toLowerCase().includes("already")) {
@@ -129,6 +128,15 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
       }
       userId = created?.user?.id ?? null;
       novaConta = !!userId;
+
+      // O handle_new_user não copia o CPF dos metadados: o servidor grava no perfil.
+      if (userId && cpf) {
+        const { error: cpfError } = await supabaseAdmin.from("profiles").update({ cpf }).eq("id", userId);
+        if (cpfError) {
+          await supabaseAdmin.auth.admin.deleteUser(userId);
+          throw new Error("Não foi possível concluir o cadastro. Tente novamente.");
+        }
+      }
 
       if (!userId) {
         // Conta já existe no auth: localiza pelo e-mail sintético
@@ -166,18 +174,21 @@ export const cadastrarClientePublico = createServerFn({ method: "POST" })
     }
 
 
-    // Vincula o usuário ao estabelecimento escolhido (pode pertencer a vários)
+    // Vincula o usuário ao estabelecimento escolhido (pode pertencer a vários): o cadastro de
+    // cliente ligado à conta dá o nível cliente; usuario_depositos deixa trocar para a loja.
     if (userId) {
       const { error: linkError } = await supabaseAdmin.from('clientes').update({ portal_usuario_id: userId }).eq('id', clienteCriado.id).eq('deposito_id', dep.id);
       if (linkError) throw new Error('Seu cadastro foi salvo, mas não foi possível vincular o acesso. Tente entrar novamente.');
-      await supabaseAdmin
+      const { error: lojaError } = await supabaseAdmin
         .from("usuario_depositos")
-        .upsert({ user_id: userId, deposito_id: dep.id } as any);
+        .upsert({ user_id: userId, deposito_id: dep.id }, { onConflict: "user_id,deposito_id", ignoreDuplicates: true });
+      if (lojaError) throw new Error('Seu cadastro foi salvo, mas não foi possível vincular o acesso. Tente entrar novamente.');
       if (novaConta) {
-        await supabaseAdmin
+        const { error: perfilError } = await supabaseAdmin
           .from("profiles")
-          .update({ deposito_id: dep.id, deposito_ativo_id: dep.id } as any)
+          .update({ deposito_id: dep.id, deposito_ativo_id: dep.id })
           .eq("id", userId);
+        if (perfilError) throw new Error('Seu cadastro foi salvo, mas não foi possível concluir o acesso. Tente entrar novamente.');
       }
     }
 

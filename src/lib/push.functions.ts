@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { VAPID_PUBLIC_KEY } from "./push.shared";
 import { trackingUrl } from "./tracking.shared";
 import { STATUS_AGUARDANDO_ENTREGA } from './entrega-avisos.shared';
+import { exigirNivel } from "./acesso.server";
 
 const TITULOS: Record<string, string> = {
   recebido: "Pedido recebido",
@@ -18,23 +19,24 @@ export const notificarStatusEntrega = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ entregaId: z.string().uuid() }))
   .handler(async ({ data, context }) => {
-    const { data: clienteRole, error: roleError } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
-    if (roleError || clienteRole) throw new Error("Você não tem permissão para enviar esse aviso.");
-    // Só quem enxerga a entrega (equipe do estabelecimento, pela RLS) pode disparar o aviso.
-    const { data: ehEntregador } = await context.supabase.rpc("entregador_da_entrega", { _entrega: data.entregaId });
+    // Dispara o aviso: o entregador DESTA entrega (nivel_usuario na loja da entrega, em qualquer
+    // loja dele) ou a equipe da loja ativa, só para entregas da própria loja.
+    const { data: ehEntregador, error: entregadorError } = await context.supabase.rpc("entregador_da_entrega", { _entrega: data.entregaId });
+    if (entregadorError) throw new Error("Não foi possível conferir o seu acesso. Tente novamente.");
+    const equipe = ehEntregador ? null : await exigirNivel(context.supabase, "equipe", context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     // O entregador da entrega pode estar em outro estabelecimento que não o selecionado.
     const leitor = ehEntregador ? supabaseAdmin : context.supabase;
-    const { data: ent } = await leitor
+    const consulta = leitor
       .from("entregas")
-      .select("status, venda:vendas(numero, cliente_id), entregador:funcionarios(nome), rastreio:entrega_rastreios(token,ativo,expira_em)")
-      .eq("id", data.entregaId)
-      .maybeSingle();
+      .select("status, deposito_id, venda:vendas(numero, cliente_id), entregador:funcionarios(nome), rastreio:entrega_rastreios(token,ativo,expira_em)")
+      .eq("id", data.entregaId);
+    const { data: ent } = await (equipe ? consulta.eq("deposito_id", equipe.depositoId) : consulta).maybeSingle();
     const venda: any = Array.isArray((ent as any)?.venda) ? (ent as any).venda[0] : (ent as any)?.venda;
     if (!ent || !venda?.cliente_id || !TITULOS[ent.status]) return { enviados: 0 };
 
     const { data: cli, error: clienteError } = await leitor
-      .from("clientes").select("id,deposito_id,cpf,telefone,whatsapp,portal_usuario_id").eq("id", venda.cliente_id).maybeSingle();
+      .from("clientes").select("id,deposito_id,cpf,telefone,whatsapp,portal_usuario_id").eq("id", venda.cliente_id).eq("deposito_id", ent.deposito_id).maybeSingle();
     if (clienteError) throw new Error("Não foi possível localizar o cliente para enviar o aviso.");
     if (!cli) return { enviados: 0 };
 
@@ -90,9 +92,9 @@ export const notificarEntregador = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ entregaId: z.string().uuid() }))
   .handler(async ({ data, context }) => {
-    const { data: clienteRole, error: roleError } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
-    if (roleError || clienteRole) throw new Error("Você não tem permissão para enviar esse aviso.");
-    const { data: ent, error } = await context.supabase.from("entregas").select("id,status,aceite,deposito_id,entregador:funcionarios(user_id,ativo),venda:vendas(numero,status)").eq("id", data.entregaId).maybeSingle();
+    // Só a equipe da loja ativa avisa o entregador, e só de entregas da própria loja.
+    const { depositoId } = await exigirNivel(context.supabase, "equipe", context.userId);
+    const { data: ent, error } = await context.supabase.from("entregas").select("id,status,aceite,deposito_id,entregador:funcionarios(user_id,ativo),venda:vendas(numero,status)").eq("id", data.entregaId).eq("deposito_id", depositoId).maybeSingle();
     if (error || !ent) throw new Error("Entrega não encontrada neste estabelecimento.");
     const entregador = Array.isArray(ent.entregador) ? ent.entregador[0] : ent.entregador;
     const venda = Array.isArray(ent.venda) ? ent.venda[0] : ent.venda;

@@ -1308,6 +1308,48 @@ delete from public.entrega_avisos_pendentes;
 delete from public.push_subscriptions where user_id = pg_temp.pessoa('entregador1');
 select pg_temp.como('postgres');
 
+-- ===================== SEÇÃO: servidor =====================
+-- Task 6: o servidor grava o CPF do perfil explicitamente; handle_new_user ignora o cpf dos
+-- metadados. Master sem cadastro de funcionário opera o caixa de qualquer loja (Review Focus 3).
+
+-- ---- handle_new_user ignora o cpf dos metadados ----
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change,
+  email_change_token_current, reauthentication_token, phone_change, phone_change_token)
+values ('00000000-0000-0000-0000-0000000000d8', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+        'comcpf@teste.local', crypt('teste123', gen_salt('bf')), now(),
+        '{"provider":"email","providers":["email"]}'::jsonb,
+        '{"nome":"Com CPF","cpf":"13131313131","role":"cliente"}'::jsonb,
+        now(), now(), '', '', '', '', '', '', '', '');
+select pg_temp.esperar(exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-0000000000d8' and nome = 'Com CPF'),
+                       'servidor: handle_new_user cria o perfil de quem veio com cpf nos metadados');
+select pg_temp.esperar((select cpf from public.profiles where id = '00000000-0000-0000-0000-0000000000d8') is null,
+                       'servidor: handle_new_user ignora o cpf dos metadados (profiles.cpf nulo)');
+delete from auth.users where id = '00000000-0000-0000-0000-0000000000d8';
+
+-- ---- Master sem funcionário na L2 abre caixa e finaliza venda ----
+select pg_temp.esperar(not exists (select 1 from public.funcionarios where user_id = pg_temp.pessoa('master')),
+                       'servidor: (fixture) Master não tem cadastro de funcionário');
+select pg_temp.esperar(exists (select 1 from public.caixa_sessoes where id = '00000000-0000-0000-0000-0000000000f2' and status = 'aberta'),
+                       'servidor: (fixture) L2 já tem o caixa f2 aberto');
+select pg_temp.como('master', 'L2');
+select pg_temp.esperar(public.meu_nivel() = 'admin', 'servidor: Master é admin na L2');
+-- O caixa da L2 já está aberto no seed: fecha e reabre no mesmo bloco (desfeito pela sentinela).
+select pg_temp.esperar(pg_temp.tenta($q$do $d$ begin
+    perform public.fechar_caixa('00000000-0000-0000-0000-0000000000f2', 0);
+    perform public.abrir_caixa(0);
+  end $d$$q$) = '00000', 'servidor: Master (sem funcionário) abre o caixa da L2');
+select pg_temp.esperar(pg_temp.tenta($q$do $d$ declare v uuid; begin
+    insert into public.vendas (tipo, status, sessao_caixa_id, deposito_id)
+      values ('balcao', 'aberta', '00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000a2') returning id into v;
+    insert into public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
+      values (v, '00000000-0000-0000-0000-0000000000d2', 1, 10, '00000000-0000-0000-0000-0000000000a2');
+    perform public.finalizar_venda(v, 'dinheiro');
+  end $d$$q$) = '00000', 'servidor: Master (sem funcionário) finaliza venda na L2');
+select pg_temp.como('postgres');
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');

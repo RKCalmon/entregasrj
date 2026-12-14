@@ -1,6 +1,7 @@
 import { EMPRESA_COLUNAS } from "@/lib/empresa-colunas";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { exigirNivel } from "./acesso.server";
 
 const FORMAS: Record<string, string> = {
   dinheiro: "01",
@@ -26,11 +27,14 @@ export const emitirNfce = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { vendaId: string }) => input)
   .handler(async ({ data, context }) => {
+    // Só a equipe da loja ativa emite, e só para vendas da própria loja.
+    const { depositoId } = await exigirNivel(context.supabase, "equipe", context.userId);
     const sb = context.supabase as any;
     const { data: venda, error } = await sb
       .from("vendas")
       .select("*, itens:venda_itens(*, produto:produtos(codigo, descricao, unidade, ncm, cfop))")
       .eq("id", data.vendaId)
+      .eq("deposito_id", depositoId)
       .maybeSingle();
     if (error || !venda) return { ok: false, mensagem: "Venda não encontrada." };
     if (venda.status !== "finalizada") return { ok: false, mensagem: "A venda precisa estar finalizada." };
@@ -128,9 +132,11 @@ export const cancelarNfce = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { notaId: string; justificativa: string }) => input)
   .handler(async ({ data, context }) => {
+    // Só a equipe da loja ativa cancela, e só notas da própria loja.
+    const { depositoId } = await exigirNivel(context.supabase, "equipe", context.userId);
     const sb = context.supabase as any;
     if ((data.justificativa ?? "").trim().length < 15) return { ok: false, mensagem: "A justificativa precisa ter pelo menos 15 caracteres." };
-    const { data: nota } = await sb.from("nfce_notas").select("*").eq("id", data.notaId).maybeSingle();
+    const { data: nota } = await sb.from("nfce_notas").select("*").eq("id", data.notaId).eq("deposito_id", depositoId).maybeSingle();
     if (!nota) return { ok: false, mensagem: "Nota não encontrada." };
     const r = await fetch(`${host(nota.ambiente)}/v2/nfce/${nota.ref}`, {
       method: "DELETE",
@@ -139,7 +145,7 @@ export const cancelarNfce = createServerFn({ method: "POST" })
     });
     const resp: any = await r.json().catch(() => ({}));
     if (resp.status === "cancelado") {
-      await sb.from("nfce_notas").update({ status: "cancelado", updated_at: new Date().toISOString() }).eq("id", nota.id);
+      await sb.from("nfce_notas").update({ status: "cancelado", updated_at: new Date().toISOString() }).eq("id", nota.id).eq("deposito_id", depositoId);
       return { ok: true, mensagem: "NFC-e cancelada." };
     }
     return { ok: false, mensagem: "Não foi possível cancelar: " + (resp.mensagem_sefaz ?? resp.mensagem ?? "erro") };

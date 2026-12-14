@@ -3,6 +3,15 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { gpsSchema, trackingTokenSchema, type TrackingView } from "./tracking.shared";
 import { STATUS_ENTREGAS_ATIVAS, STATUS_HISTORICO_ENTREGAS } from "./entregador.shared";
+import { MSG_SEM_PERMISSAO } from "./acesso.shared";
+import { exigirNivel, vinculosDeEntregador } from "./acesso.server";
+
+/** Equipe da loja ativa, e só para a própria loja ativa. */
+async function exigirEquipeDaLoja(supabase: Parameters<typeof exigirNivel>[0], userId: string, depositoId: string) {
+  const acesso = await exigirNivel(supabase, "equipe", userId);
+  if (acesso.depositoId !== depositoId) throw new Error(MSG_SEM_PERMISSAO);
+  return acesso;
+}
 
 const entregaSchema = z.object({ entregaId: z.string().uuid() });
 
@@ -47,12 +56,7 @@ export const listarEntregasEquipe = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ depositoId: z.string().uuid() }))
   .handler(async ({ context, data: filtro }) => {
-    const { data: clienteRole } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
-    const { data: funcs } = await context.supabase.from("funcionarios")
-      .select("id,cargos(nome)").eq("user_id", context.userId).eq("deposito_id", filtro.depositoId).eq("ativo", true);
-    const cargos = (funcs ?? []).map(f => String((Array.isArray(f.cargos) ? f.cargos[0] : f.cargos)?.nome ?? "").toLowerCase());
-    const soEntregador = cargos.length > 0 && cargos.every(c => c.includes("entregador"));
-    if (clienteRole || soEntregador) throw new Error("Você não tem permissão para ver as entregas da equipe.");
+    await exigirEquipeDaLoja(context.supabase, context.userId, filtro.depositoId);
     const { data, error } = await context.supabase.from("entregas")
       .select("id,status,destinatario,entregue_em,created_at,entregador:funcionarios!entregas_entregador_id_fkey(nome),venda:vendas(numero,taxa_entrega)")
       .eq("deposito_id", filtro.depositoId).in("status", STATUS_HISTORICO_ENTREGAS)
@@ -67,12 +71,7 @@ export const listarEntregasEmRotaEquipe = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ depositoId: z.string().uuid() }))
   .handler(async ({ context, data: filtro }) => {
-    const { data: clienteRole } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
-    const { data: funcs } = await context.supabase.from("funcionarios")
-      .select("id,cargos(nome)").eq("user_id", context.userId).eq("deposito_id", filtro.depositoId).eq("ativo", true);
-    const cargos = (funcs ?? []).map(f => String((Array.isArray(f.cargos) ? f.cargos[0] : f.cargos)?.nome ?? "").toLowerCase());
-    const soEntregador = cargos.length > 0 && cargos.every(c => c.includes("entregador"));
-    if (clienteRole || soEntregador) throw new Error("Você não tem permissão para acompanhar as entregas.");
+    await exigirEquipeDaLoja(context.supabase, context.userId, filtro.depositoId);
     const { data, error } = await context.supabase.from("entregas")
       .select("id,destinatario,entregador:funcionarios!entregas_entregador_id_fkey(nome),venda:vendas(numero)")
       .eq("deposito_id", filtro.depositoId).eq("status", "em_rota");
@@ -111,13 +110,15 @@ export const atualizarGpsEntrega = createServerFn({ method: "POST" })
 export const prepararDestinoRastreio = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth]).inputValidator(entregaSchema)
   .handler(async ({ data, context }) => {
-    const { data: clienteRole, error: roleError } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "cliente" });
-    if (roleError || clienteRole) throw new Error("Você não tem permissão para preparar este rastreamento.");
-    const { data: ehEntregador } = await context.supabase.rpc("entregador_da_entrega", { _entrega: data.entregaId });
+    // Entregador DESTA entrega (nivel_usuario na loja da entrega, em qualquer loja dele) ou
+    // equipe da loja ativa, que só alcança entregas da própria loja.
+    const { data: ehEntregador, error: entregadorError } = await context.supabase.rpc("entregador_da_entrega", { _entrega: data.entregaId });
+    if (entregadorError) throw new Error("Não foi possível conferir o seu acesso. Tente novamente.");
+    const equipe = ehEntregador ? null : await exigirNivel(context.supabase, "equipe", context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     // O entregador pode atender outro estabelecimento além do selecionado.
-    const leitor = ehEntregador ? supabaseAdmin : context.supabase;
-    const { data: ent, error } = await leitor.from("entregas").select("id,status,logradouro,numero,bairro,cidade,uf,cep,rastreio:entrega_rastreios(destino_consultado)").eq("id", data.entregaId).maybeSingle();
+    const consulta = (ehEntregador ? supabaseAdmin : context.supabase).from("entregas").select("id,status,logradouro,numero,bairro,cidade,uf,cep,rastreio:entrega_rastreios(destino_consultado)").eq("id", data.entregaId);
+    const { data: ent, error } = await (equipe ? consulta.eq("deposito_id", equipe.depositoId) : consulta).maybeSingle();
     if (error || !ent || ent.status !== "em_rota") return { preparado: false };
     const rastreio = Array.isArray(ent.rastreio) ? ent.rastreio[0] : ent.rastreio;
     if (!rastreio || rastreio.destino_consultado) return { preparado: !!rastreio };
@@ -159,11 +160,10 @@ export const responderEntregaEntregador = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Cadastros em que a pessoa é entregador (nivel_usuario na loja de cada cadastro), em todas as lojas dela. */
 async function entregadorFuncionarios(userId: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data } = await supabaseAdmin.from("funcionarios")
-    .select("id,deposito_id,cargos!inner(nome)").eq("user_id", userId).eq("ativo", true).ilike("cargos.nome", "entregador");
-  return { supabaseAdmin, funcs: data ?? [] };
+  return { supabaseAdmin, funcs: await vinculosDeEntregador(supabaseAdmin, userId) };
 }
 
 /** Entregas aguardando o aceite do entregador em TODOS os estabelecimentos dele,
