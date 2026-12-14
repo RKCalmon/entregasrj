@@ -23,7 +23,7 @@ import type { Endereco } from "@/lib/distancia-entrega";
 import { adicionarItem, atualizarVenda, conferirFinalizacao, criarVenda, descartarRascunho, finalizarVenda, mudarQuantidade, removerItem, type ConferenciaFinalizacao } from "@/lib/venda-rpc";
 import { calcularTotaisVenda, type ParteDePagamento } from "@/lib/venda-totais.shared";
 import { PagamentoDividido } from "@/components/PagamentoDividido";
-import { AutorizacaoGerenteDialog } from "@/components/AutorizacaoGerenteDialog";
+import { AutorizacaoGerenteDialog, type ReferenciasAutorizacao } from "@/components/AutorizacaoGerenteDialog";
 import type { MotivoAutorizacao, ValoresAutorizados } from "@/lib/autorizacao.shared";
 import { PREFIXO_OTIMISTA, adicionarItemOtimista, avisoEstoque, precoDoItem, type ItemVenda, type ModoPreco } from "@/lib/venda-otimista";
 import { calcularTaxaEntregaVenda } from "@/lib/taxa-venda.functions";
@@ -70,7 +70,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   // Fiado acima do limite: aviso antes de seguir. Motivos do gerente: pede o código.
   const [avisoFiado, setAvisoFiado] = useState<ConferenciaFinalizacao | null>(null);
   const continuarFiadoRef = useRef(false);
-  const [autorizacao, setAutorizacao] = useState<{ motivos: MotivoAutorizacao[]; valores: ValoresAutorizados } | null>(null);
+  const [autorizacao, setAutorizacao] = useState<{ motivos: MotivoAutorizacao[]; valores: ValoresAutorizados; referencias: ReferenciasAutorizacao } | null>(null);
   const [reciboId, setReciboId] = useState<string | null>(null);
   const [wasFinalized, setWasFinalized] = useState(false);
   const [draftClienteId, setDraftClienteId] = useState<string | null>(draft?.clienteId ?? null);
@@ -366,7 +366,16 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   function seguirFinalizacao(c: ConferenciaFinalizacao) {
     if (c.motivos.length > 0) {
-      setAutorizacao({ motivos: c.motivos, valores: { desconto: Number(c.desconto), ...(vendaTipo === "entrega" ? { taxa_entrega: Number(c.taxa_entrega) } : {}) } });
+      const calculada = (venda as any)?.taxa_entrega_calculada;
+      setAutorizacao({
+        motivos: c.motivos,
+        valores: { desconto: Number(c.desconto), ...(vendaTipo === "entrega" ? { taxa_entrega: Number(c.taxa_entrega) } : {}) },
+        referencias: {
+          limiteDesconto: Number(c.limite_desconto),
+          taxaCalculada: calculada == null ? null : Number(calculada),
+          fiado: c.fiado ? { saldo: Number(c.fiado.saldo), limite: Number(c.fiado.limite), depois: Number(c.fiado.depois) } : null,
+        },
+      });
       return;
     }
     void gravarFinalizacao(null);
@@ -387,6 +396,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     setWasFinalized(true);
     setReciboId(id);
     qc.invalidateQueries({ queryKey: ["venda", id] });
+    qc.invalidateQueries({ queryKey: ["recibo", id] });
     qc.invalidateQueries({ queryKey: ["vendas"] });
     qc.invalidateQueries({ queryKey: ["produtos_ativos"] });
     qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
@@ -467,7 +477,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                   value={((venda as any)?.cliente_id ?? draftClienteId) || null}
                   onChange={(id) => setCliente(id)}
                   options={clientes as any[]}
-                  disabled={!canEdit}
+                  disabled={!canEdit || finalizando}
                   placeholder="Consumidor não identificado"
                   triggerClassName="w-[260px]"
                 />
@@ -494,7 +504,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={!canEdit}
+                            disabled={!canEdit || finalizando}
                             onClick={() => addItem(p, "deposito")}
                             title="Adicionar com preço de estabelecimento"
                             className="h-8 flex flex-col leading-tight py-1 px-2"
@@ -506,7 +516,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={!canEdit || !temLoja}
+                            disabled={!canEdit || finalizando || !temLoja}
                             onClick={() => addItem(p, "loja")}
                             title={temLoja ? "Adicionar com preço de loja" : "Preço de loja não cadastrado"}
                             className="h-8 flex flex-col leading-tight py-1 px-2"
@@ -548,12 +558,12 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                           const v = e.target.value.replace(",", ".");
                           if (v === "" || /^\d*\.?\d*$/.test(v)) updQtd(i.id, Number(v || 0));
                         }}
-                        disabled={!canEdit || String(i.id).startsWith(PREFIXO_OTIMISTA)}
+                        disabled={!canEdit || finalizando || String(i.id).startsWith(PREFIXO_OTIMISTA)}
                       />
                       <span className="text-sm font-semibold w-20 text-right">
                         {fmt(Number(i.quantidade) * Number(i.preco_unitario))}
                       </span>
-                      <Button size="icon" variant="ghost" onClick={() => updQtd(i.id, 0)} disabled={!canEdit || String(i.id).startsWith(PREFIXO_OTIMISTA)}>
+                      <Button size="icon" variant="ghost" onClick={() => updQtd(i.id, 0)} disabled={!canEdit || finalizando || String(i.id).startsWith(PREFIXO_OTIMISTA)}>
                         <Trash2 className="h-3 w-3" />
                       </Button>
                     </div>
@@ -568,12 +578,12 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
           <div className="grid md:grid-cols-4 gap-3">
             <div>
               <Label>Desconto</Label>
-              <CurrencyInput value={desconto} onChange={setDesconto} disabled={!canEdit} />
+              <CurrencyInput value={desconto} onChange={setDesconto} disabled={!canEdit || finalizando} />
             </div>
             {vendaTipo === "entrega" && (
               <div>
                 <Label>Taxa entrega</Label>
-                <CurrencyInput value={taxaEntrega} onChange={setTaxaEntrega} disabled={!canEdit || taxaEstado === "calculando"} />
+                <CurrencyInput value={taxaEntrega} onChange={setTaxaEntrega} disabled={!canEdit || finalizando || taxaEstado === "calculando"} />
                 {taxaEstado === "calculando" && <p className="text-xs text-muted-foreground mt-1">Calculando...</p>}
                 {taxaEstado === "fora" && <p className="text-xs text-destructive mt-1">Fora da área de entrega</p>}
                 {taxaEstado === "erro" && currentVendaId && (
@@ -602,7 +612,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                 id="taxa-servico"
                 checked={taxaServico}
                 onCheckedChange={(v) => setTaxaServico(!!v)}
-                disabled={!canEdit}
+                disabled={!canEdit || finalizando}
               />
               <Label htmlFor="taxa-servico" className="cursor-pointer flex-1 text-sm">
                 Incluir Taxa de serviço - 10%
@@ -678,6 +688,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
           alvo={{ kind: "venda", id: currentVendaId, action: "finalizar" }}
           motivos={autorizacao.motivos}
           valores={autorizacao.valores}
+          referencias={autorizacao.referencias}
           onAutorizado={(token) => { setAutorizacao(null); void gravarFinalizacao(token); }}
           onClose={() => { setAutorizacao(null); setFinalizando(false); }}
         />

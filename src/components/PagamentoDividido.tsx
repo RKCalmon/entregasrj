@@ -42,8 +42,11 @@ export function PagamentoDividido({ total, partes, onChange, fiadoPermitido, dis
     onChange(adicionarForma(partes, forma, total));
   }
 
+  // Cada parte vale ao menos R$ 0,01: N não passa do total em centavos.
+  const maxPessoas = Math.max(1, Math.min(50, Math.round(total * 100)));
+  const n = Math.max(1, Math.min(maxPessoas, Math.floor(pessoas || 1)));
+
   function dividir() {
-    const n = Math.max(1, Math.min(50, Math.floor(pessoas || 1)));
     const padrao = partes[0]?.forma ?? "dinheiro";
     onChange(dividirEmPartes(total, n).map((valor, i) => ({ forma: partes[i]?.forma ?? padrao, valor })));
   }
@@ -95,15 +98,15 @@ export function PagamentoDividido({ total, partes, onChange, fiadoPermitido, dis
         <Input
           type="number"
           min={1}
-          max={50}
+          max={maxPessoas}
           className="w-16 h-8"
           aria-label="Número de pessoas"
           value={pessoas}
           onChange={(e) => setPessoas(Number(e.target.value))}
           disabled={disabled}
         />
-        <Button type="button" size="sm" variant="outline" onClick={dividir} disabled={disabled || !(pessoas >= 1)}>
-          <Users className="h-3 w-3 mr-1" />Dividir por {Math.max(1, Math.floor(pessoas || 1))} pessoas
+        <Button type="button" size="sm" variant="outline" onClick={dividir} disabled={disabled || total <= 0}>
+          <Users className="h-3 w-3 mr-1" />Dividir por {n} {n === 1 ? "pessoa" : "pessoas"}
         </Button>
         {falta > 0 && <span className="text-sm font-semibold text-destructive">Falta {fmt(falta)}</span>}
         {sobra > 0 && <span className="text-sm font-semibold text-destructive">Passou {fmt(sobra)} do total</span>}
