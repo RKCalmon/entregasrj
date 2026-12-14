@@ -25,3 +25,14 @@ export function formasPagamentoNfce(formaVenda: string | null | undefined, total
   }
   return [{ forma_pagamento: CODIGO_TPAG[formaVenda ?? ""] ?? "99", valor_pagamento: total }];
 }
+
+/**
+ * vTroco da nota: quanto a soma dos detPag passa do total da nota (vNF), em centavos. A venda
+ * dividida manda as partes de venda_pagamentos, que somam vendas.total (com a taxa de serviço),
+ * e o vNF não tem a taxa: o excesso vai como troco. Sem excesso, 0 (o campo não vai).
+ */
+export function valorTrocoNfce(pagamentos: DetPag[], totalNota: number): number {
+  const pago = pagamentos.reduce((s, p) => s + Math.round(p.valor_pagamento * 100), 0);
+  const excesso = pago - Math.round(totalNota * 100);
+  return excesso > 0 ? excesso / 100 : 0;
+}

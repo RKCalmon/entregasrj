@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { supabase } from "@/integrations/supabase/client";
 import { useCaixaAberto } from "@/hooks/useCaixaAberto";
+import { useAuth } from "@/hooks/useAuth";
 import { nomeDoOperador } from "@/lib/operador-caixa";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -53,6 +54,8 @@ function CaixaPage() {
   const { depositoId } = useDepositoAtual();
   const navigate = useNavigate();
   const { data: caixa, isLoading } = useCaixaAberto();
+  // Gerente, admin ou Master já é o responsável: o banco o deixa fechar com dinheiro na rua sem código.
+  const { isAdminOrManager } = useAuth();
   const { data: empresa } = useEmpresa();
   const [abrirValor, setAbrirValor] = useState("0");
   const [abrirObs, setAbrirObs] = useState("");
@@ -278,7 +281,9 @@ function CaixaPage() {
               <h4 className="font-semibold mb-2">Últimos movimentos</h4>
               <div className="max-h-64 overflow-auto space-y-1 text-sm">
                 {(() => {
-                  const items: Array<{ key: string; when: string; tipo: string; descricao: string; valor: number; sign: "+" | "-"; vendaId?: string; movimentoId?: string; accent: string; }> = [];
+                  const items: Array<{ key: string; when: string; tipo: string; descricao: string; valor: number; sign: "+" | "-"; vendaId?: string; movimentoId?: string; accent: string; naRua?: boolean; }> = [];
+                  const naRuaIds = new Set((resumo?.na_rua.entregas ?? []).map((e) => e.venda_id));
+                  const vendasListadas = new Set((vendasSessao as any[]).map((v) => v.id));
                   // Todas as vendas finalizadas da sessão (PDV, Comandas, Entregas, qualquer forma de pagamento)
                   for (const v of vendasSessao as any[]) {
                     // vendas.total já inclui a taxa de serviço (0059).
@@ -295,12 +300,18 @@ function CaixaPage() {
                       sign: "+",
                       vendaId: v.id,
                       accent: fp === "fiado" ? "text-amber-600" : "text-emerald-600",
+                      naRua: naRuaIds.has(v.id),
                     });
                   }
                   // Movimentos que não são vendas (sangria, suprimento, entrada de fiado etc.)
                   for (const m of movimentos as any[]) {
                     if (m.tipo === "venda") continue;
+                    // O dinheiro da entrega desta sessão já aparece na linha "Venda #N".
+                    if (m.tipo === "entrega_recebida" && m.venda_id && vendasListadas.has(m.venda_id)) continue;
                     const original = m.estorno_de ? (movimentos as any[]).find((o) => o.id === m.estorno_de) : null;
+                    // Venda lançada e cancelada nesta mesma sessão: a venda (cancelada) não é listada,
+                    // então o estorno dela também não; a lista fica equilibrada.
+                    if (m.tipo === "estorno" && original?.tipo === "venda") continue;
                     const isOut = m.tipo === "saida" || m.tipo === "sangria"
                       || (m.tipo === "estorno" && !(original && (original.tipo === "saida" || original.tipo === "sangria")));
                     items.push({
@@ -327,6 +338,7 @@ function CaixaPage() {
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <Badge variant="outline" className="capitalize">{it.tipo}</Badge>
+                          {it.naRua && <Badge variant="secondary" className="text-amber-600">na rua</Badge>}
                           <span className={clickable ? "text-primary underline-offset-2 hover:underline" : "text-muted-foreground"}>{it.descricao}</span>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
@@ -389,7 +401,7 @@ function CaixaPage() {
                 </div>
                 <Textarea placeholder="Observações" value={fechObs} onChange={(e) => setFechObs(e.target.value)} />
                 <Button variant="destructive" onClick={iniciarFechamento} disabled={loading || fechValor == null || !resumo} className="w-full">
-                  {naRua > 0 ? "Fechar com autorização do gerente" : "Fechar caixa"}
+                  {naRua > 0 && !isAdminOrManager ? "Fechar com autorização do gerente" : "Fechar caixa"}
                 </Button>
               </CardContent>
             </Card>
@@ -412,7 +424,7 @@ function CaixaPage() {
       <TotalizacaoVendasDialog
         open={mostrarTotalizacao}
         onClose={() => setMostrarTotalizacao(false)}
-        onConfirm={() => { if (naRua > 0) setPedirAutorizacao(true); else void fecharCaixa(); }}
+        onConfirm={() => { if (naRua > 0 && !isAdminOrManager) setPedirAutorizacao(true); else void fecharCaixa(); }}
         resumo={resumo}
       />
 

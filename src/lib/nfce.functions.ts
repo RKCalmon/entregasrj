@@ -2,7 +2,7 @@ import { EMPRESA_COLUNAS } from "@/lib/empresa-colunas";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { exigirNivel } from "./acesso.server";
-import { formasPagamentoNfce, type ParteNfce } from "./nfce-pagamentos";
+import { formasPagamentoNfce, valorTrocoNfce, type ParteNfce } from "./nfce-pagamentos";
 
 
 function host(ambiente: string) {
@@ -83,6 +83,10 @@ export const emitirNfce = createServerFn({ method: "POST" })
       partes = pags ?? [];
     }
 
+    const formasPagamento = formasPagamentoNfce(venda.forma_pagamento, total, partes);
+    // Partes que somam mais que o vNF (a taxa de serviço não entra na nota): o excesso é o troco.
+    const troco = valorTrocoNfce(formasPagamento, total);
+
     const payload = {
       cnpj_emitente: digits(cfg.cnpj),
       data_emissao: new Date().toISOString(),
@@ -92,7 +96,8 @@ export const emitirNfce = createServerFn({ method: "POST" })
       local_destino: 1,
       valor_frete: Number(venda.taxa_entrega ?? 0) || undefined,
       items,
-      formas_pagamento: formasPagamentoNfce(venda.forma_pagamento, total, partes),
+      formas_pagamento: formasPagamento,
+      ...(troco > 0 ? { valor_troco: troco } : {}),
     };
 
     const ref = `${venda.id.slice(0, 8)}-${Date.now()}`;
