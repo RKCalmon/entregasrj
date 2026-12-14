@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MSG_SEM_PERMISSAO, ROTULO_NIVEL, destinoAposEscolherLoja, precisaEscolherLoja, chaveDaRota, contaConfereComCadastro, ehNivelDeEquipe, itensDeMenuPermitidos, niveisDeCargoOferecidos, primeiroNome, resumirEndereco, excluiContaDeAcesso, nivelAtende, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha, rotaPermitida, rotuloOperador } from '../src/lib/acesso.shared';
+import { MSG_SEM_PERMISSAO, ROTULO_NIVEL, destinoAposEscolherLoja, precisaEscolherLoja, chaveDaRota, contaConfereComCadastro, telefonesDoUsuarioAuth, mesclarTelefones, ehNivelDeEquipe, itensDeMenuPermitidos, niveisDeCargoOferecidos, primeiroNome, resumirEndereco, excluiContaDeAcesso, nivelAtende, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha, rotaPermitida, rotuloOperador } from '../src/lib/acesso.shared';
 import { MSG_FALHA_CONFERIR_CADASTRO, MSG_SEM_CADASTRO_NA_LOJA, bloqueioDoPedido, cadastroParaMeusDados, mensagemDoSolicitante } from '../src/lib/pedido.shared';
 
 describe('nivelAtende', () => {
@@ -135,6 +135,26 @@ describe('contaConfereComCadastro (0c)', () => {
     expect(contaConfereComCadastro({ email: 'tel21988875052@gestao.local', cpf: null }, { whatsapp: '21988875052' })).toBe(true);
     expect(contaConfereComCadastro({ email: 'tel21988875052@gestao.local', cpf: '16383586807' }, { telefone: '21988875052' })).toBe(false);
     expect(contaConfereComCadastro({ email: 'x@teste.local', cpf: null }, { telefone: '21988875052' })).toBe(false);
+  });
+  test('D1: cadastro com CPF e celular só confere se o celular é da conta (login ou app_metadata.telefones)', () => {
+    const cadastro = { cpf: '16383586807', telefone: '(21) 98887-5052', whatsapp: null };
+    expect(contaConfereComCadastro({ email: '16383586807@gestao.local', cpf: null }, cadastro)).toBe(false);
+    expect(contaConfereComCadastro({ email: '16383586807@gestao.local', cpf: null, telefones: ['21900000000'] }, cadastro)).toBe(false);
+    expect(contaConfereComCadastro({ email: '16383586807@gestao.local', cpf: null, telefones: ['21988875052'] }, cadastro)).toBe(true);
+    expect(contaConfereComCadastro({ email: 'tel21988875052@gestao.local', cpf: '16383586807' }, cadastro)).toBe(true);
+    expect(contaConfereComCadastro({ email: '16383586807@gestao.local', cpf: null }, { cpf: '16383586807', telefone: '', whatsapp: null })).toBe(true);
+  });
+});
+
+describe('telefonesDoUsuarioAuth (D1, só dados do servidor)', () => {
+  test('celular do login e app_metadata.telefones, só dígitos com DDD; user_metadata nunca conta', () => {
+    expect(telefonesDoUsuarioAuth({ email: 'tel21988875052@gestao.local', app_metadata: { telefones: ['(21) 97777-0000', '123'] }, user_metadata: { telefone: '21911112222' } }))
+      .toEqual(['21988875052', '21977770000']);
+    expect(telefonesDoUsuarioAuth({ email: '16383586807@gestao.local', app_metadata: { telefones: 'x' } })).toEqual([]);
+    expect(telefonesDoUsuarioAuth(null)).toEqual([]);
+  });
+  test('mesclarTelefones junta sem repetir e ignora números curtos', () => {
+    expect(mesclarTelefones(['21988875052'], ['(21) 98887-5052', '21977770000', '99'])).toEqual(['21988875052', '21977770000']);
   });
 });
 

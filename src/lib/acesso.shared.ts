@@ -97,23 +97,61 @@ export function identidadeDaConta(conta: { email?: string | null; cpf?: string |
 }
 
 /**
+ * D1/I1: celulares que provam a identidade da conta, só dígitos com DDD (R23), lidos só de dados
+ * que o servidor controla: o celular do e-mail de login (tel<dígitos>@) e
+ * `app_metadata.telefones` no Auth (gravado só pelo servidor: cadastro público de conta nova,
+ * "criar acesso" da equipe). Nunca dos cadastros (clientes/funcionarios), que o cliente e a
+ * equipe editam, nem de `user_metadata`, que o próprio usuário altera.
+ */
+export function telefonesDoUsuarioAuth(user: { email?: string | null; app_metadata?: any } | null | undefined): string[] {
+  if (!user) return [];
+  const lista = Array.isArray(user.app_metadata?.telefones) ? user.app_metadata.telefones : [];
+  return mesclarTelefones([identidadeDaConta({ email: user.email }).celular], lista);
+}
+
+/** Junta listas de celulares: só dígitos, com DDD (10 ou mais dígitos), sem repetir. */
+export function mesclarTelefones(...listas: unknown[][]): string[] {
+  const saida = new Set<string>();
+  for (const lista of listas) for (const v of lista ?? []) {
+    const d = digitosDe(v);
+    if (d.length >= 10) saida.add(d);
+  }
+  return [...saida];
+}
+
+/**
+ * D1: o cadastro com o CPF da conta só é dela se não tem celular nenhum ou se o telefone ou o
+ * whatsapp dele (só dígitos) é um celular da conta.
+ */
+export function cadastroTemCelularDaConta(cadastro: { telefone?: string | null; whatsapp?: string | null }, telefonesConta: string[]): boolean {
+  const celulares = [digitosDe(cadastro.telefone), digitosDe(cadastro.whatsapp)].filter(Boolean);
+  if (!celulares.length) return true;
+  const daConta = new Set(telefonesConta.map(digitosDe).filter(Boolean));
+  return celulares.some((c) => daConta.has(c));
+}
+
+/**
  * A conta é a pessoa do cadastro pelos identificadores DA CONTA (só dígitos, R23)? Decide se um
- * vínculo achado por busca (por exemplo, pelo celular, no aviso) pode ser gravado no cadastro:
+ * vínculo achado por busca (por exemplo, pelo CPF ou pelo celular, no aviso) pode ser gravado:
  * - cadastro com CPF: o CPF da conta (o do perfil ou, sem ele, o do e-mail de login <cpf>@) é
- *   o mesmo;
+ *   o mesmo E (D1) o cadastro não tem celular ou um celular dele é da conta (o do login ou um
+ *   de `telefones`, que vem de app_metadata.telefones: telefonesDoUsuarioAuth);
  * - cadastro sem CPF: a conta também não tem CPF e o celular de login (tel<dígitos>@) é o
  *   telefone ou o whatsapp do cadastro. Conta com CPF próprio que só divide o celular (outra
  *   pessoa da casa) não é ligada.
  */
 export function contaConfereComCadastro(
-  conta: { email?: string | null; cpf?: string | null },
+  conta: { email?: string | null; cpf?: string | null; telefones?: string[] | null },
   cadastro: { cpf?: string | null; telefone?: string | null; whatsapp?: string | null },
 ): boolean {
   const identidade = identidadeDaConta(conta);
   const cpfConta = identidade.cpf ?? "";
   const celularConta = identidade.celular ?? "";
   const cpfCadastro = digitosDe(cadastro.cpf);
-  if (cpfCadastro) return cpfConta === cpfCadastro;
+  if (cpfCadastro) {
+    return cpfConta === cpfCadastro
+      && cadastroTemCelularDaConta(cadastro, mesclarTelefones([celularConta], conta.telefones ?? []));
+  }
   if (cpfConta || !celularConta) return false;
   return [digitosDe(cadastro.telefone), digitosDe(cadastro.whatsapp)].includes(celularConta);
 }

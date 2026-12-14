@@ -1,6 +1,6 @@
 // Mantido por compatibilidade de import: a conferência do Master mora em acesso.server.
 export { exigirMaster } from "./acesso.server";
-import { identidadeDaConta } from "./acesso.shared";
+import { identidadeDaConta, mesclarTelefones, telefonesDoUsuarioAuth } from "./acesso.shared";
 import { cadastrosDoCliente, type CadastroCliente } from "./vinculo-cliente.shared";
 
 /**
@@ -41,8 +41,8 @@ export async function sincronizarLojasDaConta(admin: any, userId: string, conta:
     porCpf = data ?? [];
   }
 
-  // D1: celulares da conta = o do login, os dos cadastros já dela e os da equipe dela.
-  const telefones = await telefonesDaConta(admin, userId, celularLogin, porCpf);
+  // D1/I1: celulares da conta = o do login e os de app_metadata.telefones (só o servidor grava).
+  const telefones = await telefonesDaConta(admin, userId, celularLogin);
   const identidade = { userId, cpf: cpf || null, celularLogin, telefones };
   const recusados = new Set(cadastrosDoCliente(porCpf, identidade).recusados);
 
@@ -100,27 +100,16 @@ export async function sincronizarLojasDaConta(admin: any, userId: string, conta:
 }
 
 /**
- * D1: celulares que são da própria conta, só dígitos (R23): o do login (conta por celular,
- * tel<celular>@), os dos cadastros de cliente já ligados a ela (portal_usuario_id) e os dos
- * cadastros de funcionário dela (user_id). É contra eles que o CPF de um cadastro é conferido
- * antes de ligá-lo à conta (sincronização) ou de reaproveitar a conta (cadastro público).
- * `jaLidos` evita reler os cadastros de cliente quando quem chama já os tem.
+ * D1/I1: celulares que são da própria conta, só dígitos (R23), lidos só de dados que o servidor
+ * controla: o do login (conta por celular, tel<celular>@) e `app_metadata.telefones` no Auth
+ * (telefonesDoUsuarioAuth). Os telefones dos cadastros (clientes e funcionarios) NÃO contam: o
+ * cliente edita os dele (atualizar_meu_cadastro) e a equipe edita os da loja, então um celular
+ * posto ali não pode ampliar as lojas que a conta reivindica. É contra esta lista que o CPF de
+ * um cadastro é conferido antes de ligá-lo à conta (sincronização, aviso, edição e "criar
+ * acesso" da equipe) ou de reaproveitar a conta (cadastro público). Erro do Auth é erro.
  */
-export async function telefonesDaConta(admin: any, userId: string, celularLogin: string | null,
-  jaLidos?: Array<{ telefone: string | null; whatsapp: string | null; portal_usuario_id: string | null }>): Promise<string[]> {
-  const digitos = (v: unknown) => String(v ?? "").replace(/\D/g, "");
-  let clientes = (jaLidos ?? []).filter((r) => r.portal_usuario_id === userId);
-  if (!jaLidos) {
-    const { data, error } = await admin.from("clientes").select("telefone, whatsapp").eq("portal_usuario_id", userId);
-    if (error) throw new Error("Não foi possível conferir seus cadastros. Tente novamente.");
-    clientes = data ?? [];
-  }
-  const { data: equipe, error } = await admin.from("funcionarios").select("telefone, whatsapp").eq("user_id", userId);
-  if (error) throw new Error("Não foi possível conferir seus cadastros. Tente novamente.");
-  const telefones = new Set<string>();
-  if (digitos(celularLogin).length >= 10) telefones.add(digitos(celularLogin));
-  for (const r of [...clientes, ...(equipe ?? [])]) {
-    for (const v of [r.telefone, r.whatsapp]) if (digitos(v).length >= 10) telefones.add(digitos(v));
-  }
-  return [...telefones];
+export async function telefonesDaConta(admin: any, userId: string, celularLogin: string | null): Promise<string[]> {
+  const { data, error } = await admin.auth.admin.getUserById(userId);
+  if (error || !data?.user) throw new Error("Não foi possível conferir seus cadastros. Tente novamente.");
+  return mesclarTelefones([celularLogin], telefonesDoUsuarioAuth(data.user));
 }

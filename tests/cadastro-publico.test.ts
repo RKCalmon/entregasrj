@@ -83,15 +83,19 @@ function banco(inicial: Record<string, any[]>) {
     tabelas, gravacoes, criadas,
     rpc: async (fn: string) => ({ data: fn === 'consumir_limite' ? true : false, error: null }),
     auth: { admin: {
-      createUser: async ({ email }: { email: string }) => {
+      createUser: async ({ email, app_metadata }: { email: string; app_metadata?: any }) => {
         if ((tabelas.auth ?? []).some((u) => u.email === email)) return { data: { user: null }, error: { message: 'User already registered' } };
         const id = `nova-${criadas.length + 1}`;
         criadas.push(id);
-        (tabelas.auth ??= []).push({ id, email });
+        (tabelas.auth ??= []).push({ id, email, app_metadata: app_metadata ?? {} });
         (tabelas.profiles ??= []).push({ id, email, cpf: null });
         return { data: { user: { id } }, error: null };
       },
       listUsers: async () => ({ data: { users: tabelas.auth ?? [] }, error: null }),
+      getUserById: async (id: string) => {
+        const user = (tabelas.auth ?? []).find((u) => u.id === id);
+        return user ? { data: { user }, error: null } : { data: { user: null }, error: { message: 'não achada' } };
+      },
       deleteUser: async () => ({ error: null }),
     } },
     from(tabela: string) {
@@ -123,10 +127,13 @@ function banco(inicial: Record<string, any[]>) {
   return fake;
 }
 
-/** A vítima: conta pelo CPF, com um cadastro numa outra loja ligado a ela (celular 21999990000). */
+/**
+ * A vítima: conta pelo CPF, celular 21999990000 em app_metadata.telefones (gravado pelo
+ * servidor) e um cadastro numa outra loja ligado a ela.
+ */
 function comVitima() {
   return banco({
-    auth: [{ id: VITIMA, email: `${CPF}@gestao.local` }],
+    auth: [{ id: VITIMA, email: `${CPF}@gestao.local`, app_metadata: { telefones: ['21999990000'] } }],
     profiles: [{ id: VITIMA, email: `${CPF}@gestao.local`, cpf: CPF }],
     clientes: [{ id: 'da-vitima', deposito_id: 'outra-loja', cpf: CPF, telefone: '21999990000', whatsapp: null, portal_usuario_id: VITIMA }],
     funcionarios: [],
@@ -167,5 +174,18 @@ describe('D1: cadastro público com o CPF de uma conta que já existe', () => {
     const r = await cadastrarClientePublicoNoServidor(b, h, dados('21977776666'));
     expect(r.novaConta).toBe(true);
     expect(b.criadas).toEqual(['nova-1']);
+  });
+
+  test('I1: conta nova grava os celulares digitados em app_metadata.telefones (só dígitos)', async () => {
+    const b = banco({ clientes: [], funcionarios: [] });
+    await cadastrarClientePublicoNoServidor(b, h, { ...dados('(21) 97777-6666'), whatsapp: '21955554444' });
+    expect(b.tabelas.auth[0].app_metadata).toEqual({ telefones: ['21977776666', '21955554444'] });
+  });
+
+  test('I1: celular só no cadastro já ligado (editável), fora de app_metadata, não prova a identidade', async () => {
+    const b = comVitima();
+    b.tabelas.auth[0].app_metadata = {};
+    await expect(cadastrarClientePublicoNoServidor(b, h, dados('21999990000'))).rejects.toThrow(MSG_ACESSO_EXISTENTE);
+    expect(b.gravacoes).toEqual([]);
   });
 });

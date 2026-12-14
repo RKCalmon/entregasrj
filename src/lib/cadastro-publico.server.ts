@@ -42,8 +42,8 @@ export type DadosCadastroPublico = {
 
 /**
  * Recusa (MSG_ACESSO_EXISTENTE) quando nenhum celular digitado é um celular da conta: o do
- * login (tel<celular>@), o dos cadastros de cliente já ligados a ela ou o da equipe dela.
- * Compara só os dígitos (R23).
+ * login (tel<celular>@) ou um de app_metadata.telefones (I1: só dados do servidor, nunca os
+ * telefones dos cadastros). Compara só os dígitos (R23).
  */
 async function exigirCelularDaConta(admin: any, userId: string, emailDaConta: string | null, digitados: string[]): Promise<void> {
   const { identidadeDaConta } = await import('./acesso.shared');
@@ -60,6 +60,7 @@ async function exigirCelularDaConta(admin: any, userId: string, emailDaConta: st
 export async function cadastrarClientePublicoNoServidor(admin: any, headers: Headers | undefined, data: DadosCadastroPublico) {
   const { emailDeIdentificador } = await import('./auth-login.shared');
   const { erroCriacaoAcesso } = await import('./cadastro-senha');
+  const { mesclarTelefones } = await import('./acesso.shared');
 
   const cpf = (data.cpf ?? '').replace(/\D/g, '');
   const telefone = (data.telefone ?? '').replace(/\D/g, '');
@@ -120,6 +121,9 @@ export async function cadastrarClientePublicoNoServidor(admin: any, headers: Hea
       email,
       password: data.senha,
       email_confirm: true,
+      // I1: celulares da conta nova, os digitados neste cadastro (app_metadata: só o servidor
+      // grava). São eles que provam, com o CPF, os cadastros desta pessoa nas outras lojas.
+      app_metadata: { telefones: mesclarTelefones([telefone, whatsapp]) },
       // Nível e loja não vêm dos metadados (o handle_new_user os ignora): são gravados abaixo.
       user_metadata: {
         nome: data.nome,
