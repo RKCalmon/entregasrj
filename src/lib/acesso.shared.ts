@@ -182,3 +182,28 @@ export function rotuloOperador(nome: string | null | undefined, master: boolean)
   if (limpo) return limpo;
   return master ? "Master" : "Ex-funcionário";
 }
+
+/**
+ * Para onde vai quem escolheu uma loja (R33). Equipe da loja escolhida (ou Master) vai ao
+ * painel, mesmo sendo entregador em outra; o entregador que não é equipe nela vai fazer o
+ * pedido. Nível desconhecido (undefined: a consulta falhou) e cliente vão a "/", e o layout
+ * leva cada um à tela certa pelo nível da loja nova.
+ */
+export function destinoAposEscolherLoja(e: { nivelNaLoja: Nivel | null | undefined; master: boolean; entregador: boolean }): "/" | "/portal/pedido" {
+  if (e.master || e.nivelNaLoja === undefined) return "/";
+  if (nivelAtende(e.nivelNaLoja, "equipe", false)) return "/";
+  return e.entregador ? "/portal/pedido" : "/";
+}
+
+/**
+ * Quem está em mais de uma loja e ainda não escolheu precisa escolher. Só o entregador que não
+ * é equipe em nenhuma das lojas dele fica sem escolher (escolhe ao fazer pedido). Nível
+ * desconhecido conta como equipe: escolher a loja nunca expõe nada.
+ */
+export function precisaEscolherLoja(e: {
+  quantidade: number; temAtual: boolean; entregador: boolean; master: boolean; niveis: Array<Nivel | null | undefined>;
+}): boolean {
+  if (e.quantidade <= 1 || e.temAtual) return false;
+  const equipeEmAlguma = e.master || e.niveis.some((n) => n === undefined || nivelAtende(n, "equipe", false));
+  return !e.entregador || equipeEmAlguma;
+}

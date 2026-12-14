@@ -6,6 +6,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { sincronizarDepositosCliente } from "@/lib/depositos.functions";
 import type { Endereco } from "@/lib/distancia-entrega";
 import { buscarEmpresaPublica, type EmpresaPublica } from "@/lib/empresa-publica";
+import { nivelDe, precisaEscolherLoja, type Nivel } from "@/lib/acesso.shared";
 import {
   subscribeDeposito,
   getDepositoSelecionado,
@@ -21,12 +22,19 @@ export interface DepositoInfo {
   ativo: boolean;
   logo_url?: string | null;
   endereco?: Endereco | null;
+  /** Nível da pessoa nesta loja (nivel_usuario); undefined quando a consulta falhou. */
+  nivel?: Nivel | null;
 }
+
+// TODO(Task 11): nivel_usuario (0049) entra nos tipos gerados.
+const rpcNivelUsuario = supabase as unknown as {
+  rpc: (fn: "nivel_usuario", args: { _user_id: string; _deposito_id: string }) => PromiseLike<{ data: unknown; error: Error | null }>;
+};
 
 let persistidoGlobal: string | null = null;
 
 export function useDepositoAtual() {
-  const { user, isEntregador } = useAuth();
+  const { user, isEntregador, isMaster } = useAuth();
   const qc = useQueryClient();
   const selecionado = useSyncExternalStore(subscribeDeposito, getDepositoSelecionado, () => null);
   const sincronizar = useServerFn(sincronizarDepositosCliente);
@@ -60,12 +68,20 @@ export function useDepositoAtual() {
       // (empresa_config_publica): cliente e entregador não leem empresa_config, e a equipe só
       // lê a da loja ativa. Sem a configuração, fica o nome da loja (só aparência).
       const configs = await Promise.all(lista.map((d) => buscarEmpresaPublica(d.id).catch(() => null)));
+      // O nível em cada loja decide o destino da escolha e se ela é obrigatória (R33: quem é
+      // equipe em alguma loja escolhe, mesmo sendo entregador em outra). Falha = desconhecido.
+      const niveis = await Promise.all(lista.map(async (d): Promise<Nivel | null | undefined> => {
+        const { data: n, error } = await rpcNivelUsuario.rpc("nivel_usuario", { _user_id: user!.id, _deposito_id: d.id });
+        if (error) { console.warn("Nível na loja indisponível.", error.message); return undefined; }
+        return nivelDe(n);
+      }));
 
       return lista.map((d, i) => {
         const cfg: EmpresaPublica | null = configs[i];
         return {
           ...d,
           nome: (cfg?.nome?.trim() || d.nome) as string,
+          nivel: niveis[i],
           logo_url: cfg?.logo_url ?? null,
           endereco: cfg
             ? {
@@ -133,6 +149,9 @@ export function useDepositoAtual() {
     depositos,
     trocar,
     isLoading,
-    precisaSelecionar: !isLoading && depositos.length > 1 && !atual && !isEntregador,
+    precisaSelecionar: !isLoading && precisaEscolherLoja({
+      quantidade: depositos.length, temAtual: !!atual, entregador: isEntregador, master: isMaster,
+      niveis: depositos.map((d) => d.nivel),
+    }),
   };
 }

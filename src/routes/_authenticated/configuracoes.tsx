@@ -89,7 +89,7 @@ function ConfiguracoesPage() {
   const [divulgacaoOpen, setDivulgacaoOpen] = useState(false);
 
   // Configurações da loja: admin, gerente ou Master (empresa_config só o gerente grava, 0051).
-  const isMaster = isAdminOrManager;
+  const podeConfigurar = isAdminOrManager;
 
   useEffect(() => {
     if (!empresa) return;
@@ -116,7 +116,7 @@ function ConfiguracoesPage() {
   }, [empresa]);
 
   if (loading) return null;
-  if (!isMaster) {
+  if (!podeConfigurar) {
     return (
       <div className="max-w-xl mx-auto mt-16">
         <Card>

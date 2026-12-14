@@ -5,6 +5,7 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { sairDaConta } from "@/lib/sessao";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useQuery } from "@tanstack/react-query";
@@ -98,7 +99,10 @@ function AuthenticatedLayout() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background p-4 text-center">
         <p className="text-sm text-muted-foreground">Não foi possível conferir o seu acesso. Confira a conexão e tente novamente.</p>
-        <Button variant="outline" onClick={() => { void refetchAcesso(); }}>Tentar novamente</Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => { void refetchAcesso(); }}>Tentar novamente</Button>
+          <Button variant="ghost" onClick={async () => { await sairDaConta(); navigate({ to: "/auth", replace: true }); }}>Sair</Button>
+        </div>
       </div>
     );
   }

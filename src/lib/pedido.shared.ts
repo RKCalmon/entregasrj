@@ -41,6 +41,24 @@ export function mensagemDoSolicitante(mensagem: string): string {
   return mensagem === MSG_SEM_PERMISSAO ? MSG_SEM_CADASTRO_NA_LOJA : mensagem;
 }
 
+/** A sincronização das lojas ou a consulta de quem pede falhou: não dá para dizer "sem cadastro". */
+export const MSG_FALHA_CONFERIR_CADASTRO = 'Não foi possível conferir o seu cadastro nesta loja. Verifique a conexão e tente novamente.';
+
+/**
+ * O que a tela do pedido (logado) mostra no lugar do catálogo. Falha da sincronização
+ * (sincronizarDepositosCliente) ou da consulta vem antes de qualquer recusa: com a
+ * sincronização falha, o "sem cadastro" poderia ser só o vínculo que ainda não foi ligado.
+ */
+export function bloqueioDoPedido(e: {
+  sincronizacaoFalhou: boolean;
+  solicitanteFalhou: boolean;
+  solicitante: SolicitanteDaTela | undefined;
+}): { tipo: 'falha' | 'recusa'; mensagem: string } | null {
+  if (e.sincronizacaoFalhou || e.solicitanteFalhou) return { tipo: 'falha', mensagem: MSG_FALHA_CONFERIR_CADASTRO };
+  if (e.solicitante && !e.solicitante.ok) return { tipo: 'recusa', mensagem: mensagemDoSolicitante(e.solicitante.mensagem) };
+  return null;
+}
+
 type ClienteDaConta = { ativo?: boolean | null; pode_pedir_app?: boolean | null };
 
 /**

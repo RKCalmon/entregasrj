@@ -3,8 +3,11 @@ import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { limparDepositoSelecionado } from "@/hooks/depositoStore";
 import { useQuery } from "@tanstack/react-query";
-import { nivelAtende, nivelDe, type Nivel } from "@/lib/acesso.shared";
+import { nivelAtende } from "@/lib/acesso.shared";
 import { buscarEquipeResumo } from "@/lib/equipe-resumo";
+import {
+  carregarAcessoDaLoja, chaveDoAcesso, LojaMudouDuranteConsulta, type ServidorDeAcesso,
+} from "@/lib/acesso-loja";
 
 export interface ProfileInfo {
   id: string;
@@ -17,36 +20,18 @@ export interface ProfileInfo {
   must_change_password: boolean;
 }
 
-/**
- * Nível na loja ativa (meu_nivel), Master (sou_master), entregador em qualquer loja
- * (sou_entregador, R33) e o cargo da pessoa na loja ativa.
- */
-type Acesso = { nivel: Nivel | null; master: boolean; entregador: boolean; cargoNome: string | null };
-
 // TODO(Task 11): meu_nivel, sou_master (0049) e sou_entregador (0054) entram nos tipos gerados.
-const rpcAcesso = supabase as unknown as {
-  rpc: (fn: "meu_nivel" | "sou_master" | "sou_entregador") => PromiseLike<{ data: unknown; error: Error | null }>;
-};
+const rpcAcesso = supabase as unknown as Pick<ServidorDeAcesso, "rpc">;
 
-async function carregarAcesso(uid: string): Promise<Acesso> {
-  const [nivelRes, masterRes, entregadorRes] = await Promise.all([
-    rpcAcesso.rpc("meu_nivel"), rpcAcesso.rpc("sou_master"), rpcAcesso.rpc("sou_entregador"),
-  ]);
-  // Falha na consulta não é "sem nível": o erro sobe e a tela mostra a falha (AGENTS.md).
-  if (nivelRes.error) throw nivelRes.error;
-  if (masterRes.error) throw masterRes.error;
-  if (entregadorRes.error) throw entregadorRes.error;
-  const nivel = nivelDe(nivelRes.data);
-  const master = masterRes.data === true;
-  const entregador = entregadorRes.data === true;
-  // O cargo exibido é o do cadastro de equipe na loja ativa (equipe_resumo, sem ler funcionarios).
-  let cargoNome: string | null = null;
-  if (nivelAtende(nivel, "equipe", master)) {
-    const equipe = await buscarEquipeResumo();
-    cargoNome = equipe.find((f) => f.user_id === uid && f.ativo)?.cargo_nome ?? null;
-  }
-  return { nivel, master, entregador, cargoNome };
-}
+const servidorDeAcesso: ServidorDeAcesso = {
+  rpc: (fn) => rpcAcesso.rpc(fn),
+  async lojaGravadaNoPerfil(uid) {
+    const { data, error } = await supabase.from("profiles").select("deposito_ativo_id").eq("id", uid).maybeSingle();
+    if (error) throw error;
+    return (data as { deposito_ativo_id?: string | null } | null)?.deposito_ativo_id ?? null;
+  },
+  equipeResumo: buscarEquipeResumo,
+};
 
 export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
@@ -97,13 +82,26 @@ export function useAuth() {
   const perfil = user ? profileQuery.data ?? null : null;
 
   // O nível é por loja: a chave acompanha a loja ativa gravada no perfil, e a troca de loja
-  // (useDepositoAtual) invalida tudo, então o nível é buscado de novo na loja nova.
+  // (useDepositoAtual) invalida tudo, então o nível é buscado de novo na loja nova. Como
+  // meu_nivel lê a loja no servidor, a consulta confere a loja gravada depois do nível e
+  // descarta o resultado de outra loja (LojaMudouDuranteConsulta): A → B → A não reaproveita
+  // em A o nível de B.
+  const lojaDoPerfil = perfil?.deposito_ativo_id ?? null;
   const acessoQuery = useQuery({
-    queryKey: ["auth-nivel", user?.id, perfil?.deposito_ativo_id ?? null],
-    queryFn: () => carregarAcesso(user!.id),
+    queryKey: chaveDoAcesso(user?.id, lojaDoPerfil),
+    queryFn: () => carregarAcessoDaLoja(servidorDeAcesso, user!.id, lojaDoPerfil),
     enabled: !!user && !!perfil,
     staleTime: 30_000,
+    retry: (falhas, erro) => (erro instanceof LojaMudouDuranteConsulta ? falhas < 2 : falhas < 3),
   });
+  const lojaMudou = acessoQuery.error instanceof LojaMudouDuranteConsulta;
+  // O perfil em cache ainda aponta a loja antiga: relê para a chave seguir a loja gravada e,
+  // se a loja voltou a ser a mesma, confere o nível de novo (nunca fica preso carregando).
+  const refetchPerfil = profileQuery.refetch;
+  const refetchNivel = acessoQuery.refetch;
+  useEffect(() => {
+    if (lojaMudou) void refetchPerfil().then(() => refetchNivel());
+  }, [lojaMudou, refetchPerfil, refetchNivel]);
   const acesso = user ? acessoQuery.data ?? null : null;
 
   const profile: ProfileInfo | null = useMemo(() => perfil
@@ -124,18 +122,18 @@ export function useAuth() {
   // R33: o app do entregador ("Minhas entregas", aviso de aceite, menu) vale para quem é
   // entregador em QUALQUER loja; ele lista as entregas de todas e só escolhe loja para pedir.
   const isEntregador = acesso?.entregador ?? false;
-  // O sentido "entregador na loja ativa", para quem precisar dele.
-  const isEntregadorNaLoja = nivel === "entregador";
   // Sem dado ainda, a falha da consulta (do perfil ou do nível) sobe para a tela; nunca vira
-  // "sem acesso". Com dado anterior, uma nova falha mantém o que já foi conferido.
+  // "sem acesso". Com dado anterior, uma nova falha mantém o que já foi conferido. A troca de
+  // loja no meio da consulta não é falha: fica carregando até a chave seguir a loja nova.
   const erroAcesso = user
-    ? (!profileQuery.data && profileQuery.error) || (!acessoQuery.data && acessoQuery.error) || null
+    ? (!profileQuery.data && profileQuery.error) || (!acessoQuery.data && !lojaMudou && acessoQuery.error) || null
     : null;
-  const carregandoAcesso = !!user && !erroAcesso && (profileQuery.isPending || acessoQuery.isPending);
+  const carregandoAcesso = !!user && !erroAcesso
+    && (profileQuery.isPending || acessoQuery.isPending || (lojaMudou && !acessoQuery.data));
 
   return {
     session, user, profile, nivel, erroAcesso, refetchAcesso,
     loading: loading || carregandoAcesso,
-    isAdminOrManager, isCaixa, canRegister, isMaster, isEntregador, isEntregadorNaLoja, refetchProfile,
+    isAdminOrManager, isCaixa, canRegister, isMaster, isEntregador, refetchProfile,
   };
 }

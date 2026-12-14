@@ -50,19 +50,6 @@ export const meuSolicitantePedidoFn = createServerFn({ method: "POST" })
   });
 
 /**
- * O próprio cadastro de equipe na loja ("Meus dados" de quem não é cliente, ex.: entregador).
- * Desde 0051 só o gerente lê funcionarios pela sessão; os outros leem o próprio por aqui.
- */
-export const meuCadastroDeEquipeFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator(lojaSchema)
-  .handler(async ({ data, context }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { meuCadastroDeEquipe } = await import("./pedido.server");
-    return meuCadastroDeEquipe(supabaseAdmin, context.userId, data.depositoId);
-  });
-
-/**
  * "Meus dados" na loja: o cadastro ligado à conta, pela mesma regra da tela do pedido (cliente
  * que pode pedir, senão o funcionário ativo, senão o próprio cadastro de cliente).
  */

@@ -2,7 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { MSG_SEM_PERMISSAO } from "./acesso.shared";
-import { exigirNivel, vinculosDeEntregador } from "./acesso.server";
+import { vinculosDeEntregador } from "./acesso.server";
+import { usuarioDoEntregadorDaEntrega } from "./entregas-equipe.server";
 
 /** Entregador (nivel_usuario = 'entregador' na loja do cadastro) em alguma loja dele. */
 async function exigirEntregador(userId: string) {
@@ -35,16 +36,11 @@ export const configurarTraccar = createServerFn({ method: "POST" }).middleware([
 export const sincronizarTraccarEntrega = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(z.object({ entregaId: z.string().uuid() })).handler(async ({ context, data }) => {
     // O entregador DESTA entrega (nivel_usuario na loja da entrega) ou a equipe da loja ativa,
-    // só para entregas da própria loja.
-    const { data: minha, error: entregadorError } = await context.supabase.rpc("entregador_da_entrega", { _entrega: data.entregaId });
-    if (entregadorError) throw new Error("Não foi possível conferir o seu acesso. Tente novamente.");
-    const equipe = minha ? null : await exigirNivel(context.supabase, "equipe", context.userId);
+    // só para entregas da própria loja. O caixa não lê funcionarios: a conta do entregador vem
+    // pelo cliente de serviço, depois da conferência e filtrada pela loja.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const consulta = (minha ? supabaseAdmin : context.supabase).from("entregas").select("entregador:funcionarios(user_id)").eq("id", data.entregaId);
-    const { data: entrega, error } = await (equipe ? consulta.eq("deposito_id", equipe.depositoId) : consulta).maybeSingle();
-    if (error || !entrega) throw new Error("Entrega não encontrada.");
-    const func = Array.isArray(entrega.entregador) ? entrega.entregador[0] : entrega.entregador;
-    if (!func?.user_id) return { estado: "desativado" as const };
+    const entregadorUserId = await usuarioDoEntregadorDaEntrega({ usuario: context.supabase, admin: supabaseAdmin, userId: context.userId }, data.entregaId);
+    if (!entregadorUserId) return { estado: "desativado" as const };
     const { sincronizarTraccarUsuario } = await import("./traccar.server");
-    return sincronizarTraccarUsuario(func.user_id);
+    return sincronizarTraccarUsuario(entregadorUserId);
   });

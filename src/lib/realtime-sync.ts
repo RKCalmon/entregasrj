@@ -49,14 +49,23 @@ export function subscribeToChanges(
 }
 /** Intervalo de recuperação do catálogo, só enquanto o canal está desconectado. */
 export const CATALOGO_RECUPERACAO_MS = 60_000;
+/**
+ * Espera antes de remover o canal quando a última tela sai: a troca cardápio → finalizar
+ * pedido desmonta e remonta na mesma loja, e reaproveitar o canal vivo evita a corrida com o
+ * realtime-js (channel(topico) devolveria o canal ainda saindo e o subscribe dele não faria nada).
+ */
+export const CATALOGO_GRACA_MS = 5_000;
 
+type Canal = ReturnType<SupabaseClient["channel"]>;
 type CanalCatalogo = {
-  canal: ReturnType<SupabaseClient["channel"]>;
+  canal: Canal | null;
   ouvintes: Set<() => void>;
   conectado: boolean;
   recuperacao: number | undefined;
+  saida: number | undefined;
 };
-const catalogos = new WeakMap<object, Map<string, CanalCatalogo>>();
+type Registro = { ativos: Map<string, CanalCatalogo>; saindo: Map<string, Promise<unknown>> };
+const catalogos = new WeakMap<object, Registro>();
 
 /**
  * Aviso de catálogo para telas públicas e do cliente (0051, tg_catalogo_aviso): cliente e
@@ -64,8 +73,10 @@ const catalogos = new WeakMap<object, Map<string, CanalCatalogo>>();
  * lhes mandaria nada. O banco manda um aviso SEM dados (evento "mudou") no canal público
  * catalogo:<deposito_id> e a tela busca de novo pelas funções públicas.
  * O nome do canal é o tópico da loja: telas da mesma loja dividem um único canal (contado
- * por ouvintes), que só é removido quando a última sai. Atualiza no evento e ao (re)conectar;
- * consulta periodicamente só enquanto desconectado.
+ * por ouvintes). Quando a última sai, o canal só é removido depois de CATALOGO_GRACA_MS; uma
+ * tela que chega durante a remoção espera a saída terminar antes de criar o canal novo, porque
+ * o realtime-js devolve o canal do mesmo tópico enquanto ele não sai do cliente.
+ * Atualiza no evento e ao (re)conectar; consulta periodicamente só enquanto desconectado.
  */
 export function subscribeToCatalogo(
   client: Pick<SupabaseClient, "channel" | "removeChannel">,
@@ -73,32 +84,53 @@ export function subscribeToCatalogo(
   refresh: () => void,
 ) {
   const topico = `catalogo:${depositoId}`;
-  let porTopico = catalogos.get(client);
-  if (!porTopico) { porTopico = new Map(); catalogos.set(client, porTopico); }
-  let entrada = porTopico.get(topico);
-  if (!entrada) {
-    const nova: CanalCatalogo = { canal: client.channel(topico), ouvintes: new Set(), conectado: false, recuperacao: undefined };
-    const todos = () => { for (const ouvinte of [...nova.ouvintes]) ouvinte(); };
-    const pararRecuperacao = () => {
-      if (nova.recuperacao !== undefined) window.clearInterval(nova.recuperacao);
-      nova.recuperacao = undefined;
-    };
-    nova.canal.on("broadcast", { event: "mudou" }, todos);
-    nova.canal.subscribe((status: string, error?: Error) => {
-      if (!porTopico!.has(topico) || porTopico!.get(topico) !== nova) return;
-      nova.conectado = status === "SUBSCRIBED";
-      if (nova.conectado) {
-        pararRecuperacao();
-        todos(); // Busca o que mudou antes de entrar ou durante a queda.
+  let registro = catalogos.get(client);
+  if (!registro) { registro = { ativos: new Map(), saindo: new Map() }; catalogos.set(client, registro); }
+  const { ativos, saindo } = registro;
+
+  const todos = (e: CanalCatalogo) => { for (const ouvinte of [...e.ouvintes]) ouvinte(); };
+  const pararRecuperacao = (e: CanalCatalogo) => {
+    if (e.recuperacao !== undefined) window.clearInterval(e.recuperacao);
+    e.recuperacao = undefined;
+  };
+  const iniciarRecuperacao = (e: CanalCatalogo) => {
+    if (e.recuperacao === undefined) e.recuperacao = window.setInterval(() => todos(e), CATALOGO_RECUPERACAO_MS);
+  };
+  const abrir = (e: CanalCatalogo) => {
+    if (ativos.get(topico) !== e || e.canal) return; // Saiu antes de abrir, ou já aberto.
+    const canal = client.channel(topico);
+    e.canal = canal;
+    canal.on("broadcast", { event: "mudou" }, () => todos(e));
+    canal.subscribe((status: string, error?: Error) => {
+      if (ativos.get(topico) !== e) return;
+      e.conectado = status === "SUBSCRIBED";
+      if (e.conectado) {
+        pararRecuperacao(e);
+        todos(e); // Busca o que mudou antes de entrar ou durante a queda.
       } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
         if (status !== "CLOSED") console.warn("Aviso de catálogo indisponível; recuperação automática ativa.", error?.message ?? status);
-        todos();
-        if (nova.recuperacao === undefined) nova.recuperacao = window.setInterval(todos, CATALOGO_RECUPERACAO_MS);
+        todos(e);
+        if (e.ouvintes.size > 0) iniciarRecuperacao(e);
       }
     });
+  };
+
+  let entrada = ativos.get(topico);
+  if (entrada) {
+    if (entrada.saida !== undefined) {
+      window.clearTimeout(entrada.saida); // Remontagem rápida: reaproveita o canal vivo.
+      entrada.saida = undefined;
+      if (entrada.canal && !entrada.conectado) iniciarRecuperacao(entrada);
+    }
+  } else {
+    const nova: CanalCatalogo = { canal: null, ouvintes: new Set(), conectado: false, recuperacao: undefined, saida: undefined };
+    ativos.set(topico, nova);
     entrada = nova;
-    porTopico.set(topico, nova);
+    const pendente = saindo.get(topico);
+    if (pendente) void pendente.then(() => abrir(nova));
+    else abrir(nova);
   }
+
   const canal = entrada;
   let encerrado = false;
   const ouvinte = () => { if (!encerrado) refresh(); };
@@ -108,16 +140,25 @@ export function subscribeToCatalogo(
   window.addEventListener("focus", foreground);
   document.addEventListener("visibilitychange", foreground);
   return () => {
+    if (encerrado) return;
     encerrado = true;
     canal.ouvintes.delete(ouvinte);
     window.removeEventListener("online", ouvinte);
     window.removeEventListener("focus", foreground);
     document.removeEventListener("visibilitychange", foreground);
-    if (canal.ouvintes.size === 0 && porTopico!.get(topico) === canal) {
-      porTopico!.delete(topico);
-      if (canal.recuperacao !== undefined) window.clearInterval(canal.recuperacao);
-      canal.recuperacao = undefined;
-      void client.removeChannel(canal.canal);
-    }
+    if (canal.ouvintes.size > 0 || ativos.get(topico) !== canal) return;
+    pararRecuperacao(canal); // Sem ninguém olhando, não consulta enquanto espera.
+    canal.saida = window.setTimeout(() => {
+      canal.saida = undefined;
+      if (canal.ouvintes.size > 0 || ativos.get(topico) !== canal) return;
+      ativos.delete(topico);
+      if (!canal.canal) return;
+      let remocao: Promise<unknown>;
+      try { remocao = Promise.resolve(client.removeChannel(canal.canal)); } catch (erro) { remocao = Promise.reject(erro); }
+      const saida: Promise<unknown> = remocao
+        .catch((erro: unknown) => console.warn("Falha ao sair do aviso de catálogo.", erro))
+        .finally(() => { if (saindo.get(topico) === saida) saindo.delete(topico); });
+      saindo.set(topico, saida);
+    }, CATALOGO_GRACA_MS);
   };
 }

@@ -2,16 +2,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { gpsSchema, trackingTokenSchema, type TrackingView } from "./tracking.shared";
-import { STATUS_ENTREGAS_ATIVAS, STATUS_HISTORICO_ENTREGAS } from "./entregador.shared";
-import { MSG_SEM_PERMISSAO } from "./acesso.shared";
+import { STATUS_ENTREGAS_ATIVAS } from "./entregador.shared";
 import { exigirNivel, vinculosDeEntregador } from "./acesso.server";
-
-/** Equipe da loja ativa, e só para a própria loja ativa. */
-async function exigirEquipeDaLoja(supabase: Parameters<typeof exigirNivel>[0], userId: string, depositoId: string) {
-  const acesso = await exigirNivel(supabase, "equipe", userId);
-  if (acesso.depositoId !== depositoId) throw new Error(MSG_SEM_PERMISSAO);
-  return acesso;
-}
+import { entregasConcluidasDaEquipe, entregasEmRotaDaEquipe, exigirEquipeDaLoja } from "./entregas-equipe.server";
 
 const entregaSchema = z.object({ entregaId: z.string().uuid() });
 
@@ -56,13 +49,9 @@ export const listarEntregasEquipe = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ depositoId: z.string().uuid() }))
   .handler(async ({ context, data: filtro }) => {
-    await exigirEquipeDaLoja(context.supabase, context.userId, filtro.depositoId);
-    const { data, error } = await context.supabase.from("entregas")
-      .select("id,status,destinatario,entregue_em,created_at,entregador:funcionarios!entregas_entregador_id_fkey(nome),venda:vendas(numero,taxa_entrega)")
-      .eq("deposito_id", filtro.depositoId).in("status", STATUS_HISTORICO_ENTREGAS)
-      .order("entregue_em", { ascending: false });
-    if (error) throw new Error("Não foi possível carregar as entregas da equipe.");
-    return data ?? [];
+    // O caixa não lê funcionarios: os nomes vêm pelo cliente de serviço, depois da conferência.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    return entregasConcluidasDaEquipe({ usuario: context.supabase, admin: supabaseAdmin, userId: context.userId }, filtro.depositoId);
   });
 
 /** Entregas em rota do estabelecimento com o link de rastreamento ativo, para a
@@ -71,20 +60,8 @@ export const listarEntregasEmRotaEquipe = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ depositoId: z.string().uuid() }))
   .handler(async ({ context, data: filtro }) => {
-    await exigirEquipeDaLoja(context.supabase, context.userId, filtro.depositoId);
-    const { data, error } = await context.supabase.from("entregas")
-      .select("id,destinatario,entregador:funcionarios!entregas_entregador_id_fkey(nome),venda:vendas(numero)")
-      .eq("deposito_id", filtro.depositoId).eq("status", "em_rota");
-    if (error) throw new Error("Não foi possível carregar as entregas em andamento.");
-    if (!data?.length) return [];
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: rastreios } = await supabaseAdmin.from("entrega_rastreios").select("entrega_id,token").in("entrega_id", data.map(e => e.id)).eq("ativo", true);
-    const tokens = new Map((rastreios ?? []).map(r => [r.entrega_id, r.token as string]));
-    return data.map(e => {
-      const ent = Array.isArray(e.entregador) ? e.entregador[0] : e.entregador;
-      const venda = Array.isArray(e.venda) ? e.venda[0] : e.venda;
-      return { id: e.id, destinatario: e.destinatario, entregador: ent?.nome ?? "Entregador", numero: venda?.numero ?? null, token: tokens.get(e.id) ?? null };
-    });
+    return entregasEmRotaDaEquipe({ usuario: context.supabase, admin: supabaseAdmin, userId: context.userId }, filtro.depositoId);
   });
 
 export const alterarStatusEntregador = createServerFn({ method: "POST" })

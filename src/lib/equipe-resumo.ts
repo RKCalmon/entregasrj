@@ -31,3 +31,16 @@ export async function buscarEquipeResumo(): Promise<MembroEquipe[]> {
 export function nomesPorFuncionario(equipe: MembroEquipe[]): Map<string, string> {
   return new Map(equipe.map((f) => [f.id, f.nome]));
 }
+
+/**
+ * Para nomes que são só aparência (entregador no recibo e no relatório): se equipe_resumo
+ * falhar, volta vazio e a tela segue sem o nome, em vez de derrubar o recibo ou o relatório.
+ */
+export async function buscarEquipeResumoParaNomes(): Promise<MembroEquipe[]> {
+  try {
+    return await buscarEquipeResumo();
+  } catch (erro) {
+    console.warn("Nomes da equipe indisponíveis.", erro);
+    return [];
+  }
+}

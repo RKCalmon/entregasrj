@@ -20,7 +20,7 @@ import { erroSenhaCadastro } from "@/lib/cadastro-senha";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
 import { identificarCelularPedido, enviarPedidoConvidado } from "@/lib/pedido-convidado.functions";
 import { enviarPedidoCliente, meuSolicitantePedidoFn } from "@/lib/pedido.functions";
-import { mensagemDoSolicitante, type SolicitanteDaTela } from "@/lib/pedido.shared";
+import { bloqueioDoPedido, type SolicitanteDaTela } from "@/lib/pedido.shared";
 import { sincronizarDepositosCliente } from "@/lib/depositos.functions";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -342,29 +342,32 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   const qc = useQueryClient();
   // Antes, a mesma sincronização de lojas do portal (sincronizarDepositosCliente): o cadastro
   // achado pelo CPF ou pelo celular de login, ainda não ligado à conta, passa a valer aqui.
-  // Uma vez por conta na página; a falha não impede o pedido (fica o vínculo que já existe).
-  const { isSuccess: sincronizado } = useQuery({
+  // Uma vez por conta na página. A falha não vira "sem cadastro": a consulta tenta de novo e,
+  // se continuar falhando, a tela mostra a falha com "Tentar novamente" (bloqueioDoPedido).
+  const sincronizacao = useQuery({
     queryKey: ["sincronizar-depositos-cliente", user?.id],
     enabled: !!user?.id,
     staleTime: Infinity,
-    retry: false,
+    retry: 2,
     queryFn: async () => {
-      try {
-        await sincronizarDepositos({});
-        void qc.invalidateQueries({ queryKey: ["portal-meus-depositos"] });
-        void qc.invalidateQueries({ queryKey: ["meus_depositos"] });
-      } catch (e) {
-        console.warn("Não foi possível sincronizar as lojas da conta.", e);
-      }
+      await sincronizarDepositos({});
+      void qc.invalidateQueries({ queryKey: ["portal-meus-depositos"] });
+      void qc.invalidateQueries({ queryKey: ["meus_depositos"] });
       return true;
     },
   });
-  const { data: solicitante } = useQuery({
+  const solicitanteQuery = useQuery({
     queryKey: ["portal-solicitante", user?.id, depositoAtual?.id],
-    enabled: !!user?.id && !!depositoAtual?.id && sincronizado,
+    enabled: !!user?.id && !!depositoAtual?.id && sincronizacao.isSuccess,
     queryFn: () => carregarSolicitante({ data: { depositoId: depositoAtual!.id } }),
   });
+  const solicitante = solicitanteQuery.data;
   const solicitanteOk = solicitante?.ok ? (solicitante as Extract<SolicitanteDaTela, { ok: true }>) : null;
+  const bloqueio = user ? bloqueioDoPedido({
+    sincronizacaoFalhou: sincronizacao.isError,
+    solicitanteFalhou: solicitanteQuery.isError && !solicitante,
+    solicitante,
+  }) : null;
 
   const enderecosDisponiveis: EnderecoEntrega[] = useMemo(() => {
     const list: EnderecoEntrega[] = [];
@@ -909,12 +912,21 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     // se cliente autenticado sem permissão, informar (fluxo original)
   }, []);
 
-  if (!authLoading && user && solicitante && !solicitante.ok) {
+  if (!authLoading && user && bloqueio) {
     return (
       <div className="max-w-2xl mx-auto p-4 space-y-3">
         <Link to="/portal"><Button variant="outline" className="w-full"><ArrowLeft className="h-4 w-4 mr-2" /> Voltar</Button></Link>
-        <Card><CardContent className="p-6 text-center text-sm text-muted-foreground">
-          {mensagemDoSolicitante((solicitante as Extract<SolicitanteDaTela, { ok: false }>).mensagem)}
+        <Card><CardContent className="p-6 text-center text-sm text-muted-foreground space-y-3">
+          <p>{bloqueio.mensagem}</p>
+          {bloqueio.tipo === "falha" && (
+            <Button
+              variant="outline"
+              onClick={() => { void (sincronizacao.isError ? sincronizacao.refetch() : solicitanteQuery.refetch()); }}
+              disabled={sincronizacao.isFetching || solicitanteQuery.isFetching}
+            >
+              Tentar novamente
+            </Button>
+          )}
         </CardContent></Card>
       </div>
     );

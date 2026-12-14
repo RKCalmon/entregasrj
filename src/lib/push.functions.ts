@@ -3,8 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { VAPID_PUBLIC_KEY } from "./push.shared";
 import { trackingUrl } from "./tracking.shared";
-import { STATUS_AGUARDANDO_ENTREGA } from './entrega-avisos.shared';
-import { exigirNivel } from "./acesso.server";
+import { avisoDeNovaEntrega, entregaParaAvisoDeStatus } from "./entregas-equipe.server";
 
 const TITULOS: Record<string, string> = {
   recebido: "Pedido recebido",
@@ -19,26 +18,13 @@ export const notificarStatusEntrega = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ entregaId: z.string().uuid() }))
   .handler(async ({ data, context }) => {
-    // Dispara o aviso: o entregador DESTA entrega (nivel_usuario na loja da entrega, em qualquer
-    // loja dele) ou a equipe da loja ativa, só para entregas da própria loja.
-    const { data: ehEntregador, error: entregadorError } = await context.supabase.rpc("entregador_da_entrega", { _entrega: data.entregaId });
-    if (entregadorError) throw new Error("Não foi possível conferir o seu acesso. Tente novamente.");
-    const equipe = ehEntregador ? null : await exigirNivel(context.supabase, "equipe", context.userId);
+    // Dispara o aviso: o entregador DESTA entrega (em qualquer loja dele) ou a equipe da loja
+    // ativa, só para entregas da própria loja. A leitura vai pelo cliente de serviço depois da
+    // conferência: o caixa não lê funcionarios e o nome do entregador sumiria do aviso.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    // O entregador da entrega pode estar em outro estabelecimento que não o selecionado.
-    const leitor = ehEntregador ? supabaseAdmin : context.supabase;
-    const consulta = leitor
-      .from("entregas")
-      .select("status, deposito_id, venda:vendas(numero, cliente_id), entregador:funcionarios(nome), rastreio:entrega_rastreios(token,ativo,expira_em)")
-      .eq("id", data.entregaId);
-    const { data: ent } = await (equipe ? consulta.eq("deposito_id", equipe.depositoId) : consulta).maybeSingle();
-    const venda: any = Array.isArray((ent as any)?.venda) ? (ent as any).venda[0] : (ent as any)?.venda;
-    if (!ent || !venda?.cliente_id || !TITULOS[ent.status]) return { enviados: 0 };
-
-    const { data: cli, error: clienteError } = await leitor
-      .from("clientes").select("id,deposito_id,cpf,telefone,whatsapp,portal_usuario_id").eq("id", venda.cliente_id).eq("deposito_id", ent.deposito_id).maybeSingle();
-    if (clienteError) throw new Error("Não foi possível localizar o cliente para enviar o aviso.");
-    if (!cli) return { enviados: 0 };
+    const lido = await entregaParaAvisoDeStatus({ usuario: context.supabase, admin: supabaseAdmin, userId: context.userId }, data.entregaId);
+    if (!lido || !TITULOS[lido.status]) return { enviados: 0 };
+    const { venda, cliente: cli } = lido;
 
     const { destinatarioCliente } = await import('./push-recipient.server');
     const destinatario = await destinatarioCliente(supabaseAdmin, cli);
@@ -48,12 +34,11 @@ export const notificarStatusEntrega = createServerFn({ method: "POST" })
       .eq("user_id", destinatario);
     if (!subs?.length) return { enviados: 0 };
 
-    const entregador: any = Array.isArray((ent as any).entregador) ? (ent as any).entregador[0] : (ent as any).entregador;
     const n = venda.numero;
     const corpo: Record<string, string> = {
       recebido: `Seu pedido #${n} foi recebido.`,
       preparando: `Seu pedido #${n} está sendo preparado.`,
-      em_rota: `Seu pedido #${n} saiu para a entrega${entregador?.nome ? ` com ${entregador.nome}` : ""}.`,
+      em_rota: `Seu pedido #${n} saiu para a entrega${lido.entregadorNome ? ` com ${lido.entregadorNome}` : ""}.`,
       entregue: `Seu pedido #${n} foi entregue. Obrigado!`,
       cancelada: `Seu pedido #${n} foi cancelado.`,
     };
@@ -64,9 +49,9 @@ export const notificarStatusEntrega = createServerFn({ method: "POST" })
       publicKey: VAPID_PUBLIC_KEY,
       privateKey: process.env['VAPID_PRIVATE_KEY']!,
     };
-    const rastreio = Array.isArray(ent.rastreio) ? ent.rastreio[0] : ent.rastreio;
-    const link = ent.status === "em_rota" && rastreio?.ativo && Date.parse(rastreio.expira_em) > Date.now() ? trackingUrl(rastreio.token) : null;
-    const msg = JSON.stringify({ title: TITULOS[ent.status], body: corpo[ent.status], tag: `entrega-${data.entregaId}`, url: link ?? "/portal/pedidos", actions: link ? [{ action: "acompanhar", title: "Acompanhe sua entrega" }] : [] });
+    const rastreio = lido.rastreio;
+    const link = lido.status === "em_rota" && rastreio?.ativo && Date.parse(rastreio.expira_em) > Date.now() ? trackingUrl(rastreio.token) : null;
+    const msg = JSON.stringify({ title: TITULOS[lido.status], body: corpo[lido.status], tag: `entrega-${data.entregaId}`, url: link ?? "/portal/pedidos", actions: link ? [{ action: "acompanhar", title: "Acompanhe sua entrega" }] : [] });
     let enviados = 0;
     for (const s of subs) {
       try {
@@ -92,15 +77,11 @@ export const notificarEntregador = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ entregaId: z.string().uuid() }))
   .handler(async ({ data, context }) => {
-    // Só a equipe da loja ativa avisa o entregador, e só de entregas da própria loja.
-    const { depositoId } = await exigirNivel(context.supabase, "equipe", context.userId);
-    const { data: ent, error } = await context.supabase.from("entregas").select("id,status,aceite,deposito_id,entregador:funcionarios(user_id,ativo),venda:vendas(numero,status)").eq("id", data.entregaId).eq("deposito_id", depositoId).maybeSingle();
-    if (error || !ent) throw new Error("Entrega não encontrada neste estabelecimento.");
-    const entregador = Array.isArray(ent.entregador) ? ent.entregador[0] : ent.entregador;
-    const venda = Array.isArray(ent.venda) ? ent.venda[0] : ent.venda;
-    if (ent.aceite !== 'pendente' || !STATUS_AGUARDANDO_ENTREGA.includes(ent.status) || venda?.status !== 'finalizada') return { enviados: 0, semAcesso: false };
-    if (!entregador?.user_id || !entregador.ativo) return { enviados: 0, semAcesso: true };
+    // Só a equipe da loja ativa avisa o entregador, e só de entregas da própria loja. O caixa
+    // não lê funcionarios: o cadastro do entregador vem pelo cliente de serviço (filtrado pela loja).
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const aviso = await avisoDeNovaEntrega({ usuario: context.supabase, admin: supabaseAdmin, userId: context.userId }, data.entregaId);
+    if (!aviso.enviar) return { enviados: 0, semAcesso: aviso.semAcesso };
     const { enviarAviso } = await import("./push-delivery.server");
-    const { data: cfg } = await context.supabase.from("empresa_config").select("nome_fantasia,logo_url").eq("deposito_id", ent.deposito_id).maybeSingle();
-    return { ...await enviarAviso(entregador.user_id, { title: `${cfg?.nome_fantasia?.trim() || "Nova entrega"} — nova entrega para você`, body: `O pedido #${venda?.numero ?? ""} foi atribuído a você. Aceita fazer a entrega?`, icon: cfg?.logo_url ?? undefined, url: "/portal/entregas", tag: `nova-entrega-${ent.id}`, ttl: 30 }, process.env["VAPID_PRIVATE_KEY"]), semAcesso: false };
+    return { ...await enviarAviso(aviso.entregadorUserId, { title: `${aviso.nomeLoja || "Nova entrega"} — nova entrega para você`, body: `O pedido #${aviso.numero ?? ""} foi atribuído a você. Aceita fazer a entrega?`, icon: aviso.logo ?? undefined, url: "/portal/entregas", tag: `nova-entrega-${aviso.entregaId}`, ttl: 30 }, process.env["VAPID_PRIVATE_KEY"]), semAcesso: false };
   });

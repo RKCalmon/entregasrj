@@ -14,7 +14,7 @@ import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 import { ReciboDialog } from "@/components/ReciboDialog";
 import { ReportActions } from "@/components/ReportActions";
 import { calcularTotaisEstoque } from "@/lib/estoque-report";
-import { buscarEquipeResumo, nomesPorFuncionario } from "@/lib/equipe-resumo";
+import { buscarEquipeResumoParaNomes, nomesPorFuncionario } from "@/lib/equipe-resumo";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
   head: () => ({ meta: [
@@ -159,7 +159,7 @@ function RelatoriosPage() {
         .order("entregue_em", { ascending: false });
       if (error) throw error;
       // A equipe não lê funcionarios (0051): o nome do entregador vem de equipe_resumo.
-      const nomes = nomesPorFuncionario(await buscarEquipeResumo());
+      const nomes = nomesPorFuncionario(await buscarEquipeResumoParaNomes());
       return (data ?? []).map((e) => ({ ...e, entregador: e.entregador_id ? { nome: nomes.get(e.entregador_id) ?? null } : null }));
     },
   });

@@ -24,6 +24,12 @@ import { enderecoNavegacao, linkNavegacao, type DestinoEntrega } from "@/lib/nav
 type Props = {
   /** Mostra o botão "Voltar ao início" igual às outras telas do app do cliente. */
   mostrarVoltar?: boolean;
+  /**
+   * Sempre a visão do entregador (as entregas dele, de todas as lojas). É o caso de
+   * /portal/entregas, destino do aviso de nova entrega: quem é equipe na loja ativa e
+   * entregador em outra precisa ver ali as entregas dele, não o resumo da equipe.
+   */
+  soDoEntregador?: boolean;
 };
 
 function moeda(v: number) { return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); }
@@ -34,11 +40,11 @@ type EntregaEquipeRow = {
   venda: { numero: number; taxa_entrega: number } | { numero: number; taxa_entrega: number }[] | null;
 };
 
-export function MinhasEntregasConteudo({ mostrarVoltar = false }: Props = {}) {
+export function MinhasEntregasConteudo({ mostrarVoltar = false, soDoEntregador = false }: Props = {}) {
   const { user, isMaster, isAdminOrManager, isCaixa } = useAuth(); const { depositoId } = useDepositoAtual();
   // Equipe da loja ativa (Master, Diretor, Gerente, Caixa...) vê o resumo de todas as entregas;
   // o entregador (nível entregador ou cliente na loja ativa) vê apenas as dele, de todas as lojas.
-  const visaoEquipe = isMaster || isAdminOrManager || isCaixa;
+  const visaoEquipe = !soDoEntregador && (isMaster || isAdminOrManager || isCaixa);
   const listar = useServerFn(listarMinhasEntregas);
   const listarEquipe = useServerFn(listarEntregasEquipe);
   const listarEmRota = useServerFn(listarEntregasEmRotaEquipe);

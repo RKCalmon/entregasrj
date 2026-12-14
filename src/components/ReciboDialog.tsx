@@ -27,7 +27,7 @@ import { printThermalHtml, thermalReceiptStyles, money } from "@/lib/thermalPrin
 import { reabrirVendaDireto } from "@/lib/cash-corrections.functions";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { buscarEquipeResumo } from "@/lib/equipe-resumo";
+import { buscarEquipeResumoParaNomes } from "@/lib/equipe-resumo";
 
 
 interface Props {
@@ -74,7 +74,7 @@ export function ReciboDialog({ vendaId, onClose, taxaServico: taxaServicoProp = 
       // A equipe não lê funcionarios (0051): o nome do entregador vem de equipe_resumo.
       const entregas = (Array.isArray(data?.entrega) ? data.entrega : data?.entrega ? [data.entrega] : []) as Array<{ entregador_id: string | null }>;
       if (!data || !entregas.some((e) => e.entregador_id)) return data;
-      const equipe = await buscarEquipeResumo();
+      const equipe = await buscarEquipeResumoParaNomes();
       const nome = (id: string | null) => equipe.find((f) => f.id === id)?.nome ?? null;
       const comNome = entregas.map((e) => ({ ...e, entregador: e.entregador_id ? { nome: nome(e.entregador_id) } : null }));
       return { ...data, entrega: Array.isArray(data.entrega) ? comNome : comNome[0] };

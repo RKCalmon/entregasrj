@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { MSG_SEM_PERMISSAO, ROTULO_NIVEL, chaveDaRota, contaConfereComCadastro, ehNivelDeEquipe, itensDeMenuPermitidos, niveisDeCargoOferecidos, primeiroNome, resumirEndereco, excluiContaDeAcesso, nivelAtende, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha, rotaPermitida, rotuloOperador } from '../src/lib/acesso.shared';
-import { MSG_SEM_CADASTRO_NA_LOJA, cadastroParaMeusDados, mensagemDoSolicitante } from '../src/lib/pedido.shared';
+import { MSG_SEM_PERMISSAO, ROTULO_NIVEL, destinoAposEscolherLoja, precisaEscolherLoja, chaveDaRota, contaConfereComCadastro, ehNivelDeEquipe, itensDeMenuPermitidos, niveisDeCargoOferecidos, primeiroNome, resumirEndereco, excluiContaDeAcesso, nivelAtende, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha, rotaPermitida, rotuloOperador } from '../src/lib/acesso.shared';
+import { MSG_FALHA_CONFERIR_CADASTRO, MSG_SEM_CADASTRO_NA_LOJA, bloqueioDoPedido, cadastroParaMeusDados, mensagemDoSolicitante } from '../src/lib/pedido.shared';
 
 describe('nivelAtende', () => {
   test('equipe não atende o exigido gerente', () => {
@@ -233,5 +233,48 @@ describe('Meus dados e o pedido usam o mesmo cadastro (Task 9)', () => {
     expect(mensagemDoSolicitante(MSG_SEM_PERMISSAO)).toBe(MSG_SEM_CADASTRO_NA_LOJA);
     expect(MSG_SEM_CADASTRO_NA_LOJA).toBe('Você ainda não tem cadastro nesta loja.');
     expect(mensagemDoSolicitante('Seu cadastro nesta loja está inativo. Fale com a loja.')).toBe('Seu cadastro nesta loja está inativo. Fale com a loja.');
+  });
+  test('tela do pedido: falha na sincronização ou na consulta é falha (com nova tentativa), nunca "sem cadastro"', () => {
+    const recusa = { ok: false as const, mensagem: MSG_SEM_PERMISSAO };
+    expect(bloqueioDoPedido({ sincronizacaoFalhou: true, solicitanteFalhou: false, solicitante: undefined }))
+      .toEqual({ tipo: 'falha', mensagem: MSG_FALHA_CONFERIR_CADASTRO });
+    expect(bloqueioDoPedido({ sincronizacaoFalhou: true, solicitanteFalhou: false, solicitante: recusa }))
+      .toEqual({ tipo: 'falha', mensagem: MSG_FALHA_CONFERIR_CADASTRO });
+    expect(bloqueioDoPedido({ sincronizacaoFalhou: false, solicitanteFalhou: true, solicitante: undefined }))
+      .toEqual({ tipo: 'falha', mensagem: MSG_FALHA_CONFERIR_CADASTRO });
+    expect(bloqueioDoPedido({ sincronizacaoFalhou: false, solicitanteFalhou: false, solicitante: recusa }))
+      .toEqual({ tipo: 'recusa', mensagem: MSG_SEM_CADASTRO_NA_LOJA });
+    expect(bloqueioDoPedido({ sincronizacaoFalhou: false, solicitanteFalhou: false, solicitante: undefined })).toBeNull();
+    expect(MSG_FALHA_CONFERIR_CADASTRO).not.toBe(MSG_SEM_CADASTRO_NA_LOJA);
+  });
+});
+
+describe('escolha de loja com R33 (entregador em qualquer loja)', () => {
+  test('destino: equipe da loja escolhida vai ao painel, mesmo sendo entregador em outra', () => {
+    expect(destinoAposEscolherLoja({ nivelNaLoja: 'gerente', master: false, entregador: true })).toBe('/');
+    expect(destinoAposEscolherLoja({ nivelNaLoja: 'equipe', master: false, entregador: true })).toBe('/');
+    expect(destinoAposEscolherLoja({ nivelNaLoja: 'cliente', master: true, entregador: true })).toBe('/');
+  });
+  test('destino: entregador que não é equipe na loja escolhida vai fazer o pedido', () => {
+    expect(destinoAposEscolherLoja({ nivelNaLoja: 'entregador', master: false, entregador: true })).toBe('/portal/pedido');
+    expect(destinoAposEscolherLoja({ nivelNaLoja: 'cliente', master: false, entregador: true })).toBe('/portal/pedido');
+    expect(destinoAposEscolherLoja({ nivelNaLoja: null, master: false, entregador: true })).toBe('/portal/pedido');
+  });
+  test('destino: cliente e nível desconhecido vão a "/" (o layout leva ao app)', () => {
+    expect(destinoAposEscolherLoja({ nivelNaLoja: 'cliente', master: false, entregador: false })).toBe('/');
+    expect(destinoAposEscolherLoja({ nivelNaLoja: undefined, master: false, entregador: true })).toBe('/');
+  });
+  test('precisa escolher: equipe em alguma das lojas escolhe, mesmo sendo entregador', () => {
+    const base = { quantidade: 2, temAtual: false, entregador: true, master: false };
+    expect(precisaEscolherLoja({ ...base, niveis: ['gerente', 'entregador'] })).toBe(true);
+    expect(precisaEscolherLoja({ ...base, niveis: ['entregador', 'cliente'] })).toBe(false);
+    // Nível desconhecido (consulta falhou): escolher é o caminho seguro.
+    expect(precisaEscolherLoja({ ...base, niveis: ['entregador', undefined] })).toBe(true);
+    expect(precisaEscolherLoja({ ...base, master: true, niveis: ['entregador', 'cliente'] })).toBe(true);
+  });
+  test('precisa escolher: só com mais de uma loja e nenhuma atual', () => {
+    expect(precisaEscolherLoja({ quantidade: 2, temAtual: false, entregador: false, master: false, niveis: ['cliente', 'cliente'] })).toBe(true);
+    expect(precisaEscolherLoja({ quantidade: 1, temAtual: false, entregador: false, master: false, niveis: ['gerente'] })).toBe(false);
+    expect(precisaEscolherLoja({ quantidade: 2, temAtual: true, entregador: false, master: false, niveis: ['gerente', 'equipe'] })).toBe(false);
   });
 });
