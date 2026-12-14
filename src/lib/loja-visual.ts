@@ -69,3 +69,13 @@ export function quantidadeDigitada(texto: string, maximo = 999): number {
   if (!digitos) return 0
   return Math.min(Number(digitos), maximo)
 }
+
+/** Barra do carrinho na tela de pedido: sem taxa conhecida, o subtotal com "+ entrega"; senão, o total. */
+export function resumoBarraCarrinho(e: { itens: number; subtotal: number; taxa: number | null }): {
+  quantidade: number
+  valor: number
+  complemento: string | null
+} {
+  if (e.taxa === null) return { quantidade: e.itens, valor: e.subtotal, complemento: '+ entrega' }
+  return { quantidade: e.itens, valor: e.subtotal + e.taxa, complemento: null }
+}

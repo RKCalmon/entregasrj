@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { FazerPedido } from "./portal.pedido";
+import { TemaLoja, headLoja } from "@/components/loja/TemaLoja";
 
 // Link que o estabelecimento envia aos clientes: www.entregas.net.br/pedidos/<estabelecimento>.
 // A tela de pedido abre direto nesta URL, sem redirecionar — o endereço na barra
@@ -14,11 +15,12 @@ export const Route = createFileRoute("/pedidos/$slug")({
     { property: "og:description", content: "Escolha os produtos e receba em casa." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
-  ] }),
+    ...headLoja("deposito").meta,
+  ], links: headLoja("deposito").links }),
 });
 
 function PedidoPorLink() {
   const { slug } = Route.useParams();
   const { carrinho } = Route.useSearch();
-  return <FazerPedido slugRota={slug.toLowerCase()} abrirCarrinhoInicial={carrinho ?? false} />;
+  return <TemaLoja estilo="deposito"><FazerPedido slugRota={slug.toLowerCase()} abrirCarrinhoInicial={carrinho ?? false} /></TemaLoja>;
 }

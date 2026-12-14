@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { ProdutoCardapio } from '../src/lib/cardapio'
-import { categoriaAtiva, ehCampoEditavel, estiloDaCategoria, fatosDaLoja, filtrarCardapio, formatarDinheiro, quantidadeDigitada, semAcento } from '../src/lib/loja-visual'
+import { categoriaAtiva, ehCampoEditavel, estiloDaCategoria, fatosDaLoja, filtrarCardapio, formatarDinheiro, quantidadeDigitada, resumoBarraCarrinho, semAcento } from '../src/lib/loja-visual'
 
 const base: ProdutoCardapio = { id: 'x', descricao: 'X', categoria: 'Geral', categoriaId: 'geral', subcategoria: null, subcategoriaId: null, detalhes: null, imagem: null, loja: 10, estoque: 9 }
 const agua: ProdutoCardapio = { ...base, id: 'agua', descricao: 'Água mineral', categoria: 'Bebidas' }
@@ -94,5 +94,17 @@ describe('Quantidade digitada no contador', () => {
     expect(quantidadeDigitada('')).toBe(0)
     expect(quantidadeDigitada('5000')).toBe(999)
     expect(quantidadeDigitada('007')).toBe(7)
+  })
+})
+
+describe('Resumo da barra do carrinho', () => {
+  test('sem taxa conhecida mostra o subtotal com "+ entrega"', () => {
+    expect(resumoBarraCarrinho({ itens: 3, subtotal: 30, taxa: null })).toEqual({ quantidade: 3, valor: 30, complemento: '+ entrega' })
+  })
+  test('com taxa mostra o total já com a entrega', () => {
+    expect(resumoBarraCarrinho({ itens: 3, subtotal: 30, taxa: 5 })).toEqual({ quantidade: 3, valor: 35, complemento: null })
+  })
+  test('taxa zero é entrega conhecida, sem complemento', () => {
+    expect(resumoBarraCarrinho({ itens: 3, subtotal: 30, taxa: 0 })).toEqual({ quantidade: 3, valor: 30, complemento: null })
   })
 })

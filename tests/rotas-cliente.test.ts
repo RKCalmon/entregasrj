@@ -24,4 +24,18 @@ describe('Rotas do cliente', () => {
       expect(texto.includes('.loja')).toBe(false)
     }
   })
+  test('a tela de pedido usa o tema do depósito sem perder o fluxo', () => {
+    const pedido = ler('src/routes/portal.pedido.tsx')
+    expect(pedido).toContain('createFileRoute("/portal/pedido")')
+    expect(pedido).toContain('export function FazerPedido')
+    expect(pedido).toContain('TemaLoja')
+    expect(pedido.includes("headLoja('deposito')") || pedido.includes('headLoja("deposito")')).toBe(true)
+    expect(pedido).toContain('abrirCarrinhoInicial')
+    expect(pedido).toContain('const enviarMut')
+    expect(pedido).toContain('function abrirCarrinho()')
+    expect(pedido).toContain('data-testid="taxa-entrega"')
+    const pedidos = ler('src/routes/pedidos.$slug.tsx')
+    expect(pedidos).toContain('TemaLoja')
+    expect(pedidos).toContain('headLoja')
+  })
 })
