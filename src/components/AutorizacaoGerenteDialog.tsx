@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { appMessage } from "@/components/AppMessage";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { autorizarOperacao, listCashApprovers } from "@/lib/cash-corrections.functions";
-import { ROTULO_MOTIVO, type MotivoAutorizacao, type ValoresAutorizados } from "@/lib/autorizacao.shared";
+import { ROTULO_MOTIVO, rotuloTotalMenor, type MotivoAutorizacao, type ValoresAutorizados } from "@/lib/autorizacao.shared";
 
 const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -19,6 +19,8 @@ export type ReferenciasAutorizacao = {
   limiteDesconto?: number;
   taxaCalculada?: number | null;
   fiado?: { saldo: number; limite: number; depois: number } | null;
+  /** Venda reaberta: o total da última finalização (o novo total vai em valores.total_minimo). */
+  totalOriginal?: number | null;
 };
 
 const TITULO_ACAO = { finalizar: "Finalizar a venda", cancelar: "Cancelar a venda", fechar: "Fechar o caixa" } as const;
@@ -62,11 +64,19 @@ export function AutorizacaoGerenteDialog({ alvo, motivos, valores, referencias, 
       <DialogTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5" />{step === "responsavel" ? "Autorização do gerente" : "Senha do responsável"}</DialogTitle>
       <DialogDescription>{TITULO_ACAO[alvo.action]} precisa de autorização do gerente.</DialogDescription>
     </DialogHeader>
-    <ul className="list-disc pl-5 text-sm">{motivos.map((m) => <li key={m}>{ROTULO_MOTIVO[m]}{detalheDoMotivo(m, valores, referencias)}</li>)}</ul>
+    <ul className="list-disc pl-5 text-sm">{motivos.map((m) => <li key={m}>{rotuloDoMotivo(m, valores, referencias)}</li>)}</ul>
     {step === "responsavel" && <div className="space-y-3"><Label>Gerente, diretor ou Master</Label><Select value={responsavelId} onValueChange={setResponsavelId}><SelectTrigger><SelectValue placeholder="Selecione o responsável" /></SelectTrigger><SelectContent>{approvers.map((r) => <SelectItem key={r.id} value={r.id}>{r.nome}{r.cargo ? ` · ${r.cargo}` : ""}</SelectItem>)}</SelectContent></Select>{isPending && <p>Carregando responsáveis...</p>}{isError && <p className="text-destructive">Não foi possível consultar os responsáveis.</p>}{!isPending && !isError && approvers.length === 0 && <p className="text-muted-foreground">Nenhum responsável com acesso cadastrado neste estabelecimento.</p>}</div>}
     {step === "senha" && <form id="autorizacao-gerente" onSubmit={(e) => { e.preventDefault(); void autorizar(); }} className="space-y-3"><p className="font-semibold">{approvers.find((r) => r.id === responsavelId)?.nome}</p><Label htmlFor="autorizacao-gerente-senha">Senha do responsável</Label><Input id="autorizacao-gerente-senha" type="password" autoComplete="off" value={senha} onChange={(e) => setSenha(e.target.value)} autoFocus disabled={busy} /></form>}
     <DialogFooter><Button variant="outline" disabled={busy} onClick={onClose}>Cancelar</Button>{step === "responsavel" ? <Button disabled={!responsavelId || busy} onClick={() => setStep("senha")}>Continuar</Button> : <Button type="submit" form="autorizacao-gerente" disabled={!senha || busy}>{busy ? "Conferindo..." : "Conferir senha"}</Button>}</DialogFooter>
   </DialogContent></Dialog>;
+}
+
+/** O rótulo do motivo com o valor que o gerente autoriza e a referência (limite, taxa calculada ou total original). */
+function rotuloDoMotivo(m: MotivoAutorizacao, valores?: ValoresAutorizados, ref?: ReferenciasAutorizacao): string {
+  if (m === "total_menor_que_original" && valores?.total_minimo != null && ref?.totalOriginal != null) {
+    return rotuloTotalMenor(ref.totalOriginal, valores.total_minimo);
+  }
+  return ROTULO_MOTIVO[m] + detalheDoMotivo(m, valores, ref);
 }
 
 /** O valor que o gerente autoriza em cada motivo, com a referência (limite ou taxa calculada). */

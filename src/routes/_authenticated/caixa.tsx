@@ -128,6 +128,8 @@ function CaixaPage() {
 
   const naRua = resumo?.na_rua.total ?? 0;
   const comandasAbertas = resumo?.comandas_abertas ?? [];
+  // Vendas reabertas (Voltar ou correção "reabrir") pendentes: de qualquer tipo, mesmo vazias.
+  const vendasReabertas = resumo?.vendas_reabertas ?? [];
   const totalVendas = resumo ? totaisPorForma(resumo).total : 0;
 
   function atualizarCaixa() {
@@ -171,9 +173,9 @@ function CaixaPage() {
     }
   }
 
-  /** Comandas abertas bloqueiam; dinheiro na rua pede o gerente; depois a totalização. */
+  /** Comandas abertas e vendas reabertas bloqueiam; dinheiro na rua pede o gerente; depois a totalização. */
   function iniciarFechamento() {
-    if (comandasAbertas.length > 0) setMostrarPendentes(true);
+    if (comandasAbertas.length > 0 || vendasReabertas.length > 0) setMostrarPendentes(true);
     else if (naRua > 0) setMostrarEntregasPendentes(true);
     else setMostrarTotalizacao(true);
   }
@@ -394,6 +396,16 @@ function CaixaPage() {
                     ))}
                   </div>
                 )}
+                {vendasReabertas.length > 0 && (
+                  <div className="rounded-md border border-amber-500/50 p-2 text-xs space-y-1">
+                    <p className="font-medium text-amber-600">Vendas reabertas (finalize ou cancele, com o gerente, antes de fechar)</p>
+                    {vendasReabertas.map((c) => (
+                      <button key={c.venda_id} type="button" onClick={() => setComandaEditandoId(c.venda_id)} className="w-full flex justify-between hover:underline">
+                        <span>Venda reaberta #{c.numero}{c.mesa_numero != null ? ` — Mesa ${c.mesa_numero}` : ""}</span><span>{fmt(c.total)}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {naRua > 0 && (
                   <div className="rounded-md border border-amber-500/50 p-2 text-xs space-y-1">
                     <p className="font-medium text-amber-600">na rua com o entregador: {fmt(naRua)}</p>
@@ -452,6 +464,7 @@ function CaixaPage() {
         open={mostrarPendentes}
         onClose={() => setMostrarPendentes(false)}
         comandas={comandasAbertas.map((c) => ({ id: c.venda_id, numero: c.numero, mesa_numero: c.mesa_numero, total: c.total }))}
+        reabertas={vendasReabertas.map((c) => ({ id: c.venda_id, numero: c.numero, mesa_numero: c.mesa_numero, total: c.total }))}
         onSelect={(id) => {
           setMostrarPendentes(false);
           setComandaEditandoId(id);

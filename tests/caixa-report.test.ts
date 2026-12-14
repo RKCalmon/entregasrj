@@ -28,6 +28,7 @@ const resumo: CaixaResumo = {
   qtd_cancelamentos: 1,
   qtd_cortesias: 0,
   comandas_abertas: [],
+  vendas_reabertas: [],
 };
 const meta = { empresa: null, abertoPorNome: "Caixa Um", fechadoPorNome: "Caixa Um" };
 
@@ -125,6 +126,17 @@ test("normalizarCaixaResumo: converte os textos numéricos do jsonb com Number",
   expect(r.na_rua.entregas[0].valor).toBe(17);
   expect(r.comandas_abertas[0]).toEqual({ venda_id: "v2", numero: 9, mesa_numero: 4, total: 35 });
   expect(r.qtd_vendas).toBe(3);
+  expect(r.vendas_reabertas).toEqual([]);
+});
+
+test("normalizarCaixaResumo: vendas reabertas (qualquer tipo, mesmo vazias) e resumo antigo sem a chave", () => {
+  const cru = JSON.parse(JSON.stringify(resumo));
+  cru.vendas_reabertas = [{ venda_id: "v3", numero: "12", tipo: "entrega", mesa_numero: null, total: "0.00", total_original: "22.00" }];
+  expect(normalizarCaixaResumo(cru).vendas_reabertas).toEqual([
+    { venda_id: "v3", numero: 12, tipo: "entrega", mesa_numero: null, total: 0, total_original: 22 },
+  ]);
+  delete cru.vendas_reabertas;
+  expect(normalizarCaixaResumo(cru).vendas_reabertas).toEqual([]);
 });
 
 test("totalização: cards por forma do resumo do banco somam o total das vendas, misto incluso", () => {

@@ -19,10 +19,12 @@ interface Props {
   open: boolean;
   onClose: () => void;
   comandas: ComandaAberta[];
+  /** Vendas reabertas (Voltar) pendentes: também bloqueiam o fechamento do caixa. */
+  reabertas?: ComandaAberta[];
   onSelect: (vendaId: string) => void;
 }
 
-export function ComandasPendentesDialog({ open, onClose, comandas, onSelect }: Props) {
+export function ComandasPendentesDialog({ open, onClose, comandas, reabertas = [], onSelect }: Props) {
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-w-lg">
@@ -34,6 +36,22 @@ export function ComandasPendentesDialog({ open, onClose, comandas, onSelect }: P
             Existem comandas pendentes de fechamento. Faça o fechamento das comandas abaixo antes de fechar o caixa.
           </DialogDescription>
         </DialogHeader>
+
+        {reabertas.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-amber-600">Vendas reabertas: finalize ou cancele (com o gerente) antes de fechar o caixa.</p>
+            {reabertas.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => onSelect(c.id)}
+                className="w-full flex items-center justify-between gap-2 rounded-md border border-amber-500/50 p-3 text-left hover:bg-muted/50 transition"
+              >
+                <span className="font-medium text-sm">Venda reaberta #{c.numero}{c.mesa_numero != null ? ` — Mesa ${c.mesa_numero}` : ""}</span>
+                <span className="text-sm font-semibold">{fmt(Number(c.total ?? 0))}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="max-h-80 overflow-auto space-y-2">
           {comandas.map((c) => {

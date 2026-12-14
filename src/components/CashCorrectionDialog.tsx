@@ -32,6 +32,8 @@ export function CashCorrectionDialog({ target, onClose, onApplied }: { target: C
   const [senha, setSenha] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
+  // Recusa do banco ao salvar (ex.: fiado ou desconto acima do limite, total menor): fica visível no diálogo.
+  const [recusa, setRecusa] = useState<string | null>(null);
   const [motivo, setMotivo] = useState("");
   const [registro, setRegistro] = useState<any>(null);
   const [sale, setSale] = useState<VendaEmEdicao>({ itens: [], cliente_id: null, desconto: 0, taxa_entrega: 0, servico: false, observacoes: "" });
@@ -71,12 +73,17 @@ export function CashCorrectionDialog({ target, onClose, onApplied }: { target: C
     const parsed = target.action === "excluir" || target.action === "reabrir" ? null : target.kind === "venda" ? saleCorrectionSchema.safeParse({ ...sale, pagamentos: partesParaRpc(partes) }) : movementCorrectionSchema.safeParse(movement);
     if (parsed && !parsed.success) return appMessage.error(parsed.error.issues[0]?.message ?? "Confira os valores informados.");
     setBusy(true);
+    setRecusa(null);
     try {
       await applyFn({ data: { token, motivo, dados: parsed?.success ? parsed.data : null } });
       await qc.invalidateQueries();
       if (target.action === "reabrir") onApplied?.(); else onClose();
       appMessage.success(target.action === "reabrir" ? "A venda voltou para a tela de venda para incluir, excluir ou alterar itens. Estoque, caixa e fiado foram atualizados; a autorização ficou registrada." : target.action === "excluir" ? "Registro excluído dos totais. Caixa, estoque e fiado foram atualizados; a autorização ficou registrada." : "Alteração salva. Caixa, estoque, fiado e relatórios foram atualizados.");
-    } catch (e) { appMessage.error(e instanceof Error ? e.message : "Não foi possível salvar a correção."); }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Não foi possível salvar a correção.";
+      setRecusa(msg);
+      appMessage.error(msg);
+    }
     finally { setBusy(false); }
   }
   const totals = correctionTotals(sale, registro?.tipo);
@@ -92,6 +99,7 @@ export function CashCorrectionDialog({ target, onClose, onApplied }: { target: C
         <div className="grid grid-cols-2 gap-3"><div><Label>Desconto</Label><CurrencyInput value={sale.desconto} onChange={(v) => setSale({ ...sale, desconto: v })} /></div><div><Label>Taxa de entrega</Label><CurrencyInput value={sale.taxa_entrega} onChange={(v) => setSale({ ...sale, taxa_entrega: v })} /></div>{registro?.tipo === "mesa" && <label className="flex items-center gap-2"><Checkbox checked={sale.servico} onCheckedChange={(v) => setSale({ ...sale, servico: v === true })} />Taxa de serviço 10%</label>}</div><p className="font-bold">Total: {totals.total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</p><PagamentoDividido total={totals.total} partes={partes} onChange={setPartes} fiadoPermitido={!!sale.cliente_id} disabled={busy} /><Label>Observações</Label><Textarea value={sale.observacoes} onChange={(e) => setSale({ ...sale, observacoes: e.target.value })} />
       </> : <><Label>Tipo</Label><Select value={movement.tipo} disabled={!!registro?.cliente_lancamento_id} onValueChange={(tipo) => setMovement({ ...movement, tipo })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[["entrada", "Entrada"], ["saida", "Saída"], ["sangria", "Sangria"], ["suprimento", "Suprimento"]].map(([v, label]) => <SelectItem key={v} value={v}>{label}</SelectItem>)}</SelectContent></Select><Label>Valor</Label><CurrencyInput value={movement.valor} onChange={(valor) => setMovement({ ...movement, valor })} /><Label>Descrição</Label><Textarea value={movement.descricao} onChange={(e) => setMovement({ ...movement, descricao: e.target.value })} /></>}
       <Label htmlFor="cash-correction-reason">Motivo</Label><Textarea id="cash-correction-reason" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+      {recusa && <p role="alert" className="rounded-md border border-destructive/50 p-2 text-sm text-destructive">{recusa}</p>}
     </div>}
     <DialogFooter><Button variant="outline" disabled={busy} onClick={onClose}>Cancelar</Button>{step === "responsavel" ? <Button disabled={!responsavelId || busy} onClick={() => setStep("senha")}>Continuar</Button> : step === "senha" ? <Button type="submit" form="cash-approve" disabled={!senha || busy}>{busy ? "Conferindo..." : "Conferir senha"}</Button> : <Button variant={target.action === "excluir" ? "destructive" : "default"} disabled={busy} onClick={() => void save()}>{busy ? "Salvando..." : target.action === "excluir" ? "Excluir registro" : target.action === "reabrir" ? "Voltar para a venda" : "Salvar alterações"}</Button>}</DialogFooter>
   </DialogContent></Dialog>;
