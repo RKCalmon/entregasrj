@@ -498,12 +498,17 @@ function EntregasPage() {
                     {e.aceite === "aceito" && <Badge variant="outline" className="border-success text-success">Aceita</Badge>}
                   </div>
                 )}
-                <Select value={e.status} onValueChange={(v) => mudaStatus(e.id, v)}>
-                  <SelectTrigger className="w-56 h-8"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(STATUS_LABEL).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                {/* Entrega cancelada é final (0064): sem seletor de status. */}
+                {e.status === "cancelada" ? (
+                  <Badge variant="outline" className={STATUS_COLOR.cancelada ?? ""}>{STATUS_LABEL.cancelada}</Badge>
+                ) : (
+                  <Select value={e.status} onValueChange={(v) => mudaStatus(e.id, v)}>
+                    <SelectTrigger className="w-56 h-8"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(STATUS_LABEL).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
                 {e.status === "em_rota" && linksRastreio?.get(e.id) && (
                   <Button size="sm" variant="outline" className="border-success text-success" asChild>
                     <a href={rastreioWhatsAppUrl(linksRastreio.get(e.id)!, e.telefone)} target="_blank" rel="noopener noreferrer"><Share2 className="h-4 w-4" />Enviar rastreio</a>

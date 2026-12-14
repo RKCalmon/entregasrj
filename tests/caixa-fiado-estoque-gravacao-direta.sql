@@ -192,11 +192,26 @@ select pg_temp.esperar(pg_temp.erro(format('update public.vendas set taxa_entreg
 select pg_temp.esperar(pg_temp.erro(format('update public.vendas set observacoes = %L where id = %L', 'x', :'gd_ent')) is null,
   'taxa calculada: mudar outra coluna da venda não esbarra na trava');
 
--- Entrega cancelada não volta a "entregue" (nem como dono, nem pelo entregador).
+-- Entrega cancelada é final: não muda de status (nem como dono, nem pelo entregador).
 update public.entregas set status = 'cancelada' where venda_id = '00000000-0000-0000-0000-000000000a11';
 select pg_temp.esperar(pg_temp.erro($$update public.entregas set status = 'entregue'
-    where venda_id = '00000000-0000-0000-0000-000000000a11'$$) = 'A entrega foi cancelada e não pode ser marcada como entregue.',
+    where venda_id = '00000000-0000-0000-0000-000000000a11'$$) = 'A entrega foi cancelada e não pode mudar de status.',
   'entrega: cancelada não vira entregue');
+select pg_temp.esperar(pg_temp.erro($$update public.entregas set status = 'em_rota', saiu_em = now()
+    where venda_id = '00000000-0000-0000-0000-000000000a11'$$) = 'A entrega foi cancelada e não pode mudar de status.',
+  'entrega: cancelada não vira em_rota (nem por esse caminho até entregue)');
+select pg_temp.esperar(pg_temp.erro($$update public.entregas set status = 'pendente'
+    where venda_id = '00000000-0000-0000-0000-000000000a11'$$) = 'A entrega foi cancelada e não pode mudar de status.',
+  'entrega: cancelada não volta a pendente');
+select pg_temp.como('entregador1', 'L1');
+-- Como entregador: o update recusa ou não alcança a linha; o efeito, se houvesse, ficaria.
+do $$ begin
+  update public.entregas set status = 'em_rota' where venda_id = '00000000-0000-0000-0000-000000000a11';
+exception when others then null;
+end $$;
+select pg_temp.como('postgres');
+select pg_temp.esperar((select status from public.entregas where venda_id = '00000000-0000-0000-0000-000000000a11') = 'cancelada',
+  'entrega: entregador não tira a entrega de cancelada');
 select pg_temp.esperar(pg_temp.erro($$update public.entregas set status = 'cancelada', updated_at = now()
     where venda_id = '00000000-0000-0000-0000-000000000a11'$$) is null,
   'entrega: cancelada continua aceitando update sem virar entregue');

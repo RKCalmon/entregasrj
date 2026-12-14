@@ -310,7 +310,7 @@ select pg_temp.esperar(pg_temp.conta('cliente_lancamentos') = 1,    'somente lei
 select pg_temp.esperar(pg_temp.conta('venda_pagamentos') = 0,       'somente leitura: clienteA não lê venda_pagamentos');
 select pg_temp.como('anon');
 -- anon não tem nem SELECT em venda_pagamentos: conta() devolve -1 (negado).
-select pg_temp.esperar(pg_temp.conta('venda_pagamentos') <= 0,      'somente leitura: anon não lê venda_pagamentos');
+select pg_temp.esperar(pg_temp.conta('venda_pagamentos') = -1,      'somente leitura: anon não lê venda_pagamentos');
 select pg_temp.como('postgres');
 select pg_temp.esperar((select count(*) from pg_policies where schemaname = 'public'
     and tablename in ('vendas','venda_itens','venda_pagamentos','caixa_sessoes','caixa_movimentos',

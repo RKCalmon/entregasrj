@@ -299,7 +299,10 @@ export async function excluirCadastroDaLoja(admin: any, p: {
     const apagado = await admin.from(tabela).delete().eq('id', id).eq('deposito_id', depId);
     // 0064: cliente_lancamentos -> clientes é RESTRICT (e vendas -> clientes, NO ACTION). Histórico
     // gravado entre a conferência e o delete dá 23503: o cadastro é desativado, como acima.
-    if (tabela === 'clientes' && apagado.error?.code === '23503') {
+    // Só as FKs de dinheiro viram desativação; qualquer outro 23503 sobe como erro.
+    const fkDeDinheiro = tabela === 'clientes' && apagado.error?.code === '23503'
+      && /cliente_lancamentos_cliente_id_fkey|vendas_cliente_id_fkey/.test(`${apagado.error.message ?? ''} ${apagado.error.details ?? ''}`);
+    if (fkDeDinheiro) {
       mensagem = await historico('cliente_lancamentos') ? MSG_CLIENTE_DESATIVADO_FIADO : MSG_CLIENTE_DESATIVADO_COMPRAS;
       await desativar();
     } else {

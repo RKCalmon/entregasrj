@@ -64,15 +64,18 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.venda_gravar_taxa_calculada(uuid, numeric, boolean) FROM PUBLIC, anon, authenticated;
 
--- 3) Entrega cancelada não volta a "entregue": nem o entregador, nem a equipe, nem um update
+-- 3) Entrega cancelada é final: não sai de "cancelada" para status nenhum (nem direto para
+--    "entregue", nem por "em_rota" no caminho), pelo entregador, pela equipe ou por um update
 --    direto depois do cancelamento da venda (o dinheiro e o estoque já foram estornados).
+--    Nenhum caminho legítimo sai de "cancelada": os dois "reabrir" recusam entrega cancelada e
+--    as funções da Task 9 só levam a entrega PARA "cancelada".
 CREATE OR REPLACE FUNCTION public.tg_entrega_cancelada_fixa()
 RETURNS trigger
 LANGUAGE plpgsql SET search_path = public
 AS $$
 BEGIN
-  IF OLD.status = 'cancelada' AND NEW.status = 'entregue' THEN
-    RAISE EXCEPTION 'A entrega foi cancelada e não pode ser marcada como entregue.';
+  IF OLD.status = 'cancelada' AND NEW.status IS DISTINCT FROM 'cancelada' THEN
+    RAISE EXCEPTION 'A entrega foi cancelada e não pode mudar de status.';
   END IF;
   RETURN NEW;
 END;
