@@ -206,9 +206,49 @@ SQL
   limpar_sessoes_caixa1
 }
 
+# O mesmo pagamento de fiado enviado duas vezes (clique duplo, duas abas), com a mesma chave: um
+# lançamento e um movimento só; uma sessão grava (repetido = false) e a outra recebe o mesmo
+# lançamento com repetido = true. Usa a sessão do seed (aberta) da L1.
+CLIENTE_FIADO="00000000-0000-0000-0000-00000000c801"
+CHAVE_FIADO="00000000-0000-0000-0000-00000000c8a1"
+limpar_fiado() {
+  psql_db <<SQL
+delete from public.caixa_movimentos where cliente_lancamento_id in
+  (select id from public.cliente_lancamentos where cliente_id = '$CLIENTE_FIADO');
+delete from public.cliente_lancamentos where cliente_id = '$CLIENTE_FIADO';
+delete from public.clientes where id = '$CLIENTE_FIADO';
+SQL
+}
+
+caso_fiado() {
+  echo "== caso fiado"
+  limpar_fiado
+  limpar_sessoes_caixa1
+  psql_db <<SQL
+insert into public.clientes (id, nome, deposito_id, pode_comprar_fiado) values ('$CLIENTE_FIADO', 'Fiado Concorrência', '$L1', true);
+insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, deposito_id)
+  values ('$CLIENTE_FIADO', 'debito', 50, 'fiado', '$L1');
+SQL
+  ativar_loja "$CAIXA1" "$L1"
+  rodar_duas "$(como "$CAIXA1")" "public.registrar_pagamento_fiado('$CLIENTE_FIADO', 20, 'dinheiro', '$CHAVE_FIADO')"
+  echo "sessão A: $(tr '\n' ' ' <"$SAIDA_A")"
+  echo "sessão B: $(tr '\n' ' ' <"$SAIDA_B")"
+  conferir "um lançamento com a chave" "1" \
+    "select count(*) from public.cliente_lancamentos where chave = '$CHAVE_FIADO';"
+  conferir "um movimento de caixa do pagamento" "1" \
+    "select count(*) from public.caixa_movimentos m join public.cliente_lancamentos l on l.id = m.cliente_lancamento_id
+      where l.cliente_id = '$CLIENTE_FIADO';"
+  conferir "saldo baixou uma vez (30)" "30.00" \
+    "select public.cliente_saldo_fiado('$CLIENTE_FIADO');"
+  conferir_um_e_outro "fiado" '"repetido" *: *false' '"repetido" *: *true'
+  rm -f "$SAIDA_A" "$SAIDA_B"
+  limpar_fiado
+  limpar_sessoes_caixa1
+}
+
 CASOS=("$@")
 if [ "${#CASOS[@]}" -eq 0 ]; then
-  CASOS=(abrir finalizar fechar)
+  CASOS=(abrir finalizar fechar fiado)
 fi
 
 for c in "${CASOS[@]}"; do

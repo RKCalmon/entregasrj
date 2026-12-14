@@ -18,3 +18,11 @@ BEGIN
     PERFORM public.bloco2_migrar_caixas();
   END IF;
 END $$;
+
+-- Task 8: pagamentos de fiado antigos sem forma ficam "sem_forma" (lançamento e movimento).
+DO $$
+BEGIN
+  IF to_regproc('public.bloco2_migrar_fiado') IS NOT NULL THEN
+    PERFORM public.bloco2_migrar_fiado();
+  END IF;
+END $$;

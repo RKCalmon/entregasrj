@@ -428,6 +428,13 @@
       "when": 1797191300000,
       "tag": "0060_caixa_fechamento",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797191400000,
+      "tag": "0061_fiado",
+      "breakpoints": true
     }
   ]
 }

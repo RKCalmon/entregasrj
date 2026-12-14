@@ -1108,7 +1108,7 @@ select pg_temp.esperar(x is null, 'funções: defaults de coluna só usam funç�
 select pg_temp.como('anon');
 select pg_temp.esperar(pg_temp.tenta($q$select public.finalizar_venda('00000000-0000-0000-0000-000000000a11', '[]')$q$) = '42501',
                        'funções: anon não chama finalizar_venda (42501)');
-select pg_temp.esperar(pg_temp.tenta($q$select public.registrar_pagamento_fiado('00000000-0000-0000-0000-0000000000e1', 5, 'dinheiro')$q$) = '42501',
+select pg_temp.esperar(pg_temp.tenta($q$select public.registrar_pagamento_fiado('00000000-0000-0000-0000-0000000000e1', 5, 'dinheiro', gen_random_uuid())$q$) = '42501',
                        'funções: anon não chama registrar_pagamento_fiado (42501)');
 select pg_temp.esperar(pg_temp.tenta($q$select public.registrar_auditoria('00000000-0000-0000-0000-0000000000a1', null, 'x', 'x', 'x')$q$) = '42501',
                        'funções: anon não chama registrar_auditoria (42501)');
@@ -1128,7 +1128,7 @@ select pg_temp.esperar(pg_temp.tenta($q$select public.exigir_deposito_ativo('000
 
 -- ---- Cliente não chama as funções da equipe ----
 select pg_temp.como('clienteA', 'L1');
-select pg_temp.esperar(pg_temp.tenta($q$select public.registrar_pagamento_fiado('00000000-0000-0000-0000-0000000000e1', 5, 'dinheiro')$q$) = '42501',
+select pg_temp.esperar(pg_temp.tenta($q$select public.registrar_pagamento_fiado('00000000-0000-0000-0000-0000000000e1', 5, 'dinheiro', gen_random_uuid())$q$) = '42501',
                        'funções: clienteA não registra pagamento de fiado (42501)');
 select pg_temp.esperar(pg_temp.tenta($q$select public.finalizar_venda('00000000-0000-0000-0000-000000000a11', '[]')$q$) = '42501',
                        'funções: clienteA não finaliza venda (42501)');
@@ -1194,7 +1194,7 @@ select pg_temp.como('postgres');
 
 -- ---- Equipe usa as funções do caixa (controle positivo) ----
 select pg_temp.como('caixa1', 'L1');
-select pg_temp.esperar(pg_temp.tenta($q$select public.registrar_pagamento_fiado('00000000-0000-0000-0000-0000000000e1', 5, 'dinheiro')$q$) = '00000',
+select pg_temp.esperar(pg_temp.tenta($q$select public.registrar_pagamento_fiado('00000000-0000-0000-0000-0000000000e1', 5, 'dinheiro', gen_random_uuid())$q$) = '00000',
                        'funções: caixa1 registra pagamento de fiado');
 select pg_temp.esperar(pg_temp.tenta($q$select public.fechar_caixa('00000000-0000-0000-0000-0000000000f1', 0)$q$) = '00000',
                        'funções: caixa1 fecha o caixa');

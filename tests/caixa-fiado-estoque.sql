@@ -1349,6 +1349,170 @@ select pg_temp.esperar(not has_function_privilege('authenticated', 'public.bloco
   'backfill: bloco2_migrar_caixas, caixa_calcular e caixa_lancar_entregas_recebidas são internas');
 
 
+-- ===================== FIADO (Task 8) =====================
+-- Pagamento de fiado: forma obrigatória, caixa aberto e chave única contra clique duplo.
+-- Cliente próprio desta seção (L1), devendo 83.
+select pg_temp.como('postgres');
+\set fx_cli '00000000-0000-0000-0000-00000000f801'
+\set fx_cli2 '00000000-0000-0000-0000-00000000f802'
+\set fx_k '00000000-0000-0000-0000-00000000f8a1'
+insert into public.clientes (id, nome, deposito_id, pode_comprar_fiado) values
+  (:'fx_cli', 'Fiado Oito', :'L1', true),
+  (:'fx_cli2', 'Fiado Oito B', :'L1', true);
+insert into public.cliente_lancamentos (cliente_id, tipo, valor, descricao, forma_pagamento, deposito_id)
+  values (:'fx_cli', 'debito', 83, 'compra antiga', 'fiado', :'L1');
+select pg_temp.esperar(not exists (select 1 from public.caixa_sessoes where deposito_id = :'L1' and status = 'aberta'),
+  'fiado: (fixture) L1 sem caixa aberto');
+
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.erro(format($q$select public.registrar_pagamento_fiado(%L, 30, 'dinheiro', %L)$q$, :'fx_cli', :'fx_k'))
+    = 'Abra o caixa antes de receber o fiado.',
+  'fiado: sem caixa aberto é recusado');
+select pg_temp.esperar(pg_temp.erro(format($q$select public.registrar_pagamento_fiado(%L, 30, 'dinheiro', null)$q$, :'fx_cli'))
+    = 'Chave do pagamento ausente.',
+  'fiado: sem chave é recusado');
+select public.abrir_caixa(0) as fx_s \gset
+
+-- Forma e valor.
+select pg_temp.esperar(pg_temp.erro(format($q$select public.registrar_pagamento_fiado(%L, 30, null, gen_random_uuid())$q$, :'fx_cli'))
+    = 'Informe a forma de pagamento.',
+  'fiado: sem forma é recusado');
+select pg_temp.esperar(pg_temp.erro(format($q$select public.registrar_pagamento_fiado(%L, 30, 'fiado', gen_random_uuid())$q$, :'fx_cli'))
+    = 'Informe a forma de pagamento.',
+  'fiado: forma fiado é recusada');
+select pg_temp.esperar(pg_temp.erro(format($q$select public.registrar_pagamento_fiado(%L, 30, 'sem_forma', gen_random_uuid())$q$, :'fx_cli'))
+    = 'Informe a forma de pagamento.',
+  'fiado: forma sem_forma é recusada');
+select pg_temp.esperar(pg_temp.erro(format($q$select public.registrar_pagamento_fiado(%L, 0, 'pix', gen_random_uuid())$q$, :'fx_cli'))
+    = 'Valor inválido.',
+  'fiado: valor 0 é recusado');
+select pg_temp.esperar(pg_temp.erro(format($q$select public.registrar_pagamento_fiado(%L, -5, 'pix', gen_random_uuid())$q$, :'fx_cli'))
+    = 'Valor inválido.',
+  'fiado: valor negativo é recusado');
+
+-- Pagar 30 em dinheiro com a chave K.
+select public.registrar_pagamento_fiado(:'fx_cli', 30, 'dinheiro', :'fx_k') as fx_r1 \gset
+select pg_temp.esperar((:'fx_r1'::jsonb->>'repetido')::boolean = false and (:'fx_r1'::jsonb->>'saldo_depois')::numeric = 53,
+  'fiado: pagar 30 com saldo 83 deixa 53, não repetido');
+select pg_temp.esperar((select tipo = 'credito' and valor = 30 and forma_pagamento = 'dinheiro' and chave = :'fx_k'::uuid
+                               and created_by = pg_temp.pessoa('caixa1') and venda_id is null and deposito_id = :'L1'::uuid
+                          from public.cliente_lancamentos where id = (:'fx_r1'::jsonb->>'lancamento_id')::uuid),
+  'fiado: o crédito é gravado com a forma, a chave e quem fez');
+select pg_temp.esperar((select count(*) = 1 and bool_and(tipo = 'entrada' and forma = 'dinheiro' and valor = 30 and sessao_id = :'fx_s'::uuid)
+                          from public.caixa_movimentos where cliente_lancamento_id = (:'fx_r1'::jsonb->>'lancamento_id')::uuid),
+  'fiado: uma entrada em dinheiro no caixa aberto, ligada ao lançamento');
+
+-- De novo com K: devolve o mesmo, sem gravar nada.
+select public.registrar_pagamento_fiado(:'fx_cli', 30, 'dinheiro', :'fx_k') as fx_r2 \gset
+select pg_temp.esperar((:'fx_r2'::jsonb->>'repetido')::boolean = true
+    and :'fx_r2'::jsonb->>'lancamento_id' = :'fx_r1'::jsonb->>'lancamento_id'
+    and (:'fx_r2'::jsonb->>'saldo_depois')::numeric = 53,
+  'fiado: a mesma chave devolve o mesmo lançamento com repetido = true');
+select pg_temp.esperar((select count(*) from public.cliente_lancamentos where cliente_id = :'fx_cli') = 2
+    and (select count(*) from public.caixa_movimentos m join public.cliente_lancamentos l on l.id = m.cliente_lancamento_id
+          where l.cliente_id = :'fx_cli') = 1,
+  'fiado: a chave repetida não grava lançamento nem movimento');
+select pg_temp.esperar(pg_temp.erro(format($q$select public.registrar_pagamento_fiado(%L, 30, 'dinheiro', %L)$q$, :'fx_cli2', :'fx_k'))
+    = 'Chave do pagamento já usada.',
+  'fiado: a chave de um pagamento não serve para outro cliente');
+
+-- Pagar mais do que deve: aceito, vira crédito do cliente.
+select public.registrar_pagamento_fiado(:'fx_cli', 100, 'dinheiro', gen_random_uuid()) as fx_r3 \gset
+select pg_temp.esperar((:'fx_r3'::jsonb->>'saldo_depois')::numeric = -47,
+  'fiado: pagar 100 com saldo 53 é aceito e deixa -47 (crédito)');
+
+-- Pix: entra no fiado recebido em pix e não muda o esperado na gaveta.
+select pg_temp.esperar(public.caixa_resumo(:'fx_s')->>'esperado_gaveta' = '130.00'
+    and public.caixa_resumo(:'fx_s')->'fiado_recebido'->>'dinheiro' = '130.00',
+  'fiado: o dinheiro recebido (30 + 100) entra no esperado na gaveta');
+select public.registrar_pagamento_fiado(:'fx_cli', 12.5, 'pix', gen_random_uuid(), 'pix do mês') as fx_r4 \gset
+select pg_temp.esperar(public.caixa_resumo(:'fx_s')->'fiado_recebido'->>'pix' = '12.50'
+    and public.caixa_resumo(:'fx_s')->>'esperado_gaveta' = '130.00',
+  'fiado: em pix, caixa_resumo mostra fiado_recebido.pix e não muda o esperado_gaveta');
+select pg_temp.esperar((select descricao = 'pix do mês' and forma_pagamento = 'pix'
+                          from public.cliente_lancamentos where id = (:'fx_r4'::jsonb->>'lancamento_id')::uuid),
+  'fiado: a descrição informada é gravada');
+
+-- Quem pode chamar.
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.erro(format($q$select public.registrar_pagamento_fiado(%L, 5, 'pix', gen_random_uuid())$q$, :'fx_cli'))
+    = 'Você não tem permissão para isso.',
+  'fiado: cliente não registra pagamento');
+select pg_temp.como('entregador1', 'L1');
+select pg_temp.esperar(pg_temp.erro(format($q$select public.registrar_pagamento_fiado(%L, 5, 'pix', gen_random_uuid())$q$, :'fx_cli'))
+    = 'Você não tem permissão para isso.',
+  'fiado: entregador não registra pagamento');
+select pg_temp.como('caixa2', 'L2');
+select pg_temp.esperar(pg_temp.erro(format($q$select public.registrar_pagamento_fiado(%L, 5, 'pix', gen_random_uuid())$q$, :'fx_cli')) is not null,
+  'fiado: caixa2 (L2) não registra pagamento para cliente da L1');
+select pg_temp.como('anon');
+select pg_temp.esperar(pg_temp.erro(format($q$select public.registrar_pagamento_fiado(%L, 5, 'pix', gen_random_uuid())$q$, :'fx_cli'))
+    like 'permission denied%',
+  'fiado: anon não executa');
+select pg_temp.como('postgres');
+select pg_temp.esperar(has_function_privilege('authenticated', 'public.registrar_pagamento_fiado(uuid, numeric, text, uuid, text)', 'EXECUTE')
+    and not has_function_privilege('anon', 'public.registrar_pagamento_fiado(uuid, numeric, text, uuid, text)', 'EXECUTE')
+    and to_regprocedure('public.registrar_pagamento_fiado(uuid, numeric, text, text)') is null,
+  'fiado: só authenticated executa a assinatura nova, e a antiga não existe mais');
+select pg_temp.esperar(not has_function_privilege('authenticated', 'public.bloco2_migrar_fiado()', 'EXECUTE')
+    and not has_function_privilege('anon', 'public.bloco2_migrar_fiado()', 'EXECUTE'),
+  'fiado: bloco2_migrar_fiado é interna');
+
+-- Fiado revogado: o débito que compensa um crédito (estorno_de) passa; a compra nova não.
+update public.clientes set pode_comprar_fiado = false where id = :'fx_cli';
+select pg_temp.esperar(pg_temp.erro(format($q$insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, estorno_de, deposito_id)
+    values (%L, 'debito', 12.5, 'pix', %L, %L)$q$, :'fx_cli', :'fx_r4'::jsonb->>'lancamento_id', :'L1')) is null,
+  'fiado: com fiado revogado, o débito com estorno_de passa');
+select pg_temp.esperar(pg_temp.erro(format($q$insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, deposito_id)
+    values (%L, 'debito', 5, 'fiado', %L)$q$, :'fx_cli', :'L1')) = 'Este cliente não está autorizado a comprar fiado.',
+  'fiado: com fiado revogado, o débito sem estorno_de continua recusado');
+select pg_temp.esperar(pg_temp.erro(format($q$insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, estorno_de, deposito_id)
+    values (%L, 'debito', 5, 'fiado', (select id from public.cliente_lancamentos where cliente_id = %L and tipo = 'debito' limit 1), %L)$q$,
+    :'fx_cli', :'fx_cli', :'L1')) = 'Estorno de fiado inválido.',
+  'fiado: estorno_de de um débito não libera a compra');
+select pg_temp.esperar(pg_temp.erro(format($q$insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, estorno_de, deposito_id)
+    values (%L, 'debito', 5, 'pix', %L, %L)$q$, :'fx_cli2', :'fx_r4'::jsonb->>'lancamento_id', :'L1')) = 'Estorno de fiado inválido.',
+  'fiado: estorno_de de crédito de outro cliente não libera a compra');
+update public.clientes set pode_comprar_fiado = true where id = :'fx_cli';
+
+-- Formas aceitas no lançamento e chave única por loja.
+select pg_temp.esperar(pg_temp.erro(format($q$insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, deposito_id)
+    values (%L, 'credito', 5, 'cartao', %L)$q$, :'fx_cli', :'L1')) like '%cliente_lancamentos_forma_pagamento_check%',
+  'fiado: forma desconhecida no lançamento é recusada pelo banco');
+select pg_temp.esperar(pg_temp.erro(format($q$insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, chave, deposito_id)
+    values (%L, 'credito', 5, 'pix', %L, %L)$q$, :'fx_cli', :'fx_k', :'L1')) like '%cliente_lancamentos_chave_unica%',
+  'fiado: a mesma chave não entra duas vezes na loja (índice único)');
+
+-- Backfill: pagamento antigo sem forma vira sem_forma (lançamento e movimento) e fica fora do caixa.
+insert into public.cliente_lancamentos (id, cliente_id, tipo, valor, descricao, forma_pagamento, deposito_id) values
+  ('00000000-0000-0000-0000-00000000f8b1', :'fx_cli', 'credito', 7, 'Pagamento antigo', null, :'L1'),
+  ('00000000-0000-0000-0000-00000000f8b2', :'fx_cli', 'credito', 3, 'Correção antiga', null, :'L1');
+update public.cliente_lancamentos set venda_id = (select id from public.vendas where deposito_id = :'L1' limit 1)
+ where id = '00000000-0000-0000-0000-00000000f8b2';
+insert into public.caixa_movimentos (id, sessao_id, tipo, valor, cliente_lancamento_id, deposito_id)
+  values ('00000000-0000-0000-0000-00000000f8c1', :'fx_s', 'entrada', 7, '00000000-0000-0000-0000-00000000f8b1', :'L1');
+select public.bloco2_migrar_fiado() as fx_bf1 \gset
+select pg_temp.esperar((select forma_pagamento = 'sem_forma' from public.cliente_lancamentos where id = '00000000-0000-0000-0000-00000000f8b1')
+    and (select forma = 'sem_forma' from public.caixa_movimentos where id = '00000000-0000-0000-0000-00000000f8c1'),
+  'fiado: backfill: o pagamento antigo sem forma ficou sem_forma, e o movimento dele também');
+select pg_temp.esperar((select forma_pagamento is null from public.cliente_lancamentos where id = '00000000-0000-0000-0000-00000000f8b2'),
+  'fiado: backfill: crédito de venda sem forma não muda');
+select pg_temp.esperar((:'fx_bf1'::jsonb->>'cliente_lancamentos')::int >= 1 and (:'fx_bf1'::jsonb->>'caixa_movimentos')::int >= 1,
+  'fiado: backfill: devolve as contagens');
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(public.caixa_resumo(:'fx_s')->>'esperado_gaveta' = '130.00'
+    and public.caixa_resumo(:'fx_s')->'fiado_recebido'->>'dinheiro' = '130.00',
+  'fiado: backfill: o pagamento antigo sem forma não entra no caixa');
+select pg_temp.como('postgres');
+select public.bloco2_migrar_fiado() as fx_bf2 \gset
+select pg_temp.esperar((:'fx_bf2'::jsonb->>'cliente_lancamentos')::int = 0 and (:'fx_bf2'::jsonb->>'caixa_movimentos')::int = 0,
+  'fiado: backfill: rodar de novo não muda nada');
+delete from public.caixa_movimentos where id = '00000000-0000-0000-0000-00000000f8c1';
+
+select pg_temp.como('caixa1', 'L1');
+select public.fechar_caixa(:'fx_s', 130);
+
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');
