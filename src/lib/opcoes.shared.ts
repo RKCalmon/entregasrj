@@ -287,8 +287,31 @@ export function linhasDasEscolhas(retrato: RetratoEscolhas | null, observacao?: 
   return linhas;
 }
 
+// Pontuação comum fora do Latin-1 e a troca dela (o resto fora do Latin-1 vira a letra base ou some).
+const TROCAS_LATIN1: Record<string, string> = {
+  '\u2018': "'", '\u2019': "'", '\u201A': "'", '\u201C': '"', '\u201D': '"', '\u201E': '"',
+  '\u2013': '-', '\u2014': '-', '\u2212': '-', '\u2026': '...', '\u2022': '-', '\u20AC': 'EUR',
+};
+
 /**
- * Descrição para a nota fiscal: descrição, embalagem e escolhas separadas por ", ", cortada em `max` com "…".
+ * O texto só com caracteres do Latin-1 (o que a SEFAZ aceita no xProd): a pontuação comum vira a
+ * equivalente; uma letra fora dele vira a letra base (sem o acento) quando a decomposição a dá;
+ * o resto (emoji, símbolos) some. Anda por ponto de código, então nunca parte um par substituto.
+ */
+export function textoLatin1(texto: string): string {
+  let saida = '';
+  for (const ch of texto) {
+    if (ch.codePointAt(0)! <= 0xff) { saida += ch; continue; }
+    const troca = TROCAS_LATIN1[ch];
+    if (troca !== undefined) { saida += troca; continue; }
+    for (const base of ch.normalize('NFKD')) if (base.codePointAt(0)! <= 0xff) saida += base;
+  }
+  return saida;
+}
+
+/**
+ * Descrição para a nota fiscal: descrição, embalagem e escolhas separadas por ", ", em Latin-1 e
+ * cortada em `max` sem reticências (o "…" está fora do Latin-1 da SEFAZ), sem vírgula nem espaço no fim.
  * Com `comGrupo`, cada grupo comum sai como "<Grupo>: <Opção>, <Opção>" (o xProd da NFC-e, Task 8).
  */
 export function descricaoFiscal(descricao: string, retrato: RetratoEscolhas | null, max = 120,
@@ -300,6 +323,8 @@ export function descricaoFiscal(descricao: string, retrato: RetratoEscolhas | nu
     else if (comGrupo && g.opcoes.length > 0) partes.push(`${g.nome}: ${g.opcoes.map(nomeComQuantidade).join(', ')}`);
     else partes.push(...g.opcoes.map(nomeComQuantidade));
   }
-  const texto = partes.join(', ');
-  return texto.length > max ? `${texto.slice(0, max - 1)}…` : texto;
+  const texto = textoLatin1(partes.join(', '));
+  if (texto.length <= max) return texto;
+  // Depois do textoLatin1 cada caractere é uma unidade só: o slice não parte nada.
+  return texto.slice(0, max).replace(/[\s,]+$/u, '');
 }

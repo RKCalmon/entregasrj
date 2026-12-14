@@ -225,11 +225,29 @@ describe('texto das escolhas', () => {
     expect(linhasDasEscolhas(null)).toEqual([]);
     expect(linhasDasEscolhas(null, 'sem gelo')).toEqual(['OBS: sem gelo']);
   });
-  test('descricaoFiscal junta e corta em 120 com reticências', () => {
+  test('descricaoFiscal junta e corta em 120 sem reticências (o "…" está fora do Latin-1 da SEFAZ)', () => {
     expect(descricaoFiscal('Pizza', retratoPizza)).toBe('Pizza, Grande, 1/2 Camarão com catupiry / 1/2 Presunto, Catupiry');
     expect(descricaoFiscal('Coca lata', null)).toBe('Coca lata');
     const longa = descricaoFiscal('x'.repeat(200), null);
-    expect(longa).toHaveLength(120);
-    expect(longa.endsWith('…')).toBe(true);
+    expect(longa).toBe('x'.repeat(120));
+    expect(longa.includes('…')).toBe(false);
+  });
+  test('descricaoFiscal: corte sem vírgula nem espaço no fim', () => {
+    // O corte em 120 cai logo depois de ", ": sai sem a vírgula e sem o espaço.
+    const d = descricaoFiscal('a'.repeat(118) + ', bbbb', null);
+    expect(d).toBe('a'.repeat(118));
+    const d2 = descricaoFiscal('a'.repeat(119) + ', bbbb', null);
+    expect(d2).toBe('a'.repeat(119));
+  });
+  test('descricaoFiscal: normaliza para Latin-1 e não parte par substituto', () => {
+    expect(descricaoFiscal('Pizza – “especial” … ok', null)).toBe('Pizza - "especial" ... ok');
+    // Emoji (par substituto) no ponto do corte: some inteiro, nada de meio caractere.
+    const e = descricaoFiscal('x'.repeat(119) + '😀yy', null);
+    expect(e).toBe('x'.repeat(119) + 'y');
+    for (const ch of e) expect(ch.codePointAt(0)!).toBeLessThanOrEqual(0xff);
+    // Acentos do português (já em Latin-1) ficam.
+    expect(descricaoFiscal('Pão de açúcar, Ñandú', null)).toBe('Pão de açúcar, Ñandú');
+    // Letra fora do Latin-1 com acento decomposto vira a letra base.
+    expect(descricaoFiscal('Crème brûlée ŝ', null)).toBe('Crème brûlée s');
   });
 });

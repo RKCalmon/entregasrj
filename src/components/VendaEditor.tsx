@@ -124,6 +124,10 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     staleTime: 60_000,
   });
   const [imprimindoCozinha, setImprimindoCozinha] = useState(false);
+  // A configuração da comanda agora: a do cache, ou lida na hora se a consulta ainda não voltou.
+  const comandaAgora = (): Promise<boolean> => depositoId
+    ? qc.fetchQuery({ queryKey: ["comanda_cozinha", depositoId], queryFn: () => comandaCozinhaLigada(depositoId), staleTime: 60_000 })
+    : Promise.resolve(false);
 
   const { data: venda } = useQuery({
     queryKey: ["venda", currentVendaId],
@@ -479,8 +483,16 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       return toast.error(err?.message ?? "Não foi possível finalizar a venda.");
     }
     toast.success("Venda finalizada");
-    // Balcão e entrega: a comanda sai sozinha com o que falta (a mesa só pelo botão).
-    if (comandaLigada && (vendaTipo === "balcao" || vendaTipo === "entrega")) void enviarCozinha(id, false);
+    // Balcão e entrega: a comanda sai sozinha com o que falta (a mesa só pelo botão). A configuração
+    // é lida na hora se a consulta ainda está carregando: nunca pula a impressão por estar carregando.
+    const mesaComPendentes = vendaTipo === "mesa" && pendentesCozinha > 0;
+    void comandaAgora().then((ligada) => {
+      if (!ligada) return;
+      if (vendaTipo === "balcao" || vendaTipo === "entrega") void enviarCozinha(id, false, true);
+      else if (mesaComPendentes) {
+        toast.warning("Esta mesa tem itens que não foram para a cozinha. Se precisar, use \"Enviar para a cozinha\".");
+      }
+    }).catch(() => {});
     Promise.resolve(onVendaFinalizada?.(id)).catch(() => {});
     setFinalizando(false);
     setWasFinalized(true);
@@ -492,13 +504,18 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
   }
 
-  /** "Enviar para a cozinha" (só o que falta, e marca) ou "Reimprimir comanda" (tudo, sem marcar). */
-  async function enviarCozinha(id: string, todos: boolean) {
+  /**
+   * "Enviar para a cozinha" (o banco separa e marca só o que falta; imprime o que voltou) ou
+   * "Reimprimir comanda" (tudo, sem marcar). `automatico`: a impressão depois de finalizar, sem aviso
+   * quando não há nada para a cozinha.
+   */
+  async function enviarCozinha(id: string, todos: boolean, automatico = false) {
     setImprimindoCozinha(true);
     try {
       const imprimiu = await imprimirComandaCozinha(id, { todos });
-      if (!imprimiu && !todos) return;
-      if (!imprimiu) toast.info("Nenhum item desta venda vai para a cozinha.");
+      if (imprimiu || automatico) return;
+      toast.info(todos ? "Nenhum item desta venda vai para a cozinha."
+        : "Nada novo para a cozinha: os itens já foram enviados (talvez por outro aparelho).");
     } catch (err: any) {
       toast.error(err?.message ?? "Não foi possível imprimir a comanda da cozinha.");
     } finally {

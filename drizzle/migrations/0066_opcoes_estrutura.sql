@@ -170,6 +170,38 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.tg_produto_opcao_grupos_conferir() FROM PUBLIC, anon, authenticated;
 
+--    produto_opcao_grupos (DELETE): não desliga do produto um grupo de que outra ligação do MESMO
+--    produto depende ("só aparece se…" com uma opção dele). As cascatas de apagar o produto, o grupo
+--    ou a loja passam: nelas a linha-pai já não existe.
+CREATE OR REPLACE FUNCTION public.tg_produto_opcao_grupos_desligar()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_dependente text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.produtos WHERE id = OLD.produto_id)
+     OR NOT EXISTS (SELECT 1 FROM public.opcao_grupos WHERE id = OLD.grupo_id)
+     OR NOT EXISTS (SELECT 1 FROM public.depositos WHERE id = OLD.deposito_id) THEN
+    RETURN OLD;
+  END IF;
+  SELECT g.nome INTO v_dependente
+    FROM public.produto_opcao_grupos pg
+    JOIN public.opcoes o ON o.id = pg.depende_opcao_id
+    JOIN public.opcao_grupos g ON g.id = pg.grupo_id
+   WHERE pg.produto_id = OLD.produto_id
+     AND pg.grupo_id <> OLD.grupo_id
+     AND o.grupo_id = OLD.grupo_id
+   ORDER BY pg.ordem, g.nome
+   LIMIT 1;
+  IF v_dependente IS NOT NULL THEN
+    RAISE EXCEPTION 'Antes, mude o ''só aparece se…'' de %.', v_dependente;
+  END IF;
+  RETURN OLD;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.tg_produto_opcao_grupos_desligar() FROM PUBLIC, anon, authenticated;
+
 --    opcao_grupos: um grupo que vira "sabores" não pode dar dois grupos de sabores a um produto.
 CREATE OR REPLACE FUNCTION public.tg_opcao_grupos_conferir()
 RETURNS trigger
@@ -194,6 +226,9 @@ CREATE TRIGGER tg_opcao_precos_conferir BEFORE INSERT OR UPDATE ON public.opcao_
 DROP TRIGGER IF EXISTS tg_produto_opcao_grupos_conferir ON public.produto_opcao_grupos;
 CREATE TRIGGER tg_produto_opcao_grupos_conferir BEFORE INSERT OR UPDATE ON public.produto_opcao_grupos
   FOR EACH ROW EXECUTE FUNCTION public.tg_produto_opcao_grupos_conferir();
+DROP TRIGGER IF EXISTS tg_produto_opcao_grupos_desligar ON public.produto_opcao_grupos;
+CREATE TRIGGER tg_produto_opcao_grupos_desligar BEFORE DELETE ON public.produto_opcao_grupos
+  FOR EACH ROW EXECUTE FUNCTION public.tg_produto_opcao_grupos_desligar();
 DROP TRIGGER IF EXISTS tg_opcao_grupos_conferir ON public.opcao_grupos;
 CREATE TRIGGER tg_opcao_grupos_conferir BEFORE UPDATE OF tipo ON public.opcao_grupos
   FOR EACH ROW EXECUTE FUNCTION public.tg_opcao_grupos_conferir();

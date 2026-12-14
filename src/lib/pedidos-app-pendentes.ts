@@ -32,3 +32,22 @@ export function linhasDoItemPedido(item: unknown): string[] {
     ? i.observacao : i.sem_gelo === true ? SUBTITULO_SEM_GELO : null;
   return linhasDasEscolhas(retrato, observacao);
 }
+
+/**
+ * O item para o aviso de pedido novo (NovoPedidoAppNotifier): o "(sem gelo)" sai à parte, para a
+ * tela destacá-lo como antes (sem o prefixo "OBS:"), e as demais linhas das escolhas e da
+ * observação sem ele.
+ */
+export function itemPedidoComSemGelo(item: unknown): { semGelo: boolean; linhas: string[] } {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return { semGelo: false, linhas: [] };
+  const i = item as { escolhas?: unknown; observacao?: unknown; sem_gelo?: unknown };
+  const retrato = i.escolhas && typeof i.escolhas === "object" && !Array.isArray(i.escolhas)
+    ? i.escolhas as RetratoEscolhas : null;
+  let semGelo = i.sem_gelo === true;
+  let observacao = typeof i.observacao === "string" ? i.observacao.trim() : "";
+  if (observacao.startsWith(SUBTITULO_SEM_GELO)) {
+    semGelo = true;
+    observacao = observacao.slice(SUBTITULO_SEM_GELO.length).trim();
+  }
+  return { semGelo, linhas: linhasDasEscolhas(retrato, observacao || null) };
+}

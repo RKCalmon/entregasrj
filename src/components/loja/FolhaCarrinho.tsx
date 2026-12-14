@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Contador } from '@/components/loja/Contador'
-import { valorItemCarrinho, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido'
+import { rotuloDoItemCarrinho, valorItemCarrinho, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido'
 import { formatarDinheiro } from '@/lib/loja-visual'
 
 /**
@@ -78,7 +78,7 @@ export function FolhaCarrinho({
                     </div>
                     <button
                       type="button"
-                      aria-label={'Tirar ' + adicional.descricao + ' de ' + item.descricao}
+                      aria-label={'Tirar ' + adicional.descricao + ' de ' + rotuloDoItemCarrinho(item)}
                       onClick={() => onRemoverAdicional(item.id, adicional.id)}
                       className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[var(--loja-apagado)]"
                     >
@@ -91,7 +91,7 @@ export function FolhaCarrinho({
               <div className="self-center">
                 <Contador
                   tamanho="mini"
-                  rotulo={item.descricao}
+                  rotulo={rotuloDoItemCarrinho(item)}
                   quantidade={item.qtd}
                   onMenos={() => onQuantidade(item.id, item.qtd - 1)}
                   onMais={() => onQuantidade(item.id, item.qtd + 1)}

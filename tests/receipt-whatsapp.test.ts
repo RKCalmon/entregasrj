@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { receiptPdfDimensions, receiptPdfDocument, receiptWhatsAppNumber, receiptWhatsAppUrl } from "../src/lib/receipt-whatsapp.shared";
-import { cupomItensHtml, thermalReceiptStyles } from "../src/lib/thermalPrint";
+import { readFileSync } from "node:fs";
+import { receiptPdfDimensions, receiptWhatsAppNumber, receiptWhatsAppUrl } from "../src/lib/receipt-whatsapp.shared";
+import { cupomItensHtml, receiptPdfDocument, thermalReceiptStyles } from "../src/lib/thermalPrint";
 import { linhasMassa, retratoMassa } from "./escolhas-fixtures";
 
 test("WhatsApp uses the customer's registered number with Brazil country code", () => {
@@ -28,4 +29,9 @@ test("o PDF do WhatsApp sai do mesmo markup congelado do cupom, com as escolhas"
   expect(doc).toContain(cupom);
   for (const linha of linhasMassa) expect(doc).toContain(linha);
   expect(doc).toContain(thermalReceiptStyles);
+});
+test("receipt-whatsapp.shared não importa thermalPrint (o documento do PDF mora em thermalPrint)", () => {
+  const fonte = readFileSync(new URL("../src/lib/receipt-whatsapp.shared.ts", import.meta.url), "utf8");
+  expect(fonte.includes("thermalPrint")).toBe(false);
+  expect(fonte.includes("receiptPdfDocument")).toBe(false);
 });

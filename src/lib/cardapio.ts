@@ -60,6 +60,20 @@ export function precoDoCardapio(produto: { preco_venda: number | null; preco_loj
                    modoPrecoDoCardapio(precos, aba), embalagem);
 }
 
+/**
+ * O preço cobrado de um produto do cardápio público (principal ou adicional), o mesmo do card e do
+ * servidor: com o produto do pedido, precoDoCardapio (preço de loja vazio cai no normal); fora do
+ * catálogo do pedido, a mesma regra sobre os preços do cardápio. Sem o catálogo do pedido (ainda
+ * carregando), null: a tela não mostra R$ 0,00.
+ */
+export function precoCobradoDoCardapio(p: Pick<ProdutoCardapio, 'id' | 'loja' | 'estoque'>,
+                                       produtosDoPedido: ReadonlyArray<{ id: string; preco_venda: number | null; preco_loja: number | null }> | undefined,
+                                       precos: PrecosCardapio, aba: 'loja' | 'estoque'): number | null {
+  if (!produtosDoPedido) return null;
+  const doPedido = produtosDoPedido.find(x => x.id === p.id);
+  return precoDoCardapio(doPedido ?? { preco_venda: p.estoque, preco_loja: p.loja }, precos, aba);
+}
+
 /** O preço do produto varia com as escolhas (sabores, ou opção com acréscimo): o cartão mostra "a partir de". */
 export function precoVariaComEscolhas(catalogo: CatalogoOpcoes | undefined, produtoId: string): boolean {
   if (!catalogo) return false;

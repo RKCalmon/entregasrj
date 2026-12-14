@@ -420,6 +420,35 @@ select pg_temp.esperar(pg_temp.erro($$update public.produto_opcao_grupos set dep
                        = 'A condição precisa ser uma opção de outro grupo deste produto.',
                        'estrutura: condição com opção do próprio grupo é recusada');
 
+-- Desligar do produto um grupo de que outro grupo do MESMO produto depende é recusado (o "Sabor do
+-- refri" só aparece se escolheu "Sim" no trio). Desligar o dependente antes, ou apagar o produto,
+-- o grupo ou a loja (cascatas), passa. pg_temp.erro desfaz o efeito.
+select pg_temp.esperar(pg_temp.erro($$delete from public.produto_opcao_grupos
+                                       where produto_id = '00000000-0000-0000-0000-b30000000003'
+                                         and grupo_id = '00000000-0000-0000-0000-b30000000121'$$)
+                       = 'Antes, mude o ''só aparece se…'' de Sabor do refri.',
+                       'estrutura: desligar o grupo de que outro grupo do produto depende é recusado');
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.erro($$delete from public.produto_opcao_grupos
+                                       where produto_id = '00000000-0000-0000-0000-b30000000003'
+                                         and grupo_id = '00000000-0000-0000-0000-b30000000121'$$)
+                       = 'Antes, mude o ''só aparece se…'' de Sabor do refri.',
+                       'estrutura: gerente1 também recebe a recusa (o gatilho vê a ligação dependente)');
+select pg_temp.como('postgres');
+select pg_temp.esperar(pg_temp.erro($x$do $d$ begin
+                                         delete from public.produto_opcao_grupos
+                                          where produto_id = '00000000-0000-0000-0000-b30000000003'
+                                            and grupo_id = '00000000-0000-0000-0000-b30000000122';
+                                         delete from public.produto_opcao_grupos
+                                          where produto_id = '00000000-0000-0000-0000-b30000000003'
+                                            and grupo_id = '00000000-0000-0000-0000-b30000000121';
+                                       end $d$$x$) is null,
+                       'estrutura: desligado o dependente, o grupo de que ele dependia sai');
+select pg_temp.esperar(pg_temp.erro($$delete from public.opcao_grupos where id = '00000000-0000-0000-0000-b30000000121'$$) is null,
+                       'estrutura: apagar o grupo de que outro depende passa (cascata)');
+select pg_temp.esperar(pg_temp.erro($$delete from public.produtos where id = '00000000-0000-0000-0000-b30000000003'$$) is null,
+                       'estrutura: apagar o produto com grupo dependente passa (cascata)');
+
 -- Preço da Borda dependendo do Tamanho (já tem) e também de um Sabor.
 select pg_temp.esperar(pg_temp.erro($$insert into public.opcao_precos (opcao_id, quando_opcao_id, acrescimo, deposito_id)
                                        values ('00000000-0000-0000-0000-b30000002201', '00000000-0000-0000-0000-b30000002102', 1,
@@ -729,9 +758,13 @@ select pg_temp.esperar(pg_temp.preco_erro('b30000000003', jsonb_build_array(
 delete from public.produto_opcao_grupos where grupo_id = pg_temp.b3('b30000000f24');
 
 -- Condição que não pode ser cumprida: o grupo nunca vale (nem erro, nem vale sempre).
---   a) o grupo da condição ("Transformar em trio?") foi desligado do hambúrguer;
+--   a) o grupo da condição ("Transformar em trio?") foi desligado do hambúrguer. O gatilho
+--      tg_produto_opcao_grupos_desligar recusa isso (seção estrutura); o estado é forjado com o
+--      gatilho desligado, só nesta transação, para provar que o preço continua seguro mesmo assim.
+alter table public.produto_opcao_grupos disable trigger tg_produto_opcao_grupos_desligar;
 delete from public.produto_opcao_grupos
  where produto_id = pg_temp.b3('b30000000003') and grupo_id = pg_temp.b3('b30000000121');
+alter table public.produto_opcao_grupos enable trigger tg_produto_opcao_grupos_desligar;
 select pg_temp.esperar((pg_temp.preco('b30000000003', null)->>'preco_unitario')::numeric = 27.90,
                        'condição: grupo da condição desligado, o refri não é pedido');
 select pg_temp.esperar(pg_temp.preco_erro('b30000000003', pg_temp.esc('b30000003101'))
@@ -1165,14 +1198,16 @@ do $$ begin raise notice 'app: tamanho de cardapio_publico(loja-um) = % caracter
   length(public.cardapio_publico('loja-um')::text); end $$;
 
 -- ===================== COZINHA =====================
--- venda_itens_cozinha_marcar (Task 9): grava cozinha_qtd = quantidade nas linhas pedidas da venda;
--- linha de outra venda é ignorada; cliente não marca. Como caixa1 na L1.
+-- venda_itens_cozinha_marcar (Task 9, reserve-e-imprima): sob a trava da venda, separa o que falta
+-- (quantidade − cozinha_qtd > 0) só das linhas de categoria da cozinha, marca e devolve exatamente o
+-- que separou; a segunda chamada devolve vazio. Loja sem comanda não separa nada. Como caixa1 na L1.
 select pg_temp.como('postgres');
 select pg_temp.esperar(
-  (select prosecdef from pg_proc where oid = to_regprocedure('public.venda_itens_cozinha_marcar(uuid, uuid[])'))
-  and has_function_privilege('authenticated', 'public.venda_itens_cozinha_marcar(uuid, uuid[])', 'EXECUTE')
-  and not has_function_privilege('anon', 'public.venda_itens_cozinha_marcar(uuid, uuid[])', 'EXECUTE'),
-  'cozinha: venda_itens_cozinha_marcar é SECURITY DEFINER, só para authenticated');
+  (select prosecdef from pg_proc where oid = to_regprocedure('public.venda_itens_cozinha_marcar(uuid)'))
+  and has_function_privilege('authenticated', 'public.venda_itens_cozinha_marcar(uuid)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.venda_itens_cozinha_marcar(uuid)', 'EXECUTE')
+  and to_regprocedure('public.venda_itens_cozinha_marcar(uuid, uuid[])') is null,
+  'cozinha: venda_itens_cozinha_marcar(uuid) é SECURITY DEFINER, só para authenticated; a assinatura antiga sumiu');
 
 select pg_temp.como('caixa1', 'L1');
 select public.venda_criar('balcao') as vk \gset
@@ -1181,34 +1216,58 @@ select pg_temp.lancar(:'vk', 'b30000000004') as vk_c \gset
 select public.venda_criar('balcao') as vk2 \gset
 select pg_temp.lancar(:'vk2', 'b30000000003', null, 2) as vk2_h \gset
 
-select public.venda_itens_cozinha_marcar(:'vk', array[:'vk_m', :'vk2_h']::uuid[]);
+select public.venda_itens_cozinha_marcar(:'vk') as vk_sep1 \gset
+select public.venda_itens_cozinha_marcar(:'vk') as vk_sep2 \gset
 select pg_temp.como('postgres');
+select pg_temp.esperar(
+  jsonb_array_length(:'vk_sep1'::jsonb) = 1
+  and (:'vk_sep1'::jsonb)->0->>'id' = :'vk_m'
+  and ((:'vk_sep1'::jsonb)->0->>'quantidade')::numeric = 3
+  and (:'vk_sep1'::jsonb)->0->>'descricao' = 'Monte sua massa'
+  and (:'vk_sep1'::jsonb)->0->>'observacoes' = 'sem cebola'
+  and (:'vk_sep1'::jsonb)->0->'escolhas' = (select escolhas from public.venda_itens where id = :'vk_m'),
+  'cozinha: a primeira chamada devolve só a massa (3, descrição, escolhas e observação); a Coca não é da cozinha');
+select pg_temp.esperar(:'vk_sep2'::jsonb = '[]'::jsonb,
+                       'cozinha: a segunda chamada devolve vazio (dois aparelhos não imprimem duas vezes)');
 select pg_temp.esperar((select cozinha_qtd = quantidade and quantidade = 3 from public.venda_itens where id = :'vk_m'),
-                       'cozinha: a linha pedida fica com cozinha_qtd = quantidade');
+                       'cozinha: a linha separada fica com cozinha_qtd = quantidade');
 select pg_temp.esperar((select cozinha_qtd = 0 from public.venda_itens where id = :'vk_c'),
-                       'cozinha: a linha não pedida da mesma venda não muda');
+                       'cozinha: a linha de categoria fora da cozinha não muda');
 select pg_temp.esperar((select cozinha_qtd = 0 from public.venda_itens where id = :'vk2_h'),
-                       'cozinha: um item de outra venda na lista não muda');
+                       'cozinha: a linha de outra venda não muda');
 
--- Depois de marcar, mais uma unidade na mesma linha deixa só 1 faltando (quantidade − cozinha_qtd).
+-- Depois de separar, mais uma unidade na mesma linha: a próxima chamada separa só essa 1.
 select pg_temp.como('caixa1', 'L1');
 select public.venda_item_quantidade(:'vk_m', 4);
+select public.venda_itens_cozinha_marcar(:'vk') as vk_sep3 \gset
 select pg_temp.como('postgres');
-select pg_temp.esperar((select quantidade - cozinha_qtd = 1 from public.venda_itens where id = :'vk_m'),
-                       'cozinha: aumentar a linha enviada deixa só a diferença para a cozinha');
+select pg_temp.esperar(
+  jsonb_array_length(:'vk_sep3'::jsonb) = 1 and ((:'vk_sep3'::jsonb)->0->>'quantidade')::numeric = 1
+  and (select cozinha_qtd = 4 from public.venda_itens where id = :'vk_m'),
+  'cozinha: aumentar a linha enviada separa só a diferença (1) e marca 4');
 
--- Cliente não marca.
+-- Loja com a comanda desligada: não separa nem marca nada.
+update public.empresa_config set comanda_cozinha = false where deposito_id = '00000000-0000-0000-0000-0000000000a1';
+select pg_temp.como('caixa1', 'L1');
+select public.venda_itens_cozinha_marcar(:'vk2') as vk_sep4 \gset
+select pg_temp.como('postgres');
+select pg_temp.esperar(:'vk_sep4'::jsonb = '[]'::jsonb
+                       and (select cozinha_qtd = 0 from public.venda_itens where id = :'vk2_h'),
+                       'cozinha: loja sem comanda da cozinha não separa nem marca');
+update public.empresa_config set comanda_cozinha = true where deposito_id = '00000000-0000-0000-0000-0000000000a1';
+
+-- Cliente não separa.
 select pg_temp.como('clienteA', 'L1');
-select pg_temp.esperar(pg_temp.erro(format('select public.venda_itens_cozinha_marcar(%L, array[%L]::uuid[])', :'vk', :'vk_c'))
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_itens_cozinha_marcar(%L)', :'vk'))
                          = 'Você não tem permissão para isso.',
                        'cozinha: clienteA → Você não tem permissão para isso.');
 
--- Venda cancelada não marca.
+-- Venda cancelada não separa.
 select pg_temp.como('caixa1', 'L1');
 select public.cancelar_venda(:'vk2', null, null);
-select pg_temp.esperar(pg_temp.erro(format('select public.venda_itens_cozinha_marcar(%L, array[%L]::uuid[])', :'vk2', :'vk2_h'))
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_itens_cozinha_marcar(%L)', :'vk2'))
                          is not null,
-                       'cozinha: venda cancelada não marca');
+                       'cozinha: venda cancelada não separa');
 select pg_temp.como('postgres');
 
 -- ===================== JUNÇÃO COM O BLOCO 2 =====================

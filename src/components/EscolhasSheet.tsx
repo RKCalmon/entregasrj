@@ -136,9 +136,11 @@ export interface EscolhasSheetProps {
    * de adicionais do cardápio (cantos de 22px, fechar de 44px, observação em 16px para o iOS não dar zoom).
    */
   aparencia?: "equipe" | "loja";
+  /** Limite da observação (o do banco por padrão; menor na linha "sem gelo", que ganha o prefixo). */
+  observacaoMax?: number;
 }
 
-export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, onClose, aparencia = "equipe" }: EscolhasSheetProps) {
+export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, onClose, aparencia = "equipe", observacaoMax = OBSERVACAO_MAX }: EscolhasSheetProps) {
   const loja = aparencia === "loja";
   const [escolhas, setEscolhas] = useState<EscolhaEnviada[]>(() => podarEscolhas(catalogo, produto.id, inicial?.escolhas ?? []));
   const embalagens = useMemo(() => catalogo.embalagens.filter((e) => e.produto_id === produto.id), [catalogo, produto.id]);
@@ -291,9 +293,9 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
 
           <section className="space-y-1">
             <Label htmlFor="escolhas-observacao">Observação</Label>
-            <Textarea id="escolhas-observacao" rows={2} maxLength={OBSERVACAO_MAX} value={observacao} className={cn(loja && "text-base md:text-base")}
-                      onChange={(e) => setObservacao(e.target.value.slice(0, OBSERVACAO_MAX))} placeholder="Ex.: sem cebola" />
-            <p className="text-right text-xs text-muted-foreground">{observacao.length}/{OBSERVACAO_MAX}</p>
+            <Textarea id="escolhas-observacao" rows={2} maxLength={observacaoMax} value={observacao} className={cn(loja && "text-base md:text-base")}
+                      onChange={(e) => setObservacao(e.target.value.slice(0, observacaoMax))} placeholder="Ex.: sem cebola" />
+            <p className="text-right text-xs text-muted-foreground">{observacao.length}/{observacaoMax}</p>
           </section>
         </div>
 

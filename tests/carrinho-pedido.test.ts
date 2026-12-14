@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import {
   atualizarPrecoDoItemDoPedido,
   chaveDoItemCarrinho,
+  completarModoDoCarrinho,
+  precoMudouNoCarrinhoAtual,
   incluirItemCarrinho,
   itensParaPedido,
   lerCarrinhoPedido,
@@ -141,5 +143,53 @@ describe('carrinho: linhas por escolha', () => {
     const linhaCerveja = Object.values(cerveja!.carrinho).find((l) => l.produto_id === CERVEJA)!;
     expect(linhaCerveja).toMatchObject({ preco: 7, modo_preco: 'deposito' });
     expect(atualizarPrecoDoItemDoPedido(carrinho, 9, 1, null)).toBeNull();
+  });
+});
+
+describe('correções da revisão da Task 7', () => {
+  const produtos = [{ id: CERVEJA, preco_venda: 7, preco_loja: 8 }];
+  const antigo = { id: CERVEJA, produto_id: CERVEJA, descricao: 'Cerveja', unidade: 'UN', preco: 8, qtd: 2 };
+  test('I2: carrinho antigo lido antes dos produtos ganha o modo quando eles chegam, e junta com a linha nova', () => {
+    // Lido sem produtos: a linha antiga fica sem modo.
+    let carrinho = lerCarrinhoPedido(JSON.stringify({ [CERVEJA]: { id: CERVEJA, descricao: 'Cerveja', unidade: 'UN', preco: 8, qtd: 2 } }));
+    expect(Object.values(carrinho)[0]!.modo_preco).toBeUndefined();
+    // O cliente põe mais uma cerveja do modo loja (linha nova, com modo).
+    carrinho = incluirItemCarrinho(carrinho, { produto_id: CERVEJA, descricao: 'Cerveja', unidade: 'UN', preco: 8, modo_preco: 'loja' });
+    expect(Object.keys(carrinho)).toHaveLength(2);
+    // Os produtos chegam: uma linha só, com 3.
+    const convertido = completarModoDoCarrinho(carrinho, produtos);
+    const linhas = Object.values(convertido);
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0]).toMatchObject({ produto_id: CERVEJA, modo_preco: 'loja', qtd: 3 });
+  });
+  test('I2: sem produtos, ou sem linha sem modo, devolve o mesmo carrinho (sem render a mais)', () => {
+    const c = { [CERVEJA]: antigo };
+    expect(completarModoDoCarrinho(c, [])).toBe(c);
+    const comModo = incluirItemCarrinho({}, { produto_id: CERVEJA, descricao: 'Cerveja', unidade: 'UN', preco: 8, modo_preco: 'loja' });
+    expect(completarModoDoCarrinho(comModo, produtos)).toBe(comModo);
+  });
+  test('M5: "o preço mudou" que leva a linha para uma chave que já existe soma as quantidades', () => {
+    let carrinho: ReturnType<typeof lerCarrinhoPedido> = { [CERVEJA]: antigo };
+    carrinho = incluirItemCarrinho(carrinho, { produto_id: CERVEJA, descricao: 'Cerveja', unidade: 'UN', preco: 8, modo_preco: 'loja' });
+    // A linha antiga (índice 0) ganha o modo loja: a chave nova é a da linha que já existe.
+    const r = atualizarPrecoDoItemDoPedido(carrinho, 0, 8.5, 'loja')!;
+    const linhas = Object.values(r.carrinho);
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0]).toMatchObject({ modo_preco: 'loja', qtd: 3, preco: 8.5 });
+  });
+  test('M7: o preço do servidor entra no carrinho de AGORA (o índice é do carrinho enviado)', () => {
+    const agua = { produto_id: 'agua', descricao: 'Água', unidade: 'UN', preco: 4, modo_preco: 'deposito' as const };
+    const cerv = { produto_id: CERVEJA, descricao: 'Cerveja', unidade: 'UN', preco: 8, modo_preco: 'loja' as const };
+    const enviado = incluirItemCarrinho(incluirItemCarrinho({}, agua), cerv);
+    // Durante a requisição o cliente tirou a água e pôs mais uma cerveja.
+    const aguaId = Object.values(enviado).find((l) => l.produto_id === 'agua')!.id;
+    const { [aguaId]: _fora, ...semAgua } = enviado;
+    const atual = incluirItemCarrinho(semAgua, cerv);
+    // O servidor diz que o item 1 do envio (a cerveja) custa 8,50.
+    const r = precoMudouNoCarrinhoAtual(atual, enviado, 1, 8.5, 'loja');
+    expect(Object.values(r)).toHaveLength(1);
+    expect(Object.values(r)[0]).toMatchObject({ produto_id: CERVEJA, qtd: 2, preco: 8.5 });
+    // Linha que saiu do carrinho durante a requisição: nada muda.
+    expect(precoMudouNoCarrinhoAtual(semAgua, enviado, 0, 4.5, 'deposito')).toBe(semAgua);
   });
 });

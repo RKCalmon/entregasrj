@@ -70,6 +70,9 @@ export const thermalReceiptStyles = `
   .thermal-receipt td { vertical-align: top; padding: 2px 0; }
   .thermal-receipt .receipt-escolhas td { width: auto; text-align: left; padding: 0 0 2px; font-size: 10px; }
   .thermal-receipt .receipt-escolha { padding-left: 3mm; }
+  /* Comanda da cozinha: escolhas recuadas e a observação do item em destaque. */
+  .thermal-receipt .receipt-sub { padding-left: 3mm; }
+  .thermal-receipt .receipt-obs { padding-left: 3mm; font-size: 14px; text-decoration: underline; }
   .thermal-receipt .receipt-row { display: flex; justify-content: space-between; gap: 6px; }
   .thermal-receipt .receipt-row > span { min-width: 0; }
   .thermal-receipt .receipt-row span:last-child { text-align: right; }
@@ -86,6 +89,14 @@ export const thermalReceiptStyles = `
   .thermal-receipt .receipt-footer .receipt-footer-phone { font-size: 12px; }
 `;
 
+/**
+ * O documento que o PDF do WhatsApp rasteriza: o markup congelado do cupom (o mesmo da
+ * impressão, com as escolhas recuadas) com os estilos térmicos compartilhados.
+ */
+export function receiptPdfDocument(content: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;} ${thermalReceiptStyles} .thermal-receipt{max-width:none;}</style></head><body>${content}</body></html>`;
+}
+
 export type ItemDoCupom = {
   descricao: string; quantidade: number; preco_unitario: number;
   escolhas?: RetratoEscolhas | null; observacoes?: string | null;
@@ -96,6 +107,8 @@ export type ItemDoCupom = {
  * abaixo, numa linha da largura toda do cupom, as escolhas e a observação recuadas, em texto
  * menor e sem valor (o acréscimo já está no preco_unitario). O cupom na tela, a impressão e o
  * PDF do WhatsApp saem deste mesmo markup.
+ * Segurança: todo campo que entra aqui (descrição, escolhas, observação e qualquer campo novo) vem
+ * do cliente ou do dono e passa por escapeHtml antes de ir para o HTML; nunca interpole texto cru.
  */
 export function cupomItensHtml(itens: ItemDoCupom[]): string {
   return itens.map((i) => {

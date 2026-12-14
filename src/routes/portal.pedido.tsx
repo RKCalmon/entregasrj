@@ -1,5 +1,5 @@
 import { ehTagSemGelo } from "@/lib/sem-gelo";
-import { atualizarPrecoDoItemDoPedido, chaveCarrinhoPedido, chaveDoItemCarrinho, incluirItemCarrinho, itensParaPedido, lerCarrinhoPedido, quantidadeDoProdutoNoCarrinho, quantidadeItemCarrinho, valorItemCarrinho, type ItemCarrinhoPedido, type ModoPrecoCarrinho } from "@/lib/carrinho-pedido";
+import { atualizarPrecoDoItemDoPedido, chaveCarrinhoPedido, chaveDoItemCarrinho, completarModoDoCarrinho, incluirItemCarrinho, limiteDaObservacao, itensParaPedido, lerCarrinhoPedido, quantidadeDoProdutoNoCarrinho, quantidadeItemCarrinho, precoMudouNoCarrinhoAtual, rotuloDoItemCarrinho, valorItemCarrinho, type ItemCarrinhoPedido, type ModoPrecoCarrinho } from "@/lib/carrinho-pedido";
 import { linhasDasEscolhas, precoAPartirDe, precoBase, type CatalogoOpcoes } from "@/lib/opcoes.shared";
 import { temEscolhas } from "@/lib/opcoes-catalogo";
 import { precoVariaComEscolhas } from "@/lib/cardapio";
@@ -330,6 +330,18 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     setCartState({ key: cartKey, items: itens });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cartKey]);
+
+  // Os produtos chegaram depois da leitura: a linha antiga sem modo ganha o modo agora e junta com a
+  // linha nova do mesmo produto (sem duplicar). Devolve o mesmo objeto quando não há o que converter.
+  const produtosDoPedido = dadosPublicos?.produtos as Prod[] | undefined;
+  useEffect(() => {
+    if (!produtosDoPedido?.length) return;
+    setCartState((s) => {
+      if (s.key !== cartKey) return s;
+      const items = completarModoDoCarrinho(s.items, produtosDoPedido);
+      return items === s.items ? s : { key: s.key, items };
+    });
+  }, [cartKey, produtosDoPedido]);
 
   // Guarda o carrinho no aparelho para ele sobreviver à saída da tela do pedido.
   useEffect(() => {
@@ -673,9 +685,12 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
 
   // "O preço mudou": a linha recusada recebe o preço do banco; o diálogo mostra antigo → novo.
   function erroDePrecoMudou(res: { mensagem: string; indice: number; preco: number; modo: ModoPrecoCarrinho }) {
-    const troca = atualizarPrecoDoItemDoPedido(cart, res.indice, res.preco, res.modo);
+    // `cart` aqui é o carrinho enviado (o índice do servidor é dele): só o texto do aviso sai dele.
+    const enviado = cart;
+    const troca = atualizarPrecoDoItemDoPedido(enviado, res.indice, res.preco, res.modo);
     if (!troca) return new Error(res.mensagem);
-    setCart(troca.carrinho);
+    // Forma com função: aplica no carrinho de agora, sem sobrescrever o que mudou durante a requisição.
+    setCart((atual) => precoMudouNoCarrinhoAtual(atual, enviado, res.indice, res.preco, res.modo));
     return new PrecoMudouError(res.mensagem, { descricao: troca.descricao, anterior: troca.anterior, nova: res.preco });
   }
 
@@ -1329,7 +1344,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                       <div className="flex shrink-0 items-center">
                         <Contador
                           tamanho="mini"
-                          rotulo={it.descricao}
+                          rotulo={rotuloDoItemCarrinho(it)}
                           quantidade={it.qtd}
                           onMenos={() => dec(it.id)}
                           onMais={() => setCart((c) => ({ ...c, [it.id]: { ...it, qtd: it.qtd + 1 } }))}
@@ -1773,6 +1788,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
           catalogo={opcoes}
           modo={folha.modo}
           aparencia="loja"
+          observacaoMax={limiteDaObservacao(ehTagSemGelo(tagAtual))}
           onClose={() => setFolha(null)}
           onConfirmar={(r) => {
             const { produto, modo } = folha;

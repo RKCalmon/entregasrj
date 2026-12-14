@@ -3,6 +3,11 @@ import type { RetratoEscolhas } from "../src/lib/opcoes.shared";
 
 // Leitura da venda e chamada da marcação, falsas: o teste confere o que vai para a cozinha e quando marca.
 let vendaLida: unknown = null;
+let comandaDaLoja = true;
+// O que venda_itens_cozinha_marcar devolve (o que o banco separou).
+let separado: unknown[] = [];
+// Ordem dos acontecimentos: "rpc" (separar) e "imprimir" (iframe criado).
+const eventos: string[] = [];
 const rpcs: Array<{ fn: string; args: Record<string, unknown> }> = [];
 const consulta = (dados: () => unknown) => {
   const q: Record<string, unknown> = {};
@@ -14,9 +19,12 @@ const consulta = (dados: () => unknown) => {
 mock.module("@/integrations/supabase/client", () => ({
   supabase: {
     from: (tabela: string) => consulta(() => tabela === "vendas" ? vendaLida
-      : tabela === "empresa_config" ? { comanda_cozinha: true, nome_fantasia: "Loja Um" }
+      : tabela === "empresa_config" ? { comanda_cozinha: comandaDaLoja, nome_fantasia: "Loja Um" }
       : tabela === "funcionarios" ? { nome: "Caixa Um" } : null),
-    rpc: async (fn: string, args: Record<string, unknown>) => { rpcs.push({ fn, args }); return { data: null, error: null }; },
+    rpc: async (fn: string, args: Record<string, unknown>) => {
+      rpcs.push({ fn, args }); eventos.push("rpc");
+      return { data: separado, error: null };
+    },
   },
 }));
 const { itensParaCozinha, comandaCozinhaHtml, imprimirComandaCozinha } = await import("../src/lib/comanda-cozinha");
@@ -74,6 +82,16 @@ describe("cozinha: só o que falta", () => {
     expect(html).not.toContain("39,90");
     expect(html).not.toContain("Brahma");
   });
+
+  test("comandaCozinhaHtml: sem estilo inline; recuo e OBS pelas classes compartilhadas", async () => {
+    const { thermalReceiptStyles } = await import("../src/lib/thermalPrint");
+    const html = comandaCozinhaHtml({ origem: "Mesa 5", hora: "19:30", atendente: null, itens: itensParaCozinha([massa]) });
+    expect(html).not.toContain("style=");
+    expect(html).toContain('class="receipt-sub"');
+    expect(html).toContain('class="receipt-obs"');
+    expect(thermalReceiptStyles).toContain(".receipt-sub");
+    expect(thermalReceiptStyles).toContain(".receipt-obs");
+  });
 });
 
 describe("imprimirComandaCozinha", () => {
@@ -83,6 +101,9 @@ describe("imprimirComandaCozinha", () => {
     globalThis.document = originalDocument;
     globalThis.requestAnimationFrame = originalRaf;
     rpcs.length = 0;
+    eventos.length = 0;
+    separado = [];
+    comandaDaLoja = true;
   });
   function falsoNavegador() {
     const frames: Array<{ srcdoc: string }> = [];
@@ -90,7 +111,7 @@ describe("imprimirComandaCozinha", () => {
     globalThis.document = {
       createElement: () => {
         const f = { title: "", style: { cssText: "" }, srcdoc: "", setAttribute() {}, remove() {}, onload: () => {} };
-        frames.push(f);
+        frames.push(f); eventos.push("imprimir");
         return f;
       },
       body: { appendChild() {} },
@@ -105,22 +126,39 @@ describe("imprimirComandaCozinha", () => {
     })),
   });
 
-  test("sem nada pendente devolve false e não imprime nem marca", async () => {
+  test("o banco não separou nada (outro aparelho já enviou): devolve false e não imprime", async () => {
     const frames = falsoNavegador();
-    vendaLida = vendaCom([{ ...massa, cozinha_qtd: 3 }, cerveja]);
+    vendaLida = vendaCom([massa, cerveja]);
+    separado = [];
+    expect(await imprimirComandaCozinha("v1", {})).toBe(false);
+    expect(frames).toHaveLength(0);
+    expect(rpcs).toEqual([{ fn: "venda_itens_cozinha_marcar", args: { _venda: "v1" } }]);
+  });
+
+  test("separa no banco ANTES de imprimir e imprime só o que voltou (não o que a tela leu)", async () => {
+    const frames = falsoNavegador();
+    // A tela leu 3 com 1 enviada (faltariam 2), mas o banco separou 3: vale o que voltou.
+    vendaLida = vendaCom([massa, cerveja]);
+    separado = [{ id: "m", quantidade: 3, descricao: "Monte sua massa", escolhas: retratoMassa, observacoes: "sem cebola" }];
+    expect(await imprimirComandaCozinha("v1", {})).toBe(true);
+    expect(eventos).toEqual(["rpc", "imprimir"]);
+    expect(frames).toHaveLength(1);
+    expect(frames[0].srcdoc).toContain("3x Monte sua massa");
+    expect(frames[0].srcdoc).toContain("+ Camarão");
+    expect(frames[0].srcdoc).toContain("OBS: sem cebola");
+    expect(frames[0].srcdoc).not.toContain("R$");
+    expect(frames[0].srcdoc).not.toContain("Brahma");
+    expect(rpcs).toEqual([{ fn: "venda_itens_cozinha_marcar", args: { _venda: "v1" } }]);
+  });
+
+  test("loja sem comanda: não separa nem imprime", async () => {
+    const frames = falsoNavegador();
+    comandaDaLoja = false;
+    vendaLida = vendaCom([massa]);
+    separado = [{ id: "m", quantidade: 2, descricao: "Monte sua massa", escolhas: null, observacoes: null }];
     expect(await imprimirComandaCozinha("v1", {})).toBe(false);
     expect(frames).toHaveLength(0);
     expect(rpcs).toHaveLength(0);
-  });
-
-  test("imprime o que falta e marca só essas linhas, logo depois de começar a impressão", async () => {
-    const frames = falsoNavegador();
-    vendaLida = vendaCom([massa, cerveja]);
-    expect(await imprimirComandaCozinha("v1", {})).toBe(true);
-    expect(frames).toHaveLength(1);
-    expect(frames[0].srcdoc).toContain("2x Monte sua massa");
-    expect(frames[0].srcdoc).not.toContain("R$");
-    expect(rpcs).toEqual([{ fn: "venda_itens_cozinha_marcar", args: { _venda: "v1", _itens: ["m"] } }]);
   });
 
   test("reimprimir (todos) imprime tudo e não marca", async () => {

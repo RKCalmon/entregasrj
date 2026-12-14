@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ErroEmLinha, useErroEmLinha } from "@/components/ErroEmLinha";
 import {
-  ajustarLigacao, dependentesDoGrupo, desligarGrupo, ligarGrupo, opcoesDaCondicao, recarregarOpcoes, reordenar, useOpcoesAdmin,
+  ajustarLigacao, dependentesDoGrupo, desligarGrupo, ligarGrupo, opcoesDaCondicao, recarregarOpcoes, reordenar, salvarOrdemDosGrupos, useOpcoesAdmin,
 } from "@/lib/opcoes-admin";
 
 /**
@@ -29,7 +29,8 @@ export function ProdutoOpcoesSection({ produtoId, depositoId }: { produtoId: str
 
   async function executar(fn: () => Promise<void>, sucesso: string) {
     setOcupado(true); setErro(null);
-    try { await fn(); toast.success(sucesso); recarregarOpcoes(qc); } catch (e) { falhou(e); } finally { setOcupado(false); }
+    // Recarrega também na falha: uma ordem gravada pela metade (ou o que outro aparelho mudou) aparece.
+    try { await fn(); toast.success(sucesso); } catch (e) { falhou(e); } finally { recarregarOpcoes(qc); setOcupado(false); }
   }
 
   function desligar(grupoId: string) {
@@ -45,9 +46,7 @@ export function ProdutoOpcoesSection({ produtoId, depositoId }: { produtoId: str
 
   function mover(grupoId: string, direcao: -1 | 1) {
     const mudancas = reordenar(ligados.map((v) => ({ id: v.grupo_id, ordem: v.ordem })), grupoId, direcao);
-    void executar(async () => {
-      for (const m of mudancas) await ajustarLigacao(depositoId, produtoId, m.id, { ordem: m.ordem });
-    }, "Ordem salva");
+    void executar(() => salvarOrdemDosGrupos(depositoId, produtoId, mudancas), "Ordem salva");
   }
 
   return (

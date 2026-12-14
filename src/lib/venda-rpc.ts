@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { ModoPreco } from "./venda-otimista";
-import type { EscolhaEnviada } from "./opcoes.shared";
+import type { EscolhaEnviada, RetratoEscolhas } from "./opcoes.shared";
 import type { MotivoAutorizacao } from "./autorizacao.shared";
 import { partesParaRpc, type ParteDePagamento } from "./venda-totais.shared";
 
@@ -62,8 +62,18 @@ export async function mudarObservacao(itemId: string, observacao: string | null)
  * Marca as linhas como enviadas à cozinha (0071): cozinha_qtd = quantidade. Venda aberta ou
  * finalizada da loja ativa; uma linha de outra venda é ignorada.
  */
-export async function marcarCozinha(vendaId: string, itens: string[]): Promise<void> {
-  await chamar<null>("venda_itens_cozinha_marcar", { _venda: vendaId, _itens: itens });
+/** O que venda_itens_cozinha_marcar separou para a cozinha (e já marcou): a comanda leva só isso. */
+export type SeparadoParaCozinha = {
+  id: string; quantidade: number | string; descricao: string | null;
+  escolhas: RetratoEscolhas | null; observacoes: string | null;
+};
+/**
+ * Reserve-e-imprima: separa e marca, sob a trava da venda, o que falta ir para a cozinha e devolve
+ * exatamente isso. A segunda chamada (outro aparelho, duplo clique) recebe [].
+ */
+export async function marcarCozinha(vendaId: string): Promise<SeparadoParaCozinha[]> {
+  const r = await chamar<SeparadoParaCozinha[] | null>("venda_itens_cozinha_marcar", { _venda: vendaId });
+  return Array.isArray(r) ? r : [];
 }
 
 export async function mudarQuantidade(itemId: string, quantidade: number): Promise<void> {

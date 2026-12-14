@@ -18,7 +18,7 @@ import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { nivelAtende } from "@/lib/acesso.shared";
 import { formatCurrency } from "@/lib/validators";
 import {
-  excluirGrupo, excluirOpcao, gradeDosPrecos, grupoDaCondicao, paraCampo, pausarOpcao, precosPorOpcao, recarregarOpcoes,
+  avisoExcluirGrupo, avisoPausar, dependentesDasOpcoes, excluirGrupo, excluirOpcao, gradeDosPrecos, grupoDaCondicao, paraCampo, pausarOpcao, precosPorOpcao, recarregarOpcoes,
   reordenar, salvarGrupo, salvarOpcao, salvarOrdem, salvarPrecos, useOpcoesAdmin, useProdutosDaLoja,
   type DadosOpcoesAdmin, type GrupoLinha, type OpcaoLinha, type ProdutoDaLoja,
 } from "@/lib/opcoes-admin";
@@ -95,12 +95,12 @@ function OpcoesPage() {
         <div className="space-y-4">
           {!selecionado && <p className="text-sm text-muted-foreground">Escolha um grupo na lista ou crie um novo.</p>}
           {selecionado === "novo" && depositoId && (
-            <GrupoForm key="novo" depositoId={depositoId} grupo={null} onSalvo={(id) => setSelecionado(id)}
+            <GrupoForm key="novo" depositoId={depositoId} grupo={null} dados={dados} produtos={produtos.data ?? []} onSalvo={(id) => setSelecionado(id)}
                        onExcluido={() => setSelecionado(null)} />
           )}
           {grupo && depositoId && dados && (
             <>
-              <GrupoForm key={grupo.id} depositoId={depositoId} grupo={grupo} onSalvo={() => undefined}
+              <GrupoForm key={grupo.id} depositoId={depositoId} grupo={grupo} dados={dados} produtos={produtos.data ?? []} onSalvo={() => undefined}
                          onExcluido={() => setSelecionado(null)} />
               <OpcoesDoGrupo depositoId={depositoId} grupo={grupo} dados={dados} produtos={produtos.data ?? []} />
               <PrecosConforme key={`precos-${grupo.id}`} depositoId={depositoId} grupo={grupo} dados={dados} />
@@ -114,8 +114,9 @@ function OpcoesPage() {
 
 // ---------------------------------------------------------------------------------------------
 
-function GrupoForm({ depositoId, grupo, onSalvo, onExcluido }: {
-  depositoId: string; grupo: GrupoLinha | null; onSalvo: (id: string) => void; onExcluido: () => void;
+function GrupoForm({ depositoId, grupo, dados, produtos, onSalvo, onExcluido }: {
+  depositoId: string; grupo: GrupoLinha | null; dados: DadosOpcoesAdmin | undefined; produtos: ProdutoDaLoja[];
+  onSalvo: (id: string) => void; onExcluido: () => void;
 }) {
   const qc = useQueryClient();
   const { erro, setErro, falhou } = useErroEmLinha();
@@ -126,8 +127,16 @@ function GrupoForm({ depositoId, grupo, onSalvo, onExcluido }: {
     permite_repetir: grupo?.permite_repetir ?? false, ativo: grupo?.ativo ?? true,
   });
   const sabores = form.tipo === "sabores";
+  // Grupos (de qualquer produto) que só aparecem com uma opção deste grupo.
+  const dependentes = grupo && dados
+    ? dependentesDasOpcoes(dados.opcoes.filter((o) => o.grupo_id === grupo.id).map((o) => o.id), dados, produtos)
+    : [];
 
   async function salvar() {
+    if (grupo?.ativo && !form.ativo) {
+      const aviso = avisoPausar("o grupo", grupo.nome, dependentes);
+      if (aviso && !confirm(aviso)) return;
+    }
     setSalvando(true); setErro(null);
     try {
       const id = await salvarGrupo(depositoId, { ...form, permite_repetir: sabores ? false : form.permite_repetir }, grupo?.id);
@@ -139,7 +148,7 @@ function GrupoForm({ depositoId, grupo, onSalvo, onExcluido }: {
 
   async function excluir() {
     if (!grupo) return;
-    if (!confirm(`Excluir o grupo ${grupo.nome}? As opções, os preços e as ligações com produtos saem juntos. As vendas já feitas não mudam. Para só esconder, desligue "Ativo".`)) return;
+    if (!confirm(avisoExcluirGrupo(grupo.nome, dependentes))) return;
     setSalvando(true); setErro(null);
     try {
       await excluirGrupo(depositoId, grupo.id);
@@ -230,7 +239,8 @@ function OpcoesDoGrupo({ depositoId, grupo, dados, produtos }: {
 
   async function executar(fn: () => Promise<void>, sucesso: string) {
     setOcupado(true); setErro(null);
-    try { await fn(); toast.success(sucesso); recarregarOpcoes(qc); } catch (e) { falhou(e); } finally { setOcupado(false); }
+    // Recarrega também na falha: uma ordem gravada pela metade (ou o que outro aparelho mudou) aparece.
+    try { await fn(); toast.success(sucesso); } catch (e) { falhou(e); } finally { recarregarOpcoes(qc); setOcupado(false); }
   }
 
   return (
@@ -263,7 +273,11 @@ function OpcoesDoGrupo({ depositoId, grupo, dados, produtos }: {
                 </Button>
                 <Button size="icon" variant="ghost" className="h-11 w-11" aria-label={o.ativo ? `Pausar ${o.nome}` : `Retomar ${o.nome}`}
                         title={o.ativo ? "Pausar (acabou)" : "Retomar"} disabled={ocupado}
-                        onClick={() => void executar(() => pausarOpcao(depositoId, o.id, !o.ativo), o.ativo ? "Opção pausada" : "Opção retomada")}>
+                        onClick={() => {
+                          const aviso = o.ativo ? avisoPausar("a opção", o.nome, dependentesDasOpcoes([o.id], dados, produtos)) : null;
+                          if (aviso && !confirm(aviso)) return;
+                          void executar(() => pausarOpcao(depositoId, o.id, !o.ativo), o.ativo ? "Opção pausada" : "Opção retomada");
+                        }}>
                   {o.ativo ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                 </Button>
                 <Button size="icon" variant="ghost" className="h-11 w-11" aria-label={`Editar ${o.nome}`} disabled={ocupado} onClick={() => setEditando(o)}>
@@ -271,7 +285,10 @@ function OpcoesDoGrupo({ depositoId, grupo, dados, produtos }: {
                 </Button>
                 <Button size="icon" variant="ghost" className="h-11 w-11" aria-label={`Excluir ${o.nome}`} disabled={ocupado}
                         onClick={() => {
-                          if (!confirm(`Excluir a opção ${o.nome}? Os preços dela e as condições "só aparece se ${o.nome}" saem juntos. Para só esconder, pause.`)) return;
+                          const deps = dependentesDasOpcoes([o.id], dados, produtos);
+                          if (!confirm(`Excluir a opção ${o.nome}? Os preços dela saem juntos.`
+                            + (deps.length ? ` Os grupos que só aparecem com ela também saem dos produtos: ${deps.join(", ")}.` : "")
+                            + " Para só esconder, pause.")) return;
                           void executar(() => excluirOpcao(depositoId, o.id), "Opção excluída");
                         }}>
                   <Trash2 className="h-4 w-4 text-destructive" />
@@ -382,6 +399,9 @@ function PrecosConforme({ depositoId, grupo, dados }: { depositoId: string; grup
   }, [assinatura]);
 
   const outros = dados.grupos.filter((g) => g.id !== grupo.id);
+  // A condição gravada: trocar para outro grupo apaga os preços atuais ao salvar (um grupo só por opção).
+  const condicaoGravada = grupoDaCondicao(existentes, ids, dados.opcoes);
+  const trocaApaga = existentes.length > 0 && condicaoGravada !== null && condicao !== condicaoGravada;
   const colunas = condicao === "__nenhum" ? [] : dados.opcoes.filter((o) => o.grupo_id === condicao);
 
   async function salvar() {
@@ -392,10 +412,9 @@ function PrecosConforme({ depositoId, grupo, dados }: { depositoId: string; grup
       for (const o of opcoes) {
         visivel[o.id] = Object.fromEntries(Object.entries(grade[o.id] ?? {}).filter(([q]) => daCondicao.has(q)));
       }
-      await salvarPrecos(depositoId, existentes, condicao === "__nenhum" ? [] : precosPorOpcao(visivel));
+      await salvarPrecos(depositoId, existentes, condicao === "__nenhum" ? [] : precosPorOpcao(visivel), dados.opcoes);
       toast.success("Preços salvos");
-      recarregarOpcoes(qc);
-    } catch (e) { falhou(e); } finally { setSalvando(false); }
+    } catch (e) { falhou(e); } finally { recarregarOpcoes(qc); setSalvando(false); }
   }
 
   return (
@@ -414,6 +433,9 @@ function PrecosConforme({ depositoId, grupo, dados }: { depositoId: string; grup
               {outros.map((g) => <SelectItem key={g.id} value={g.id}>{g.nome}</SelectItem>)}
             </SelectContent>
           </Select>
+          {trocaApaga && (
+            <p role="status" className="text-sm font-medium text-destructive">Trocar a outra escolha apaga os preços atuais ao salvar.</p>
+          )}
         </div>
         {colunas.length > 0 && opcoes.length > 0 && (
           <div className="overflow-x-auto">

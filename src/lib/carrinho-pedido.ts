@@ -69,6 +69,14 @@ const aparar = (texto: string | null | undefined) => (texto ?? '').replace(/^\s+
  * item e só usa o "(sem gelo)" quando ela falta; com as duas, o "(sem gelo)" entra no começo da
  * observação, cortada nas 140 letras do banco, para a venda guardar as duas.
  */
+/**
+ * O limite da observação na folha de escolhas: o do banco (140), menos o "(sem gelo) " que o
+ * pedido põe na frente quando a linha é da tag sem gelo. Assim nada do que o cliente digitou é cortado.
+ */
+export function limiteDaObservacao(semGelo: boolean): number {
+  return semGelo ? OBSERVACAO_MAX - SUBTITULO_SEM_GELO.length - 1 : OBSERVACAO_MAX;
+}
+
 export function observacaoDoPedido(item: { sem_gelo?: boolean; observacao?: string | null }): string | null {
   const obs = aparar(item.observacao);
   if (!obs) return null;
@@ -247,6 +255,14 @@ export function atualizarPrecoDoItemDoPedido(
     if (posicao === indice) {
       const atualizado = { ...item, preco, ...(!item.modo_preco && modo ? { modo_preco: modo } : {}) };
       const id = chaveDoItemCarrinho(atualizado);
+      const outra = id !== chave ? carrinho[id] : undefined;
+      if (outra) {
+        // A chave nova já existe (linha antiga que ganhou o modo): soma na outra, com o preço do servidor.
+        const adicionais = juntarAdicionais(outra.adicionais, item.adicionais);
+        const somada = { ...outra, preco, qtd: outra.qtd + item.qtd, ...(adicionais.length ? { adicionais } : {}) };
+        const novo = Object.fromEntries(linhas.filter(([k]) => k !== chave).map(([k, v]) => (k === id ? [k, somada] : [k, v])));
+        return { carrinho: novo, descricao: item.descricao, anterior: item.preco };
+      }
       const novo = Object.fromEntries(linhas.map(([k, v]) => (k === chave ? [id, { ...atualizado, id }] : [k, v])));
       return { carrinho: novo, descricao: item.descricao, anterior: item.preco };
     }
@@ -345,4 +361,73 @@ export function lerCarrinhoPedido(salvo: string | null, produtos?: PrecosDoProdu
     }, item['qtd']);
   }
   return carrinho;
+}
+
+/**
+ * Linhas sem modo de preço (carrinho antigo lido antes de os produtos chegarem) ganham o modo agora,
+ * pela mesma regra de lerCarrinhoPedido, e juntam com a linha que já tiver a chave nova (sem
+ * duplicar). Sem produtos, ou sem linha sem modo, devolve o mesmo objeto.
+ */
+export function completarModoDoCarrinho(
+  carrinho: Record<string, ItemCarrinhoPedido>,
+  produtos: PrecosDoProduto[] | undefined,
+): Record<string, ItemCarrinhoPedido> {
+  if (!produtos?.length) return carrinho;
+  const ids = new Set(produtos.map(p => p.id));
+  if (!Object.values(carrinho).some(i => !i.modo_preco && ids.has(i.produto_id))) return carrinho;
+  return lerCarrinhoPedido(JSON.stringify(carrinho), produtos);
+}
+
+// O alvo do índice de itensParaPedido: a linha (chave) e, se for um adicional, o id dele.
+function alvoDoIndice(carrinho: Record<string, ItemCarrinhoPedido>, indice: number): { chave: string; adicional?: string } | null {
+  let posicao = 0;
+  for (const [chave, item] of Object.entries(carrinho)) {
+    if (posicao === indice) return { chave };
+    posicao += 1;
+    const adicionais = item.adicionais ?? [];
+    if (indice < posicao + adicionais.length) return { chave, adicional: adicionais[indice - posicao]!.id };
+    posicao += adicionais.length;
+  }
+  return null;
+}
+
+function indiceDoAlvo(carrinho: Record<string, ItemCarrinhoPedido>, alvo: { chave: string; adicional?: string }): number | null {
+  let posicao = 0;
+  for (const [chave, item] of Object.entries(carrinho)) {
+    const adicionais = item.adicionais ?? [];
+    if (chave === alvo.chave) {
+      if (!alvo.adicional) return posicao;
+      const i = adicionais.findIndex(a => a.id === alvo.adicional);
+      return i >= 0 ? posicao + 1 + i : null;
+    }
+    posicao += 1 + adicionais.length;
+  }
+  return null;
+}
+
+/**
+ * "O preço mudou" aplicado ao carrinho de agora: o índice do servidor é do carrinho ENVIADO; aqui
+ * ele vira a mesma linha (ou adicional) no carrinho atual, para não desfazer o que o cliente mudou
+ * durante a requisição. Se a linha saiu do carrinho nesse meio tempo, devolve o carrinho atual.
+ */
+export function precoMudouNoCarrinhoAtual(
+  atual: Record<string, ItemCarrinhoPedido>,
+  enviado: Record<string, ItemCarrinhoPedido>,
+  indice: number,
+  preco: number,
+  modo: ModoPrecoCarrinho | null,
+): Record<string, ItemCarrinhoPedido> {
+  const alvo = alvoDoIndice(enviado, indice);
+  const agora = alvo ? indiceDoAlvo(atual, alvo) : null;
+  if (agora === null) return atual;
+  return atualizarPrecoDoItemDoPedido(atual, agora, preco, modo)?.carrinho ?? atual;
+}
+
+/**
+ * O nome acessível da linha do carrinho: a descrição e, entre parênteses, as linhas das escolhas.
+ * Duas linhas do mesmo produto com escolhas diferentes não ficam com o mesmo nome.
+ */
+export function rotuloDoItemCarrinho(item: Pick<ItemCarrinhoPedido, 'descricao' | 'linhas'>): string {
+  const linhas = (item.linhas ?? []).filter(l => l.trim());
+  return linhas.length ? `${item.descricao} (${linhas.join(', ')})` : item.descricao;
 }
