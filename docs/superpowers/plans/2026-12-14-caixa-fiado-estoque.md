@@ -32,6 +32,7 @@
   - Toda função nova chamada pela tela entra em `_auth_ok` em `tests/acessos.sql`, na mesma task que a cria. Nenhuma entra em `_anon_ok`.
   - O cliente e o entregador não ganham função nova.
 - **Dinheiro:** contas em centavos com arredondamento meio-para-cima. No SQL, `numeric(12,2)` e `round(x, 2)`. No TypeScript, inteiros em centavos com `Math.round`. A taxa de serviço é `round((subtotal − desconto) × 0,10, 2)`, só em mesa.
+- **Taxa de entrega da equipe:** a taxa pela faixa é calculada no servidor (`calcularTaxaEntregaVenda`, mesma regra do R24, com a taxa padrão da loja quando a geocodificação falha) e gravada por função só de `service_role`. O navegador nunca manda `taxa_entrega_calculada`.
 - **Datas de relatório:** sempre no fuso `America/Sao_Paulo`, inclusive o "hoje" padrão.
 - **Mensagens:** em português. Permissão negada usa exatamente `Você não tem permissão para isso.`. Textos fixados pelo spec, usados como estão: `Dividir por N pessoas`, `+ outra forma`, `estoque do sistema: N`, `O cliente vai ficar com R$ X de crédito`, `Ajustar estoque`, `na rua com o entregador`, `dinheiro de entrega de caixa anterior`, `estornos de vendas de outros caixas`.
 - **Tipos do Supabase:** `src/integrations/supabase/types.ts` é do Lovable e não é editado. RPC nova é chamada por um wrapper tipado, no padrão de `src/lib/equipe-resumo.ts`.
@@ -86,6 +87,7 @@
   | Tela da venda | `VendaEditor.tsx:150` `salvarPagamentoEntrega` | `vendas.forma_pagamento/valor_recebido` de entrega **já finalizada** | 5 (sai; troca de pagamento passa pelo "Voltar") |
   | Tela da venda | `VendaEditor.tsx:208,216` `ensureVendaId` | `vendas` insert e delete de desfazer | 3 (`venda_criar`, `venda_descartar_rascunho`) |
   | Tela da venda | `VendaEditor.tsx:238-254` `addItem`/`updQtd` | `venda_itens` insert/update/delete, com preço vindo da tela | 3 |
+  | Tela da venda | `VendaEditor.tsx:107-124` `avaliacaoTaxa` | taxa pela faixa calculada **no navegador** e mandada na criação da venda de entrega | 3 (passa a ser calculada no servidor, como no R24) |
   | Tela da venda | `VendaEditor.tsx:266` | `rpc finalizar_venda` (forma única) | 4 e 5 |
   | Tela da venda | `VendaEditor.tsx:275-284` | `vendas.valor_recebido/taxa_servico` e `caixa_movimentos.valor` depois de finalizar | 5 (sai; `finalizar_venda` faz tudo) |
   | Tela da venda | `VendaEditor.tsx:299` | `rpc cancelar_venda` | 9 |
@@ -103,7 +105,7 @@
   | Aviso de aceite | `AceiteEntregaNotifier.tsx:32` | `entregas.aceite_visto` | sem mudança |
   | Servidor, sessão do usuário | `cash-corrections.functions.ts:60` | `rpc venda_reabrir_direto` | 9 |
   | Servidor, `supabaseAdmin` | `cash-corrections.functions.ts:47,72` | `caixa_autorizacoes` insert, `rpc caixa_corrigir_autorizado` | 2 e 9 |
-  | Servidor, `supabaseAdmin` | `cadastro-identidade.server.ts:229-230` | ao excluir cliente: `vendas.cliente_id = null` e **apaga** `cliente_lancamentos` | 11 (passa a bloquear a exclusão de cliente com histórico) |
+  | Servidor, `supabaseAdmin` | `cadastro-identidade.server.ts:229-230` | ao excluir cliente: `vendas.cliente_id = null` e **apaga** `cliente_lancamentos` | 11 (só confere: a decisão D3 do Bloco 1 bloqueia a exclusão de cliente com histórico e inativa o cadastro) |
   | Servidor | `nfce.functions.ts:123,148` | só `nfce_notas`; lê `vendas.forma_pagamento` (`"misto"` cai no código `99`) | sem mudança |
   | Servidor | `tracking.functions.ts`, `entregas-equipe.server.ts` | só `entregas`/rastreio | sem mudança |
   | Banco, `SECURITY DEFINER` | `finalizar_venda`, `fechar_caixa`, `abrir_caixa`, `registrar_pagamento_fiado`, `cancelar_venda`, `venda_reabrir_direto` (últimas em `0052`) | venda, caixa, fiado, estoque | 4, 6, 8, 9 |
@@ -190,14 +192,16 @@
 ### Task 3: Venda aberta só por função, com preço decidido pelo banco
 
 **Files:**
-- Create: `drizzle/migrations/0058_venda_aberta.sql`, `src/lib/venda-rpc.ts`, `src/lib/venda-otimista.ts`
+- Create: `drizzle/migrations/0058_venda_aberta.sql`, `src/lib/venda-rpc.ts`, `src/lib/venda-otimista.ts`, `src/lib/taxa-venda.functions.ts`, `src/lib/taxa-venda.server.ts`
 - Modify: `drizzle/migrations/meta/_journal.json`, `src/components/VendaEditor.tsx` (`setCliente`, `ensureVendaId`, `addItem`, `updQtd`, `handleClose`, e o aviso de estoque na lista de itens), `src/routes/_authenticated/entregas.tsx` (só o `onVendaCreated`, se precisar do id da venda criada pela função), `tests/acessos.sql` (`_auth_ok`)
-- Test: `tests/caixa-fiado-estoque.sql` (seção "venda aberta"), `tests/venda-otimista.test.ts`
+- Test: `tests/caixa-fiado-estoque.sql` (seção "venda aberta"), `tests/venda-otimista.test.ts`, `tests/taxa-venda.test.ts`
 
 **Interfaces:**
 - Produces (SQL), todas com `sou_equipe()`, loja ativa e a venda travada `FOR UPDATE` com `status='aberta'` (senão `A venda já foi finalizada ou cancelada.`):
-  - `vendas.taxa_entrega_calculada numeric(12,2)`, nula quando a faixa não pôde ser calculada.
-  - `venda_criar(_tipo text, _cliente_id uuid DEFAULT NULL, _mesa_numero int DEFAULT NULL, _taxa_entrega numeric DEFAULT 0, _taxa_entrega_calculada numeric DEFAULT NULL) RETURNS uuid`.
+  - `vendas.taxa_entrega_calculada numeric(12,2)` e `vendas.taxa_calculada_em timestamptz`. Só o servidor grava as duas; **o navegador nunca manda a taxa calculada**.
+  - `venda_gravar_taxa_calculada(_venda uuid, _taxa numeric) RETURNS void`. **Só `service_role`** (sem grant para `authenticated`, fora de `_auth_ok`). Exige venda `aberta` de `tipo='entrega'` e `_taxa >= 0`; grava `taxa_entrega_calculada = _taxa`, `taxa_calculada_em = now()` e, se `taxa_entrega` ainda é 0, também `taxa_entrega = _taxa`.
+  - Gatilho `tg_entrega_endereco_mudou`, `AFTER INSERT OR UPDATE OF cep, logradouro, numero, complemento, bairro, cidade, uf ON entregas`, `SECURITY DEFINER`: se a venda está `aberta`, zera `taxa_entrega_calculada` e `taxa_calculada_em`. Endereço novo exige cálculo novo.
+  - `venda_criar(_tipo text, _cliente_id uuid DEFAULT NULL, _mesa_numero int DEFAULT NULL, _taxa_entrega numeric DEFAULT 0) RETURNS uuid`.
     - `sessao_caixa_id` recebe o caixa aberto da loja, ou `NULL`; ele é refeito ao finalizar.
     - `vendedor_id = auth.uid()`. Taxas `< 0` → `Taxa de entrega inválida.`
   - `venda_item_adicionar(_venda uuid, _produto uuid, _modo_preco text DEFAULT 'deposito', _quantidade numeric DEFAULT 1) RETURNS uuid`.
@@ -208,14 +212,25 @@
   - `venda_item_remover(_item uuid) RETURNS void`.
   - `venda_atualizar(_venda uuid, _dados jsonb) RETURNS void`. Só aceita as chaves `cliente_id` e `observacoes`; outra chave → `Campo não permitido.`. O cliente precisa ser da loja.
   - `venda_descartar_rascunho(_venda uuid) RETURNS boolean`. Apaga só venda `aberta` sem itens (a entrega `pendente` cai junto pelo `ON DELETE CASCADE`). Venda com item → devolve `false` sem apagar.
-  - `vincular_pedido_app(_pedido, _venda, _endereco)`: mesmo corpo e retorno, agora `SECURITY DEFINER`, e grava `taxa_entrega_calculada = NULL` (decisão 7 do spec).
+  - `vincular_pedido_app(_pedido, _venda, _endereco)`: mesmo corpo e retorno, agora `SECURITY DEFINER`. Depois de inserir a entrega, grava `taxa_entrega_calculada = NULL` e `taxa_calculada_em = now()`: a taxa do pedido já foi calculada no servidor no Bloco 1 e não conta como desconto (decisão 7 do spec).
 - Produces (TS):
-  - `venda-rpc.ts`: `criarVenda(p: { tipo: "balcao" | "mesa" | "entrega"; clienteId?: string | null; mesaNumero?: number | null; taxaEntrega?: number; taxaEntregaCalculada?: number | null }): Promise<string>`, `adicionarItem(vendaId: string, produtoId: string, modo: "deposito" | "loja"): Promise<string>`, `mudarQuantidade(itemId: string, quantidade: number): Promise<void>`, `removerItem(itemId: string): Promise<void>`, `atualizarVenda(vendaId: string, dados: { cliente_id?: string | null; observacoes?: string | null }): Promise<void>`, `descartarRascunho(vendaId: string): Promise<boolean>`. Cada uma lança `Error(error.message)`.
+  - `venda-rpc.ts`: `criarVenda(p: { tipo: "balcao" | "mesa" | "entrega"; clienteId?: string | null; mesaNumero?: number | null; taxaEntrega?: number }): Promise<string>`, `adicionarItem(vendaId: string, produtoId: string, modo: "deposito" | "loja"): Promise<string>`, `mudarQuantidade(itemId: string, quantidade: number): Promise<void>`, `removerItem(itemId: string): Promise<void>`, `atualizarVenda(vendaId: string, dados: { cliente_id?: string | null; observacoes?: string | null }): Promise<void>`, `descartarRascunho(vendaId: string): Promise<boolean>`. Cada uma lança `Error(error.message)`.
+  - `taxa-venda.server.ts`: `taxaDaVendaEntrega(config: ConfigTaxaEndereco, endereco: EnderecoPedido, calcular?: CalculoDistancia): Promise<number>`. Chama `taxaDoPedidoConvidado` de `pedido.server.ts` (R24): fora da área → `MSG_FORA_DA_AREA`; sem geocodificação → `taxa_entrega_padrao`, e, se ela for 0 e houver faixas, a maior faixa.
+  - `taxa-venda.functions.ts`: `calcularTaxaEntregaVenda`, server function `POST` com `requireSupabaseAuth`, entrada `{ vendaId: string }` (uuid), retorno `{ taxa: number }`. Em ordem:
+    1. `exigirNivel(context.supabase, "equipe", context.userId)`;
+    2. com `supabaseAdmin`, lê a venda da loja ativa (`aberta`, `tipo='entrega'`; senão `Venda de entrega não encontrada neste estabelecimento.`), o endereço da `entregas` dela e o `empresa_config` (colunas de `ConfigTaxaEndereco`);
+    3. `taxaDaVendaEntrega`;
+    4. `supabaseAdmin.rpc("venda_gravar_taxa_calculada", { _venda, _taxa })`.
   - `venda-otimista.ts`:
     - `precoDoItem(p: { preco_venda: number; preco_loja: number | null }, modo: "deposito" | "loja"): number`;
     - `adicionarItemOtimista(itens: ItemVenda[], produto: ProdutoVenda, modo: "deposito" | "loja"): ItemVenda[]`, onde `ItemVenda = { id: string; produto_id: string; quantidade: number; preco_unitario: number; produto?: { descricao: string; codigo: string | null; estoque_atual: number } }`;
     - `avisoEstoque(quantidadeNaVenda: number, estoqueSistema: number): string | null`.
   - O `VendaEditor` aplica o item no cache `["venda", id]` com `setQueryData` antes da chamada. Em erro, desfaz e mostra o `toast`. No `onSettled`, invalida a consulta. Um clique, resposta imediata.
+  - **Taxa da entrega da equipe:**
+    - a consulta `avaliacaoTaxa` do `VendaEditor` (cálculo no navegador) sai;
+    - depois que a venda de entrega é criada e a entrega é gravada (`onVendaCreated`), e sempre que o endereço da venda muda, a tela chama `calcularTaxaEntregaVenda` e põe a taxa devolvida no campo "Taxa de entrega";
+    - a equipe pode baixar a taxa no campo, e a diferença conta como desconto (Task 4);
+    - o pedido do app (`draft.taxaConfirmada`) não chama.
 
 - [ ] **Step 1: Escrever os testes.**
   - `tests/venda-otimista.test.ts`:
@@ -233,11 +248,18 @@
     - `como('caixa2','L2')`: `venda_item_adicionar(v_da_L1, …)` → erro.
     - `como('clienteA','L1')`: `venda_criar('balcao')` → `Você não tem permissão para isso.`
     - `venda_descartar_rascunho` de venda vazia → `true`, e a venda some; de venda com item → `false`.
-    - `vincular_pedido_app` continua convertendo o `pedidos_app` do seed. Antes, como postgres, grave `itens` com um item do produto `…d1`.
-- [ ] **Step 2: Rodar `bun test tests/venda-otimista.test.ts` e `test.sh tests/caixa-fiado-estoque.sql`.** Esperado: FALHA.
+    - `vincular_pedido_app` continua convertendo o `pedidos_app` do seed, e a venda fica com `taxa_calculada_em` preenchido e `taxa_entrega_calculada` nula. Antes, como postgres, grave `itens` com um item do produto `…d1`.
+    - Como caixa1, `venda_gravar_taxa_calculada(v, 8)` → `Você não tem permissão para isso.` ou erro de permissão (a função não é de `authenticated`). Como postgres → grava 8 e `taxa_calculada_em`.
+    - Depois, `update entregas set logradouro = 'Rua Nova'` na entrega da venda → `taxa_entrega_calculada` e `taxa_calculada_em` voltam a `NULL`.
+  - `tests/taxa-venda.test.ts`, com `calcular` falso e a config da loja `{ taxa_entrega_padrao: 7, faixa_1_km: 3, faixa_1_taxa: 5, ... }`:
+    - distância 2 → `5`;
+    - distância `null` (geocodificação falhou) → `7`;
+    - distância 2 com `taxa_entrega_padrao: 0` e `calcular` devolvendo `null` → `5` (a maior faixa);
+    - distância acima da última faixa → lança `MSG_FORA_DA_AREA`.
+- [ ] **Step 2: Rodar `bun test tests/venda-otimista.test.ts tests/taxa-venda.test.ts` e `test.sh tests/caixa-fiado-estoque.sql`.** Esperado: FALHA.
 - [ ] **Step 3: Implementar a `0058`, os módulos TS e a troca das gravações do `VendaEditor`.**
   - Nenhum `supabase.from("vendas" | "venda_itens")` com insert, update ou delete sobra no `VendaEditor`.
-  - O `ensureVendaId` manda `taxaEntregaCalculada` = `avaliacaoTaxa.taxa` quando `avaliacaoTaxa?.status === "disponivel"`, senão `null`.
+  - O `ensureVendaId` não manda taxa calculada nenhuma. A taxa vem de `calcularTaxaEntregaVenda`, como em Interfaces.
   - A lista de itens mostra `avisoEstoque(i.quantidade, i.produto.estoque_atual)` abaixo do item, sem bloquear.
 - [ ] **Step 4: Rodar `reset.sh`, `test.sh tests/caixa-fiado-estoque.sql tests/acessos.sql`, `bun test` e `bunx tsc --noEmit`.** Esperado: PASS nas seções até aqui (a "gravação direta" continua falhando).
 - [ ] **Step 5: Commit.** Mensagem: `Venda aberta por função: criar, itens com preço do banco, cliente e rascunho`.
@@ -316,13 +338,15 @@
     - `finalizar_venda(_venda_id uuid, _pagamentos jsonb, _desconto numeric DEFAULT 0, _taxa_entrega numeric DEFAULT 0, _cobrar_servico boolean DEFAULT false, _autorizacao text DEFAULT NULL) RETURNS jsonb`, com o retorno `{venda_id, total, troco}`. Antes, `DROP FUNCTION IF EXISTS public.finalizar_venda(uuid, text, numeric, numeric)`. Em ordem:
       1. trava a venda; `status <> 'aberta'` → `Venda já finalizada ou cancelada.`;
       2. busca o caixa aberto; sem caixa → `Abra o caixa antes de finalizar a venda.`;
-      3. chama `venda_calcular`; soma diferente do total → `A soma dos pagamentos (R$ X) não bate com o total (R$ Y).`;
-      4. `autorizacao_consumir(_autorizacao, auth.uid(), loja, 'venda', venda, 'finalizar', motivos)`: **um código só cobre todos os motivos da venda**;
-      5. atualiza a venda: `status='finalizada'`, `sessao_caixa_id` = caixa aberto, `subtotal`, `desconto`, `taxa_entrega`, `taxa_servico`, `total`, `forma_pagamento` (a forma, quando todas as partes têm a mesma, ou `'misto'`), `valor_recebido` (soma dos recebidos em dinheiro, ou `NULL`), `finalizada_em=now()`;
-      6. chama `venda_lancar`.
+      3. venda `tipo='entrega'` com `taxa_calculada_em` nulo → `Calcule a taxa de entrega do endereço antes de finalizar.`;
+      4. chama `venda_calcular`; soma diferente do total → `A soma dos pagamentos (R$ X) não bate com o total (R$ Y).`;
+      5. `autorizacao_consumir(_autorizacao, auth.uid(), loja, 'venda', venda, 'finalizar', motivos)`: **um código só cobre todos os motivos da venda**;
+      6. atualiza a venda: `status='finalizada'`, `sessao_caixa_id` = caixa aberto, `subtotal`, `desconto`, `taxa_entrega`, `taxa_servico`, `total`, `forma_pagamento` (a forma, quando todas as partes têm a mesma, ou `'misto'`), `valor_recebido` (soma dos recebidos em dinheiro, ou `NULL`), `finalizada_em=now()`;
+      7. chama `venda_lancar`.
 - Consumes: `autorizacao_consumir`, `sou_responsavel` (Task 2); `venda_criar`, `venda_item_adicionar` (Task 3).
 
 - [ ] **Step 1: Escrever os testes da seção "finalizar"** (como caixa1 na L1, caixa aberto com abertura 100):
+  - Toda venda de entrega criada nos testes deste arquivo (aqui e nas Tasks 6 e 9) chama, como postgres, `venda_gravar_taxa_calculada(v, <taxa>)` antes de finalizar.
   - **Balcão dividido:** 2 Cerveja + 1 Porção (51,00), pagamentos `[{"forma":"pix","valor":20},{"forma":"dinheiro","valor":31,"recebido":50}]`:
     - retorno `total = 51.00`, `troco = 19.00`;
     - `forma_pagamento = 'misto'`, `valor_recebido = 50`;
@@ -338,7 +362,8 @@
     - como caixa1, `venda_conferir_finalizacao` devolve `motivos = '{desconto_acima_limite}'`, e `finalizar_venda` sem código → erro `Esta operação precisa de autorização do gerente: Desconto acima do limite.`;
     - com `pg_temp.autorizar('caixa1','gerente1','venda',v,'finalizar','{desconto_acima_limite}')` → passa;
     - como gerente1, sem código → passa.
-  - **Taxa reduzida:** venda de entrega com `taxa_entrega_calculada = 8`, finalizada com taxa 2 e desconto 0, subtotal 51 → `motivos = '{taxa_entrega_reduzida}'`. A mesma com `taxa_entrega_calculada` nula → sem motivo.
+  - **Taxa reduzida:** venda de entrega com `venda_gravar_taxa_calculada(v, 8)` (como postgres), finalizada com taxa 2 e desconto 0, subtotal 51 → `motivos = '{taxa_entrega_reduzida}'`. A venda vinda do pedido do app (`taxa_entrega_calculada` nula) → sem motivo.
+  - **Taxa não calculada:** venda de entrega da equipe sem `venda_gravar_taxa_calculada` → `Calcule a taxa de entrega do endereço antes de finalizar.`
   - **Fiado:**
     - clienteA (limite 50, saldo 10 do seed): parte fiado 43 → `motivos` contém `fiado_acima_limite` e `fiado.depois = 53`;
     - com o código → um `cliente_lancamentos` `debito` 43 com `venda_id`;
@@ -769,7 +794,7 @@
 
 **Files:**
 - Create: `drizzle/migrations/0064_somente_leitura.sql`
-- Modify: `drizzle/migrations/meta/_journal.json`, `tests/acessos.sql` (os "controles positivos" que hoje inserem `caixa_movimentos` como equipe, por volta das linhas 146 e 267, e a lista "Nenhuma política velha sobra"), `src/lib/cadastro-identidade.server.ts:228-231`
+- Modify: `drizzle/migrations/meta/_journal.json`, `tests/acessos.sql` (os "controles positivos" que hoje inserem `caixa_movimentos` como equipe, por volta das linhas 146 e 267, e a lista "Nenhuma política velha sobra"); `src/lib/cadastro-identidade.server.ts` só se a decisão D3 do Bloco 1 ainda não estiver no branch
 - Test: `tests/caixa-fiado-estoque.sql` (seção "gravação direta", da Task 1), `tests/acessos.sql`, `tests/cadastro-identidade.test.ts`
 
 **Interfaces:**
@@ -781,8 +806,10 @@
   - As políticas "Cliente lê as próprias linhas" de `vendas` e `cliente_lancamentos` (0051) continuam.
   - `produtos` continua com a política de operação do Bloco 1; `estoque_atual` é protegido pelo gatilho da Task 10.
 - Produces (TS):
-  - Em `cadastro-identidade.server.ts`, excluir um **cliente** que tem `cliente_lancamentos` ou vendas `finalizada`/`cancelada` na loja → `Este cliente tem vendas ou fiado registrados. A exclusão foi bloqueada para não apagar o histórico financeiro; inative o cadastro.`, no mesmo padrão da trava de aberturas de caixa logo acima.
-  - Saem o `update vendas set cliente_id = null` e o `delete cliente_lancamentos`. Cliente sem histórico continua sendo excluído como hoje.
+  - **Excluir cliente com histórico:** a decisão D3 do Bloco 1 (rodada de decisões em `seguranca-acessos`, em `excluirUsuarioCompleto` e `cadastro-identidade.server.ts`) bloqueia a exclusão de cliente com vendas ou fiado e inativa o cadastro. No começo da execução, confira no branch:
+    - `cadastro-identidade.server.ts` não tem mais `update` de `vendas.cliente_id` nem `delete` de `cliente_lancamentos`;
+    - existe teste do D3 em `tests/cadastro-identidade.test.ts`.
+  - Se estiver lá, esta task só confere (Step 1) e não muda o servidor. Se não estiver, **pare e avise**: a mudança é do Bloco 1, e não deve ser duplicada aqui.
 
 - [ ] **Step 1: Atualizar os testes.**
   - Em `tests/acessos.sql`:
@@ -792,9 +819,9 @@
     - `como('clienteA')`: `conta('vendas')` continua 1, `conta('cliente_lancamentos')` continua 1 e `conta('venda_pagamentos') = 0`;
     - `como('anon')`: `conta('venda_pagamentos') <= 0`;
     - toda política dessas nove tabelas é `SELECT` (`select count(*) from pg_policies where tablename in (...) and cmd <> 'SELECT'` = 0).
-  - Em `cadastro-identidade.test.ts`: excluir cliente com lançamento → lança a mensagem acima, e nenhum `delete` em `cliente_lancamentos` é chamado (no mock do admin).
-- [ ] **Step 2: Rodar `test.sh tests/acessos.sql tests/caixa-fiado-estoque.sql` e `bun test tests/cadastro-identidade.test.ts`.** Esperado: FALHA (a equipe ainda grava).
-- [ ] **Step 3: Implementar a `0064` e a trava no servidor.**
+  - Rode `grep -nE "from\('(vendas|cliente_lancamentos)'\)\.(update|delete)" src/lib/cadastro-identidade.server.ts`. Esperado: nenhuma linha. E `bun test tests/cadastro-identidade.test.ts` passa com o teste do D3.
+- [ ] **Step 2: Rodar `test.sh tests/acessos.sql tests/caixa-fiado-estoque.sql`.** Esperado: FALHA (a equipe ainda grava).
+- [ ] **Step 3: Implementar a `0064`.**
 - [ ] **Step 4: Rodar `reset.sh`, `test.sh` (todos), `concorrencia.sh`, `bun test` e `bun run build` (depois `git checkout -- src/routeTree.gen.ts`).**
   - Esperado: PASS, com a seção "gravação direta" da Task 1 passando agora.
   - Depois rode `grep -rnE -A4 "from\(\"(vendas|venda_itens|venda_pagamentos|caixa_sessoes|caixa_movimentos|cliente_lancamentos|estoque_movimentos|cortesias|cortesia_itens)\"\)" src | grep -E "\.(insert|update|delete|upsert)\("`. Esperado: nenhuma linha.
