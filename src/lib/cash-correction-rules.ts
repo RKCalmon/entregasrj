@@ -65,3 +65,14 @@ export function correctionTotals(
   });
   return { subtotal: t.subtotal, desconto: t.desconto, taxaServico: t.taxaServico, total: t.total };
 }
+
+/**
+ * Produtos que a correção oferece numa linha: só os ativos, com preço e sem grupo de opções, porque
+ * a linha nova vai sem escolhas e item_preco_calcular recusaria os outros. Os com opções mudam pelo
+ * "Voltar" da venda. O produto atual da linha fica na lista dela, para o nome aparecer.
+ */
+export function produtosDaCorrecao<P extends { id: string; preco_venda: number | string | null; ativo: boolean }>(
+  produtos: P[], comOpcoes: ReadonlySet<string>, atual?: string): P[] {
+  return produtos.filter((p) => p.id === atual
+    || (p.ativo && Number(p.preco_venda ?? 0) > 0 && !comOpcoes.has(p.id)));
+}

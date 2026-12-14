@@ -16,6 +16,8 @@ export type ItemVenda = {
   /** Retrato das escolhas gravado pelo banco (0068); na linha provisória, a prévia dele. */
   escolhas?: RetratoEscolhas | null;
   embalagem_id?: string | null;
+  /** Unidades de estoque por unidade vendida (a embalagem, 0068); sem ela, a da prévia ou 1. */
+  unidades_estoque?: number;
   observacoes?: string | null;
   /** Quantidade já enviada à cozinha: a linha com algo enviado não junta mais (0068). */
   cozinha_qtd?: number;
@@ -120,4 +122,52 @@ export function desfazerItemOtimista(itens: ItemVenda[], produto: ProdutoVenda, 
 /** Aviso (sem bloquear) quando a venda pede mais do que o estoque do sistema. */
 export function avisoEstoque(quantidadeNaVenda: number, estoqueSistema: number): string | null {
   return Number(quantidadeNaVenda) > Number(estoqueSistema) ? `estoque do sistema: ${Number(estoqueSistema)}` : null;
+}
+
+/**
+ * Unidades que a venda tira de cada produto, pela mesma conta de venda_baixas_estoque (0068):
+ * quantidade × unidades_estoque da linha (a embalagem), mais quantidade × quantidade da opção para
+ * cada opção ligada a um produto. A linha provisória ainda sem unidades_estoque usa a embalagem da prévia.
+ */
+export function unidadesPorProduto(itens: ItemVenda[]): Map<string, number> {
+  const soma = new Map<string, number>();
+  const somar = (id: string, qtd: number) => soma.set(id, (soma.get(id) ?? 0) + qtd);
+  for (const i of itens) {
+    const qtd = Number(i.quantidade);
+    const unidades = Number(i.unidades_estoque ?? i.escolhas?.embalagem?.unidades ?? 1);
+    somar(i.produto_id, qtd * unidades);
+    for (const g of i.escolhas?.grupos ?? []) {
+      for (const o of g.opcoes ?? []) {
+        if (o.produto_id) somar(o.produto_id, qtd * Number(o.quantidade ?? 1));
+      }
+    }
+  }
+  for (const [id, qtd] of soma) soma.set(id, Math.round(qtd * 1000) / 1000);
+  return soma;
+}
+
+/**
+ * Avisos (sem bloquear) da linha, em unidades: o produto da linha e os produtos ligados às opções
+ * dela, cada um pelo total da venda inteira contra o estoque do sistema. O do produto da linha é o
+ * "estoque do sistema: N" do Bloco 2; o de um produto ligado leva o nome dele na frente.
+ */
+export function avisosEstoqueDaLinha(item: ItemVenda, unidades: Map<string, number>,
+                                     estoque: Map<string, { descricao: string; estoque_atual: number }>): string[] {
+  const avisos: string[] = [];
+  const proprio = estoque.get(item.produto_id)?.estoque_atual ?? item.produto?.estoque_atual;
+  if (proprio !== undefined) {
+    const aviso = avisoEstoque(unidades.get(item.produto_id) ?? 0, Number(proprio));
+    if (aviso) avisos.push(aviso);
+  }
+  const ligados = new Set<string>();
+  for (const g of item.escolhas?.grupos ?? []) {
+    for (const o of g.opcoes ?? []) {
+      if (!o.produto_id || o.produto_id === item.produto_id || ligados.has(o.produto_id)) continue;
+      ligados.add(o.produto_id);
+      const p = estoque.get(o.produto_id);
+      const aviso = p ? avisoEstoque(unidades.get(o.produto_id) ?? 0, Number(p.estoque_atual)) : null;
+      if (aviso) avisos.push(`${p!.descricao}: ${aviso}`);
+    }
+  }
+  return avisos;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { adicionarItemOtimista, avisoEstoque, desfazerItemOtimista, precoDoItem, type ItemVenda } from "../src/lib/venda-otimista";
+import { adicionarItemOtimista, avisoEstoque, avisosEstoqueDaLinha, desfazerItemOtimista, precoDoItem, unidadesPorProduto, type ItemVenda } from "../src/lib/venda-otimista";
+import type { RetratoEscolhas } from "../src/lib/opcoes.shared";
 
 const refri = { id: "00000000-0000-0000-0000-0000000000d4", descricao: "Refri", codigo: "B2REFR", estoque_atual: 3, preco_venda: 6, preco_loja: 7 };
 
@@ -102,5 +103,52 @@ describe("Venda aberta: item otimista com escolhas (Bloco 3)", () => {
     simples = desfazerItemOtimista(simples, refri, "loja");
     expect(simples.length).toBe(1);
     expect(simples[0].quantidade).toBe(1);
+  });
+});
+
+describe("Aviso de estoque em unidades (Bloco 3, como venda_baixas_estoque)", () => {
+  const brahma = "00000000-0000-0000-0000-b30000000005";
+  const coca = "00000000-0000-0000-0000-b30000000004";
+  const trio = "00000000-0000-0000-0000-b30000000003";
+  const engradado: RetratoEscolhas = { v: 1, preco_base: 179.9, embalagem: { id: "emb", nome: "Engradado 24", unidades: 24 },
+    regra_sabores: null, grupos: [], acrescimo: 0 };
+  const comCoca: RetratoEscolhas = { v: 1, preco_base: 30, embalagem: null, regra_sabores: null, acrescimo: 0,
+    grupos: [{ grupo_id: "g", nome: "Bebida", tipo: "comum", valor: 0,
+      opcoes: [{ opcao_id: "o", nome: "Coca lata", quantidade: 1, acrescimo: 0, produto_id: coca }] }] };
+  const estoque = new Map([
+    [brahma, { descricao: "Brahma 600 ml", estoque_atual: 30 }],
+    [coca, { descricao: "Coca lata", estoque_atual: 2 }],
+    [trio, { descricao: "Trio", estoque_atual: 100 }],
+  ]);
+  const itens: ItemVenda[] = [
+    { id: "a", produto_id: brahma, quantidade: 2, preco_unitario: 179.9, unidades_estoque: 24, escolhas: engradado },
+    { id: "b", produto_id: brahma, quantidade: 1, preco_unitario: 8 },
+    { id: "c", produto_id: trio, quantidade: 2, preco_unitario: 30, escolhas: comCoca },
+    { id: "d", produto_id: coca, quantidade: 1, preco_unitario: 6 },
+  ];
+
+  test("soma as unidades por produto: embalagem × unidades e produtos ligados às opções", () => {
+    const u = unidadesPorProduto(itens);
+    expect(u.get(brahma)).toBe(49);
+    expect(u.get(coca)).toBe(3);
+    expect(u.get(trio)).toBe(2);
+  });
+
+  test("a linha provisória sem unidades_estoque usa as unidades da embalagem da prévia", () => {
+    const u = unidadesPorProduto([{ id: "otimista:x", produto_id: brahma, quantidade: 2, preco_unitario: 179.9, escolhas: engradado }]);
+    expect(u.get(brahma)).toBe(48);
+  });
+
+  test("2 engradados de 24 contra estoque 30 avisam; o produto ligado à opção também", () => {
+    const u = unidadesPorProduto(itens);
+    expect(avisosEstoqueDaLinha(itens[0], u, estoque)).toEqual(["estoque do sistema: 30"]);
+    expect(avisosEstoqueDaLinha(itens[1], u, estoque)).toEqual(["estoque do sistema: 30"]);
+    expect(avisosEstoqueDaLinha(itens[2], u, estoque)).toEqual(["Coca lata: estoque do sistema: 2"]);
+    expect(avisosEstoqueDaLinha(itens[3], u, estoque)).toEqual(["estoque do sistema: 2"]);
+  });
+
+  test("dentro do estoque, nenhum aviso", () => {
+    const poucos: ItemVenda[] = [{ id: "a", produto_id: brahma, quantidade: 1, preco_unitario: 179.9, unidades_estoque: 24, escolhas: engradado }];
+    expect(avisosEstoqueDaLinha(poucos[0], unidadesPorProduto(poucos), estoque)).toEqual([]);
   });
 });

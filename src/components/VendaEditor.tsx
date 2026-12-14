@@ -27,7 +27,7 @@ import { calcularTotaisVenda, type ParteDePagamento } from "@/lib/venda-totais.s
 import { PagamentoDividido } from "@/components/PagamentoDividido";
 import { AutorizacaoGerenteDialog, type ReferenciasAutorizacao } from "@/components/AutorizacaoGerenteDialog";
 import { gerenteAprovaSemCodigo, type MotivoAutorizacao, type ValoresAutorizados } from "@/lib/autorizacao.shared";
-import { PREFIXO_OTIMISTA, adicionarItemOtimista, avisoEstoque, desfazerItemOtimista, type ExtraItem, type ItemVenda, type ModoPreco } from "@/lib/venda-otimista";
+import { PREFIXO_OTIMISTA, adicionarItemOtimista, avisosEstoqueDaLinha, desfazerItemOtimista, unidadesPorProduto, type ExtraItem, type ItemVenda, type ModoPreco } from "@/lib/venda-otimista";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { estadoDoCatalogo, temEscolhas, useCatalogoOpcoesEquipe } from "@/lib/opcoes-catalogo";
 import { linhasDasEscolhas } from "@/lib/opcoes.shared";
@@ -259,6 +259,12 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   const itens = (venda as any)?.itens ?? [];
   const subtotal = itens.reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
+  // Aviso de estoque em unidades (embalagem × quantidade e produtos ligados às opções), somado por
+  // produto na venda inteira, pela mesma conta de venda_baixas_estoque.
+  const unidadesDaVenda = useMemo(() => unidadesPorProduto(itens), [itens]);
+  const estoqueDosProdutos = useMemo(
+    () => new Map(produtos.map((p: any) => [p.id as string, { descricao: p.descricao as string, estoque_atual: Number(p.estoque_atual) }])),
+    [produtos]);
   const vendaStatus = (venda as any)?.status ?? (open && (draft || createdVendaId) ? "aberta" : undefined);
   const vendaTipo = ((venda as any)?.tipo ?? draft?.tipo ?? "balcao") as "balcao" | "mesa" | "entrega";
   const canEdit = vendaStatus === "aberta";
@@ -719,9 +725,9 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                         ))}
                         {i.observacoes && <p className="text-xs font-semibold text-primary">OBS: {i.observacoes}</p>}
                         <p className="text-xs text-muted-foreground">{fmt(Number(i.preco_unitario))} cada</p>
-                        {canEdit && i.produto && avisoEstoque(Number(i.quantidade), Number(i.produto.estoque_atual)) && (
-                          <p className="text-xs text-warning">{avisoEstoque(Number(i.quantidade), Number(i.produto.estoque_atual))}</p>
-                        )}
+                        {canEdit && avisosEstoqueDaLinha(i, unidadesDaVenda, estoqueDosProdutos).map((aviso, k) => (
+                          <p key={k} className="text-xs text-warning">{aviso}</p>
+                        ))}
                       </div>
                       <Input
                         type="text"
