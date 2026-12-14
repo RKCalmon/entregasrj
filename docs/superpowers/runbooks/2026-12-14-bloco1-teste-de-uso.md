@@ -85,6 +85,29 @@ roteiro, estes dados foram criados no banco local e somem no `reset.sh`:
    - Correção: a função `aceitePendenteEntregador` em `src/lib/tracking.shared.ts` passou a devolver `pedidoNumero` à parte, e `EntregadorNotifier` usa esse campo.
    - Commit: `aa08cca Aviso ao entregador: número do pedido sem trocar o número do endereço`.
 
+## Cliente que deixou de ver uma loja (D1)
+
+Com o bloco, o CPF sozinho não prova mais quem é a pessoa. O cadastro de uma loja com o CPF de uma conta só é ligado a ela se ele não tem celular ou se o telefone ou o whatsapp dele é um celular da conta. Os celulares da conta são o do login e os que o servidor gravou em `app_metadata.telefones`: no cadastro pelo app, no "criar acesso" da equipe e, uma vez, na aplicação da `0052` (os dos cadastros já ligados). Editar um cadastro, pelo cliente ou pela equipe, não muda essa lista.
+
+O efeito colateral: se a loja cadastrou a pessoa com um celular antigo ou digitado errado, ela deixa de ver essa loja no app, sem aviso nenhum. O app não diz nada porque, do lado dele, aquele cadastro pode ser de um estranho que usou o CPF dela.
+
+**Como a equipe dessa loja resolve** (gerente ou admin, com a loja ativa):
+
+1. **Corrigir o celular do cadastro.** Em Clientes, edite o cadastro da pessoa e ponha no telefone ou no whatsapp o celular que ela usa no app (o do cadastro dela em outra loja ou o do login). Ao salvar, o cadastro é ligado à conta dela na hora. No próximo acesso, a loja aparece.
+2. **Ou "criar acesso".** Com o celular já certo no cadastro, "criar acesso" liga a conta que já existe, sem trocar a senha dela.
+3. **Se aparecer "Este CPF já tem um acesso com outro celular; confira com a pessoa."**, o celular do cadastro não é nenhum dos celulares da conta. Nada foi ligado. Confirme com a pessoa qual é o celular dela e corrija pelo passo 1. Se ela disser que não tem conta nenhuma, alguém pode ter criado uma com o CPF dela. Não ligue: chame o Ryan.
+
+Conferido no banco local, com o Auth real (contas criadas pelo cadastro público e editadas pelas funções do servidor):
+- o mesmo CPF com outro celular é recusado no cadastro público, no aviso (push), na sincronização e na edição da equipe;
+- corrigir o celular para o da conta liga o cadastro;
+- a edição da equipe não grava o celular em `app_metadata.telefones`.
+
+Testes automáticos:
+- `tests/cadastro-identidade.test.ts`, bloco "I2";
+- `tests/vinculo-cliente.test.ts`, testes "I1";
+- `tests/push-recipient.test.ts`, teste "C1";
+- `tests/acessos.sql`, seção D1.
+
 ## Pendente — decisão do Ryan
 
 - **Rastreamento aponta para o site publicado.** O link "Acompanhe sua entrega" sempre leva a `https://entregasrj.lovable.app/rastrear/...`, porque `TRACKING_ORIGIN` está fixo, mesmo rodando no localhost. Além disso, um `/rastrear/<token>` já encerrado e sem `de` redireciona para `https://entregas.net.br/portal/pedidos`, porque `APP_ORIGIN` também está fixo. No teste local o link não foi seguido. Decidir se a origem do rastreio deve vir da própria página ou do ambiente.
