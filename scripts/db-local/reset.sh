@@ -55,4 +55,12 @@ if [ "$(docker exec -i "$CONTAINER" psql -U postgres -d postgres -tA \
   echo "Seed do Bloco 2 aplicado."
 fi
 
+# 7) Seed do Bloco 3: só se as tabelas de opções já existem (a 0066 foi aplicada).
+if [ "$(docker exec -i "$CONTAINER" psql -U postgres -d postgres -tA \
+        -c "select to_regclass('public.opcao_grupos') is not null")" = "t" ]; then
+  docker exec -i "$CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q \
+    < "$LOCAL/seed-bloco3.sql"
+  echo "Seed do Bloco 3 aplicado."
+fi
+
 echo "Banco local pronto (seed aplicado)."
