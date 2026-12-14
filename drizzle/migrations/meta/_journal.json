@@ -470,6 +470,13 @@
       "when": 1797192700000,
       "tag": "0067_opcoes_preco",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797192800000,
+      "tag": "0068_venda_escolhas",
+      "breakpoints": true
     }
   ]
 }

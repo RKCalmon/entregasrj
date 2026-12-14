@@ -1101,6 +1101,8 @@ insert into _auth_ok values
   ('caixa_na_rua_anteriores'),
   -- Bloco 2: estoque e cortesias (0063)
   ('estoque_ajustar'), ('cortesia_salvar'), ('cortesia_excluir'),
+  -- Bloco 3: observação do item da venda (0068; venda_item_adicionar já está acima)
+  ('venda_item_observacao'),
   -- públicas
   ('cardapio_publico'), ('rastreio_publico'), ('entregas_disponiveis'), ('empresa_config_publica');
 

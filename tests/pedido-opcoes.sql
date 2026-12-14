@@ -295,7 +295,7 @@ update public.empresa_config set comanda_cozinha = true
 select pg_temp.esperar(to_regprocedure(f) is not null, 'bloco 2 presente: ' || f)
   from unnest(array[
     'public.venda_criar(text, uuid, integer, numeric)',
-    'public.venda_item_adicionar(uuid, uuid, text, numeric)',
+    'public.venda_item_adicionar(uuid, uuid, text, numeric, jsonb, uuid, text)',
     'public.venda_item_quantidade(uuid, numeric)',
     'public.venda_item_remover(uuid)',
     'public.finalizar_venda(uuid, jsonb, numeric, numeric, boolean, text)',
@@ -657,8 +657,8 @@ insert into public.opcao_grupos (id, deposito_id, nome, minimo, maximo)
 values (pg_temp.b3('b30000000f21'), '00000000-0000-0000-0000-0000000000a2', 'Grupo da L2', 0, 1);
 insert into public.opcoes (id, deposito_id, grupo_id, nome, acrescimo)
 values (pg_temp.b3('b30000000f22'), '00000000-0000-0000-0000-0000000000a2', pg_temp.b3('b30000000f21'), 'Cebola da L2', 1);
-select pg_temp.esperar(pg_temp.preco_erro('b30000000003', pg_temp.esc('b30000000f22')) = 'Cebola da L2 não está disponível.',
-                       'preço: opção da L2 é recusada');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000003', pg_temp.esc('b30000000f22')) = 'Opção não está disponível.',
+                       'preço: opção da L2 é recusada sem mostrar o nome dela');
 select pg_temp.esperar(pg_temp.preco_erro('b30000000003', pg_temp.esc('b30000001005')) = 'Penne não está disponível.',
                        'preço: opção de grupo não ligado ao produto é recusada');
 select pg_temp.esperar(not exists (select 1 from jsonb_array_elements(
@@ -775,6 +775,320 @@ select pg_temp.esperar((select not prosecdef and provolatile = 's' from pg_proc
                        and (select not prosecdef and provolatile = 's' from pg_proc
                              where oid = 'public.catalogo_opcoes(uuid)'::regprocedure),
                        'preço: as duas são SECURITY INVOKER e STABLE');
+
+-- ===================== VENDA =====================
+-- venda_item_adicionar com escolhas, embalagem e observação (Task 4). A mesma escolha junta na
+-- linha; outra escolha, outra observação ou uma linha já enviada à cozinha separa. Como caixa1 na L1.
+select pg_temp.como('postgres');
+-- Massa do exemplo 1 (Penne; Alho, Bacon, Milho, Tomate, Camarão, Frango desfiado; Sugo; Parmesão Sim).
+create function pg_temp.massa1(massa text default 'b30000001005') returns jsonb language sql immutable as $$
+  select pg_temp.esc(massa, 'b30000001101', 'b30000001104', 'b30000001109', 'b30000001114', 'b30000001115',
+                     'b30000001117', 'b30000001204', 'b30000001301')
+$$;
+-- Lança o item na venda com a persona ativa e devolve o id da linha.
+create function pg_temp.lancar(venda uuid, produto text, escolhas jsonb default null, qtd numeric default 1,
+                               embalagem text default null, obs text default null) returns uuid
+language plpgsql as $$
+begin
+  return public.venda_item_adicionar(venda, pg_temp.b3(produto), 'deposito', qtd, escolhas,
+                                     case when embalagem is null then null else pg_temp.b3(embalagem) end, obs);
+end $$;
+-- A mensagem do erro de pg_temp.lancar, ou NULL se passou (o efeito é desfeito).
+create function pg_temp.lancar_erro(venda uuid, produto text, escolhas jsonb default null, qtd numeric default 1,
+                                    embalagem text default null, obs text default null) returns text
+language plpgsql as $$
+begin
+  begin
+    perform pg_temp.lancar(venda, produto, escolhas, qtd, embalagem, obs);
+    raise exception using errcode = 'T0001', message = 'sem erro';
+  exception
+    when sqlstate 'T0001' then return null;
+    when others then return sqlerrm;
+  end;
+end $$;
+
+select pg_temp.esperar(to_regprocedure('public.venda_item_adicionar(uuid, uuid, text, numeric)') is null,
+                       'linhas: a assinatura antiga de venda_item_adicionar saiu');
+select pg_temp.esperar((select prosecdef from pg_proc
+                         where oid = to_regprocedure('public.venda_item_adicionar(uuid, uuid, text, numeric, jsonb, uuid, text)'))
+                       and (select prosecdef from pg_proc where oid = to_regprocedure('public.venda_item_observacao(uuid, text)'))
+                       and has_function_privilege('authenticated', 'public.venda_item_adicionar(uuid, uuid, text, numeric, jsonb, uuid, text)', 'EXECUTE')
+                       and has_function_privilege('authenticated', 'public.venda_item_observacao(uuid, text)', 'EXECUTE')
+                       and not has_function_privilege('anon', 'public.venda_item_adicionar(uuid, uuid, text, numeric, jsonb, uuid, text)', 'EXECUTE')
+                       and not has_function_privilege('anon', 'public.venda_item_observacao(uuid, text)', 'EXECUTE'),
+                       'linhas: venda_item_adicionar e venda_item_observacao são SECURITY DEFINER, só para authenticated');
+select pg_temp.esperar((select not prosecdef from pg_proc where oid = to_regprocedure('public.venda_baixas_estoque(uuid)'))
+                       and not has_function_privilege('authenticated', 'public.venda_baixas_estoque(uuid)', 'EXECUTE')
+                       and not has_function_privilege('anon', 'public.venda_baixas_estoque(uuid)', 'EXECUTE')
+                       and has_function_privilege('service_role', 'public.venda_baixas_estoque(uuid)', 'EXECUTE'),
+                       'estoque: venda_baixas_estoque é interna (SECURITY INVOKER, sem grant para authenticated e anon)');
+
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('balcao') as vd \gset
+select pg_temp.lancar(:'vd', 'b30000000001', pg_temp.massa1()) as vd_i1 \gset
+-- A mesma massa, com as escolhas em outra ordem.
+select pg_temp.esperar(pg_temp.lancar(:'vd', 'b30000000001',
+                         pg_temp.esc('b30000001301', 'b30000001204', 'b30000001117', 'b30000001115', 'b30000001114',
+                                     'b30000001109', 'b30000001104', 'b30000001101', 'b30000001005')) = :'vd_i1'::uuid,
+                       'linhas: juntar e separar: a mesma massa (em outra ordem) devolve a mesma linha');
+select pg_temp.esperar((select count(*) = 1 and min(quantidade) = 2 and min(preco_unitario) = 39.90 and min(subtotal) = 79.80
+                          from public.venda_itens where venda_id = :'vd'),
+                       'linhas: juntar e separar: duas massas iguais, 1 linha, quantidade 2, 39,90, subtotal 79,80');
+select pg_temp.esperar((select escolhas = :'massa'::jsonb->'escolhas'
+                               and unidades_estoque = 1 and embalagem_id is null and observacoes is null
+                          from public.venda_itens where id = :'vd_i1'),
+                       'linhas: a linha guarda o retrato de item_preco_calcular e 1 unidade de estoque');
+select pg_temp.lancar(:'vd', 'b30000000001', pg_temp.massa1('b30000001004')) as vd_i2 \gset
+select pg_temp.esperar(:'vd_i2'::uuid <> :'vd_i1'::uuid
+                       and (select quantidade = 1 and preco_unitario = 39.90 from public.venda_itens where id = :'vd_i2'),
+                       'linhas: juntar e separar: a mesma massa com Fusilli vai para outra linha');
+select pg_temp.lancar(:'vd', 'b30000000001', pg_temp.massa1(), 1, null, '  sem cebola ') as vd_i3 \gset
+select pg_temp.esperar(:'vd_i3'::uuid not in (:'vd_i1'::uuid, :'vd_i2'::uuid)
+                       and (select observacoes = 'sem cebola' and quantidade = 1 from public.venda_itens where id = :'vd_i3'),
+                       'linhas: juntar e separar: com observação "sem cebola" vai para outra linha (sem os espaços das pontas)');
+select pg_temp.esperar(pg_temp.lancar(:'vd', 'b30000000001', pg_temp.massa1(), 1, null, 'sem cebola') = :'vd_i3'::uuid
+                       and pg_temp.lancar(:'vd', 'b30000000001', pg_temp.massa1(), 1, null, '   ') = :'vd_i1'::uuid,
+                       'linhas: a mesma observação junta, e observação em branco vale como nenhuma');
+select pg_temp.esperar(pg_temp.lancar_erro(:'vd', 'b30000000001') = 'Massa: escolha 1.',
+                       'linhas: juntar e separar: a massa sem escolhas é recusada (Massa: escolha 1.)');
+select pg_temp.esperar(pg_temp.lancar_erro(:'vd', 'b30000000001', pg_temp.massa1(), 1, null, repeat('a', 141))
+                         = 'Observação muito longa (máximo 140 letras).'
+                       and pg_temp.lancar_erro(:'vd', 'b30000000001', pg_temp.massa1(), 1, null, ' ' || repeat('a', 140) || ' ') is null,
+                       'linhas: juntar e separar: observação de 141 letras é recusada; 140 com espaços nas pontas passa');
+select pg_temp.esperar(pg_temp.lancar_erro(:'vd', 'b30000000001', pg_temp.massa1(), 0) = 'Quantidade inválida.',
+                       'linhas: quantidade 0 é recusada');
+select pg_temp.esperar((select count(*) from public.venda_itens where venda_id = :'vd') = 3,
+                       'linhas: as tentativas recusadas não criaram linha');
+-- Linha já enviada para a cozinha não junta.
+select pg_temp.como('postgres');
+update public.venda_itens set cozinha_qtd = quantidade where id = :'vd_i1';
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.lancar(:'vd', 'b30000000001', pg_temp.massa1()) as vd_i4 \gset
+select pg_temp.esperar(:'vd_i4'::uuid not in (:'vd_i1'::uuid, :'vd_i2'::uuid, :'vd_i3'::uuid)
+                       and (select quantidade from public.venda_itens where id = :'vd_i1') = 3
+                       and (select quantidade = 1 and cozinha_qtd = 0 from public.venda_itens where id = :'vd_i4'),
+                       'linhas: juntar e separar: com cozinha_qtd gravado na linha, a mesma massa vai para uma linha nova');
+
+-- venda_item_observacao.
+select public.venda_item_observacao(:'vd_i2', '  bem passado  ');
+select pg_temp.esperar((select observacoes from public.venda_itens where id = :'vd_i2') = 'bem passado',
+                       'linhas: venda_item_observacao grava a observação sem os espaços das pontas');
+select public.venda_item_observacao(:'vd_i2', '   ');
+select pg_temp.esperar((select observacoes is null from public.venda_itens where id = :'vd_i2'),
+                       'linhas: venda_item_observacao com texto em branco limpa a observação');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_item_observacao(%L, %L)', :'vd_i2', repeat('b', 141)))
+                         = 'Observação muito longa (máximo 140 letras).',
+                       'linhas: venda_item_observacao recusa 141 letras');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_item_observacao(%L, %L)',
+                         (select id from public.venda_itens where venda_id = '00000000-0000-0000-0000-000000000a11' limit 1), 'x'))
+                         = 'A venda já foi finalizada ou cancelada.',
+                       'linhas: juntar e separar: venda_item_observacao numa venda finalizada é recusada');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_item_observacao(%L, %L)', gen_random_uuid(), 'x'))
+                         = 'Item não encontrado neste estabelecimento.',
+                       'linhas: venda_item_observacao num item que não existe é recusada');
+select pg_temp.como('caixa2', 'L2');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_item_observacao(%L, %L)', :'vd_i2', 'x')) is not null
+                       and pg_temp.lancar_erro(:'vd', 'b30000000001', pg_temp.massa1()) is not null,
+                       'linhas: caixa2 (L2) não lança nem muda observação na venda da L1');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_item_observacao(%L, %L)', :'vd_i2', 'x'))
+                         = 'Você não tem permissão para isso.'
+                       and pg_temp.lancar_erro(:'vd', 'b30000000001', pg_temp.massa1()) = 'Você não tem permissão para isso.',
+                       'linhas: clienteA não lança nem muda observação');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select observacoes is null from public.venda_itens where id = :'vd_i2'),
+                       'linhas: as tentativas recusadas não mudaram a observação');
+select pg_temp.como('caixa1', 'L1');
+select public.cancelar_venda(:'vd');
+
+-- ===================== ESTOQUE =====================
+-- A baixa e a devolução saem do retrato (venda_baixas_estoque), nunca da tabela atual.
+select pg_temp.como('postgres');
+select estoque_atual as est_brahma0 from public.produtos where id = pg_temp.b3('b30000000005') \gset
+select estoque_atual as est_coca0 from public.produtos where id = pg_temp.b3('b30000000004') \gset
+select estoque_atual as est_hamb0 from public.produtos where id = pg_temp.b3('b30000000003') \gset
+select pg_temp.esperar(:'est_brahma0'::numeric = 48, 'estoque: a Brahma começa com 48');
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('balcao') as ve \gset
+select pg_temp.lancar(:'ve', 'b30000000005', null, 2, 'b30000000006') as ve_engr \gset
+select pg_temp.lancar(:'ve', 'b30000000005', null, 3) as ve_solta \gset
+select pg_temp.lancar(:'ve', 'b30000000003', pg_temp.esc('b30000003001', 'b30000003101')) as ve_hamb \gset
+select pg_temp.esperar((select preco_unitario = 179.90 and quantidade = 2 and unidades_estoque = 24 and subtotal = 359.80
+                               and embalagem_id = pg_temp.b3('b30000000006')
+                          from public.venda_itens where id = :'ve_engr')
+                       and :'ve_solta'::uuid <> :'ve_engr'::uuid
+                       and (select preco_unitario = 7.99 and quantidade = 3 and unidades_estoque = 1 and escolhas is null
+                              from public.venda_itens where id = :'ve_solta'),
+                       'estoque: 2 Engradado 24 numa linha (179,90, 24 unidades) e 3 Brahma soltas em outra (7,99)');
+select public.venda_conferir_finalizacao(:'ve', '[]') as ve_conf \gset
+select pg_temp.esperar((select (a->>'pedido')::numeric = 51 and (a->>'estoque')::numeric = 48
+                          from jsonb_array_elements(:'ve_conf'::jsonb->'avisos_estoque') a
+                         where a->>'produto_id' = '00000000-0000-0000-0000-b30000000005'),
+                       'estoque: venda_conferir_finalizacao avisa a Brahma com pedido = 51');
+select pg_temp.esperar(not exists (select 1 from jsonb_array_elements(:'ve_conf'::jsonb->'avisos_estoque') a
+                                    where a->>'produto_id' = '00000000-0000-0000-0000-b30000000004'),
+                       'estoque: a Coca do trio (1 de 20) não gera aviso');
+select pg_temp.esperar((:'ve_conf'::jsonb->>'total')::numeric = 424.67, 'estoque: total 359,80 + 23,97 + 40,90 = 424,67');
+select public.finalizar_venda(:'ve', '[{"forma":"pix","valor":424.67}]');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select estoque_atual from public.produtos where id = pg_temp.b3('b30000000005')) = -3,
+                       'estoque: a Brahma vai de 48 para -3 (estoque negativo é permitido)');
+select pg_temp.esperar((select coalesce(sum(quantidade), 0) from public.estoque_movimentos
+                         where venda_id = :'ve' and produto_id = pg_temp.b3('b30000000005') and motivo = 'venda' and tipo = 'saida') = 51,
+                       'estoque: os movimentos de venda da Brahma somam 48 + 3 = 51');
+select pg_temp.esperar((select estoque_atual from public.produtos where id = pg_temp.b3('b30000000004')) = :'est_coca0'::numeric - 1
+                       and (select sum(quantidade) from public.estoque_movimentos
+                             where venda_id = :'ve' and produto_id = pg_temp.b3('b30000000004') and motivo = 'venda') = 1,
+                       'estoque: hambúrguer com trio e Coca baixa 1 Coca lata');
+select pg_temp.esperar((select estoque_atual from public.produtos where id = pg_temp.b3('b30000000003')) = :'est_hamb0'::numeric - 1,
+                       'estoque: o hambúrguer baixa 1');
+select pg_temp.esperar((select array_agg(produto_id::text || '=' || trim_scale(quantidade)::text order by ord)
+                          from public.venda_baixas_estoque(:'ve') with ordinality b(produto_id, quantidade, ord))
+                       = array['00000000-0000-0000-0000-b30000000003=1', '00000000-0000-0000-0000-b30000000004=1',
+                               '00000000-0000-0000-0000-b30000000005=51'],
+                       'estoque: venda_baixas_estoque soma por produto, em ordem de id');
+-- Mudar a embalagem depois não muda a devolução: ela sai do retrato.
+update public.produto_embalagens set unidades = 12 where id = pg_temp.b3('b30000000006');
+select pg_temp.como('gerente1', 'L1');
+select public.cancelar_venda(:'ve', 'teste do estoque pelo retrato');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select estoque_atual from public.produtos where id = pg_temp.b3('b30000000005')) = 48,
+                       'estoque: cancelar com a embalagem mudada para 12 devolve as 51 e a Brahma volta para 48');
+select pg_temp.esperar((select estoque_atual from public.produtos where id = pg_temp.b3('b30000000004')) = :'est_coca0'::numeric
+                       and (select estoque_atual from public.produtos where id = pg_temp.b3('b30000000003')) = :'est_hamb0'::numeric,
+                       'estoque: cancelar devolve a Coca do trio e o hambúrguer');
+update public.produto_embalagens set unidades = 24 where id = pg_temp.b3('b30000000006');
+
+-- ===================== CICLO =====================
+-- ciclo: retrato e estoque. Massa + pizza + engradado passam por finalizar, Voltar, finalizar,
+-- correção e cancelamento; o retrato fica igual e o estoque volta ao inicial.
+select pg_temp.como('postgres');
+create temp table _est0 as
+  select id, estoque_atual from public.produtos where deposito_id = '00000000-0000-0000-0000-0000000000a1';
+-- Correção autorizada como o servidor (service_role): caixa1 opera na L1 com o código.
+create function pg_temp.corrigir(token text, dados jsonb, motivo text) returns uuid
+language sql security definer as $$
+  select public.caixa_corrigir_autorizado(encode(extensions.digest(token, 'sha256'), 'hex'),
+    '00000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-0000000000a1', dados, motivo)
+$$;
+-- O estoque de todos os produtos da L1 é igual ao inicial.
+create function pg_temp.estoque_inicial() returns boolean language sql security definer as $$
+  select not exists (select 1 from public.produtos p join _est0 e on e.id = p.id where p.estoque_atual <> e.estoque_atual)
+$$;
+-- O pix líquido do caixa aberto (caixa_resumo), lido como caixa1.
+create function pg_temp.pix_caixa(s uuid) returns numeric language plpgsql as $$
+begin
+  perform pg_temp.como('caixa1', 'L1');
+  return (public.caixa_resumo(s)->'por_forma'->>'pix')::numeric;
+end $$;
+select pg_temp.pix_caixa(:'op_caixa') as pix0 \gset
+
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('balcao') as vc \gset
+select pg_temp.lancar(:'vc', 'b30000000001', pg_temp.massa1()) as vc_m \gset
+select pg_temp.lancar(:'vc', 'b30000000002', pg_temp.esc('b30000002003', 'b30000002101', 'b30000002102', 'b30000002201')) as vc_p \gset
+select pg_temp.lancar(:'vc', 'b30000000005', null, 1, 'b30000000006') as vc_e \gset
+select pg_temp.como('postgres');
+create temp table _ret0 as select produto_id, escolhas from public.venda_itens where venda_id = :'vc';
+-- O retrato de cada linha (por produto) é igual ao guardado em _ret0.
+create function pg_temp.retrato_igual(venda uuid) returns boolean language sql security definer as $$
+  select count(*) = 3 and bool_and(i.escolhas is not distinct from r.escolhas)
+         and (select count(*) from public.venda_itens where venda_id = venda) = 3
+    from public.venda_itens i join _ret0 r on r.produto_id = i.produto_id
+   where i.venda_id = venda
+$$;
+select pg_temp.esperar((select count(*) = 3 and count(escolhas) = 3 from _ret0)
+                       and (select sum(subtotal) from public.venda_itens where venda_id = :'vc') = 297.60,
+                       'ciclo: retrato e estoque: 3 linhas com retrato, 39,90 + 77,80 + 179,90 = 297,60');
+
+-- 1) Finalizar em pix.
+select pg_temp.como('caixa1', 'L1');
+select public.finalizar_venda(:'vc', '[{"forma":"pix","valor":297.60}]');
+select pg_temp.como('postgres');
+select pg_temp.esperar(pg_temp.retrato_igual(:'vc'), 'ciclo: retrato e estoque: retrato igual depois de finalizar');
+select pg_temp.esperar((select estoque_atual from public.produtos where id = pg_temp.b3('b30000000005'))
+                         = (select estoque_atual from _est0 where id = pg_temp.b3('b30000000005')) - 24,
+                       'ciclo: retrato e estoque: finalizar baixa 24 Brahmas');
+-- 2) Voltar (venda_reabrir_direto) e finalizar de novo.
+select pg_temp.como('caixa1', 'L1');
+select public.venda_reabrir_direto(:'vc');
+select pg_temp.como('postgres');
+select pg_temp.esperar(pg_temp.retrato_igual(:'vc'), 'ciclo: retrato e estoque: retrato igual depois do Voltar');
+select pg_temp.esperar(pg_temp.estoque_inicial(), 'ciclo: retrato e estoque: o Voltar devolve o estoque ao inicial');
+select pg_temp.como('caixa1', 'L1');
+select public.finalizar_venda(:'vc', '[{"forma":"pix","valor":297.60}]');
+select pg_temp.como('postgres');
+select pg_temp.esperar(pg_temp.retrato_igual(:'vc'), 'ciclo: retrato e estoque: retrato igual depois de finalizar de novo');
+-- 3) Correção autorizada: a massa passa para 2 pelo item_id, com escolhas falsas (ignoradas).
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'vc', 'editar', '{}') as vc_tok \gset
+select pg_temp.corrigir(:'vc_tok', jsonb_build_object(
+  'itens', jsonb_build_array(
+    jsonb_build_object('item_id', :'vc_m', 'produto_id', pg_temp.b3('b30000000001'), 'quantidade', 2, 'preco_unitario', 39.90,
+                       'escolhas', pg_temp.esc('b30000001004'), 'embalagem_id', pg_temp.b3('b30000000006'),
+                       'observacao', '  sem cebola  '),
+    jsonb_build_object('item_id', :'vc_p', 'produto_id', pg_temp.b3('b30000000002'), 'quantidade', 1, 'preco_unitario', 77.80),
+    jsonb_build_object('item_id', :'vc_e', 'produto_id', pg_temp.b3('b30000000005'), 'quantidade', 1, 'preco_unitario', 179.90)),
+  'pagamentos', jsonb_build_array(jsonb_build_object('forma', 'pix', 'valor', 337.50)),
+  'cliente_id', null, 'desconto', 0, 'taxa_entrega', 0, 'servico', false, 'observacoes', ''),
+  'massa dobrada');
+select pg_temp.esperar(pg_temp.retrato_igual(:'vc'), 'ciclo: retrato e estoque: retrato igual depois da correção (escolhas falsas ignoradas)');
+select pg_temp.esperar((select quantidade = 2 and unidades_estoque = 1 and embalagem_id is null and observacoes = 'sem cebola'
+                          from public.venda_itens where id = :'vc_m')
+                       and (select unidades_estoque = 24 and embalagem_id = pg_temp.b3('b30000000006')
+                              from public.venda_itens where id = :'vc_e'),
+                       'ciclo: a correção mantém o item_id, a embalagem e as unidades da linha, e grava a observação');
+select pg_temp.esperar((select estoque_atual from public.produtos where id = pg_temp.b3('b30000000001'))
+                         = (select estoque_atual from _est0 where id = pg_temp.b3('b30000000001')) - 2
+                       and (select estoque_atual from public.produtos where id = pg_temp.b3('b30000000005'))
+                         = (select estoque_atual from _est0 where id = pg_temp.b3('b30000000005')) - 24,
+                       'ciclo: depois da correção saem 2 massas e 24 Brahmas');
+select pg_temp.esperar(pg_temp.pix_caixa(:'op_caixa') - :'pix0'::numeric
+                         = (select sum(subtotal) from public.venda_itens where venda_id = :'vc')
+                       and pg_temp.pix_caixa(:'op_caixa') - :'pix0'::numeric = 337.50,
+                       'ciclo: retrato e estoque: caixa_resumo mostra o pix igual à soma de subtotal (337,50)');
+-- Correção com item novo: passa por item_preco_calcular (refri sem trio é recusado).
+select pg_temp.como('postgres');
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'vc', 'editar', '{}') as vc_tok2 \gset
+select pg_temp.esperar(pg_temp.erro(format('select pg_temp.corrigir(%L, %L, %L)', :'vc_tok2', jsonb_build_object(
+  'itens', jsonb_build_array(
+    jsonb_build_object('item_id', :'vc_m', 'produto_id', pg_temp.b3('b30000000001'), 'quantidade', 2, 'preco_unitario', 39.90),
+    jsonb_build_object('item_id', :'vc_p', 'produto_id', pg_temp.b3('b30000000002'), 'quantidade', 1, 'preco_unitario', 77.80),
+    jsonb_build_object('item_id', :'vc_e', 'produto_id', pg_temp.b3('b30000000005'), 'quantidade', 1, 'preco_unitario', 179.90),
+    jsonb_build_object('produto_id', pg_temp.b3('b30000000003'), 'quantidade', 1, 'preco_unitario', 27.90,
+                       'escolhas', pg_temp.esc('b30000003101'))),
+  'pagamentos', jsonb_build_array(jsonb_build_object('forma', 'pix', 'valor', 365.40)),
+  'cliente_id', null, 'desconto', 0, 'taxa_entrega', 0, 'servico', false, 'observacoes', ''), 'item novo'))
+                       = 'Sabor do refri não vale para esta escolha.',
+                       'ciclo: correção com item novo sem item_id: Coca sem trio é recusada');
+select pg_temp.esperar(pg_temp.erro(format('select pg_temp.corrigir(%L, %L, %L)', :'vc_tok2', jsonb_build_object(
+  'itens', jsonb_build_array(
+    jsonb_build_object('item_id', :'vc_m', 'produto_id', pg_temp.b3('b30000000001'), 'quantidade', 2, 'preco_unitario', 39.90),
+    jsonb_build_object('item_id', :'vc_p', 'produto_id', pg_temp.b3('b30000000002'), 'quantidade', 1, 'preco_unitario', 77.80),
+    jsonb_build_object('item_id', (select id from public.venda_itens where venda_id = '00000000-0000-0000-0000-000000000a11' limit 1),
+                       'produto_id', pg_temp.b3('b30000000005'), 'quantidade', 1, 'preco_unitario', 179.90)),
+  'pagamentos', jsonb_build_array(jsonb_build_object('forma', 'pix', 'valor', 337.50)),
+  'cliente_id', null, 'desconto', 0, 'taxa_entrega', 0, 'servico', false, 'observacoes', ''), 'item de outra venda'))
+                       = 'Item não encontrado nesta venda.',
+                       'ciclo: correção com item_id de outra venda é recusada');
+select pg_temp.esperar(pg_temp.erro(format('select pg_temp.corrigir(%L, %L, %L)', :'vc_tok2', jsonb_build_object(
+  'itens', jsonb_build_array(
+    jsonb_build_object('item_id', :'vc_m', 'produto_id', pg_temp.b3('b30000000001'), 'quantidade', 2, 'preco_unitario', 39.90,
+                       'observacao', repeat('c', 141)),
+    jsonb_build_object('item_id', :'vc_p', 'produto_id', pg_temp.b3('b30000000002'), 'quantidade', 1, 'preco_unitario', 77.80),
+    jsonb_build_object('item_id', :'vc_e', 'produto_id', pg_temp.b3('b30000000005'), 'quantidade', 1, 'preco_unitario', 179.90)),
+  'pagamentos', jsonb_build_array(jsonb_build_object('forma', 'pix', 'valor', 337.50)),
+  'cliente_id', null, 'desconto', 0, 'taxa_entrega', 0, 'servico', false, 'observacoes', ''), 'observação longa'))
+                       = 'Observação muito longa (máximo 140 letras).',
+                       'ciclo: correção com observação de 141 letras é recusada');
+select pg_temp.esperar(pg_temp.retrato_igual(:'vc'), 'ciclo: as correções recusadas não mudaram o retrato');
+-- 4) Cancelar como gerente1.
+select pg_temp.como('gerente1', 'L1');
+select public.cancelar_venda(:'vc', 'fim do ciclo');
+select pg_temp.como('postgres');
+select pg_temp.esperar(pg_temp.retrato_igual(:'vc'), 'ciclo: retrato e estoque: retrato igual depois de cancelar');
+select pg_temp.esperar(pg_temp.estoque_inicial(), 'ciclo: retrato e estoque: o estoque final é igual ao inicial');
+select pg_temp.esperar(pg_temp.pix_caixa(:'op_caixa') = :'pix0'::numeric,
+                       'ciclo: depois de cancelar, o pix do caixa volta ao de antes do ciclo');
 
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.

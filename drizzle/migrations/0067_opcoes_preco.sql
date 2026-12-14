@@ -58,10 +58,11 @@ BEGIN
     END LOOP;
   END IF;
 
-  -- a) Opção válida: da loja, ativa, de um grupo ativo ligado ao produto.
+  -- a) Opção válida: da loja, ativa, de um grupo ativo ligado ao produto. A opção de outra loja
+  --    (ou inexistente) sai com a mensagem genérica, sem mostrar o nome dela.
   SELECT o.nome AS nome INTO r
     FROM unnest(v_ids) WITH ORDINALITY c(opcao_id, pos)
-    LEFT JOIN public.opcoes o ON o.id = c.opcao_id
+    LEFT JOIN public.opcoes o ON o.id = c.opcao_id AND o.deposito_id = _deposito
    WHERE NOT EXISTS (SELECT 1 FROM public.opcoes o2
                        JOIN public.opcao_grupos g ON g.id = o2.grupo_id AND g.ativo AND g.deposito_id = _deposito
                        JOIN public.produto_opcao_grupos pg ON pg.grupo_id = g.id AND pg.produto_id = p.id

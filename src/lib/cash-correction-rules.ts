@@ -13,8 +13,23 @@ export const correctionPaymentSchema = z.object({
   valor: z.number().finite().positive(),
   recebido: z.number().finite().positive().optional(),
 });
+/**
+ * Item da correção. Com item_id (linha da venda), o banco copia o retrato, a embalagem e as unidades
+ * da linha e ignora escolhas/embalagem_id daqui; sem item_id, o retrato sai de item_preco_calcular.
+ * O preço unitário é o do gerente nos dois casos.
+ */
+export const saleCorrectionItemSchema = z.object({
+  item_id: z.string().uuid().optional(),
+  produto_id: z.string().uuid(),
+  quantidade: z.number().finite().positive(),
+  preco_unitario: z.number().finite().nonnegative(),
+  modo_preco: z.enum(["deposito", "loja"]).optional(),
+  escolhas: z.array(z.object({ opcao_id: z.string().uuid(), quantidade: z.number().int().min(1).max(1000) })).optional(),
+  embalagem_id: z.string().uuid().nullable().optional(),
+  observacao: z.string().max(140, "Observação muito longa (máximo 140 letras).").nullable().optional(),
+});
 export const saleCorrectionSchema = z.object({
-  itens: z.array(z.object({ produto_id: z.string().uuid(), quantidade: z.number().finite().positive(), preco_unitario: z.number().finite().nonnegative() })).min(1),
+  itens: z.array(saleCorrectionItemSchema).min(1),
   cliente_id: z.string().uuid().nullable(),
   pagamentos: z.array(correctionPaymentSchema).min(1),
   desconto: z.number().finite().nonnegative(),

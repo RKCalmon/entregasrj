@@ -35,6 +35,24 @@ describe("Correções integradas no caixa", () => {
   test("não permite corrigir venda com total zerado", () => {
     expect(saleCorrectionSchema.safeParse({ ...sale, desconto: 55 }).success).toBe(false);
   });
+  test("item com item_id, escolhas, embalagem e observação é aceito e mantido", () => {
+    const item = {
+      ...sale.itens[0], item_id: "00000000-0000-4000-8000-0000000000a1",
+      escolhas: [{ opcao_id: "00000000-0000-4000-8000-0000000000b1", quantidade: 1 }],
+      embalagem_id: "00000000-0000-4000-8000-0000000000c1", observacao: "sem cebola",
+    };
+    const r = saleCorrectionSchema.safeParse({ ...sale, itens: [item] });
+    expect(r.success).toBe(true);
+    expect(r.success ? r.data.itens[0] : null).toEqual(item);
+  });
+  test("item sem item_id continua aceito, e observação vazia ou nula também", () => {
+    expect(saleCorrectionSchema.safeParse({ ...sale, itens: [{ ...sale.itens[0], embalagem_id: null, observacao: null }] }).success).toBe(true);
+  });
+  test("recusa observação do item com 141 letras e item_id que não é uuid", () => {
+    expect(saleCorrectionSchema.safeParse({ ...sale, itens: [{ ...sale.itens[0], observacao: "a".repeat(141) }] }).success).toBe(false);
+    expect(saleCorrectionSchema.safeParse({ ...sale, itens: [{ ...sale.itens[0], observacao: "a".repeat(140) }] }).success).toBe(true);
+    expect(saleCorrectionSchema.safeParse({ ...sale, itens: [{ ...sale.itens[0], item_id: "x" }] }).success).toBe(false);
+  });
   test("movimento de venda não pode ser editado como movimento avulso", () => {
     expect(movementCorrectionSchema.safeParse({ tipo: "venda", valor: 10, descricao: "" }).success).toBe(false);
   });
