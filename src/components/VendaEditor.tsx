@@ -4,6 +4,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -20,7 +21,8 @@ import { emitirNfce } from "@/lib/nfce.functions";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { fiadoAutorizado } from "@/lib/fiado.shared";
 import type { Endereco } from "@/lib/distancia-entrega";
-import { adicionarItem, atualizarVenda, cancelarVenda, conferirFinalizacao, criarVenda, descartarRascunho, finalizarVenda, mudarQuantidade, removerItem, type ConferenciaFinalizacao } from "@/lib/venda-rpc";
+import { adicionarItem, atualizarVenda, cancelarVenda, conferirFinalizacao, criarVenda, descartarRascunho, finalizarVenda, mudarQuantidade, removerItem, vendaTemLancamentos, type ConferenciaFinalizacao } from "@/lib/venda-rpc";
+import { useAuth } from "@/hooks/useAuth";
 import { calcularTotaisVenda, type ParteDePagamento } from "@/lib/venda-totais.shared";
 import { PagamentoDividido } from "@/components/PagamentoDividido";
 import { AutorizacaoGerenteDialog, type ReferenciasAutorizacao } from "@/components/AutorizacaoGerenteDialog";
@@ -72,6 +74,11 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   const continuarFiadoRef = useRef(false);
   const [autorizacao, setAutorizacao] = useState<{ motivos: MotivoAutorizacao[]; valores: ValoresAutorizados; referencias: ReferenciasAutorizacao } | null>(null);
   const [reciboId, setReciboId] = useState<string | null>(null);
+  // Cancelar a venda reaberta (já teve pagamento): motivo e, para quem não é gerente, o código.
+  const [cancelando, setCancelando] = useState<"motivo" | "autorizacao" | null>(null);
+  const [motivoCancelamento, setMotivoCancelamento] = useState("");
+  const [gravandoCancelamento, setGravandoCancelamento] = useState(false);
+  const { isAdminOrManager } = useAuth();
   const [wasFinalized, setWasFinalized] = useState(false);
   const [draftClienteId, setDraftClienteId] = useState<string | null>(draft?.clienteId ?? null);
   const [taxaServico, setTaxaServico] = useState(false);
@@ -365,11 +372,19 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   }
 
   function seguirFinalizacao(c: ConferenciaFinalizacao) {
-    if (c.motivos.length > 0) {
+    // O gerente (ou diretor, ou Master) aprova a própria venda: o banco não pede o código dele.
+    // Só o fiado acima do limite volta como motivo para ele; os de desconto e taxa já não voltam.
+    const gerenteAprova = isAdminOrManager && c.motivos.every((m) => m === "fiado_acima_limite");
+    if (c.motivos.length > 0 && !gerenteAprova) {
       const calculada = (venda as any)?.taxa_entrega_calculada;
       setAutorizacao({
         motivos: c.motivos,
-        valores: { desconto: Number(c.desconto), ...(vendaTipo === "entrega" ? { taxa_entrega: Number(c.taxa_entrega) } : {}) },
+        // O código vale só até estes valores: desconto, taxa de entrega e o saldo devedor do fiado.
+        valores: {
+          desconto: Number(c.desconto),
+          ...(vendaTipo === "entrega" ? { taxa_entrega: Number(c.taxa_entrega) } : {}),
+          ...(c.motivos.includes("fiado_acima_limite") && c.fiado ? { fiado: Number(c.fiado.depois) } : {}),
+        },
         referencias: {
           limiteDesconto: Number(c.limite_desconto),
           taxaCalculada: calculada == null ? null : Number(calculada),
@@ -404,12 +419,49 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   async function cancelar() {
     if (!currentVendaId) return onClose();
+    // Venda reaberta pelo "Voltar" (já teve pagamento): conta como finalizada para cancelar.
+    let reaberta: boolean;
+    try {
+      reaberta = await vendaTemLancamentos(currentVendaId);
+    } catch (err) {
+      return toast.error(err instanceof Error ? err.message : "Não foi possível conferir a venda.");
+    }
+    if (reaberta) {
+      setMotivoCancelamento("");
+      setCancelando("motivo");
+      return;
+    }
     if (!confirm("Cancelar esta venda?")) return;
     try {
       await cancelarVenda(currentVendaId, {});
     } catch (err) {
       return toast.error(err instanceof Error ? err.message : "Não foi possível cancelar a venda.");
     }
+    toast.success("Venda cancelada");
+    qc.invalidateQueries({ queryKey: ["vendas"] });
+    onClose();
+  }
+
+  function confirmarMotivoCancelamento() {
+    if (motivoCancelamento.trim().length < 3) return toast.error("Informe o motivo do cancelamento.");
+    if (isAdminOrManager) void gravarCancelamento(null);
+    else setCancelando("autorizacao");
+  }
+
+  // Cancelar a venda reaberta: o banco pede o motivo e o código (cancelar_venda, 0062) e grava a auditoria.
+  async function gravarCancelamento(token: string | null) {
+    if (!currentVendaId) return;
+    setGravandoCancelamento(true);
+    try {
+      await cancelarVenda(currentVendaId, { motivo: motivoCancelamento.trim(), autorizacao: token });
+    } catch (err) {
+      setCancelando("motivo");
+      return toast.error(err instanceof Error ? err.message : "Não foi possível cancelar a venda.");
+    } finally {
+      setGravandoCancelamento(false);
+    }
+    setCancelando(null);
+    setMotivoCancelamento("");
     toast.success("Venda cancelada");
     qc.invalidateQueries({ queryKey: ["vendas"] });
     onClose();
@@ -446,7 +498,11 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     criadaRef.current = null;
     if (!finalized && id && vazia) {
       try {
-        await descartarRascunho(id);
+        // Vazia e não apagada: a venda já teve pagamento (reaberta pelo "Voltar"). Ela fica aberta.
+        if (!(await descartarRascunho(id))) {
+          toast.warning(`A venda #${(venda as any)?.numero ?? ""} já teve pagamento e não foi apagada: ela continua aberta. `
+            + "Para encerrá-la, abra a venda e use Cancelar venda (pede o motivo e a autorização do gerente).", { duration: 10_000 });
+        }
       } catch (err: any) {
         toast.error(err?.message ?? "Não foi possível descartar a venda vazia.");
       }
@@ -685,6 +741,32 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {cancelando === "motivo" && currentVendaId && (
+        <Dialog open onOpenChange={(o) => { if (!o && !gravandoCancelamento) setCancelando(null); }}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Cancelar venda nº {(venda as any)?.numero}</DialogTitle>
+              <DialogDescription>Esta venda já teve pagamento (voltou do cupom). Cancelar pede o motivo e a autorização do gerente.</DialogDescription>
+            </DialogHeader>
+            <Label htmlFor="venda-cancelamento-motivo">Motivo</Label>
+            <Textarea id="venda-cancelamento-motivo" value={motivoCancelamento} onChange={(e) => setMotivoCancelamento(e.target.value)} autoFocus disabled={gravandoCancelamento} />
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={() => setCancelando(null)} disabled={gravandoCancelamento}>Voltar</Button>
+              <Button variant="destructive" className="flex-1" onClick={confirmarMotivoCancelamento} disabled={gravandoCancelamento}>{gravandoCancelamento ? "Cancelando..." : "Cancelar venda"}</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {cancelando === "autorizacao" && currentVendaId && (
+        <AutorizacaoGerenteDialog
+          alvo={{ kind: "venda", id: currentVendaId, action: "cancelar" }}
+          motivos={["cancelamento"]}
+          onAutorizado={(token) => void gravarCancelamento(token)}
+          onClose={() => setCancelando("motivo")}
+        />
+      )}
 
       {autorizacao && currentVendaId && (
         <AutorizacaoGerenteDialog

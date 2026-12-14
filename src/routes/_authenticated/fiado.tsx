@@ -18,6 +18,7 @@ import { CurrencyInput } from "@/components/CurrencyInput";
 import { registrarPagamentoFiado, type FormaPagamentoFiado } from "@/lib/fiado-rpc";
 import { mensagemCredito } from "@/lib/fiado.shared";
 import { hojeSaoPaulo, inicioDoMesSaoPaulo, periodoSaoPaulo } from "@/lib/data-sp";
+import { parseValorBR } from "@/lib/dinheiro-br";
 
 export const Route = createFileRoute("/_authenticated/fiado")({
   head: () => ({ meta: [
@@ -149,7 +150,7 @@ function FiadoPage() {
 
   async function registrarPagamento() {
     if (!openCliente || enviando || !extratoCarregado) return;
-    const valor = Number(pagto.valor.replace(",", "."));
+    const valor = parseValorBR(pagto.valor);
     if (!valor || valor <= 0) return toast.error("Valor inválido.");
     if (!pagto.forma) return toast.error("Informe a forma de pagamento.");
     const credito = mensagemCredito(saldoCliente, valor);

@@ -56,6 +56,7 @@ export const thermalReceiptStyles = `
 
   .thermal-receipt .receipt-heading { font-size: 14px; }
   .thermal-receipt .receipt-detail { font-size: 10px; }
+  .thermal-receipt .receipt-cancelada { border: 2px solid var(--receipt-ink); padding: 4px; margin: 4px 0; text-align: center; font-size: 16px; }
   .thermal-receipt .receipt-section { border-top: 1px dashed var(--receipt-ink); padding-top: 4px; margin-top: 4px; }
   .thermal-receipt .receipt-dotted { border-top: 1px dotted var(--receipt-ink); margin: 4px 0; }
 

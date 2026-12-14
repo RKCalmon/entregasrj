@@ -33,6 +33,7 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { buscarEquipeResumoParaNomes } from "@/lib/equipe-resumo";
 import { buscarPagamentosDaVenda, cancelarVenda } from "@/lib/venda-rpc";
+import { partesDoRecibo, reciboCancelado } from "@/lib/recibo-pagamentos";
 import { ROTULO_FORMA } from "@/lib/venda-totais.shared";
 
 
@@ -81,8 +82,11 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
         .eq("id", vendaId)
         .maybeSingle();
       if (error) throw error;
-      // Uma linha por parte do pagamento (venda_pagamentos não estornadas).
-      const pagamentos = data && data.status === "finalizada" ? await buscarPagamentosDaVenda(vendaId) : [];
+      // Uma linha por parte do pagamento: da finalizada, as ativas; da cancelada, as estornadas
+      // pelo cancelamento (o cupom mostra o que foi devolvido, com a marca de cancelada).
+      const pagamentos = data && (data.status === "finalizada" || data.status === "cancelada")
+        ? partesDoRecibo(data, await buscarPagamentosDaVenda(vendaId, { incluirEstornadas: data.status === "cancelada" }))
+        : [];
       if (data) Object.assign(data, { pagamentos });
       // A equipe não lê funcionarios (0051): o nome do entregador vem de equipe_resumo.
       const entregas = (Array.isArray(data?.entrega) ? data.entrega : data?.entrega ? [data.entrega] : []) as Array<{ entregador_id: string | null }>;
@@ -98,6 +102,7 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
   // vendas.total já inclui a taxa de serviço (0059).
   const taxaServicoValor = Number(v?.taxa_servico ?? 0);
   const pagamentos: Array<{ id: string; forma: keyof typeof ROTULO_FORMA; valor: number; valor_recebido: number | null }> = v?.pagamentos ?? [];
+  const cancelada = reciboCancelado(v);
   const entrega = Array.isArray(v?.entrega) ? v?.entrega?.[0] : v?.entrega;
   const isEntrega = v?.tipo === "entrega" && entrega;
   const enderecoEntrega = entrega
@@ -259,6 +264,13 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
             <ThermalHeader empresa={empresa} />
             <div className="receipt-section receipt-center">
               <p className="receipt-heading">CUPOM NÃO FISCAL</p>
+              {cancelada && (
+                <div className="receipt-cancelada">
+                  <p>*** VENDA CANCELADA ***</p>
+                  {v?.cancelada_em && <p className="receipt-detail">em {format(new Date(v.cancelada_em), "dd/MM/yyyy HH:mm", { locale: ptBR })}</p>}
+                  <p className="receipt-detail">Não vale como comprovante de pagamento.</p>
+                </div>
+              )}
               <p>Venda nº {(venda as any)?.numero} · {(venda as any)?.tipo}</p>
               {(venda as any)?.finalizada_em && (
                 <p>{format(new Date((venda as any).finalizada_em), "dd/MM/yyyy HH:mm", { locale: ptBR })}</p>
@@ -291,8 +303,8 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
               {pagamentos.length > 0
                 ? pagamentos.map((p) => (
                   <div key={p.id}>
-                    <Row k={`Pagamento ${(ROTULO_FORMA[p.forma] ?? p.forma).toUpperCase()}`} v={fmt(p.valor)} />
-                    {p.forma === "dinheiro" && p.valor_recebido != null && p.valor_recebido > p.valor && (
+                    <Row k={`${cancelada ? "Estornado" : "Pagamento"} ${(ROTULO_FORMA[p.forma] ?? p.forma).toUpperCase()}`} v={(cancelada ? "-" : "") + fmt(p.valor)} />
+                    {!cancelada && p.forma === "dinheiro" && p.valor_recebido != null && p.valor_recebido > p.valor && (
                       <>
                         <Row k="Valor recebido" v={fmt(p.valor_recebido)} />
                         <Row k="Troco" v={fmt(p.valor_recebido - p.valor)} />
@@ -300,7 +312,7 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
                     )}
                   </div>
                 ))
-                : (venda as any)?.forma_pagamento && <Row k="Pagamento" v={String((venda as any).forma_pagamento).toUpperCase()} />}
+                : !cancelada && (venda as any)?.forma_pagamento && <Row k="Pagamento" v={String((venda as any).forma_pagamento).toUpperCase()} />}
             </div>
             {isEntrega && (
               <div className="receipt-section">

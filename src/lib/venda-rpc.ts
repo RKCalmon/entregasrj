@@ -52,6 +52,20 @@ export async function descartarRascunho(vendaId: string): Promise<boolean> {
   return (await chamar<boolean>("venda_descartar_rascunho", { _venda: vendaId })) === true;
 }
 
+/**
+ * A venda já teve pagamento lançado (reaberta pelo "Voltar" ou pela correção)? Ela não é
+ * descartada e cancelar pede o motivo e o código do gerente, como a finalizada (0062).
+ */
+export async function vendaTemLancamentos(vendaId: string): Promise<boolean> {
+  // TODO(tipos do Lovable): venda_pagamentos entra nos tipos gerados na regeneração.
+  const contar = (tabela: string) => (supabase as unknown as {
+    from: (t: string) => { select: (c: string, o: { count: "exact"; head: true }) => { eq: (k: string, v: string) => PromiseLike<{ count: number | null; error: { message: string } | null }> } };
+  }).from(tabela).select("id", { count: "exact", head: true }).eq("venda_id", vendaId);
+  const [pagamentos, movimentos] = await Promise.all([contar("venda_pagamentos"), contar("caixa_movimentos")]);
+  if (pagamentos.error || movimentos.error) throw new Error((pagamentos.error ?? movimentos.error)!.message);
+  return (pagamentos.count ?? 0) > 0 || (movimentos.count ?? 0) > 0;
+}
+
 /** Chaves devolvidas por venda_conferir_finalizacao (0059), em reais. */
 export type ConferenciaFinalizacao = {
   subtotal: number; desconto: number; taxa_entrega: number; taxa_servico: number; total: number;
@@ -107,14 +121,17 @@ type Leitura = {
   };
 };
 
-/** Partes não estornadas do pagamento da venda, na ordem em que foram lançadas. */
-export async function buscarPagamentosDaVenda(vendaId: string): Promise<PagamentoDaVenda[]> {
+/**
+ * Partes do pagamento da venda, na ordem em que foram lançadas: só as não estornadas, ou todas
+ * (com estornado_em) quando `incluirEstornadas` — o cupom da venda cancelada mostra as estornadas.
+ */
+export async function buscarPagamentosDaVenda(vendaId: string, opcoes: { incluirEstornadas?: boolean } = {}): Promise<PagamentoDaVenda[]> {
   // TODO(tipos do Lovable): venda_pagamentos entra nos tipos gerados na regeneração.
   const { data, error } = await (supabase as unknown as Leitura).from("venda_pagamentos")
     .select("id, forma, valor, valor_recebido, estornado_em, created_at").eq("venda_id", vendaId).order("created_at");
   if (error) throw new Error(error.message);
   return ((data ?? []) as Array<PagamentoDaVenda & { valor: number | string; valor_recebido: number | string | null }>)
-    .filter((p) => !p.estornado_em)
+    .filter((p) => opcoes.incluirEstornadas || !p.estornado_em)
     .map((p) => ({ ...p, valor: Number(p.valor), valor_recebido: p.valor_recebido == null ? null : Number(p.valor_recebido) }));
 }
 
