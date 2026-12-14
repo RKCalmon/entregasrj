@@ -4,15 +4,10 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { correctionTargetSchema, saleCorrectionSchema, movementCorrectionSchema } from "./cash-correction-rules";
 import { exigirNivel } from "./acesso.server";
 import { autorizacaoOperacaoBaseSchema, validarCombinacaoOperacao } from "./autorizacao.shared";
-import { gravarAutorizacao, hashDoToken, verificarSenhaResponsavel } from "./autorizacao.server";
+import { autorizarOperacaoNoServidor, gravarAutorizacao, hashDoToken, responsaveisDaLojaAtiva, verificarSenhaResponsavel } from "./autorizacao.server";
 
 /** Só a equipe da loja ativa opera correções; tudo fica limitado a essa loja. */
-async function operatorDepot(client: Parameters<typeof exigirNivel>[0], userId: string) {
-  const { depositoId } = await exigirNivel(client, "equipe", userId);
-  const { data: responsaveis, error: listError } = await client.rpc("caixa_responsaveis", { _deposito_id: depositoId });
-  if (listError) throw new Error("Não foi possível consultar os responsáveis.");
-  return { depositoId, responsaveis: (responsaveis ?? []) as Array<{ id: string; nome: string; cargo: string }> };
-}
+const operatorDepot = responsaveisDaLojaAtiva;
 export const listCashApprovers = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   return (await operatorDepot(context.supabase, context.userId)).responsaveis;
 });
@@ -38,13 +33,7 @@ export const authorizeCashCorrection = createServerFn({ method: "POST" }).middle
  */
 export const autorizarOperacao = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(autorizacaoOperacaoBaseSchema.extend({ responsavelId: z.string().uuid(), senha: z.string().min(1).max(256) }).superRefine(validarCombinacaoOperacao))
-  .handler(async ({ data, context }) => {
-    const { depositoId, responsaveis } = await operatorDepot(context.supabase, context.userId);
-    if (!responsaveis.some((r) => r.id === data.responsavelId)) throw new Error("O responsável não tem permissão neste estabelecimento.");
-    await verificarSenhaResponsavel(data.responsavelId, data.senha);
-    const token = await gravarAutorizacao({ operadorId: context.userId, responsavelId: data.responsavelId, depositoId, tipo: data.kind, registroId: data.id, acao: data.action, motivos: data.motivos, valores: data.valores });
-    return { token };
-  });
+  .handler(async ({ data, context }) => autorizarOperacaoNoServidor(context.supabase, context.userId, data));
 // "Voltar" no cupom reabre a venda direto, sem autorização do responsável (decisão do usuário):
 // a função no banco só exige estabelecimento ativo, caixa aberto, sem NFC-e ativa e sem entrega concluída.
 export const reabrirVendaDireto = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])

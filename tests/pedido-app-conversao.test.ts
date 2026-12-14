@@ -30,5 +30,5 @@ test("0069: vincular_pedido_app grava escolhas, embalagem, unidades e observa√ß√
   expect(sql69).toContain("escolhas, embalagem_id, unidades_estoque, observacoes");
   expect(sql69).toContain("SECURITY DEFINER");
   expect(sql69).toContain("set_config('app.taxa_calculada', '1', true)");
-  expect(sql69).toContain("taxa_entrega_calculada = p.taxa_entrega");
+  expect(sql69).toContain("taxa_entrega_calculada=round(COALESCE(p.taxa_entrega,0),2)");
 });

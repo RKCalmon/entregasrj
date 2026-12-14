@@ -29,7 +29,6 @@ import { sincronizarDepositosCliente } from "@/lib/depositos.functions";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -54,10 +53,6 @@ import { CurrencyInput } from "@/components/CurrencyInput";
 import { DocumentoInput } from "@/components/DocumentoInput";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import {
-  Minus,
-  Plus,
-  ShoppingCart,
-  Trash2,
   Send,
   ChevronRight,
   ArrowLeft,
@@ -70,6 +65,15 @@ import { calcularDistanciaKm, obterLocalizacaoAtual, reverseGeocode } from "@/li
 import { avaliarTaxaEntrega } from "@/lib/taxa-entrega";
 import { useDistanciasDepositos, formatarKm } from "@/hooks/useDistanciasDepositos";
 import { useTelefoneCadastro } from "@/hooks/useTelefoneCadastro";
+import { useCampoEmFoco } from "@/hooks/useCampoEmFoco";
+import { CorDaLoja, TemaLoja, headLoja } from "@/components/loja/TemaLoja";
+import { CabecalhoLoja } from "@/components/loja/CabecalhoLoja";
+import { BarraCarrinho } from "@/components/loja/BarraCarrinho";
+import { Contador } from "@/components/loja/Contador";
+import { ChipsCategorias } from "@/components/loja/ChipsCategorias";
+import { BlocosOpcao } from "@/components/loja/BlocosOpcao";
+import { LinhaProdutoDeposito } from "@/components/loja/LinhaProdutoDeposito";
+import { fatosDaLoja, resumoBarraCarrinho } from "@/lib/loja-visual";
 
 import { buscarCEP } from "@/lib/api/brasil";
 import { toast } from "sonner";
@@ -139,7 +143,8 @@ export const Route = createFileRoute("/portal/pedido")({
     { property: "og:description", content: "Bebidas e lanches do estabelecimento, organizados por tags e categorias." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
-  ] }),
+    ...headLoja("deposito").meta,
+  ], links: headLoja("deposito").links }),
   component: FazerPedidoRota,
 });
 
@@ -147,7 +152,7 @@ export const Route = createFileRoute("/portal/pedido")({
 // A mesma tela atende também ao link público /pedidos/$slug (ver pedidos.$slug.tsx).
 function FazerPedidoRota() {
   const { d } = Route.useSearch();
-  return <FazerPedido slugRota={d} />;
+  return <TemaLoja estilo="deposito"><FazerPedido slugRota={d} /></TemaLoja>;
 }
 
 const fmt = (n: number) =>
@@ -195,6 +200,8 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   const { user, profile, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // Teclado do celular aberto: a barra fixa do carrinho some (iOS).
+  const campoEmFoco = useCampoEmFoco();
   // Estabelecimento pela rota do link público (/pedidos/$slug) ou pela busca (?d=slug).
   const slugDeposito = slugRota ?? null;
   // Ao trocar de estabelecimento, preserva o endereço atual: no link público fica /pedidos/$slug.
@@ -511,6 +518,15 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   // Tag com uma única categoria: o botão da categoria é pulado na abertura.
   const umaCategoriaSo = catsComProdutos.length === 1;
 
+  function abrirCategoria(id: string) {
+    const subs = subsDaCategoria(id);
+    const sem = produtosSemSub(id);
+    if (subs.length === 0) setView({ kind: "produtos", categoriaId: id, subcategoriaId: null });
+    else if (sem.length === 0 && subs.length === 1)
+      setView({ kind: "produtos", categoriaId: id, subcategoriaId: subs[0].id });
+    else setView({ kind: "subcategorias", categoriaId: id });
+  }
+
   function voltarParaTags() {
     setTagAtual(null);
     setView({ kind: "categorias" });
@@ -562,9 +578,6 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       if (q <= 0) { const { [id]: _, ...rest } = c; return rest; }
       return { ...c, [id]: { ...cur, qtd: q } };
     });
-  }
-  function removeItem(id: string) {
-    setCart((c) => { const { [id]: _, ...rest } = c; return rest; });
   }
 
   function escolherFormaPagamento(value: string) {
@@ -1026,63 +1039,31 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     );
   }
 
-  const NavBar = () => (
-    <div className="grid grid-cols-2 gap-2">
-      <Button variant="outline" className="w-full h-20 text-base font-semibold whitespace-normal leading-tight px-2" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
-        <ArrowLeft className="h-4 w-4 mr-2" /> Continuar comprando
-      </Button>
-      <Button
-        variant={totalItens > 0 ? "default" : "outline"}
-        className="w-full h-20 text-base font-semibold"
-        onClick={abrirCarrinho}
-      >
-        <ShoppingCart className="h-4 w-4 mr-2" />
-        Carrinho
-        {totalItens > 0 && <Badge className="ml-2 h-5 px-1.5 bg-background text-foreground">{totalItens}</Badge>}
-      </Button>
-    </div>
-  );
-
   const catNome = (id: string) => categorias.find((c) => c.id === id)?.nome ?? "";
   const subNome = (id: string) => subcategorias.find((s) => s.id === id)?.nome ?? "";
 
-  // Cartão do produto. Sem escolhas: + e − mexem na linha simples. Com grupo ou embalagem: abre a
-  // folha de escolhas, e o preço é "a partir de" quando sabores ou opções com preço o mudam.
+  // Linha do produto (estilo depósito do Bloco 4). Sem escolhas: + e − mexem na linha simples. Com
+  // grupo ou embalagem: o + abre a folha de escolhas, e o preço é "a partir de" quando sabores ou
+  // opções com preço o mudam; o selo conta as unidades do produto em todas as linhas do carrinho.
   function cartaoProduto(p: Prod) {
     const comEscolhas = temEscolhas(opcoes, p.id);
     const linhaId = linhaSimplesDe(p);
-    const cur = comEscolhas ? undefined : cart[linhaId];
-    const noCarrinho = comEscolhas ? quantidadeDoProdutoNoCarrinho(cart, p.id) : 0;
     const varia = comEscolhas && precoVariaComEscolhas(opcoes, p.id);
     const preco = varia ? precoAPartirDe(opcoes, { id: p.id, preco_venda: precoDe(p) }) : precoDe(p);
     return (
-      <Card key={p.id}>
-        <CardContent className="p-3 flex items-center gap-3">
-          {p.imagem_url && (
-            <img src={p.imagem_url} alt={p.descricao} loading="lazy" className="h-14 w-14 shrink-0 rounded-md border object-cover" />
-          )}
-          <div className="flex-1 min-w-0">
-            <p className="font-medium text-sm truncate">{p.descricao}</p>
-            {p.detalhes && <p className="text-xs text-muted-foreground line-clamp-2">{p.detalhes}</p>}
-            <p className="text-xs text-muted-foreground">{varia ? `a partir de ${fmt(preco)}` : `${fmt(preco)} / ${p.unidade}`}</p>
-          </div>
-          {cur ? (
-            <div className="flex items-center gap-1">
-              <Button size="icon" variant="outline" className="h-8 w-8" aria-label={`Menos ${p.descricao}`} onClick={() => dec(linhaId)}><Minus className="h-3 w-3" /></Button>
-              <Input className="w-14 h-8 text-center" inputMode="numeric" aria-label={`Quantidade de ${p.descricao}`} value={cur.qtd}
-                onChange={(e) => setQtd(linhaId, Number(e.target.value) || 0)} />
-              <Button size="icon" variant="outline" className="h-8 w-8" aria-label={`Mais ${p.descricao}`} onClick={() => add(p)}><Plus className="h-3 w-3" /></Button>
-            </div>
-          ) : comEscolhas ? (
-            <Button size="sm" className="min-h-11 shrink-0" onClick={() => add(p)}>
-              <Plus className="h-4 w-4 mr-1" /> Escolher
-              {noCarrinho > 0 && <Badge className="ml-2 bg-background text-foreground">{noCarrinho}</Badge>}
-            </Button>
-          ) : (
-            <Button size="sm" onClick={() => add(p)}><Plus className="h-4 w-4 mr-1" /> Adicionar</Button>
-          )}
-        </CardContent>
-      </Card>
+      <LinhaProdutoDeposito
+        key={p.id}
+        nome={p.descricao}
+        detalhes={p.detalhes ?? null}
+        preco={preco}
+        unidade={p.unidade}
+        imagem={p.imagem_url ?? null}
+        quantidade={comEscolhas ? 0 : cart[linhaId]?.qtd ?? 0}
+        onMais={() => add(p)}
+        onMenos={() => dec(linhaId)}
+        onDigitar={(n) => setQtd(linhaId, n)}
+        escolher={comEscolhas ? { aPartirDe: varia, noCarrinho: quantidadeDoProdutoNoCarrinho(cart, p.id) } : undefined}
+      />
     );
   }
 
@@ -1188,62 +1169,53 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   }
 
 
+  const barra = resumoBarraCarrinho({ itens: totalItens, subtotal, taxa: taxaExibida, fora: !!taxaAtual?.fora });
+  const tituloBloco = "m-0 pt-1 text-[26px] uppercase leading-none [font-family:'Barlow_Condensed','Arial_Narrow',sans-serif] [font-weight:800]";
+  const tituloCategoria = "m-0 text-[30px] uppercase leading-[.95] [font-family:'Barlow_Condensed','Arial_Narrow',sans-serif] [font-weight:800]";
+  const contarItens = (catId: string, subId?: string) => {
+    const n = produtosDaTag.filter((p) => p.categoria_id === catId && (subId === undefined || p.subcategoria_id === subId)).length;
+    return n + (n === 1 ? " item" : " itens");
+  };
+
   return (
     <div className="min-h-screen bg-background">
-      <main className="max-w-2xl mx-auto p-4 space-y-3">
+      <CorDaLoja cor={depositoAtual.cor_destaque} estilo="deposito" />
+      <main className="max-w-2xl mx-auto p-4 pb-[calc(96px+env(safe-area-inset-bottom))] space-y-3">
         {user && <AtivarAvisosPush />}
         {user ? (
-          <Link to="/portal"><Button variant="outline" className="w-full"><ArrowLeft className="h-4 w-4 mr-2" /> Voltar ao início</Button></Link>
+          <Link to="/portal" className="inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground"><ArrowLeft className="h-4 w-4 mr-1.5" /> Voltar ao início</Link>
         ) : null}
+
+        <div className={user ? "-mx-4" : "-mx-4 -mt-4"}>
+          <CabecalhoLoja
+            estilo="deposito"
+            nome={depositoAtual.nome}
+            logo={depositoAtual.logo_url ?? null}
+            slogan={depositoAtual.slogan ?? null}
+            fatos={fatosDaLoja({ disponivel, taxaPadrao: Number((dadosPublicos as any)?.taxaEntrega ?? 0), faixas: (dadosPublicos as any)?.faixasEntrega ?? [] })}
+            acao={catalogoAberto && tagAtual ? (
+              <button
+                type="button"
+                className="inline-flex min-h-10 max-w-full items-center rounded-full border-[1.5px] border-[var(--loja-linha)] px-3.5 text-sm font-semibold text-[var(--loja-tinta)]"
+                onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}
+              >
+                <span className="min-w-0 truncate">{tagAtual.nome}</span><span className="shrink-0 whitespace-pre"> · trocar</span>
+              </button>
+            ) : undefined}
+          />
+        </div>
 
         {tagAtual === null && !semTags && view.kind !== "carrinho" ? (
           <>
-            <div className="mt-4">
-              <h1 className="text-xl font-bold text-center">Fazer pedido</h1>
-              <div className="flex justify-center mt-1">
-                <Button size="sm" variant="ghost" className="text-lg" onClick={abrirCarrinho}>
-                  <ShoppingCart className="mr-1.5" style={{ width: 22, height: 22 }} /> ver carrinho
-                  {totalItens > 0 && <Badge className="ml-2 h-6 px-2 bg-background text-foreground">{totalItens}</Badge>}
-                </Button>
-              </div>
-            </div>
-            <p className="text-sm text-muted-foreground text-center">O que você deseja pedir?</p>
-            <div className="grid grid-cols-2 gap-2 pt-2">
-              {tagsBotoes.map((t) => (
-                <Button
-                  key={t.id}
-                  variant="outline"
-                  className="h-20 text-base font-semibold whitespace-normal"
-                  onClick={() => abrirTag(t)}
-                >
-                  {t.nome.toUpperCase()}
-                </Button>
-              ))}
-              {tagsBotoes.length === 0 && !loadingPub && <p className="text-sm text-muted-foreground text-center">Nenhuma tag disponível.</p>}
-            </div>
+            <h2 className={tituloBloco}>O que você deseja pedir?</h2>
+            <BlocosOpcao
+              itens={tagsBotoes.map((t) => ({ id: t.id, nome: t.nome }))}
+              onEscolher={(id) => { const t = tagsBotoes.find((x) => x.id === id); if (t) abrirTag(t); }}
+            />
+            {tagsBotoes.length === 0 && !loadingPub && <p className="text-sm text-muted-foreground text-center">Nenhuma tag disponível.</p>}
           </>
         ) : (
         <>
-        {catalogoAberto && <NavBar />}
-
-        {catalogoAberto && (
-          <>
-            <h1 className="text-xl font-bold truncate">Fazer pedido</h1>
-            {tagAtual && (
-              <Button size="sm" variant="ghost" className="-mt-1 block h-auto min-w-0 max-w-full truncate px-0 py-0.5 text-left text-xs text-muted-foreground" onClick={() => { setTagAtual(null); setView({ kind: "categorias" }); }}>
-                {tagAtual.nome} · trocar
-              </Button>
-            )}
-          </>
-        )}
-
-        {catalogoAberto && (
-          <div className="text-xs text-muted-foreground">
-            Subtotal: <strong>{fmt(subtotal)}</strong>
-            <> · Taxa de entrega: <strong>{textoTaxa}</strong></>
-            · Total: <strong>{taxaExibida !== null ? fmt(total) : "—"}</strong>
-          </div>
-        )}
 
 
         {loadingPub && <p className="text-sm text-muted-foreground">Carregando...</p>}
@@ -1256,29 +1228,14 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
 
         {view.kind === "categorias" && (
           <>
-            <p className="text-sm text-muted-foreground">Escolha uma categoria:</p>
+            <h2 className={tituloBloco}>Escolha uma categoria</h2>
             {catsComProdutos.length === 0 && !loadingPub && (
               <p className="text-sm text-muted-foreground">Nenhum produto disponível.</p>
             )}
-            <div className="grid grid-cols-2 gap-2">
-              {catsComProdutos.map((c) => (
-                <Button
-                  key={c.id}
-                  variant="outline"
-                  className="h-20 text-base font-semibold whitespace-normal"
-                  onClick={() => {
-                    const subs = subsDaCategoria(c.id);
-                    const sem = produtosSemSub(c.id);
-                    if (subs.length === 0) setView({ kind: "produtos", categoriaId: c.id, subcategoriaId: null });
-                    else if (sem.length === 0 && subs.length === 1)
-                      setView({ kind: "produtos", categoriaId: c.id, subcategoriaId: subs[0].id });
-                    else setView({ kind: "subcategorias", categoriaId: c.id });
-                  }}
-                >
-                  {c.nome}
-                </Button>
-              ))}
-            </div>
+            <BlocosOpcao
+              itens={catsComProdutos.map((c) => ({ id: c.id, nome: c.nome, detalhe: contarItens(c.id) }))}
+              onEscolher={abrirCategoria}
+            />
           </>
         )}
 
@@ -1287,27 +1244,20 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
           const sem = produtosSemSub(view.categoriaId);
           return (
             <>
-              <div className="flex items-center gap-2">
-                <Button size="sm" variant="ghost" onClick={() => (umaCategoriaSo ? voltarParaTags() : setView({ kind: "categorias" }))}>
-                  <ArrowLeft className="h-4 w-4 mr-1" /> Voltar
-                </Button>
-                <p className="text-sm text-muted-foreground">Categoria: <strong>{catNome(view.categoriaId)}</strong></p>
-              </div>
+              <ChipsCategorias
+                itens={catsComProdutos}
+                ativa={view.categoriaId}
+                onEscolher={abrirCategoria}
+                voltar={{ rotulo: "Voltar", onClick: () => (umaCategoriaSo ? voltarParaTags() : setView({ kind: "categorias" })) }}
+              />
+              <h2 className={tituloCategoria}>{catNome(view.categoriaId)}</h2>
               <p className="text-sm text-muted-foreground">Escolha uma subcategoria:</p>
-              <div className="grid grid-cols-2 gap-2">
-                {subs.map((s) => (
-                  <Button
-                    key={s.id}
-                    variant="outline"
-                    className="h-16 text-base font-semibold whitespace-normal"
-                    onClick={() => setView({ kind: "produtos", categoriaId: view.categoriaId, subcategoriaId: s.id })}
-                  >
-                    {s.nome}
-                  </Button>
-                ))}
-              </div>
+              <BlocosOpcao
+                itens={subs.map((s) => ({ id: s.id, nome: s.nome, detalhe: contarItens(view.categoriaId, s.id) }))}
+                onEscolher={(id) => setView({ kind: "produtos", categoriaId: view.categoriaId, subcategoriaId: id })}
+              />
               {sem.length > 0 && (
-                <div className="mt-3 space-y-2">
+                <div className="mt-3">
                   {[...sem]
                     .sort((a, b) => a.descricao.localeCompare(b.descricao, "pt-BR"))
                     .map((p) => cartaoProduto(p))}
@@ -1325,17 +1275,21 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
           const temSub = subsDaCategoria(view.categoriaId).length > 0;
           return (
             <>
-              <div className="flex items-center gap-2 flex-wrap">
-                <Button size="sm" variant="ghost" onClick={() => (umaCategoriaSo ? voltarParaTags() : temSub ? setView({ kind: "subcategorias", categoriaId: view.categoriaId }) : setView({ kind: "categorias" }))}>
-                  <ArrowLeft className="h-4 w-4 mr-1" /> Voltar
-                </Button>
-                <p className="text-sm text-muted-foreground">
+              <ChipsCategorias
+                itens={catsComProdutos}
+                ativa={view.categoriaId}
+                onEscolher={abrirCategoria}
+                voltar={{ rotulo: "Voltar", onClick: () => (umaCategoriaSo ? voltarParaTags() : temSub ? setView({ kind: "subcategorias", categoriaId: view.categoriaId }) : setView({ kind: "categorias" })) }}
+              />
+              <div className="flex items-end justify-between gap-3">
+                <h2 className={tituloCategoria + " min-w-0 break-words"}>
                   {catNome(view.categoriaId)}
-                  {view.subcategoriaId && <> <ChevronRight className="inline h-3 w-3" /> {subNome(view.subcategoriaId)}</>}
-                </p>
+                  {view.subcategoriaId && <> <ChevronRight aria-hidden className="inline h-5 w-5 align-[2px]" /> {subNome(view.subcategoriaId)}</>}
+                </h2>
+                <span className="shrink-0 text-[13px] text-muted-foreground">{list.length} {list.length === 1 ? "item" : "itens"}</span>
               </div>
               {list.length === 0 && <p className="text-sm text-muted-foreground">Nenhum produto disponível.</p>}
-              <div className="space-y-2">
+              <div>
                 {list.map((p) => cartaoProduto(p))}
               </div>
             </>
@@ -1372,17 +1326,15 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                         </div>)}
                         {!!it.adicionais?.length && <p className="mt-2 text-xs font-semibold">Total com adicionais: {fmt(valorItemCarrinho(it))}</p>}
                       </div>
-                      <div className="flex items-center gap-1">
-                        <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => dec(it.id)}><Minus className="h-3 w-3" /></Button>
-                        <Input className="w-14 h-8 text-center" inputMode="numeric" value={it.qtd}
-                          onChange={(e) => setQtd(it.id, Number(e.target.value) || 0)} />
-                        <Button size="icon" variant="outline" className="h-8 w-8"
-                          onClick={() => setCart((c) => ({ ...c, [it.id]: { ...it, qtd: it.qtd + 1 } }))}>
-                          <Plus className="h-3 w-3" />
-                        </Button>
-                        <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => removeItem(it.id)}>
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
+                      <div className="flex shrink-0 items-center">
+                        <Contador
+                          tamanho="mini"
+                          rotulo={it.descricao}
+                          quantidade={it.qtd}
+                          onMenos={() => dec(it.id)}
+                          onMais={() => setCart((c) => ({ ...c, [it.id]: { ...it, qtd: it.qtd + 1 } }))}
+                          onDigitar={(n) => setQtd(it.id, n)}
+                        />
                       </div>
                     </CardContent>
                   </Card>
@@ -1461,6 +1413,14 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
         </>
         )}
       </main>
+      <BarraCarrinho
+        estilo="deposito"
+        quantidade={barra.quantidade}
+        valor={barra.valor}
+        complemento={barra.complemento}
+        visivel={totalItens > 0 && view.kind !== "carrinho" && !campoEmFoco}
+        onAbrir={abrirCarrinho}
+      />
 
 
       {/* Diálogo de identificação para clientes anônimos */}
@@ -1812,6 +1772,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
           produto={{ id: folha.produto.id, descricao: folha.produto.descricao, preco_venda: Number(folha.produto.preco_venda), preco_loja: Number(folha.produto.preco_loja) }}
           catalogo={opcoes}
           modo={folha.modo}
+          aparencia="loja"
           onClose={() => setFolha(null)}
           onConfirmar={(r) => {
             const { produto, modo } = folha;

@@ -1164,6 +1164,30 @@ select pg_temp.como('postgres');
 do $$ begin raise notice 'app: tamanho de cardapio_publico(loja-um) = % caracteres',
   length(public.cardapio_publico('loja-um')::text); end $$;
 
+-- ===================== JUNÇÃO COM O BLOCO 2 =====================
+-- A 0068 e a 0069 recriam funções que a revisão final do Bloco 2 mudou (0058, 0062) e que o
+-- Bloco 4 mudou (0065). Estas conferências garantem que o corpo final traz as regras deles além
+-- das do Bloco 3.
+select pg_temp.como('postgres');
+select pg_temp.esperar(
+  strpos(pg_get_functiondef('public.caixa_corrigir_autorizado(text,uuid,uuid,jsonb,text)'::regprocedure),
+         $t$FROM public.clientes WHERE id=NULLIF(_dados->>'cliente_id','')::uuid AND deposito_id=_deposito_id FOR NO KEY UPDATE$t$) >
+  strpos(pg_get_functiondef('public.caixa_corrigir_autorizado(text,uuid,uuid,jsonb,text)'::regprocedure),
+         'SELECT * INTO s FROM public.caixa_sessoes WHERE id=v.sessao_caixa_id AND deposito_id=_deposito_id FOR UPDATE')
+  and strpos(pg_get_functiondef('public.caixa_corrigir_autorizado(text,uuid,uuid,jsonb,text)'::regprocedure),
+             'SELECT * INTO s FROM public.caixa_sessoes WHERE id=v.sessao_caixa_id AND deposito_id=_deposito_id FOR UPDATE') > 0,
+  'junção: caixa_corrigir_autorizado trava o cliente do fiado depois do caixa (Bloco 2, I1)');
+select pg_temp.esperar(
+  strpos(pg_get_functiondef('public.caixa_corrigir_autorizado(text,uuid,uuid,jsonb,text)'::regprocedure), 'Item não encontrado nesta venda.') > 0,
+  'junção: caixa_corrigir_autorizado mantém o item_id e o retrato do Bloco 3');
+select pg_temp.esperar(
+  strpos(pg_get_functiondef('public.vincular_pedido_app(uuid,uuid,jsonb)'::regprocedure),
+         'taxa_entrega_calculada=round(COALESCE(p.taxa_entrega,0),2)') > 0
+  and strpos(pg_get_functiondef('public.vincular_pedido_app(uuid,uuid,jsonb)'::regprocedure), 'v_escolhas') > 0,
+  'junção: vincular_pedido_app grava a taxa do pedido como o Bloco 2 e o retrato do Bloco 3');
+select pg_temp.esperar(public.cardapio_publico('loja-um') ? 'corDestaque' and public.cardapio_publico('loja-um') ? 'opcoes',
+  'junção: cardapio_publico traz corDestaque (Bloco 4) e opcoes (Bloco 3)');
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');

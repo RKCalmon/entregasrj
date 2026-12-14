@@ -106,6 +106,12 @@ export function rotuloAdicionar(previa: number, quantidade: number): string {
   return `Adicionar · ${fmt((Math.round(previa * 100) * quantidade) / 100)}`;
 }
 
+// Aparência "loja": a mesma do diálogo de adicionais do cardápio (Bloco 4), com o X padrão do
+// Dialog (o último botão) aumentado para 44px.
+const LOJA_CONTEUDO = "loja-folha rounded-[22px] border-0 bg-[var(--loja-papel)] p-[18px] text-[var(--loja-tinta)] "
+  + "[&>button:last-child]:grid [&>button:last-child]:h-11 [&>button:last-child]:w-11 [&>button:last-child]:place-items-center "
+  + "[&>button:last-child]:right-2.5 [&>button:last-child]:top-2.5 [&>button:last-child]:rounded-full [&>button:last-child]:opacity-100";
+
 // Valor do rádio "Nenhuma" nos grupos opcionais de uma escolha só (o rádio não desmarca sozinho).
 const NENHUMA = "__nenhuma__";
 
@@ -124,9 +130,16 @@ export interface EscolhasSheetProps {
   inicial?: { escolhas: EscolhaEnviada[]; embalagemId: string | null; observacao: string | null; quantidade: number };
   onConfirmar: (r: ResultadoEscolhas) => void;
   onClose: () => void;
+  /**
+   * "loja": a folha dentro das telas do cliente (Bloco 4). O diálogo fica em portal, fora de .loja:
+   * a classe loja-folha dá o contorno de foco da loja (styles-loja.css), e o visual segue o diálogo
+   * de adicionais do cardápio (cantos de 22px, fechar de 44px, observação em 16px para o iOS não dar zoom).
+   */
+  aparencia?: "equipe" | "loja";
 }
 
-export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, onClose }: EscolhasSheetProps) {
+export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, onClose, aparencia = "equipe" }: EscolhasSheetProps) {
+  const loja = aparencia === "loja";
   const [escolhas, setEscolhas] = useState<EscolhaEnviada[]>(() => podarEscolhas(catalogo, produto.id, inicial?.escolhas ?? []));
   const embalagens = useMemo(() => catalogo.embalagens.filter((e) => e.produto_id === produto.id), [catalogo, produto.id]);
   const [embalagemId, setEmbalagemId] = useState<string | null>(() =>
@@ -182,10 +195,10 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-lg max-h-[92vh] flex flex-col gap-3 p-4">
-        <DialogHeader>
-          <DialogTitle>{produto.descricao}</DialogTitle>
-          <DialogDescription>Escolha as opções, a observação e a quantidade.</DialogDescription>
+      <DialogContent className={cn("max-w-lg max-h-[92vh] flex flex-col gap-3 p-4", loja && LOJA_CONTEUDO)}>
+        <DialogHeader className={cn(loja && "text-left")}>
+          <DialogTitle className={cn(loja && "pr-11 text-[28px] uppercase leading-none [font-stretch:70%] [font-weight:900]")}>{produto.descricao}</DialogTitle>
+          <DialogDescription className={cn(loja && "text-[15px] leading-[1.45] text-[var(--loja-apagado)]")}>Escolha as opções, a observação e a quantidade.</DialogDescription>
         </DialogHeader>
 
         <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
@@ -278,7 +291,7 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
 
           <section className="space-y-1">
             <Label htmlFor="escolhas-observacao">Observação</Label>
-            <Textarea id="escolhas-observacao" rows={2} maxLength={OBSERVACAO_MAX} value={observacao}
+            <Textarea id="escolhas-observacao" rows={2} maxLength={OBSERVACAO_MAX} value={observacao} className={cn(loja && "text-base md:text-base")}
                       onChange={(e) => setObservacao(e.target.value.slice(0, OBSERVACAO_MAX))} placeholder="Ex.: sem cebola" />
             <p className="text-right text-xs text-muted-foreground">{observacao.length}/{OBSERVACAO_MAX}</p>
           </section>

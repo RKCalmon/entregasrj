@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { CardapioPublico } from './cardapio';
+import { COR_LOJA_REGEX, lerCoresDasLojas, salvarCorLoja } from './cor-loja';
 
 export const carregarCardapio = createServerFn({ method: 'GET' })
   .inputValidator(z.object({ slug: z.string().min(1).max(60) }))
@@ -36,14 +37,16 @@ export const carregarConfigCardapio = createServerFn({ method: 'GET' })
     if (error) throw new Error('Não foi possível consultar o cardápio.');
     const { data: dep, error: depError } = await context.supabase.from('depositos').select('slug').eq('id', data.deposito).single();
     if (depError) throw new Error('Não foi possível consultar o endereço da loja.');
-    return { slug: config.cardapio_slug ?? dep.slug, precos: config.cardapio_precos as 'loja' | 'estoque' | 'ambos' };
+    const cor = (await lerCoresDasLojas(context.supabase, [data.deposito]))[data.deposito] ?? null;
+    return { slug: config.cardapio_slug ?? dep.slug, precos: config.cardapio_precos as 'loja' | 'estoque' | 'ambos', cor };
   });
 
 export const salvarConfigCardapio = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ deposito: z.string().uuid(), slug: z.string().min(2).max(60), precos: z.enum(['loja', 'estoque', 'ambos']) }))
+  .inputValidator(z.object({ deposito: z.string().uuid(), slug: z.string().min(2).max(60), precos: z.enum(['loja', 'estoque', 'ambos']), cor: z.string().regex(COR_LOJA_REGEX).nullable().optional() }))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.rpc('cardapio_salvar', { _deposito: data.deposito, _slug: data.slug, _precos: data.precos });
     if (error) throw new Error(error.message);
+    if (data.cor !== undefined) await salvarCorLoja(context.supabase, data.deposito, data.cor);
     return { ok: true };
   });

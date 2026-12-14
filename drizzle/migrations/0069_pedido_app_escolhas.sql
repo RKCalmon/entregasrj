@@ -65,7 +65,7 @@ BEGIN
  VALUES(_venda,COALESCE(_endereco->>'destinatario',p.cliente_nome),COALESCE(_endereco->>'telefone',p.cliente_telefone),COALESCE(_endereco->>'referencia',p.cliente_ponto_referencia),COALESCE(_endereco->>'cep',p.cliente_cep),COALESCE(_endereco->>'logradouro',p.cliente_logradouro),COALESCE(_endereco->>'numero',p.cliente_numero),COALESCE(_endereco->>'complemento',p.cliente_complemento),COALESCE(_endereco->>'bairro',p.cliente_bairro),COALESCE(_endereco->>'cidade',p.cliente_cidade),COALESCE(_endereco->>'uf',p.cliente_uf),p.deposito_id) RETURNING id INTO e;
  -- Depois da entrega (o gatilho de endereço zera a taxa calculada na inserção).
  PERFORM set_config('app.taxa_calculada', '1', true);
- UPDATE public.vendas SET taxa_entrega_calculada = p.taxa_entrega, taxa_calculada_em = now() WHERE id=_venda;
+ UPDATE public.vendas SET taxa_entrega_calculada=round(COALESCE(p.taxa_entrega,0),2),taxa_calculada_em=now() WHERE id=_venda;
  PERFORM set_config('app.taxa_calculada', '', true);
  UPDATE public.pedidos_app SET status='convertido',venda_id=_venda WHERE id=_pedido;
  RETURN e;
@@ -73,7 +73,7 @@ END; $$;
 REVOKE ALL ON FUNCTION public.vincular_pedido_app(uuid, uuid, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.vincular_pedido_app(uuid, uuid, jsonb) TO authenticated;
 
--- 2) Cardápio público: corpo da 0047 e a chave "opcoes" = catalogo_opcoes(loja). catalogo_opcoes é
+-- 2) Cardápio público: corpo da 0065 (Bloco 4, com corDestaque) e a chave "opcoes" = catalogo_opcoes(loja). catalogo_opcoes é
 --    SECURITY INVOKER sem grant; aqui roda como o dono (cardapio_publico é SECURITY DEFINER).
 CREATE OR REPLACE FUNCTION public.cardapio_publico(_slug text)
  RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public'
@@ -85,6 +85,7 @@ AS $function$
    'logo',e.logo_url,
    'slogan',e.slogan,
    'precos',e.cardapio_precos,
+   'corDestaque', e.cor_destaque,
    'produtos',coalesce((
      SELECT jsonb_agg(jsonb_build_object(
        'id',p.id,

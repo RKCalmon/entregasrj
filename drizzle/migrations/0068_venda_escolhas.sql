@@ -9,6 +9,8 @@
 --   muda o que volta.
 -- - caixa_corrigir_autorizado: na edição da venda, a linha com item_id mantém o retrato, a embalagem
 --   e as unidades do banco; o item novo passa por item_preco_calcular. O preço do gerente vale.
+-- Os corpos recriados aqui são os finais do Bloco 2 (0058, 0059 e 0062, depois da revisão final),
+-- inclusive a trava do cliente do fiado na correção; só mudam os pontos do Bloco 3 descritos acima.
 -- Idempotente.
 
 -- 1) O que a venda tira do estoque, pelo retrato. Interna (SECURITY INVOKER, sem grant).
@@ -345,6 +347,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.venda_calcular(uuid, jsonb, numeric, numeric, boolean, uuid) FROM PUBLIC, anon, authenticated;
 
 -- 7) Correção autorizada: a edição da venda preserva o retrato das linhas existentes.
+--    Corpo final da 0062 (com a trava do cliente do fiado depois do caixa, revisão final do Bloco 2).
 CREATE OR REPLACE FUNCTION public.caixa_corrigir_autorizado(_token_hash text, _operador_id uuid, _deposito_id uuid, _dados jsonb, _motivo text)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -373,6 +376,12 @@ BEGIN
    -- na ordem do entregador (entrega → aviso → caixa).
    IF FOUND THEN PERFORM pg_advisory_xact_lock(87321451); END IF;
    SELECT * INTO s FROM public.caixa_sessoes WHERE id=v.sessao_caixa_id AND deposito_id=_deposito_id FOR UPDATE;
+   -- Correção para o fiado: o cliente novo travado depois do caixa (a ordem de finalizar_venda),
+   -- antes de ler o saldo em venda_calcular.
+   IF jsonb_typeof(_dados->'pagamentos')='array'
+      AND EXISTS (SELECT 1 FROM jsonb_array_elements(_dados->'pagamentos') x WHERE x->>'forma'='fiado') THEN
+     PERFORM 1 FROM public.clientes WHERE id=NULLIF(_dados->>'cliente_id','')::uuid AND deposito_id=_deposito_id FOR NO KEY UPDATE;
+   END IF;
   END IF;
  ELSIF v_tipo='movimento' THEN
   SELECT sessao_id INTO v_sessao FROM public.caixa_movimentos WHERE id=v_registro AND deposito_id=_deposito_id;

@@ -284,8 +284,8 @@ BEGIN
   IF _valor_abertura IS NULL OR _valor_abertura < 0 THEN
     RAISE EXCEPTION 'Valor de abertura inválido.';
   END IF;
-  -- 2) Trava a loja.
-  PERFORM 1 FROM public.depositos WHERE id = v_dep FOR UPDATE;
+  -- 2) Trava a loja (FOR NO KEY UPDATE: não segura as FKs que apontam para a loja).
+  PERFORM 1 FROM public.depositos WHERE id = v_dep FOR NO KEY UPDATE;
   -- 3) Já há caixa aberto?
   IF EXISTS (SELECT 1 FROM public.caixa_sessoes WHERE deposito_id = v_dep AND status = 'aberta') THEN
     RAISE EXCEPTION 'Já existe caixa aberto neste estabelecimento.';
@@ -358,10 +358,14 @@ BEGIN
     RAISE EXCEPTION 'Informe o valor contado na gaveta.';
   END IF;
   v_contado := round(_valor_fechamento, 2);
-  -- 3) Rascunhos sem item da loja somem (a entrega pendente cai junto).
+  -- 3) Rascunhos sem item da loja somem (a entrega pendente cai junto). A venda reaberta que
+  --    já teve pagamento fica, mesmo vazia: só o cancelamento autorizado a encerra (0062).
   DELETE FROM public.vendas v
    WHERE v.deposito_id = s.deposito_id AND v.status = 'aberta'
-     AND NOT EXISTS (SELECT 1 FROM public.venda_itens i WHERE i.venda_id = v.id);
+     AND NOT EXISTS (SELECT 1 FROM public.venda_itens i WHERE i.venda_id = v.id)
+     AND NOT EXISTS (SELECT 1 FROM public.venda_pagamentos p WHERE p.venda_id = v.id)
+     AND NOT EXISTS (SELECT 1 FROM public.caixa_movimentos m WHERE m.venda_id = v.id)
+     AND NOT EXISTS (SELECT 1 FROM public.cliente_lancamentos l WHERE l.venda_id = v.id);
   -- 4) Comandas abertas bloqueiam.
   SELECT string_agg('#' || v.numero || CASE WHEN v.tipo = 'mesa' AND v.mesa_numero IS NOT NULL
                                             THEN ' (mesa ' || v.mesa_numero || ')' ELSE '' END,

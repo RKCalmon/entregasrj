@@ -450,9 +450,59 @@ caso_entregue_outra() {
   limpar_sessoes_caixa1
 }
 
+# Duas vendas no fiado para o mesmo cliente ao mesmo tempo (dois caixas): cada uma cabe sozinha no
+# limite (30 de 50), as duas juntas não (60). Sem a trava do cliente, as duas leriam o saldo 0 e
+# passariam sem código. Com a trava, a segunda espera a primeira, lê o saldo 30 e pede o gerente.
+CLIENTE_LIM="00000000-0000-0000-0000-00000000cb01"
+VENDA_LA="00000000-0000-0000-0000-00000000cb02"
+VENDA_LB="00000000-0000-0000-0000-00000000cb03"
+PROD_LIM="00000000-0000-0000-0000-00000000cb04"
+limpar_fiado_limite() {
+  psql_db <<SQL
+delete from public.estoque_movimentos where venda_id in ('$VENDA_LA', '$VENDA_LB') or produto_id = '$PROD_LIM';
+delete from public.caixa_movimentos where venda_id in ('$VENDA_LA', '$VENDA_LB');
+delete from public.cliente_lancamentos where cliente_id = '$CLIENTE_LIM';
+delete from public.vendas where id in ('$VENDA_LA', '$VENDA_LB');
+delete from public.produtos where id = '$PROD_LIM';
+delete from public.clientes where id = '$CLIENTE_LIM';
+SQL
+}
+
+caso_fiado_limite() {
+  echo "== caso fiado_limite"
+  limpar_fiado_limite
+  limpar_sessoes_caixa1
+  psql_db <<SQL
+insert into public.clientes (id, nome, deposito_id, pode_comprar_fiado, limite_fiado)
+  values ('$CLIENTE_LIM', 'Limite Concorrência', '$L1', true, 50);
+insert into public.produtos (id, codigo, descricao, preco_venda, preco_custo, estoque_atual, deposito_id)
+  values ('$PROD_LIM', 'CONCLIM', 'Cerveja', 30, 10, 50, '$L1');
+insert into public.vendas (id, tipo, status, sessao_caixa_id, cliente_id, deposito_id) values
+  ('$VENDA_LA', 'balcao', 'aberta', '$SESSAO_SEED', '$CLIENTE_LIM', '$L1'),
+  ('$VENDA_LB', 'balcao', 'aberta', '$SESSAO_SEED', '$CLIENTE_LIM', '$L1');
+insert into public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id) values
+  ('$VENDA_LA', '$PROD_LIM', 1, 30, '$L1'), ('$VENDA_LB', '$PROD_LIM', 1, 30, '$L1');
+SQL
+  ativar_loja "$CAIXA1" "$L1"
+  SAIDA_A="$(mktemp)"; SAIDA_B="$(mktemp)"
+  sessao_a "$(como "$CAIXA1")" "public.finalizar_venda('$VENDA_LA', '[{\"forma\":\"fiado\",\"valor\":30}]'::jsonb)" >"$SAIDA_A" 2>&1 &
+  local pid=$!
+  sleep 0.5
+  sessao_b "$(como "$CAIXA1")" "public.finalizar_venda('$VENDA_LB', '[{\"forma\":\"fiado\",\"valor\":30}]'::jsonb)" >"$SAIDA_B" 2>&1
+  wait "$pid"
+  echo "sessão A: $(tr '\n' ' ' <"$SAIDA_A")"
+  echo "sessão B: $(tr '\n' ' ' <"$SAIDA_B")"
+  conferir_um_e_outro "fiado_limite" '"venda_id"' 'Esta operação precisa de autorização do gerente: Fiado acima do limite.'
+  conferir "um débito de fiado só (saldo 30)" "30.00" \
+    "select public.cliente_saldo_fiado('$CLIENTE_LIM');"
+  rm -f "$SAIDA_A" "$SAIDA_B"
+  limpar_fiado_limite
+  limpar_sessoes_caixa1
+}
+
 CASOS=("$@")
 if [ "${#CASOS[@]}" -eq 0 ]; then
-  CASOS=(abrir finalizar fechar fiado cancelar entregue_cancelar entregue_outra)
+  CASOS=(abrir finalizar fechar fiado cancelar entregue_cancelar entregue_outra fiado_limite)
 fi
 
 for c in "${CASOS[@]}"; do

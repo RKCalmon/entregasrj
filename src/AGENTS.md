@@ -1,4 +1,5 @@
 - Apply the restaurant visual system through semantic tokens and shared UI primitives.
+- Customer screens (/$slug, /pedidos/$slug, /portal/pedido) use the light theme only inside the .loja wrapper (TemaLoja + styles-loja.css + headLoja); the store accent comes from empresa_config.cor_destaque via CorDaLoja as validated hex only; never edit :root, styles.css, __root.tsx or components/ui for the customer look.
 - Keep the staff app-order inbox depot-scoped and database-backed, independent of dismissed alerts; closing a popup must never remove access to a pending order.
 - Convert app orders through one database transaction linking the sale, items and delivery; retain the original snapshot until its linked sale is readable, and preserve the confirmed fee.
 - Repeat pending acceptance push through a private transient DB queue and a wake-on-enqueue, drain-on-empty schedule. Authenticate each callback with a single-use hashed capability, recheck assignment and finalized sale before sending, use the same notification tag and short TTL; never run a permanent idle sweeper or rely on browser timers.

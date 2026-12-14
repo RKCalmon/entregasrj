@@ -166,7 +166,10 @@ REVOKE ALL ON FUNCTION public.venda_atualizar(uuid, jsonb) FROM PUBLIC, anon, au
 GRANT EXECUTE ON FUNCTION public.venda_atualizar(uuid, jsonb) TO authenticated;
 
 -- 7) Descartar o rascunho vazio (a entrega pendente cai junto pelo ON DELETE CASCADE).
---    Com item, devolve false e não apaga.
+--    Com item, devolve false e não apaga. A venda que já teve pagamento (reaberta pelo "Voltar"
+--    ou pela correção, e depois esvaziada) também não é apagada: o pagamento e os movimentos
+--    dela ficam, e só o cancelamento com motivo e código do gerente a encerra (0062).
+--    venda_pagamentos nasce na 0059; o corpo plpgsql só a lê ao rodar, depois do bloco inteiro.
 CREATE OR REPLACE FUNCTION public.venda_descartar_rascunho(_venda uuid)
 RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
@@ -174,7 +177,12 @@ AS $$
 DECLARE v public.vendas%rowtype;
 BEGIN
   v := public.venda_aberta_travar(_venda);
-  IF EXISTS (SELECT 1 FROM public.venda_itens WHERE venda_id = v.id) THEN RETURN false; END IF;
+  IF EXISTS (SELECT 1 FROM public.venda_itens WHERE venda_id = v.id)
+     OR EXISTS (SELECT 1 FROM public.venda_pagamentos WHERE venda_id = v.id)
+     OR EXISTS (SELECT 1 FROM public.caixa_movimentos WHERE venda_id = v.id)
+     OR EXISTS (SELECT 1 FROM public.cliente_lancamentos WHERE venda_id = v.id) THEN
+    RETURN false;
+  END IF;
   DELETE FROM public.vendas WHERE id = v.id;
   RETURN true;
 END;
@@ -232,8 +240,10 @@ CREATE TRIGGER tg_entrega_endereco_mudou
 
 -- 10) Pedido do app virando venda: mesmo corpo e retorno da 0052, agora SECURITY DEFINER.
 --     Sem a RLS, a função confere a equipe e a loja do pedido. A taxa do pedido já foi
---     calculada no servidor (Bloco 1) e não conta como desconto: taxa_entrega_calculada fica
---     nula e taxa_calculada_em é preenchido depois de gravar a entrega.
+--     calculada no servidor (Bloco 1) e o cliente a viu: ela vira a taxa calculada da venda
+--     (taxa_entrega_calculada, com taxa_calculada_em) depois de gravar a entrega. Manter essa
+--     taxa não conta como desconto; baixar pede o código do gerente, como na entrega da equipe.
+--     O sinal app.taxa_calculada libera a coluna no gatilho da 0064 só nesse UPDATE.
 CREATE OR REPLACE FUNCTION public.vincular_pedido_app(_pedido uuid, _venda uuid, _endereco jsonb)
 RETURNS uuid
 LANGUAGE plpgsql
@@ -269,7 +279,9 @@ BEGIN
  UPDATE public.vendas SET cliente_id=p.cliente_id,forma_pagamento=p.forma_pagamento,taxa_entrega=p.taxa_entrega,valor_recebido=CASE WHEN p.forma_pagamento='dinheiro' THEN p.troco_para END WHERE id=_venda;
  INSERT INTO public.entregas(venda_id,destinatario,telefone,referencia,cep,logradouro,numero,complemento,bairro,cidade,uf,deposito_id)
  VALUES(_venda,COALESCE(_endereco->>'destinatario',p.cliente_nome),COALESCE(_endereco->>'telefone',p.cliente_telefone),COALESCE(_endereco->>'referencia',p.cliente_ponto_referencia),COALESCE(_endereco->>'cep',p.cliente_cep),COALESCE(_endereco->>'logradouro',p.cliente_logradouro),COALESCE(_endereco->>'numero',p.cliente_numero),COALESCE(_endereco->>'complemento',p.cliente_complemento),COALESCE(_endereco->>'bairro',p.cliente_bairro),COALESCE(_endereco->>'cidade',p.cliente_cidade),COALESCE(_endereco->>'uf',p.cliente_uf),p.deposito_id) RETURNING id INTO e;
- UPDATE public.vendas SET taxa_entrega_calculada=NULL,taxa_calculada_em=now() WHERE id=_venda;
+ PERFORM set_config('app.taxa_calculada', '1', true);
+ UPDATE public.vendas SET taxa_entrega_calculada=round(COALESCE(p.taxa_entrega,0),2),taxa_calculada_em=now() WHERE id=_venda;
+ PERFORM set_config('app.taxa_calculada', '', true);
  UPDATE public.pedidos_app SET status='convertido',venda_id=_venda WHERE id=_pedido;
  RETURN e;
 END; $$;
@@ -277,8 +289,14 @@ REVOKE ALL ON FUNCTION public.vincular_pedido_app(uuid, uuid, jsonb) FROM PUBLIC
 GRANT EXECUTE ON FUNCTION public.vincular_pedido_app(uuid, uuid, jsonb) TO authenticated;
 
 -- 11) Backfill: venda de pedido do app ainda aberta na aplicação mantém a taxa que o cliente
---     confirmou. Com taxa_calculada_em preenchido, a tela não recalcula a taxa. Só pega linhas
---     ainda não migradas.
-UPDATE public.vendas SET taxa_calculada_em = now()
- WHERE status = 'aberta' AND tipo = 'entrega' AND taxa_calculada_em IS NULL
-   AND id IN (SELECT venda_id FROM public.pedidos_app WHERE venda_id IS NOT NULL);
+--     confirmou, que vira a taxa calculada (como no vincular_pedido_app acima). Com
+--     taxa_calculada_em preenchido, a tela não recalcula a taxa. Só pega linhas ainda não migradas.
+DO $$
+BEGIN
+  PERFORM set_config('app.taxa_calculada', '1', true);
+  UPDATE public.vendas v
+     SET taxa_entrega_calculada = round(COALESCE(p.taxa_entrega, 0), 2), taxa_calculada_em = now()
+    FROM public.pedidos_app p
+   WHERE p.venda_id = v.id AND v.status = 'aberta' AND v.tipo = 'entrega' AND v.taxa_calculada_em IS NULL;
+  PERFORM set_config('app.taxa_calculada', '', true);
+END $$;

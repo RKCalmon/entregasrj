@@ -120,12 +120,24 @@ DECLARE
   v_gatilho boolean;
 BEGIN
   -- 7.1) O total passa a incluir a taxa de serviço. O valor antigo fica em _bloco2_antes, e só
-  --      as vendas ainda sem esse registro mudam. O gatilho do fiado barraria o total maior de
-  --      uma venda de fiado de cliente que perdeu a autorização: fica desligado só neste passo.
+  --      as vendas ainda sem esse registro mudam. Venda com venda_pagamentos foi gravada pelo
+  --      código novo (o total já tem a taxa) e nunca muda, mesmo rodando a migração de novo.
+  --      Depois do script de volta (bloco2-voltar.sql) essas vendas perdem venda_pagamentos, mas
+  --      o script as guarda em _bloco2_pos_voltar; aqui elas viram a marca 'total_ja_com_taxa'
+  --      em _bloco2_antes e também nunca mudam.
+  --      O gatilho do fiado barraria o total maior de uma venda de fiado de cliente que perdeu a
+  --      autorização: fica desligado só neste passo.
+  IF to_regclass('public._bloco2_pos_voltar') IS NOT NULL THEN
+    INSERT INTO public._bloco2_antes (tabela, id, coluna, valor)
+    SELECT 'vendas', venda_id, 'total_ja_com_taxa', NULL FROM public._bloco2_pos_voltar
+    ON CONFLICT DO NOTHING;
+  END IF;
   IF EXISTS (SELECT 1 FROM public.vendas v
               WHERE v.taxa_servico > 0 AND v.status IN ('finalizada','cancelada')
+                AND NOT EXISTS (SELECT 1 FROM public.venda_pagamentos p WHERE p.venda_id = v.id)
                 AND NOT EXISTS (SELECT 1 FROM public._bloco2_antes a
-                                 WHERE a.tabela = 'vendas' AND a.id = v.id AND a.coluna = 'total')) THEN
+                                 WHERE a.tabela = 'vendas' AND a.id = v.id
+                                   AND a.coluna IN ('total', 'total_ja_com_taxa'))) THEN
     v_gatilho := EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.vendas'::regclass
                                                   AND tgname = 'validar_autorizacao_fiado_venda' AND NOT tgisinternal);
     IF v_gatilho THEN ALTER TABLE public.vendas DISABLE TRIGGER validar_autorizacao_fiado_venda; END IF;
@@ -133,6 +145,9 @@ BEGIN
       INSERT INTO public._bloco2_antes (tabela, id, coluna, valor)
       SELECT 'vendas', v.id, 'total', v.total FROM public.vendas v
        WHERE v.taxa_servico > 0 AND v.status IN ('finalizada','cancelada')
+         AND NOT EXISTS (SELECT 1 FROM public.venda_pagamentos p WHERE p.venda_id = v.id)
+         AND NOT EXISTS (SELECT 1 FROM public._bloco2_antes a
+                          WHERE a.tabela = 'vendas' AND a.id = v.id AND a.coluna = 'total_ja_com_taxa')
       ON CONFLICT DO NOTHING
       RETURNING id)
     UPDATE public.vendas v SET total = v.total + v.taxa_servico FROM antes WHERE v.id = antes.id;
@@ -431,6 +446,13 @@ BEGIN
   IF v.tipo = 'entrega' AND v.taxa_calculada_em IS NULL THEN
     RAISE EXCEPTION 'Calcule a taxa de entrega do endereço antes de finalizar.';
   END IF;
+  -- 3b) Com parte no fiado, trava o cliente (depois do caixa) antes de ler o saldo: duas vendas
+  --     fiado do mesmo cliente ao mesmo tempo ficam em fila, e a segunda lê o saldo com a
+  --     primeira, para as duas juntas não passarem do limite sem o gerente.
+  IF jsonb_typeof(_pagamentos) = 'array'
+     AND EXISTS (SELECT 1 FROM jsonb_array_elements(_pagamentos) x WHERE x->>'forma' = 'fiado') THEN
+    PERFORM 1 FROM public.clientes WHERE id = v.cliente_id FOR NO KEY UPDATE;
+  END IF;
   -- 4) Contas e a soma dos pagamentos.
   c := public.venda_calcular(v.id, _pagamentos, _desconto, _taxa_entrega, _cobrar_servico, auth.uid());
   v_total := (c->>'total')::numeric;
@@ -440,7 +462,8 @@ BEGIN
       replace(to_char(v_pago, 'FM999999999990.00'), '.', ','), replace(to_char(v_total, 'FM999999999990.00'), '.', ',');
   END IF;
   -- 5) Autorização do gerente (a venda já está travada). O código vale só até os valores
-  --    autorizados: desconto não maior e taxa de entrega não menor que os da autorização.
+  --    autorizados: desconto não maior, taxa de entrega não menor e saldo devedor do fiado
+  --    depois da venda não maior que os da autorização.
   v_motivos := ARRAY(SELECT jsonb_array_elements_text(c->'motivos'));
   v_responsavel := public.autorizacao_consumir(_autorizacao, auth.uid(), v.deposito_id, 'venda', v.id, 'finalizar', v_motivos);
   IF v_responsavel IS NOT NULL AND v_responsavel IS DISTINCT FROM auth.uid() THEN
@@ -451,7 +474,10 @@ BEGIN
              OR (c->>'desconto')::numeric > (v_valores->>'desconto')::numeric))
        OR ('taxa_entrega_reduzida' = ANY(v_motivos)
         AND (jsonb_typeof(v_valores->'taxa_entrega') IS DISTINCT FROM 'number'
-             OR (c->>'taxa_entrega')::numeric < (v_valores->>'taxa_entrega')::numeric)) THEN
+             OR (c->>'taxa_entrega')::numeric < (v_valores->>'taxa_entrega')::numeric))
+       OR ('fiado_acima_limite' = ANY(v_motivos)
+        AND (jsonb_typeof(v_valores->'fiado') IS DISTINCT FROM 'number'
+             OR (c->'fiado'->>'depois')::numeric > (v_valores->>'fiado')::numeric)) THEN
       RAISE EXCEPTION 'A autorização do gerente não cobre este valor.';
     END IF;
   END IF;

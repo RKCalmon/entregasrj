@@ -22,6 +22,7 @@ export interface ProdutoCardapio {
 }
 export interface CardapioPublico {
   nome: string; slug: string; pedidoSlug: string; logo: string | null; slogan: string | null; precos: PrecosCardapio;
+  corDestaque?: string | null;
   produtos: ProdutoCardapio[];
   /** Grupos, opções e embalagens ativos da loja (catalogo_opcoes, 0069). */
   opcoes: CatalogoOpcoes;
