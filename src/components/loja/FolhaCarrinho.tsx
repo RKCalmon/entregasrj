@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Contador } from '@/components/loja/Contador'
-import { valorItemCarrinho, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido'
+import { rotuloDoItemCarrinho, valorItemCarrinho, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido'
 import { formatarDinheiro } from '@/lib/loja-visual'
 
 /**
@@ -64,6 +64,11 @@ export function FolhaCarrinho({
             <div key={item.id} className="flex gap-3 border-b border-[var(--loja-linha)] py-3.5">
               <div className="min-w-0 flex-1">
                 <p className="m-0 break-words [font-weight:650]">{item.descricao}</p>
+                {!!item.linhas?.length && (
+                  <ul className="m-0 mt-0.5 list-none p-0 text-[13.5px] leading-[1.4] text-[var(--loja-apagado)]">
+                    {item.linhas.map((linha, i) => <li key={i} className="break-words">{linha}</li>)}
+                  </ul>
+                )}
                 <p className="num m-0 mt-0.5 text-[13.5px] leading-[1.4] text-[var(--loja-apagado)]">{item.qtd} {item.unidade} × {formatarDinheiro(item.preco)}</p>
                 {item.adicionais?.map(adicional => (
                   <div key={adicional.id} className="mt-1.5 flex items-center gap-2 border-l-2 border-[var(--loja-linha)] pl-2.5">
@@ -73,7 +78,7 @@ export function FolhaCarrinho({
                     </div>
                     <button
                       type="button"
-                      aria-label={'Tirar ' + adicional.descricao + ' de ' + item.descricao}
+                      aria-label={'Tirar ' + adicional.descricao + ' de ' + rotuloDoItemCarrinho(item)}
                       onClick={() => onRemoverAdicional(item.id, adicional.id)}
                       className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[var(--loja-apagado)]"
                     >
@@ -86,7 +91,7 @@ export function FolhaCarrinho({
               <div className="self-center">
                 <Contador
                   tamanho="mini"
-                  rotulo={item.descricao}
+                  rotulo={rotuloDoItemCarrinho(item)}
                   quantidade={item.qtd}
                   onMenos={() => onQuantidade(item.id, item.qtd - 1)}
                   onMais={() => onQuantidade(item.id, item.qtd + 1)}

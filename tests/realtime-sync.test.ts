@@ -66,6 +66,12 @@ describe("sincronização imediata", () => {
     expect(REALTIME_TABLES).toContain("venda_pagamentos");
   });
 
+  it("assina as opções do cardápio e as embalagens (publicadas na 0066)", () => {
+    for (const tabela of ["opcao_grupos", "opcoes", "opcao_precos", "produto_opcao_grupos", "produto_embalagens"]) {
+      expect(REALTIME_TABLES).toContain(tabela);
+    }
+  });
+
   it("atualiza no evento de entrega sem esperar polling", () => {
     const s = setup();
     s.status("SUBSCRIBED");

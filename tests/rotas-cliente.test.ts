@@ -38,4 +38,18 @@ describe('Rotas do cliente', () => {
     expect(pedidos).toContain('TemaLoja')
     expect(pedidos).toContain('headLoja')
   })
+  test('a folha de escolhas (Bloco 3) usa o visual da loja e os produtos esperam o catálogo de opções', () => {
+    const folha = ler('src/components/EscolhasSheet.tsx')
+    expect(folha).toContain('loja-folha')
+    for (const caminho of ['src/routes/$slug.tsx', 'src/routes/portal.pedido.tsx']) {
+      expect(ler(caminho)).toContain('aparencia="loja"')
+    }
+    const slug = ler('src/routes/$slug.tsx')
+    expect(slug).toContain('desligado={!opcoes}')
+    expect(slug).toContain('Tentar de novo')
+    const pedido = ler('src/routes/portal.pedido.tsx')
+    expect(pedido).toContain('<LinhaProdutoDeposito')
+    expect(pedido.includes('<Card key={p.id}>')).toBe(false)
+    expect(ler('src/components/loja/FolhaCarrinho.tsx')).toContain('item.linhas')
+  })
 })

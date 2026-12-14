@@ -1,5 +1,5 @@
-import { thermalReceiptStyles } from "./thermalPrint";
 import { receiptPdfDimensions } from "./receipt-whatsapp.shared";
+import { receiptPdfDocument } from "./thermalPrint";
 
 /** Rasterize the frozen printed markup, not a separately reconstructed receipt. */
 export async function createReceiptPdf(content: string, saleNumber: string): Promise<File> {
@@ -13,7 +13,7 @@ export async function createReceiptPdf(content: string, saleNumber: string): Pro
   try {
     await new Promise<void>((resolve) => {
       frame.onload = () => resolve();
-      frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;} ${thermalReceiptStyles} .thermal-receipt{max-width:none;}</style></head><body>${content}</body></html>`;
+      frame.srcdoc = receiptPdfDocument(content);
       document.body.appendChild(frame);
     });
     const doc = frame.contentDocument;

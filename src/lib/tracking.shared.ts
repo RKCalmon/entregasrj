@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { linhasDasEscolhas, type RetratoEscolhas } from "./opcoes.shared";
 
 export const GPS_INTERVAL_MS = 10_000;
 export const GPS_STALE_MS = 35_000;
@@ -77,5 +78,25 @@ export function aceitePendenteEntregador<T extends { venda?: VendaDoAceite }>(
     pedidoNumero: v?.numero ?? null,
     depositoNome: cfg?.nome_fantasia?.trim() || dep?.nome || "Estabelecimento",
     depositoLogo: cfg?.logo_url ?? null,
+  };
+}
+
+/**
+ * O item do pedido que verPedidoEntregador devolve ao navegador do entregador: descrição,
+ * quantidade, subtotal, as linhas de texto das escolhas (linhasDasEscolhas, sem a observação) e a
+ * observação do item. Nunca o retrato cru (ids e acréscimos ficam no servidor).
+ */
+export function itemDoPedidoEntregador(i: {
+  quantidade: number | string; preco_unitario: number | string; subtotal?: number | string | null;
+  escolhas?: RetratoEscolhas | null; observacoes?: string | null;
+  produto?: { descricao?: string | null } | Array<{ descricao?: string | null }> | null;
+}): { descricao: string; quantidade: number; subtotal: number; linhas: string[]; observacoes: string | null } {
+  const p = Array.isArray(i.produto) ? i.produto[0] : i.produto;
+  const observacoes = (i.observacoes ?? "").trim() || null;
+  return {
+    descricao: p?.descricao ?? "Produto", quantidade: Number(i.quantidade),
+    subtotal: Number(i.subtotal ?? Number(i.quantidade) * Number(i.preco_unitario)),
+    linhas: linhasDasEscolhas(i.escolhas ?? null, null),
+    observacoes,
   };
 }

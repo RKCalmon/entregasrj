@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { aceitePendenteEntregador, gpsSchema, trackingTokenSchema, type TrackingView } from "./tracking.shared";
+import { aceitePendenteEntregador, gpsSchema, itemDoPedidoEntregador, trackingTokenSchema, type TrackingView } from "./tracking.shared";
 import { STATUS_ENTREGAS_ATIVAS } from "./entregador.shared";
 import { exigirNivel, vinculosDeEntregador } from "./acesso.server";
 import { entregasConcluidasDaEquipe, entregasEmRotaDaEquipe, exigirEquipeDaLoja } from "./entregas-equipe.server";
@@ -182,16 +182,15 @@ export const verPedidoEntregador = createServerFn({ method: "POST" })
       .select("venda_id,entregador_id,venda:vendas(numero,total,taxa_entrega,forma_pagamento,valor_recebido,observacoes)")
       .eq("id", data.entregaId).maybeSingle();
     if (error || !ent || !funcs.some(f => f.id === ent.entregador_id)) throw new Error("Você não é o entregador desta entrega.");
+    // "*" traz também escolhas e observacoes (Bloco 3), que ainda não estão nos tipos do Lovable.
     const { data: itens } = await supabaseAdmin.from("venda_itens")
-      .select("quantidade,preco_unitario,subtotal,produto:produtos(descricao)").eq("venda_id", ent.venda_id);
+      .select("*,produto:produtos(descricao)").eq("venda_id", ent.venda_id);
     const venda = Array.isArray(ent.venda) ? ent.venda[0] : ent.venda;
     return {
       numero: venda?.numero ?? null, total: Number(venda?.total ?? 0), taxa: Number(venda?.taxa_entrega ?? 0),
       formaPagamento: venda?.forma_pagamento ?? null, valorRecebido: venda?.valor_recebido != null ? Number(venda.valor_recebido) : null,
       observacoes: venda?.observacoes ?? null,
-      itens: (itens ?? []).map(i => {
-        const p = Array.isArray(i.produto) ? i.produto[0] : i.produto;
-        return { descricao: p?.descricao ?? "Produto", quantidade: Number(i.quantidade), subtotal: Number(i.subtotal ?? Number(i.quantidade) * Number(i.preco_unitario)) };
-      }),
+      // Só as linhas de texto das escolhas e a observação; o retrato cru (ids, acréscimos) fica aqui.
+      itens: (itens ?? []).map(i => itemDoPedidoEntregador(i as unknown as Parameters<typeof itemDoPedidoEntregador>[0])),
     };
   });

@@ -463,6 +463,48 @@
       "when": 1797192500000,
       "tag": "0065_cor_da_loja",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1797192600000,
+      "tag": "0066_opcoes_estrutura",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797192700000,
+      "tag": "0067_opcoes_preco",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797192800000,
+      "tag": "0068_venda_escolhas",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797192900000,
+      "tag": "0069_pedido_app_escolhas",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1797193000000,
+      "tag": "0070_escolhas_leitura",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797193100000,
+      "tag": "0071_comanda_cozinha",
+      "breakpoints": true
     }
   ]
 }

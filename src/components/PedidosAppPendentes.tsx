@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { pedidosAppPendentesOptions } from "@/lib/pedidos-app-pendentes";
+import { linhasDoItemPedido, pedidosAppPendentesOptions } from "@/lib/pedidos-app-pendentes";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ export function PedidosAppPendentes() {
             </div>
             <div className="text-sm space-y-1">{itens.map((item, index) => {
               if (!item || typeof item !== "object" || Array.isArray(item)) return null;
-              return <div key={index}><p>{Number(item.quantidade)} × {String(item.descricao ?? "Produto")} · {fmt(Number(item.preco) * Number(item.quantidade))}</p>{typeof item.produto_principal_descricao === "string" && <p className="pl-4 text-xs text-muted-foreground">Adicional de {item.produto_principal_descricao}</p>}</div>;
+              return <div key={index}><p>{Number(item.quantidade)} × {String(item.descricao ?? "Produto")} · {fmt(Number(item.preco) * Number(item.quantidade))}</p>{typeof item.produto_principal_descricao === "string" && <p className="pl-4 text-xs text-muted-foreground">Adicional de {item.produto_principal_descricao}</p>}<LinhasEscolhas linhas={linhasDoItemPedido(item)} /></div>;
             })}</div>
             <p className="text-sm text-muted-foreground">{[p.cliente_logradouro, p.cliente_numero, p.cliente_bairro, p.cliente_cidade, p.cliente_uf].filter(Boolean).join(", ")}</p>
             {p.cliente_ponto_referencia && <p className="text-sm text-muted-foreground">Ref.: {p.cliente_ponto_referencia}</p>}
@@ -47,4 +47,10 @@ export function PedidosAppPendentes() {
       })}
     </section>
   );
+}
+
+/** As escolhas e a observação do item, recuadas e em texto menor, abaixo dele. */
+function LinhasEscolhas({ linhas }: { linhas: string[] }) {
+  if (linhas.length === 0) return null;
+  return <ul className="pl-4 text-xs text-muted-foreground">{linhas.map((l, n) => <li key={n}>{l}</li>)}</ul>;
 }

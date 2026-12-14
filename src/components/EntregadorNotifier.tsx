@@ -85,7 +85,13 @@ export function EntregadorNotifier() {
         {pedido.error && <p className="text-destructive">Não foi possível carregar o pedido.</p>}
         {pedido.data && <>
           {pedido.data.itens.length === 0 && <p className="text-muted-foreground">Pedido ainda sem itens.</p>}
-          {pedido.data.itens.map((i, n) => <p key={n} className="flex justify-between gap-2"><span>{i.quantidade}x {i.descricao}</span><span>{moeda(i.subtotal)}</span></p>)}
+          {pedido.data.itens.map((i, n) => {
+            const linhas = i.observacoes ? [...i.linhas, `OBS: ${i.observacoes}`] : i.linhas;
+            return <div key={n}>
+              <p className="flex justify-between gap-2"><span>{i.quantidade}x {i.descricao}</span><span>{moeda(i.subtotal)}</span></p>
+              {linhas.length > 0 && <ul className="pl-3 text-xs text-muted-foreground">{linhas.map((l, k) => <li key={k}>{l}</li>)}</ul>}
+            </div>;
+          })}
           <p className="flex justify-between border-t pt-1"><span>Taxa de entrega</span><span>{moeda(pedido.data.taxa)}</span></p>
           <p className="flex justify-between font-bold"><span>Total</span><span>{moeda(pedido.data.total)}</span></p>
           {pedido.data.formaPagamento && <p>Pagamento: {pedido.data.formaPagamento}{pedido.data.valorRecebido ? ` (troco para ${moeda(pedido.data.valorRecebido)})` : ""}</p>}

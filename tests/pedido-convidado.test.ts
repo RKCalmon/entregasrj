@@ -5,7 +5,16 @@ const LOJA = 'loja';
 const E1 = '11111111-1111-4111-8111-111111111111';
 const E_OUTRO = '22222222-2222-4222-8222-222222222222';
 
-function adminDePedido(extra: Record<string, any[]> = {}) {
+/** Emula item_preco_calcular (0067) sem escolhas: o preço do modo; <= 0 → "Preço do item inválido.". */
+function precoDoBancoFalso(produtos: any[], args: any) {
+  const p = produtos.find((x) => x.id === args._produto && x.deposito_id === args._deposito);
+  if (!p) return { data: null, error: { code: 'P0001', message: 'Produto não encontrado neste estabelecimento.' } };
+  const preco = Number(args._modo_preco === 'loja' ? p.preco_loja : p.preco_venda);
+  if (!(preco > 0)) return { data: null, error: { code: 'P0001', message: 'Preço do item inválido.' } };
+  return { data: { preco_unitario: preco, unidades_estoque: 1, escolhas: null }, error: null };
+}
+
+function adminDePedido(extra: Record<string, any[]> = {}, precoItem?: (args: any) => any) {
   const inseridos: Array<{ table: string; row: any }> = [];
   const t: Record<string, any[]> = {
     ...extra,
@@ -20,9 +29,15 @@ function adminDePedido(extra: Record<string, any[]> = {}) {
       { id: E_OUTRO, cliente_id: 'c-outro', deposito_id: LOJA, rotulo: null, cep: '3', logradouro: 'Rua X', numero: '1', complemento: null, bairro: 'Y', cidade: 'Rio', uf: 'RJ', ponto_referencia: null, created_at: '2022-01-01' },
     ],
   };
+  const rpcs: Array<{ fn: string; args: any }> = [];
   return {
     inseridos,
-    rpc: async (fn: string) => ({ data: fn === 'entregas_disponiveis' ? true : null, error: null }),
+    rpcs,
+    rpc: async (fn: string, args?: any) => {
+      rpcs.push({ fn, args });
+      if (fn === 'item_preco_calcular') return precoItem?.(args) ?? precoDoBancoFalso(t.produtos ?? [], args);
+      return { data: fn === 'entregas_disponiveis' ? true : null, error: null };
+    },
     from(table: string) {
       const filtros: Array<(r: any) => boolean> = [];
       const linhas = () => (t[table] ?? []).filter((r) => filtros.every((f) => f(r)));
@@ -91,13 +106,13 @@ function pedido(extra: Record<string, unknown>) {
   return { slug: 'loja-slug', celular: '21988875050', itens: [{ produto_id: PRODUTO, quantidade: 2, preco: 10 }],
     taxa_entrega: 0, forma_pagamento: 'pix' as const, troco_para: 0, ...extra };
 }
-function adminDoEnvio(config: Record<string, unknown> = CONFIG) {
+function adminDoEnvio(config: Record<string, unknown> = CONFIG, precoItem?: (args: any) => any) {
   return adminDePedido({
     depositos: [{ id: LOJA, slug: 'loja-slug', ativo: true }],
     produtos: [{ id: PRODUTO, deposito_id: LOJA, ativo: true, mostrar_app: true, vendas_pausada: false, descricao: 'Água', unidade: 'un', preco_venda: 10, preco_loja: 12, categoria_id: null, subcategoria_id: null }],
     categorias: [],
     empresa_config: [config],
-  });
+  }, precoItem);
 }
 
 test('enviarPedidoConvidado com enderecoId grava a taxa do servidor (endereço completo), não a do navegador', async () => {
@@ -197,7 +212,7 @@ test('I3: enviar o pedido pelo link conta no limite por IP e celular antes de qu
   const chaves: string[] = [];
   const admin = { ...base, rpc: async (fn: string, args: any) => {
     if (fn === 'consumir_limite') { chaves.push(args._chave); return { data: true, error: null }; }
-    return base.rpc(fn);
+    return base.rpc(fn, args);
   } };
   const h = new Headers({ 'cf-connecting-ip': '203.0.113.8' });
   expect(await enviarPedidoConvidadoComLimite(admin, h, pedido({ enderecoId: E1, taxa_esperada: 9 }), async () => 3))
@@ -217,4 +232,29 @@ test('I3: limite do envio estourado: "Muitas tentativas", sem consultar o celula
   expect(lidas).toEqual([]);
   expect(geocodificou).toBe(false);
   expect(base.inseridos).toEqual([]);
+});
+
+// ---- Bloco 3: o link aceita escolhas e passa pelo mesmo precificarItensPedido ----
+test('link: item com escolhas, embalagem e observação é precificado pelo banco na loja do link', async () => {
+  const OPCAO = '99999999-9999-4999-8999-999999999901';
+  const EMB = '99999999-9999-4999-8999-999999999902';
+  const retrato = { v: 1, preco_base: 10, embalagem: { id: EMB, nome: 'Fardo 6', unidades: 6 }, regra_sabores: null, acrescimo: 2,
+    grupos: [{ grupo_id: 'g', nome: 'Extra', tipo: 'comum', valor: 2, opcoes: [{ opcao_id: OPCAO, nome: 'Limão', quantidade: 1, acrescimo: 2, produto_id: null }] }] };
+  const admin = adminDoEnvio(CONFIG, (args) => args._embalagem === EMB
+    ? { data: { preco_unitario: 56, unidades_estoque: 6, escolhas: retrato }, error: null } : undefined);
+  const item = { produto_id: PRODUTO, quantidade: 1, preco: 56, modo_preco: 'deposito' as const, embalagem_id: EMB,
+    escolhas: [{ opcao_id: OPCAO, quantidade: 1 }], observacao: 'bem gelada' };
+  expect(await registrarPedidoConvidado(admin, pedido({ enderecoId: E1, taxa_esperada: 9, itens: [item] }), async () => 3))
+    .toEqual({ ok: true, total: 65, taxa_entrega: 9 });
+  expect(admin.rpcs.find((r) => r.fn === 'item_preco_calcular')?.args).toEqual({
+    _deposito: LOJA, _produto: PRODUTO, _modo_preco: 'deposito', _escolhas: [{ opcao_id: OPCAO, quantidade: 1 }], _embalagem: EMB });
+  expect(admin.inseridos.find((i) => i.table === 'pedidos_app')?.row.itens).toEqual([{
+    produto_id: PRODUTO, descricao: 'Água', unidade: 'un', quantidade: 1, preco: 56, modo_preco: 'deposito',
+    embalagem_id: EMB, unidades_estoque: 6, escolhas: retrato, observacao: 'bem gelada' }]);
+  // Preço que o navegador forjou (sem o acréscimo): recusado, nada gravado.
+  const forjado = adminDoEnvio(CONFIG, (args) => args._embalagem === EMB
+    ? { data: { preco_unitario: 56, unidades_estoque: 6, escolhas: retrato }, error: null } : undefined);
+  await expect(registrarPedidoConvidado(forjado, pedido({ enderecoId: E1, taxa_esperada: 9, itens: [{ ...item, preco: 54 }] }), async () => 3))
+    .rejects.toThrow('Água: o preço mudou, revise o carrinho.');
+  expect(forjado.inseridos).toEqual([]);
 });

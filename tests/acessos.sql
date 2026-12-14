@@ -190,7 +190,9 @@ select pg_temp.esperar(pg_temp.conta('pagamentos') <= 0,          'misto na L2 (
 select pg_temp.como('caixa1', 'L1');
 select pg_temp.esperar(pg_temp.conta('vendas') = 2,               'caixa1 vê as vendas da loja');
 select pg_temp.esperar(pg_temp.conta('clientes') = 5,             'caixa1 vê os clientes da loja');
-select pg_temp.esperar(pg_temp.conta('produtos') = 1,             'caixa1 vê os produtos da loja');
+-- (Os produtos de teste do Bloco 3, ids …b3…, entram pelo seed-bloco3.sql e ficam fora desta conta.)
+select pg_temp.esperar(pg_temp.conta('produtos', $$id::text not like '00000000-0000-0000-0000-b3%'$$) = 1,
+                       'caixa1 vê os produtos da loja');
 select pg_temp.esperar(pg_temp.conta('pagamentos') = 0,           'caixa1 não vê contas a pagar');
 select pg_temp.esperar(pg_temp.conta('funcionarios') <= 0,        'caixa1 não lê a tabela de funcionários');
 select pg_temp.esperar(pg_temp.conta('cargos') = 6,               'caixa1 lê os cargos');
@@ -199,7 +201,7 @@ select pg_temp.esperar(pg_temp.afeta('update public.cargos set nome = nome || ''
                        'caixa1 não altera cargos');
 select pg_temp.esperar(pg_temp.afeta('update public.empresa_config set entregas_habilitadas = false') <= 0,
                        'caixa1 não altera empresa_config');
-select pg_temp.esperar(pg_temp.afeta('update public.produtos set preco_venda = 11') = 1,
+select pg_temp.esperar(pg_temp.afeta($q$update public.produtos set preco_venda = 11 where id::text not like '00000000-0000-0000-0000-b3%'$q$) = 1,
                        'caixa1 altera produtos');
 
 -- ---- gerente e admin da L1 ----
@@ -1099,6 +1101,10 @@ insert into _auth_ok values
   ('caixa_na_rua_anteriores'),
   -- Bloco 2: estoque e cortesias (0063)
   ('estoque_ajustar'), ('cortesia_salvar'), ('cortesia_excluir'),
+  -- Bloco 3: observação do item da venda (0068; venda_item_adicionar já está acima)
+  ('venda_item_observacao'),
+  -- Bloco 3: comanda da cozinha (0071)
+  ('venda_itens_cozinha_marcar'),
   -- públicas
   ('cardapio_publico'), ('rastreio_publico'), ('entregas_disponiveis'), ('empresa_config_publica');
 
@@ -2056,6 +2062,72 @@ select pg_temp.esperar(not anon, 'I5: função nova não é executável por anon
 select pg_temp.esperar(not authenticated, 'I5: função nova não é executável por authenticated') from _funcao_nova;
 select pg_temp.esperar(not publico, 'I5: função nova não é executável por PUBLIC') from _funcao_nova;
 select pg_temp.esperar(servidor, 'I5: função nova continua executável pelo servidor (service_role)') from _funcao_nova;
+
+-- ===== SEÇÃO: opções e embalagens (Bloco 3, 0066) =====
+-- Cinco tabelas por loja: a equipe da loja ativa lê, só o gerente grava, cliente e visitante
+-- não leem direto (leem pelo servidor e por cardapio_publico). Um grupo próprio desta seção,
+-- para não depender do seed-bloco3.sql.
+select pg_temp.como('postgres');
+insert into public.opcao_grupos (id, deposito_id, nome, minimo, maximo)
+values ('00000000-0000-0000-0000-b30000000e01', '00000000-0000-0000-0000-0000000000a1', 'Grupo de acesso', 0, 1);
+insert into public.opcoes (id, deposito_id, grupo_id, nome)
+values ('00000000-0000-0000-0000-b30000000e02', '00000000-0000-0000-0000-0000000000a1',
+        '00000000-0000-0000-0000-b30000000e01', 'Opção de acesso');
+insert into public.produto_opcao_grupos (produto_id, grupo_id, ordem, deposito_id)
+values ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-b30000000e01', 1,
+        '00000000-0000-0000-0000-0000000000a1');
+insert into public.produto_embalagens (id, deposito_id, produto_id, nome, unidades, preco)
+values ('00000000-0000-0000-0000-b30000000e03', '00000000-0000-0000-0000-0000000000a1',
+        '00000000-0000-0000-0000-0000000000d1', 'Caixa 12', 12, 100);
+insert into public.opcao_grupos (id, deposito_id, nome, minimo, maximo)
+values ('00000000-0000-0000-0000-b30000000e04', '00000000-0000-0000-0000-0000000000a1', 'Grupo de preço', 0, 1);
+insert into public.opcoes (id, deposito_id, grupo_id, nome)
+values ('00000000-0000-0000-0000-b30000000e05', '00000000-0000-0000-0000-0000000000a1',
+        '00000000-0000-0000-0000-b30000000e04', 'Quando');
+insert into public.opcao_precos (opcao_id, quando_opcao_id, acrescimo, deposito_id)
+values ('00000000-0000-0000-0000-b30000000e02', '00000000-0000-0000-0000-b30000000e05', 1,
+        '00000000-0000-0000-0000-0000000000a1');
+
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.conta(t) > 0, 'opções: caixa1 lê ' || t || ' da L1')
+  from unnest(array['opcao_grupos', 'opcoes', 'opcao_precos', 'produto_opcao_grupos', 'produto_embalagens']) t;
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.opcao_grupos (deposito_id, nome)
+  values ('00000000-0000-0000-0000-0000000000a1', 'Do caixa')$q$) = -1, 'opções: caixa1 não cria grupo');
+select pg_temp.esperar(pg_temp.afeta($q$update public.opcoes set acrescimo = 99
+  where id = '00000000-0000-0000-0000-b30000000e02'$q$) = 0, 'opções: caixa1 não altera opção');
+select pg_temp.esperar(pg_temp.afeta($q$delete from public.produto_embalagens
+  where id = '00000000-0000-0000-0000-b30000000e03'$q$) = 0, 'opções: caixa1 não apaga embalagem');
+select pg_temp.esperar(pg_temp.conta('empresa_config', 'comanda_cozinha or regra_sabores = ''maior''') = 1,
+                       'opções: caixa1 lê regra_sabores e comanda_cozinha da loja ativa');
+
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.opcao_grupos (deposito_id, nome)
+  values ('00000000-0000-0000-0000-0000000000a1', 'Do gerente')$q$) = 1, 'opções: gerente1 cria grupo na loja ativa');
+select pg_temp.esperar(pg_temp.afeta($q$update public.opcoes set acrescimo = 2
+  where id = '00000000-0000-0000-0000-b30000000e02'$q$) = 1, 'opções: gerente1 altera opção');
+select pg_temp.esperar(pg_temp.afeta($q$delete from public.produto_embalagens
+  where id = '00000000-0000-0000-0000-b30000000e03'$q$) = 1, 'opções: gerente1 apaga embalagem');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.opcao_grupos (deposito_id, nome)
+  values ('00000000-0000-0000-0000-0000000000a2', 'Na outra loja')$q$) = -1, 'opções: gerente1 não cria grupo na L2');
+
+select pg_temp.como('caixa2', 'L2');
+select pg_temp.esperar(pg_temp.conta(t, $f$deposito_id = '00000000-0000-0000-0000-0000000000a1'$f$) = 0,
+                       'opções: caixa2 (L2) não vê ' || t || ' da L1')
+  from unnest(array['opcao_grupos', 'opcoes', 'opcao_precos', 'produto_opcao_grupos', 'produto_embalagens']) t;
+
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.conta(t) = 0, 'opções: clienteA não lê ' || t || ' direto')
+  from unnest(array['opcao_grupos', 'opcoes', 'opcao_precos', 'produto_opcao_grupos', 'produto_embalagens']) t;
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.opcao_grupos (deposito_id, nome)
+  values ('00000000-0000-0000-0000-0000000000a1', 'Do cliente')$q$) = -1, 'opções: clienteA não cria grupo');
+
+-- anon não tem nem SELECT nas cinco tabelas: conta() devolve -1 (negado).
+select pg_temp.como('anon');
+select pg_temp.esperar(pg_temp.conta(t) = -1, 'opções: anon não lê ' || t)
+  from unnest(array['opcao_grupos', 'opcoes', 'opcao_precos', 'produto_opcao_grupos', 'produto_embalagens']) t;
+select pg_temp.como('postgres');
+delete from public.opcao_grupos where id in ('00000000-0000-0000-0000-b30000000e01', '00000000-0000-0000-0000-b30000000e04');
+delete from public.produto_embalagens where id = '00000000-0000-0000-0000-b30000000e03';
 
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.

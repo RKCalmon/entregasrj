@@ -17,6 +17,8 @@ import {
 } from "@/lib/depositos.functions";
 import { onlyDigits as digits, formatCPF, isValidCPF } from "@/lib/validators";
 import { Switch } from "@/components/ui/switch";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { ErroEmLinha, useErroEmLinha } from "@/components/ErroEmLinha";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -224,8 +226,9 @@ function ConfiguracoesPage() {
           </TabsContent>
         )}
 
-        <TabsContent value="cardapio" className="pt-4">
+        <TabsContent value="cardapio" className="space-y-6 pt-4">
           <CardapioConfig depositoId={depositoId ?? null} />
+          {depositoId && <PedidoCozinhaConfig depositoId={depositoId} />}
         </TabsContent>
 
         <TabsContent value="empresa" className="space-y-6 pt-4">
@@ -562,5 +565,83 @@ function DepositosTab() {
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+}
+
+/**
+ * Bloco 3: "Pizza meio a meio cobra" (empresa_config.regra_sabores) e "Imprimir comanda da cozinha"
+ * (empresa_config.comanda_cozinha). Só o gerente grava (RLS de empresa_config, 0051); sem linha
+ * devolvida, a gravação foi recusada.
+ */
+function PedidoCozinhaConfig({ depositoId }: { depositoId: string }) {
+  const qc = useQueryClient();
+  const { erro, setErro, falhou } = useErroEmLinha();
+  const [salvando, setSalvando] = useState(false);
+  const [regra, setRegra] = useState<"maior" | "media">("maior");
+  const [comanda, setComanda] = useState(false);
+  const consulta = useQuery({
+    queryKey: ["empresa_config_pedido", depositoId],
+    queryFn: async () => {
+      // TODO(tipos do Lovable): as colunas da 0066 entram nos tipos gerados na regeneração.
+      const { data, error } = await (supabase as any).from("empresa_config")
+        .select("regra_sabores, comanda_cozinha").eq("deposito_id", depositoId).maybeSingle();
+      if (error) throw new Error(error.message);
+      return (data ?? null) as { regra_sabores: string | null; comanda_cozinha: boolean | null } | null;
+    },
+  });
+  useEffect(() => {
+    if (!consulta.data) return;
+    setRegra(consulta.data.regra_sabores === "media" ? "media" : "maior");
+    setComanda(!!consulta.data.comanda_cozinha);
+  }, [consulta.data]);
+
+  async function salvar() {
+    setSalvando(true); setErro(null);
+    try {
+      const { data, error } = await (supabase as any).from("empresa_config")
+        .update({ regra_sabores: regra, comanda_cozinha: comanda })
+        .eq("deposito_id", depositoId).select("deposito_id");
+      if (error) throw new Error(error.code === "42501" ? MSG_SEM_PERMISSAO : error.message);
+      if (!data?.length) throw new Error(MSG_SEM_PERMISSAO);
+      toast.success("Configurações do pedido salvas");
+      void qc.invalidateQueries({ queryKey: ["empresa_config_pedido"] });
+      void qc.invalidateQueries({ queryKey: ["empresa_config"] });
+      void qc.invalidateQueries({ queryKey: ["catalogo-opcoes"] });
+    } catch (e) { falhou(e); } finally { setSalvando(false); }
+  }
+
+  return (
+    <Card>
+      <CardHeader><CardTitle>Pedido e cozinha</CardTitle></CardHeader>
+      <CardContent className="space-y-4">
+        {consulta.isError && (
+          <div className="flex flex-wrap items-center gap-2">
+            <ErroEmLinha erro={(consulta.error as Error).message} />
+            <Button variant="outline" className="h-11" onClick={() => void consulta.refetch()}>Tentar de novo</Button>
+          </div>
+        )}
+        <div className="space-y-2">
+          <Label id="regra-sabores-rotulo">Pizza meio a meio cobra</Label>
+          <RadioGroup aria-labelledby="regra-sabores-rotulo" value={regra} onValueChange={(v) => setRegra(v === "media" ? "media" : "maior")}>
+            <label className="flex min-h-11 items-center gap-2 text-sm cursor-pointer">
+              <RadioGroupItem value="maior" id="regra-sabores-maior" /> o sabor mais caro
+            </label>
+            <label className="flex min-h-11 items-center gap-2 text-sm cursor-pointer">
+              <RadioGroupItem value="media" id="regra-sabores-media" /> a média dos sabores
+            </label>
+          </RadioGroup>
+        </div>
+        <label className="flex min-h-11 items-center gap-2 text-sm cursor-pointer">
+          <Switch checked={comanda} onCheckedChange={setComanda} /> Imprimir comanda da cozinha
+        </label>
+        <p className="text-xs text-muted-foreground">Vão para a comanda os itens das categorias marcadas com "Vai para a cozinha" (menu Categorias).</p>
+        <ErroEmLinha erro={erro} />
+        <div className="flex justify-end">
+          <Button className="h-11" disabled={salvando || consulta.isLoading} onClick={() => void salvar()}>
+            {salvando ? "Salvando..." : "Salvar"}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

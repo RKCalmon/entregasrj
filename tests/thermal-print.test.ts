@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { printThermal, thermalReceiptStyles } from "../src/lib/thermalPrint";
+import { cupomItensHtml, printThermal, thermalReceiptStyles } from "../src/lib/thermalPrint";
+import { linhasMassa, retratoMassa } from "./escolhas-fixtures";
 
 
 const originalDocument = globalThis.document;
@@ -47,4 +48,29 @@ test("the printed logo is darkened and fattened so it reads bold", () => {
   expect(logo).toContain("drop-shadow(0.6px 0 0 var(--receipt-ink))");
   expect(logo).toContain("drop-shadow(-0.6px 0 0 var(--receipt-ink))");
   expect(logo).toContain("print-color-adjust: exact");
+});
+
+test("o cupom mostra as escolhas recuadas abaixo do item, com o preço só no preco_unitario", () => {
+  const html = cupomItensHtml([
+    { descricao: "Monte sua massa", quantidade: 1, preco_unitario: 39.9, escolhas: retratoMassa, observacoes: "sem cebola" },
+    { descricao: "Água <gelada>", quantidade: 2, preco_unitario: 2.5, escolhas: null, observacoes: null },
+  ]);
+  for (const linha of linhasMassa) expect(html).toContain(`<p class="receipt-escolha">${linha}</p>`);
+  expect(html).toContain("Massa: Penne");
+  expect(html).toContain("+ Camarão");
+  expect(html).toContain("OBS: sem cebola");
+  // A linha do item: quantidade, unitário e total de 39,90 (o acréscimo já está no unitário).
+  const massa = html.slice(0, html.indexOf("receipt-escolhas"));
+  expect(massa.match(/39,90/g)?.length).toBe(2);
+  // As escolhas ocupam a largura toda do cupom, numa linha só delas, sem valor em reais.
+  const escolhas = html.match(/<tr class="receipt-escolhas">.*?<\/tr>/)?.[0] ?? "";
+  expect(escolhas).toContain('colspan="4"');
+  expect(escolhas).not.toContain("R$");
+  // Item sem escolhas: uma linha só, e o texto é escapado.
+  expect(html.match(/receipt-escolhas/g)?.length).toBe(1);
+  expect(html).toContain("Água &lt;gelada&gt;");
+  expect(html).toContain("5,00");
+  // O estilo das linhas recuadas está nos estilos térmicos compartilhados (tela, impressão e PDF).
+  expect(thermalReceiptStyles).toMatch(/\.receipt-escolhas td\s*\{[^}]*text-align: left/);
+  expect(thermalReceiptStyles).toMatch(/\.receipt-escolha\s*\{[^}]*padding-left/);
 });

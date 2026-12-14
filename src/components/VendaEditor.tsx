@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Plus, Trash2, Receipt, X } from "lucide-react";
+import { ChefHat, MessageSquare, Trash2, Receipt, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -21,15 +21,20 @@ import { emitirNfce } from "@/lib/nfce.functions";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { fiadoAutorizado } from "@/lib/fiado.shared";
 import type { Endereco } from "@/lib/distancia-entrega";
-import { adicionarItem, atualizarVenda, cancelarVenda, conferirFinalizacao, criarVenda, descartarRascunho, finalizarVenda, mudarQuantidade, removerItem, vendaTemLancamentos, type ConferenciaFinalizacao } from "@/lib/venda-rpc";
+import { adicionarItem, atualizarVenda, cancelarVenda, conferirFinalizacao, criarVenda, descartarRascunho, finalizarVenda, mudarObservacao, mudarQuantidade, removerItem, vendaTemLancamentos, type ConferenciaFinalizacao } from "@/lib/venda-rpc";
 import { useAuth } from "@/hooks/useAuth";
 import { calcularTotaisVenda, type ParteDePagamento } from "@/lib/venda-totais.shared";
 import { PagamentoDividido } from "@/components/PagamentoDividido";
 import { AutorizacaoGerenteDialog, type ReferenciasAutorizacao } from "@/components/AutorizacaoGerenteDialog";
 import { gerenteAprovaSemCodigo, type MotivoAutorizacao, type ValoresAutorizados } from "@/lib/autorizacao.shared";
-import { PREFIXO_OTIMISTA, adicionarItemOtimista, avisoEstoque, precoDoItem, type ItemVenda, type ModoPreco } from "@/lib/venda-otimista";
+import { PREFIXO_OTIMISTA, adicionarItemOtimista, avisosEstoqueDaLinha, desfazerItemOtimista, unidadesPorProduto, type ExtraItem, type ItemVenda, type ModoPreco } from "@/lib/venda-otimista";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
+import { estadoDoCatalogo, temEscolhas, useCatalogoOpcoesEquipe } from "@/lib/opcoes-catalogo";
+import { linhasDasEscolhas } from "@/lib/opcoes.shared";
+import { EscolhasSheet, OBSERVACAO_MAX, retratoDaPrevia } from "@/components/EscolhasSheet";
 import { calcularTaxaEntregaVenda } from "@/lib/taxa-venda.functions";
 import { MSG_FORA_DA_AREA } from "@/lib/taxa-mudou.shared";
+import { comandaCozinhaLigada, imprimirComandaCozinha, itensParaCozinha } from "@/lib/comanda-cozinha";
 
 interface Props {
   vendaId: string | null;
@@ -92,7 +97,37 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
   // Chamadas de item em andamento: a consulta só é recarregada quando a última termina.
   const pendentesRef = useRef(0);
   const { data: empresaCfg } = useEmpresa();
+  const { depositoId } = useDepositoAtual();
+  // Grupos de opções e embalagens da loja (Bloco 3): produto com algum deles abre a folha de escolhas.
+  const catalogoQuery = useCatalogoOpcoesEquipe(depositoId ?? undefined);
+  const catalogoOpcoes = catalogoQuery.data;
+  // Sem o catálogo pronto (carregando, loja desconhecida ou erro), os botões de produto ficam desligados.
+  const estadoOpcoes = estadoDoCatalogo(catalogoQuery, depositoId);
+  const opcoesIndisponiveis = estadoOpcoes !== "pronto";
+  // O erro do catálogo vira um aviso só (não a cada nova tentativa que falha igual).
+  const erroOpcoesAvisado = useRef<string | null>(null);
+  useEffect(() => {
+    const msg = catalogoQuery.error ? (catalogoQuery.error as Error).message : null;
+    if (msg && erroOpcoesAvisado.current !== msg) toast.error(`Não foi possível carregar as opções dos produtos: ${msg}`);
+    erroOpcoesAvisado.current = msg;
+  }, [catalogoQuery.error]);
+  const [folha, setFolha] = useState<{ produto: any; modo: ModoPreco } | null>(null);
+  // Observação de um item já lançado (venda_item_observacao).
+  const [obsItem, setObsItem] = useState<{ id: string; texto: string } | null>(null);
+  const [salvandoObs, setSalvandoObs] = useState(false);
   const nfceOn = !!(empresaCfg as any)?.nfce_habilitado;
+  // Comanda da cozinha (Bloco 3): só na loja com empresa_config.comanda_cozinha.
+  const { data: comandaLigada = false } = useQuery({
+    queryKey: ["comanda_cozinha", depositoId],
+    enabled: !!depositoId && open,
+    queryFn: () => comandaCozinhaLigada(depositoId!),
+    staleTime: 60_000,
+  });
+  const [imprimindoCozinha, setImprimindoCozinha] = useState(false);
+  // A configuração da comanda agora: a do cache, ou lida na hora se a consulta ainda não voltou.
+  const comandaAgora = (): Promise<boolean> => depositoId
+    ? qc.fetchQuery({ queryKey: ["comanda_cozinha", depositoId], queryFn: () => comandaCozinhaLigada(depositoId), staleTime: 60_000 })
+    : Promise.resolve(false);
 
   const { data: venda } = useQuery({
     queryKey: ["venda", currentVendaId],
@@ -100,7 +135,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     queryFn: async () => {
       const { data } = await supabase
         .from("vendas")
-        .select("*, cliente:clientes(nome), entrega:entregas(id), itens:venda_itens(*, produto:produtos(descricao, codigo, estoque_atual))")
+        .select("*, cliente:clientes(nome), entrega:entregas(id), itens:venda_itens(*, produto:produtos(descricao, codigo, estoque_atual, categoria:categorias(imprime_cozinha)))")
         .eq("id", currentVendaId!)
         .maybeSingle();
       return data;
@@ -224,9 +259,23 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   const itens = (venda as any)?.itens ?? [];
   const subtotal = itens.reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
+  // Aviso de estoque em unidades (embalagem × quantidade e produtos ligados às opções), somado por
+  // produto na venda inteira, pela mesma conta de venda_baixas_estoque.
+  const unidadesDaVenda = useMemo(() => unidadesPorProduto(itens), [itens]);
+  const estoqueDosProdutos = useMemo(
+    () => new Map(produtos.map((p: any) => [p.id as string, { descricao: p.descricao as string, estoque_atual: Number(p.estoque_atual) }])),
+    [produtos]);
   const vendaStatus = (venda as any)?.status ?? (open && (draft || createdVendaId) ? "aberta" : undefined);
   const vendaTipo = ((venda as any)?.tipo ?? draft?.tipo ?? "balcao") as "balcao" | "mesa" | "entrega";
   const canEdit = vendaStatus === "aberta";
+  // Linhas da cozinha que ainda faltam enviar (quantidade − cozinha_qtd > 0); as provisórias não contam.
+  const pendentesCozinha = itensParaCozinha(itens
+    .filter((i: any) => !String(i.id).startsWith(PREFIXO_OTIMISTA))
+    .map((i: any) => ({
+      id: i.id, quantidade: Number(i.quantidade), cozinha_qtd: Number(i.cozinha_qtd ?? 0),
+      categoria_imprime_cozinha: i.produto?.categoria?.imprime_cozinha === true,
+      descricao: i.produto?.descricao ?? "", escolhas: null, observacoes: null,
+    }))).length;
   // Pré-visualização (a mesma conta do banco); quem confere e grava é finalizar_venda.
   const totais = calcularTotaisVenda({ subtotal, desconto: Number(desconto || 0), taxaEntrega: Number(taxaEntrega || 0), cobrarServico: taxaServico, tipo: vendaTipo });
   const total = totais.total;
@@ -295,25 +344,51 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     qc.setQueryData(["venda", id], (atual: any) => (atual ? { ...atual, itens: mudar(atual.itens ?? []) } : atual));
   }
 
-  // Um clique, resposta imediata: o item entra no cache antes da chamada; o banco decide o preço.
-  async function addItem(produto: any, modo: ModoPreco = "deposito") {
+  // Resposta imediata: o item entra no cache antes da chamada (preço da prévia); o banco decide o
+  // preço e o retrato, e a consulta recarregada mostra o que ele gravou.
+  async function addItem(produto: any, modo: ModoPreco = "deposito", extra?: ExtraItem) {
     const activeVendaId = await ensureVendaId();
     if (!activeVendaId) return;
-    const preco = precoDoItem(produto, modo);
     await qc.cancelQueries({ queryKey: ["venda", activeVendaId] });
-    mudarItensNoCache(activeVendaId, (lista) => adicionarItemOtimista(lista, produto, modo));
+    mudarItensNoCache(activeVendaId, (lista) => adicionarItemOtimista(lista, produto, modo, extra));
     pendentesRef.current += 1;
     try {
-      await adicionarItem(activeVendaId, produto.id, modo);
+      await adicionarItem(activeVendaId, produto.id, modo, extra && {
+        escolhas: extra.escolhas, embalagemId: extra.embalagemId, observacao: extra.observacao, quantidade: extra.quantidade,
+      });
     } catch (err: any) {
-      // Desfaz só este clique: tira 1 da linha do mesmo produto e preço.
-      mudarItensNoCache(activeVendaId, (lista) => lista.flatMap((i) =>
-        i.produto_id === produto.id && Number(i.preco_unitario) === preco
-          ? (Number(i.quantidade) > 1 ? [{ ...i, quantidade: Number(i.quantidade) - 1 }] : [])
-          : [i]));
+      // Desfaz só este lançamento: tira a quantidade da linha de mesma chave.
+      mudarItensNoCache(activeVendaId, (lista) => desfazerItemOtimista(lista, produto, modo, extra));
       toast.error(err?.message ?? "Não foi possível lançar o item.");
     } finally {
       itemTerminou(activeVendaId);
+    }
+  }
+
+  // Produto sem grupo e sem embalagem: um clique, como no Bloco 2. Com grupo ou embalagem: a folha.
+  function escolherProduto(produto: any, modo: ModoPreco) {
+    if (temEscolhas(catalogoOpcoes, produto.id)) setFolha({ produto, modo });
+    else void addItem(produto, modo);
+  }
+
+  async function salvarObservacao() {
+    if (!obsItem || salvandoObs) return;
+    const id = currentVendaId;
+    setSalvandoObs(true);
+    try {
+      await mudarObservacao(obsItem.id, obsItem.texto);
+      // A cozinha não recebe a observação nova de uma linha já enviada: a tela avisa (Task 9).
+      const antes = itens.find((i: any) => i.id === obsItem.id);
+      if (comandaLigada && Number(antes?.cozinha_qtd ?? 0) > 0 && (antes?.observacoes ?? "").trim() !== obsItem.texto.trim()) {
+        toast.warning("Avise a cozinha");
+      }
+      setObsItem(null);
+    } catch (err: any) {
+      toast.error(err?.message ?? "Não foi possível mudar a observação.");
+    } finally {
+      setSalvandoObs(false);
+      // Com item em andamento, o último a terminar recarrega (recarregar agora tiraria as linhas provisórias).
+      if (id && pendentesRef.current === 0) qc.invalidateQueries({ queryKey: ["venda", id] });
     }
   }
 
@@ -322,6 +397,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     if (!id || itemId.startsWith(PREFIXO_OTIMISTA)) return;
     await qc.cancelQueries({ queryKey: ["venda", id] });
     const anterior = qc.getQueryData(["venda", id]);
+    const antes = itens.find((i: any) => i.id === itemId);
     mudarItensNoCache(id, (lista) => qtd <= 0
       ? lista.filter((i) => i.id !== itemId)
       : lista.map((i) => (i.id === itemId ? { ...i, quantidade: qtd } : i)));
@@ -329,6 +405,10 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     try {
       if (qtd <= 0) await removerItem(itemId);
       else await mudarQuantidade(itemId, qtd);
+      // Diminuir ou tirar uma linha já enviada: não há comanda de cancelamento, a tela avisa.
+      if (comandaLigada && Number(antes?.cozinha_qtd ?? 0) > 0 && qtd < Number(antes?.quantidade ?? 0)) {
+        toast.warning("Avise a cozinha");
+      }
     } catch (err: any) {
       if (pendentesRef.current === 1) qc.setQueryData(["venda", id], anterior);
       toast.error(err?.message ?? "Não foi possível mudar o item.");
@@ -409,6 +489,16 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       return toast.error(err?.message ?? "Não foi possível finalizar a venda.");
     }
     toast.success("Venda finalizada");
+    // Balcão e entrega: a comanda sai sozinha com o que falta (a mesa só pelo botão). A configuração
+    // é lida na hora se a consulta ainda está carregando: nunca pula a impressão por estar carregando.
+    const mesaComPendentes = vendaTipo === "mesa" && pendentesCozinha > 0;
+    void comandaAgora().then((ligada) => {
+      if (!ligada) return;
+      if (vendaTipo === "balcao" || vendaTipo === "entrega") void enviarCozinha(id, false, true);
+      else if (mesaComPendentes) {
+        toast.warning("Esta mesa tem itens que não foram para a cozinha. Se precisar, use \"Enviar para a cozinha\".");
+      }
+    }).catch(() => {});
     Promise.resolve(onVendaFinalizada?.(id)).catch(() => {});
     setFinalizando(false);
     setWasFinalized(true);
@@ -418,6 +508,26 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     qc.invalidateQueries({ queryKey: ["vendas"] });
     qc.invalidateQueries({ queryKey: ["produtos_ativos"] });
     qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
+  }
+
+  /**
+   * "Enviar para a cozinha" (o banco separa e marca só o que falta; imprime o que voltou) ou
+   * "Reimprimir comanda" (tudo, sem marcar). `automatico`: a impressão depois de finalizar, sem aviso
+   * quando não há nada para a cozinha.
+   */
+  async function enviarCozinha(id: string, todos: boolean, automatico = false) {
+    setImprimindoCozinha(true);
+    try {
+      const imprimiu = await imprimirComandaCozinha(id, { todos });
+      if (imprimiu || automatico) return;
+      toast.info(todos ? "Nenhum item desta venda vai para a cozinha."
+        : "Nada novo para a cozinha: os itens já foram enviados (talvez por outro aparelho).");
+    } catch (err: any) {
+      toast.error(err?.message ?? "Não foi possível imprimir a comanda da cozinha.");
+    } finally {
+      setImprimindoCozinha(false);
+      if (pendentesRef.current === 0) qc.invalidateQueries({ queryKey: ["venda", id] });
+    }
   }
 
   async function cancelar() {
@@ -552,6 +662,12 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             <div>
               <Label>Buscar produto</Label>
               <Input placeholder="Digite código ou descrição..." value={busca} onChange={(e) => setBusca(e.target.value)} />
+              {estadoOpcoes === "erro" && (
+                <p className="mt-1 text-xs text-destructive" role="alert">
+                  Opções dos produtos não carregaram; os produtos ficam bloqueados.{" "}
+                  <button type="button" className="underline" onClick={() => void catalogoQuery.refetch()}>Tentar de novo</button>
+                </p>
+              )}
               <ScrollArea className="h-52 mt-1 border rounded-md">
                 <div className="divide-y">
                   {filtrados.map((p: any) => {
@@ -567,8 +683,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={!canEdit || finalizando}
-                            onClick={() => addItem(p, "deposito")}
+                            disabled={!canEdit || finalizando || opcoesIndisponiveis}
+                            onClick={() => escolherProduto(p, "deposito")}
                             title="Adicionar com preço de estabelecimento"
                             className="h-8 flex flex-col leading-tight py-1 px-2"
                           >
@@ -579,8 +695,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={!canEdit || finalizando || !temLoja}
-                            onClick={() => addItem(p, "loja")}
+                            disabled={!canEdit || finalizando || !temLoja || opcoesIndisponiveis}
+                            onClick={() => escolherProduto(p, "loja")}
                             title={temLoja ? "Adicionar com preço de loja" : "Preço de loja não cadastrado"}
                             className="h-8 flex flex-col leading-tight py-1 px-2"
                           >
@@ -604,11 +720,14 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                     <div key={i.id} className="p-2 flex items-center gap-2">
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium truncate">{i.produto?.descricao}</p>
-                        {i.observacoes && <p className="text-xs font-semibold text-primary">{i.observacoes}</p>}
+                        {linhasDasEscolhas(i.escolhas ?? null).map((linha, k) => (
+                          <p key={k} className="text-xs text-muted-foreground">{linha}</p>
+                        ))}
+                        {i.observacoes && <p className="text-xs font-semibold text-primary">OBS: {i.observacoes}</p>}
                         <p className="text-xs text-muted-foreground">{fmt(Number(i.preco_unitario))} cada</p>
-                        {canEdit && i.produto && avisoEstoque(Number(i.quantidade), Number(i.produto.estoque_atual)) && (
-                          <p className="text-xs text-warning">{avisoEstoque(Number(i.quantidade), Number(i.produto.estoque_atual))}</p>
-                        )}
+                        {canEdit && avisosEstoqueDaLinha(i, unidadesDaVenda, estoqueDosProdutos).map((aviso, k) => (
+                          <p key={k} className="text-xs text-warning">{aviso}</p>
+                        ))}
                       </div>
                       <Input
                         type="text"
@@ -626,6 +745,11 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                       <span className="text-sm font-semibold w-20 text-right">
                         {fmt(Number(i.quantidade) * Number(i.preco_unitario))}
                       </span>
+                      <Button size="icon" variant="ghost" title="Observação" aria-label="Observação" className="h-11 w-11 shrink-0"
+                              onClick={() => setObsItem({ id: i.id, texto: i.observacoes ?? "" })}
+                              disabled={!canEdit || finalizando || String(i.id).startsWith(PREFIXO_OTIMISTA)}>
+                        <MessageSquare className="h-4 w-4" />
+                      </Button>
                       <Button size="icon" variant="ghost" onClick={() => updQtd(i.id, 0)} disabled={!canEdit || finalizando || String(i.id).startsWith(PREFIXO_OTIMISTA)}>
                         <Trash2 className="h-3 w-3" />
                       </Button>
@@ -690,6 +814,18 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             </div>
           )}
 
+          {comandaLigada && currentVendaId && (vendaStatus === "aberta" || vendaStatus === "finalizada") && (
+            <div className="flex gap-2 mt-2 shrink-0">
+              <Button variant="secondary" className="flex-1" onClick={() => void enviarCozinha(currentVendaId, false)}
+                      disabled={imprimindoCozinha || finalizando || pendentesCozinha === 0}>
+                <ChefHat className="h-4 w-4 mr-2" />Enviar para a cozinha
+              </Button>
+              <Button variant="outline" onClick={() => void enviarCozinha(currentVendaId, true)} disabled={imprimindoCozinha || finalizando}>
+                Reimprimir comanda
+              </Button>
+            </div>
+          )}
+
           <div className="flex gap-2 mt-2 shrink-0">
             <Button variant="outline" onClick={handleClose} className="flex-1"><X className="h-4 w-4 mr-2" />Fechar</Button>
             {canEdit && (
@@ -708,6 +844,41 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                 <Button onClick={() => setReciboId(currentVendaId)} className="flex-1"><Receipt className="h-4 w-4 mr-2" />Imprimir comprovante</Button>
               </>
             )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {folha && catalogoOpcoes && (
+        <EscolhasSheet
+          produto={folha.produto}
+          catalogo={catalogoOpcoes}
+          modo={folha.modo}
+          onClose={() => setFolha(null)}
+          onConfirmar={(r) => {
+            const { produto, modo } = folha;
+            setFolha(null);
+            const embalagem = catalogoOpcoes.embalagens.find((e) => e.id === r.embalagemId) ?? null;
+            void addItem(produto, modo, {
+              escolhas: r.escolhas, embalagemId: r.embalagemId, observacao: r.observacao, quantidade: r.quantidade,
+              previa: r.previa, retrato: retratoDaPrevia(catalogoOpcoes, produto.id, r.escolhas, embalagem),
+            });
+          }}
+        />
+      )}
+
+      <Dialog open={!!obsItem} onOpenChange={(v) => !v && !salvandoObs && setObsItem(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Observação</DialogTitle>
+            <DialogDescription>Aparece no cupom e na comanda da cozinha.</DialogDescription>
+          </DialogHeader>
+          <Textarea rows={3} maxLength={OBSERVACAO_MAX} value={obsItem?.texto ?? ""} autoFocus
+                    onChange={(e) => setObsItem((o) => (o ? { ...o, texto: e.target.value.slice(0, OBSERVACAO_MAX) } : o))}
+                    placeholder="Ex.: sem cebola" />
+          <p className="text-right text-xs text-muted-foreground">{(obsItem?.texto ?? "").length}/{OBSERVACAO_MAX}</p>
+          <div className="flex gap-2">
+            <Button variant="outline" className="flex-1" onClick={() => setObsItem(null)} disabled={salvandoObs}>Cancelar</Button>
+            <Button className="flex-1" onClick={salvarObservacao} disabled={salvandoObs}>{salvandoObs ? "Salvando..." : "Salvar"}</Button>
           </div>
         </DialogContent>
       </Dialog>

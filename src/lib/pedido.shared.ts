@@ -13,12 +13,24 @@ export const enderecoPedidoSchema = z.object({
   ponto_referencia: z.string().max(300).nullable().optional(),
 });
 
+/**
+ * Item do carrinho como o navegador manda. `preco` é só o que a tela mostrou (prévia): o servidor
+ * precifica pelo banco (item_preco_calcular) e recusa quando é diferente. `escolhas` leva só ids e
+ * quantidades; sem `modo_preco` (carrinho antigo) vale o modo cujo preço bate com o mostrado.
+ */
 export const itensPedidoSchema = z.array(z.object({
   produto_id: z.string().uuid(),
   quantidade: z.number().int().min(1).max(999),
   preco: z.number().min(0),
   sem_gelo: z.boolean().optional(),
   produto_principal_id: z.string().uuid().optional(),
+  modo_preco: z.enum(['deposito', 'loja']).optional(),
+  embalagem_id: z.string().uuid().nullable().optional(),
+  escolhas: z.array(z.object({
+    opcao_id: z.string().uuid(),
+    quantidade: z.number().int().min(1).max(1000),
+  })).max(30).optional(),
+  observacao: z.string().max(140).optional(),
 })).min(1).max(100);
 
 /** Endereço completo de entrega (como o servidor lê do cadastro). */

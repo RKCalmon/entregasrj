@@ -30,6 +30,7 @@ import { PedidosAppPendentes } from "@/components/PedidosAppPendentes";
 import { useAuth } from "@/hooks/useAuth";
 import { buscarEquipeResumo } from "@/lib/equipe-resumo";
 import { MSG_SEM_PERMISSAO } from "@/lib/acesso.shared";
+import { imprimirComandaCozinha } from "@/lib/comanda-cozinha";
 
 export const Route = createFileRoute("/_authenticated/entregas")({
   head: () => ({ meta: [
@@ -366,6 +367,11 @@ function EntregasPage() {
       await qc.invalidateQueries({ queryKey: ["pedidos-app-pendentes"] });
       await qc.invalidateQueries({ queryKey: ["entregas"] });
       await qc.invalidateQueries({ queryKey: ["venda", vendaId] });
+      // Pedido do app aceito: a comanda da cozinha sai sozinha depois que a venda aparece (Task 9).
+      // imprimirComandaCozinha não imprime na loja sem comanda nem quando nada vai para a cozinha.
+      void imprimirComandaCozinha(vendaId, {})
+        .then((imprimiu) => { if (imprimiu) void qc.invalidateQueries({ queryKey: ["venda", vendaId] }); })
+        .catch((e) => toast.error(e?.message ?? "Não foi possível imprimir a comanda da cozinha."));
       return;
     }
     const { data: novaEntrega, error } = await supabase.from("entregas").insert({

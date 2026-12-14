@@ -35,8 +35,9 @@ export const enviarPedidoCliente = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { registrarPedidoCliente } = await import("./pedido.server");
-    return registrarPedidoCliente(supabaseAdmin, context.userId, data);
+    const { comPrecoMudou, registrarPedidoCliente } = await import("./pedido.server");
+    // "O preço mudou" volta com o preço do banco ({ ok:false, precoMudou }), como a taxa (R27).
+    return comPrecoMudou(() => registrarPedidoCliente(supabaseAdmin, context.userId, data));
   });
 
 /** Quem pede na loja (R30) e os endereços dele, para a tela do pedido. */

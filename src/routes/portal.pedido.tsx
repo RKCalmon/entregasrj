@@ -1,5 +1,9 @@
 import { ehTagSemGelo } from "@/lib/sem-gelo";
-import { chaveCarrinhoPedido, itensParaPedido, lerCarrinhoPedido, quantidadeItemCarrinho, valorItemCarrinho, type ItemCarrinhoPedido } from "@/lib/carrinho-pedido";
+import { atualizarPrecoDoItemDoPedido, chaveCarrinhoPedido, chaveDoItemCarrinho, completarModoDoCarrinho, incluirItemCarrinho, limiteDaObservacao, itensParaPedido, lerCarrinhoPedido, quantidadeDoProdutoNoCarrinho, quantidadeItemCarrinho, precoMudouNoCarrinhoAtual, rotuloDoItemCarrinho, valorItemCarrinho, type ItemCarrinhoPedido, type ModoPrecoCarrinho } from "@/lib/carrinho-pedido";
+import { linhasDasEscolhas, precoAPartirDe, precoBase, type CatalogoOpcoes } from "@/lib/opcoes.shared";
+import { temEscolhas } from "@/lib/opcoes-catalogo";
+import { precoVariaComEscolhas } from "@/lib/cardapio";
+import { EscolhasSheet, retratoDaPrevia } from "@/components/EscolhasSheet";
 import { createFileRoute, useNavigate, useRouterState, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -85,6 +89,15 @@ class TaxaMudouError extends Error {
 /** Chave da taxa confirmada pelo servidor: o endereço salvo pelo id; o novo pelo conteúdo. */
 function chaveTaxaConvidado(e: { enderecoId?: string; cep: string | null; logradouro: string | null; numero: string | null; bairro: string | null; cidade: string | null; uf: string | null }): string {
   return e.enderecoId ?? JSON.stringify([e.cep, e.logradouro, e.numero, e.bairro, e.cidade, e.uf]);
+}
+
+/** "O preço mudou" (spec, risco 1): o servidor devolveu o preço do banco de um item do carrinho. */
+type PrecoMudou = { descricao: string; anterior: number; nova: number };
+class PrecoMudouError extends Error {
+  constructor(mensagem: string, readonly preco: PrecoMudou) {
+    super(mensagem);
+    this.name = "PrecoMudouError";
+  }
 }
 
 class ForaDaAreaError extends Error {
@@ -216,6 +229,10 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   const [pedidoEnviadoResumo, setPedidoEnviadoResumo] = useState<{ taxa_entrega: number; total: number } | null>(null);
   // D2: a taxa mudou no servidor; o diálogo pede a confirmação antes de reenviar.
   const [taxaMudou, setTaxaMudou] = useState<(TaxaMudou & { endereco: EnderecoEntrega; convidado?: Convidado | null }) | null>(null);
+  // "O preço mudou": a linha já recebeu o preço do banco; o diálogo pede a conferência antes de reenviar.
+  const [precoMudou, setPrecoMudou] = useState<(PrecoMudou & { endereco: EnderecoEntrega; convidado?: Convidado | null }) | null>(null);
+  // Folha de escolhas aberta (produto com grupo de opções ou embalagem).
+  const [folha, setFolha] = useState<{ produto: Prod; modo: ModoPrecoCarrinho } | null>(null);
 
   const [view, setView] = useState<View>({ kind: "categorias" });
   const [tagAtual, setTagAtual] = useState<{ id: string; nome: string; modo_preco: string } | null>(null);
@@ -243,7 +260,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   const [novoCepLoading, setNovoCepLoading] = useState(false);
 
   // 1) Dados públicos para catálogo (funciona logado ou não)
-  const { data: dadosPublicos, isLoading: loadingPub } = useQuery({
+  const { data: dadosPublicos, isLoading: loadingPub, isError: erroPub, refetch: recarregarPub } = useQuery({
     queryKey: ["portal-pedido-publico", slugDeposito ?? null],
     queryFn: () => carregarDados({ data: { slug: slugDeposito ?? undefined } }),
   });
@@ -305,12 +322,26 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   useEffect(() => {
     let itens: Record<string, CartItem> = {};
     try {
-      itens = lerCarrinhoPedido(window.localStorage.getItem(cartKey));
+      // Carrinho antigo (chave = produto): ganha o modo pelo preço quando o produto é conhecido.
+      itens = lerCarrinhoPedido(window.localStorage.getItem(cartKey), (dadosPublicos?.produtos ?? []) as Prod[]);
     } catch {
       itens = {};
     }
     setCartState({ key: cartKey, items: itens });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cartKey]);
+
+  // Os produtos chegaram depois da leitura: a linha antiga sem modo ganha o modo agora e junta com a
+  // linha nova do mesmo produto (sem duplicar). Devolve o mesmo objeto quando não há o que converter.
+  const produtosDoPedido = dadosPublicos?.produtos as Prod[] | undefined;
+  useEffect(() => {
+    if (!produtosDoPedido?.length) return;
+    setCartState((s) => {
+      if (s.key !== cartKey) return s;
+      const items = completarModoDoCarrinho(s.items, produtosDoPedido);
+      return items === s.items ? s : { key: s.key, items };
+    });
+  }, [cartKey, produtosDoPedido]);
 
   // Guarda o carrinho no aparelho para ele sobreviver à saída da tela do pedido.
   useEffect(() => {
@@ -337,6 +368,8 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
 
 
   const produtos: Prod[] = (dadosPublicos?.produtos ?? []) as Prod[];
+  // Grupos, opções e embalagens da loja (catalogo_opcoes), vindos junto com os produtos.
+  const opcoes: CatalogoOpcoes = (dadosPublicos as any)?.opcoes ?? { regra_sabores: "maior", grupos: [], vinculos: [], embalagens: [] };
   const categorias: Cat[] = (dadosPublicos?.categorias ?? []) as Cat[];
   const subcategorias: Sub[] = (dadosPublicos?.subcategorias ?? []) as Sub[];
   const tags: Array<{ id: string; nome: string; modo_preco: string }> =
@@ -523,17 +556,26 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   const total = subtotal + (taxaExibida ?? 0);
   const totalItens = Object.values(cart).reduce((s, i) => s + quantidadeItemCarrinho(i), 0);
 
+  // Modo de preço da linha: o da tag (sem tags, "loja"). Sem preço de depósito, o produto é
+  // cobrado pelo de loja, como a tela sempre mostrou; o modo vai junto para o servidor.
+  function modoDe(p: Prod): ModoPrecoCarrinho {
+    if (semTags || tagAtual?.modo_preco === "loja") return "loja";
+    return Number(p.preco_venda) > 0 ? "deposito" : "loja";
+  }
   function precoDe(p: Prod) {
-    // Sem tags ativas, o catálogo usa o preço Venda Loja.
-    if (semTags || tagAtual?.modo_preco === "loja") return Number(p.preco_loja) > 0 ? Number(p.preco_loja) : Number(p.preco_venda);
-    return Number(p.preco_venda) > 0 ? Number(p.preco_venda) : Number(p.preco_loja);
+    return precoBase({ preco_venda: Number(p.preco_venda), preco_loja: Number(p.preco_loja) }, modoDe(p));
+  }
+  // A linha do produto sem escolhas (a que os botões + e − do cartão mexem).
+  function linhaSimplesDe(p: Prod) {
+    return chaveDoItemCarrinho({ produto_id: p.id, modo_preco: modoDe(p), sem_gelo: ehTagSemGelo(tagAtual) });
   }
 
   function add(p: Prod) {
-    setCart((c) => {
-      const cur = c[p.id]; const preco = precoDe(p);
-      return { ...c, [p.id]: cur ? { ...cur, qtd: cur.qtd + 1 } : { id: p.id, descricao: p.descricao, unidade: p.unidade, preco, qtd: 1, sem_gelo: ehTagSemGelo(tagAtual) } };
-    });
+    if (temEscolhas(opcoes, p.id)) { setFolha({ produto: p, modo: modoDe(p) }); return; }
+    setCart((c) => incluirItemCarrinho(c, {
+      produto_id: p.id, descricao: p.descricao, unidade: p.unidade, preco: precoDe(p), modo_preco: modoDe(p),
+      sem_gelo: ehTagSemGelo(tagAtual),
+    }));
   }
   function dec(id: string) {
     setCart((c) => {
@@ -593,6 +635,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
         forma_pagamento: formaPagto as "dinheiro" | "pix" | "debito" | "credito",
         troco_para: troco,
       } });
+      if (!res.ok && "precoMudou" in res) throw erroDePrecoMudou(res);
       if (!res.ok) {
         setTaxasServidor((prev) => ({ ...prev, [chave]: res.taxa_entrega }));
         throw new TaxaMudouError(res.mensagem, { anterior: esperada, nova: res.taxa_entrega, total: res.total });
@@ -632,11 +675,23 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       trocoPara: troco,
       taxaEsperada: esperada,
     } });
+    if (!res.ok && "precoMudou" in res) throw erroDePrecoMudou(res);
     if (!res.ok) {
       setTaxasServidor((prev) => ({ ...prev, [chave]: res.taxa_entrega }));
       throw new TaxaMudouError(res.mensagem, { anterior: esperada, nova: res.taxa_entrega, total: res.total });
     }
     return { taxa_entrega: res.taxa_entrega, total: res.total };
+  }
+
+  // "O preço mudou": a linha recusada recebe o preço do banco; o diálogo mostra antigo → novo.
+  function erroDePrecoMudou(res: { mensagem: string; indice: number; preco: number; modo: ModoPrecoCarrinho }) {
+    // `cart` aqui é o carrinho enviado (o índice do servidor é dele): só o texto do aviso sai dele.
+    const enviado = cart;
+    const troca = atualizarPrecoDoItemDoPedido(enviado, res.indice, res.preco, res.modo);
+    if (!troca) return new Error(res.mensagem);
+    // Forma com função: aplica no carrinho de agora, sem sobrescrever o que mudou durante a requisição.
+    setCart((atual) => precoMudouNoCarrinhoAtual(atual, enviado, res.indice, res.preco, res.modo));
+    return new PrecoMudouError(res.mensagem, { descricao: troca.descricao, anterior: troca.anterior, nova: res.preco });
   }
 
   // Trava contra envio duplo; "Confirmar e enviar" a solta sem o atraso do envio anterior.
@@ -681,6 +736,10 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
         setTaxaMudou({ ...err.taxa, endereco: variaveis.endereco, convidado: variaveis.convidado });
         return;
       }
+      if (err instanceof PrecoMudouError) {
+        setPrecoMudou({ ...err.preco, endereco: variaveis.endereco, convidado: variaveis.convidado });
+        return;
+      }
       // Endereço salvo recusado pelo servidor por estar fora da área: o mesmo diálogo do navegador.
       if (err?.message === MSG_FORA_DA_AREA) { setForaAreaOpen(true); return; }
       toast.error(err?.message ?? "Erro ao enviar o pedido");
@@ -697,6 +756,14 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     enviarMut.mutate({ endereco, convidado: conv, taxaConfirmada: nova });
   }
   const dialogoTaxa = taxaMudou ? dialogoTaxaMudou(taxaMudou, fmt) : null;
+  // "Confirmar e enviar" do preço novo: o carrinho já tem o preço do banco.
+  function confirmarPrecoNovo() {
+    if (!precoMudou) return;
+    const { endereco, convidado: conv } = precoMudou;
+    setPrecoMudou(null);
+    travaEnvioRef.current.soltarAgora();
+    enviarMut.mutate({ endereco, convidado: conv });
+  }
 
   // Valida entradas de pagamento antes de abrir a identificação
   function validarAntesDeEnviar(): boolean {
@@ -990,10 +1057,47 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   const catNome = (id: string) => categorias.find((c) => c.id === id)?.nome ?? "";
   const subNome = (id: string) => subcategorias.find((s) => s.id === id)?.nome ?? "";
 
+  // Linha do produto (estilo depósito do Bloco 4). Sem escolhas: + e − mexem na linha simples. Com
+  // grupo ou embalagem: o + abre a folha de escolhas, e o preço é "a partir de" quando sabores ou
+  // opções com preço o mudam; o selo conta as unidades do produto em todas as linhas do carrinho.
+  function cartaoProduto(p: Prod) {
+    const comEscolhas = temEscolhas(opcoes, p.id);
+    const linhaId = linhaSimplesDe(p);
+    const varia = comEscolhas && precoVariaComEscolhas(opcoes, p.id);
+    const preco = varia ? precoAPartirDe(opcoes, { id: p.id, preco_venda: precoDe(p) }) : precoDe(p);
+    return (
+      <LinhaProdutoDeposito
+        key={p.id}
+        nome={p.descricao}
+        detalhes={p.detalhes ?? null}
+        preco={preco}
+        unidade={p.unidade}
+        imagem={p.imagem_url ?? null}
+        quantidade={comEscolhas ? 0 : cart[linhaId]?.qtd ?? 0}
+        onMais={() => add(p)}
+        onMenos={() => dec(linhaId)}
+        onDigitar={(n) => setQtd(linhaId, n)}
+        escolher={comEscolhas ? { aPartirDe: varia, noCarrinho: quantidadeDoProdutoNoCarrinho(cart, p.id) } : undefined}
+      />
+    );
+  }
+
   const enderecoValue: EnderecoData = {
     cep: cad.cep, logradouro: cad.logradouro, numero: cad.numero,
     complemento: cad.complemento, bairro: cad.bairro, cidade: cad.cidade, uf: cad.uf,
   };
+
+  // Sem os produtos e as opções (catalogo_opcoes), nenhum produto pode ser escolhido: erro e "Tentar de novo".
+  if (erroPub && !dadosPublicos) {
+    return (
+      <div className="min-h-screen bg-background">
+        <main className="max-w-2xl mx-auto p-4 space-y-3 text-center" role="alert">
+          <p className="mt-8 text-sm">Não foi possível carregar os produtos.</p>
+          <Button className="min-h-11" onClick={() => void recarregarPub()}>Tentar de novo</Button>
+        </main>
+      </div>
+    );
+  }
 
   if (!loadingPub && !depositoAtual && !depositoAlvo && depositosDisponiveis.length !== 1) {
     return (
@@ -1130,6 +1234,12 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
 
 
         {loadingPub && <p className="text-sm text-muted-foreground">Carregando...</p>}
+        {erroPub && (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert">
+            <span>Os produtos não carregaram.</span>
+            <Button size="sm" variant="outline" className="min-h-11" onClick={() => void recarregarPub()}>Tentar de novo</Button>
+          </div>
+        )}
 
         {view.kind === "categorias" && (
           <>
@@ -1165,20 +1275,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                 <div className="mt-3">
                   {[...sem]
                     .sort((a, b) => a.descricao.localeCompare(b.descricao, "pt-BR"))
-                    .map((p) => (
-                      <LinhaProdutoDeposito
-                        key={p.id}
-                        nome={p.descricao}
-                        detalhes={p.detalhes ?? null}
-                        preco={precoDe(p)}
-                        unidade={p.unidade}
-                        imagem={p.imagem_url ?? null}
-                        quantidade={cart[p.id]?.qtd ?? 0}
-                        onMais={() => add(p)}
-                        onMenos={() => dec(p.id)}
-                        onDigitar={(n) => setQtd(p.id, n)}
-                      />
-                    ))}
+                    .map((p) => cartaoProduto(p))}
                 </div>
               )}
             </>
@@ -1208,20 +1305,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
               </div>
               {list.length === 0 && <p className="text-sm text-muted-foreground">Nenhum produto disponível.</p>}
               <div>
-                {list.map((p) => (
-                  <LinhaProdutoDeposito
-                    key={p.id}
-                    nome={p.descricao}
-                    detalhes={p.detalhes ?? null}
-                    preco={precoDe(p)}
-                    unidade={p.unidade}
-                    imagem={p.imagem_url ?? null}
-                    quantidade={cart[p.id]?.qtd ?? 0}
-                    onMais={() => add(p)}
-                    onMenos={() => dec(p.id)}
-                    onDigitar={(n) => setQtd(p.id, n)}
-                  />
-                ))}
+                {list.map((p) => cartaoProduto(p))}
               </div>
             </>
           );
@@ -1243,8 +1327,13 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                     <CardContent className="p-3 flex items-center gap-2">
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-sm truncate">{it.descricao}</p>
+                        {!!it.linhas?.length && (
+                          <ul className="mt-0.5 text-xs text-muted-foreground">
+                            {it.linhas.map((linha, i) => <li key={i} className="break-words">{linha}</li>)}
+                          </ul>
+                        )}
                         <p className="text-xs text-muted-foreground">
-                          {fmt(it.preco)} × {it.qtd} {it.unidade} = <strong>{fmt(it.preco * it.qtd)}</strong>
+                          {fmt(it.preco)} × {it.qtd} {it.unidade} = <strong>{fmt(valorItemCarrinho({ ...it, adicionais: [] }))}</strong>
                         </p>
                         {it.adicionais?.map(adicional => <div key={adicional.id} className="mt-2 border-l-2 border-primary/40 pl-2 text-xs">
                           <p className="font-medium">+ {adicional.qtd} × {adicional.descricao} · {fmt(adicional.preco * adicional.qtd)}</p>
@@ -1255,7 +1344,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                       <div className="flex shrink-0 items-center">
                         <Contador
                           tamanho="mini"
-                          rotulo={it.descricao}
+                          rotulo={rotuloDoItemCarrinho(it)}
                           quantidade={it.qtd}
                           onMenos={() => dec(it.id)}
                           onMais={() => setCart((c) => ({ ...c, [it.id]: { ...it, qtd: it.qtd + 1 } }))}
@@ -1692,6 +1781,47 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {folha && (
+        <EscolhasSheet
+          produto={{ id: folha.produto.id, descricao: folha.produto.descricao, preco_venda: Number(folha.produto.preco_venda), preco_loja: Number(folha.produto.preco_loja) }}
+          catalogo={opcoes}
+          modo={folha.modo}
+          aparencia="loja"
+          observacaoMax={limiteDaObservacao(ehTagSemGelo(tagAtual))}
+          onClose={() => setFolha(null)}
+          onConfirmar={(r) => {
+            const { produto, modo } = folha;
+            setFolha(null);
+            const embalagem = opcoes.embalagens.find((e) => e.id === r.embalagemId) ?? null;
+            setCart((c) => incluirItemCarrinho(c, {
+              produto_id: produto.id, descricao: produto.descricao, unidade: produto.unidade, preco: r.previa, modo_preco: modo,
+              embalagem_id: r.embalagemId, escolhas: r.escolhas, observacao: r.observacao,
+              linhas: linhasDasEscolhas(retratoDaPrevia(opcoes, produto.id, r.escolhas, embalagem), r.observacao),
+              sem_gelo: ehTagSemGelo(tagAtual),
+            }, r.quantidade));
+            toast.success(`${produto.descricao} adicionado ao carrinho.`);
+          }}
+        />
+      )}
+
+      <AlertDialog open={!!precoMudou} onOpenChange={(aberto) => { if (!aberto) setPrecoMudou(null); }}>
+        <AlertDialogContent className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>O preço mudou</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-1 text-sm">
+                <p>{precoMudou?.descricao}: {fmt(precoMudou?.anterior ?? 0)} → <strong>{fmt(precoMudou?.nova ?? 0)}</strong></p>
+                <p>O carrinho já está com o preço novo. Subtotal: <strong>{fmt(subtotal)}</strong></p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmarPrecoNovo} disabled={enviarMut.isPending}>Confirmar e enviar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!dialogoTaxa} onOpenChange={(aberto) => { if (!aberto) setTaxaMudou(null); }}>
         <AlertDialogContent className="max-w-md">

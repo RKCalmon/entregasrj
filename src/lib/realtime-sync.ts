@@ -8,6 +8,7 @@ export const REALTIME_TABLES = [
   "subcategorias", "cargos", "empresa_config", "auditoria", "pedidos_app",
   "notificacoes", "produto_tags", "tags", "cliente_enderecos", "cortesias",
   "cortesia_itens", "depositos", "nfce_notas", "venda_pagamentos",
+  "opcao_grupos", "opcoes", "opcao_precos", "produto_opcao_grupos", "produto_embalagens",
 ] as const;
 
 export function subscribeToChanges(

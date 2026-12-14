@@ -500,9 +500,39 @@ SQL
   limpar_sessoes_caixa1
 }
 
+# Dois "Enviar para a cozinha" da mesma venda (clique duplo, dois aparelhos): só um separa a
+# linha (e imprime); o outro recebe [] e não imprime. Hambúrguer (Lanches, vai para a cozinha) do seed do Bloco 3.
+VENDA_COZ="00000000-0000-0000-0000-00000000c901"
+PROD_COZ="00000000-0000-0000-0000-b30000000003"
+limpar_cozinha() {
+  psql_db <<SQL
+delete from public.vendas where id = '$VENDA_COZ';
+SQL
+}
+caso_cozinha() {
+  echo "== caso cozinha"
+  limpar_cozinha
+  psql_db <<SQL
+update public.empresa_config set comanda_cozinha = true where deposito_id = '$L1';
+insert into public.vendas (id, tipo, status, sessao_caixa_id, deposito_id)
+  values ('$VENDA_COZ', 'balcao', 'aberta', '$SESSAO_SEED', '$L1');
+insert into public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
+  values ('$VENDA_COZ', '$PROD_COZ', 2, 27.90, '$L1');
+SQL
+  ativar_loja "$CAIXA1" "$L1"
+  rodar_duas "$(como "$CAIXA1")" "public.venda_itens_cozinha_marcar('$VENDA_COZ')"
+  echo "sessão A: $(tr '\n' ' ' <"$SAIDA_A")"
+  echo "sessão B: $(tr '\n' ' ' <"$SAIDA_B")"
+  conferir_um_e_outro "cozinha" '"quantidade": 2' '^\[\]$'
+  conferir "a linha ficou com cozinha_qtd = 2" "2" \
+    "select cozinha_qtd::int from public.venda_itens where venda_id = '$VENDA_COZ';"
+  rm -f "$SAIDA_A" "$SAIDA_B"
+  limpar_cozinha
+}
+
 CASOS=("$@")
 if [ "${#CASOS[@]}" -eq 0 ]; then
-  CASOS=(abrir finalizar fechar fiado cancelar entregue_cancelar entregue_outra fiado_limite)
+  CASOS=(abrir finalizar fechar fiado cancelar entregue_cancelar entregue_outra fiado_limite cozinha)
 fi
 
 for c in "${CASOS[@]}"; do

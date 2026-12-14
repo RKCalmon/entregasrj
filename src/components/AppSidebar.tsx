@@ -20,6 +20,7 @@ import {
   ChevronRight,
   History,
   CreditCard,
+  ListChecks,
 } from "lucide-react";
 import {
   Sidebar,
@@ -56,6 +57,7 @@ const BLOCKED_URLS = ["/caixa", "/pdv", "/comandas", "/entregas"];
 
 const cadastroItems = [
   { title: "Produtos", url: "/produtos", icon: Package },
+  { title: "Opções do cardápio", url: "/opcoes", icon: ListChecks },
   { title: "Categorias", url: "/categorias", icon: Tag },
   { title: "Tags", url: "/tags", icon: Tags },
   { title: "Clientes", url: "/clientes", icon: Users },

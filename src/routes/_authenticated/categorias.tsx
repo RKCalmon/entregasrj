@@ -14,13 +14,14 @@ import { Plus, Pencil, Trash2, ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { caminhoDaImagemDaLoja } from "@/lib/imagens-loja";
+import { gravarCategoria } from "@/lib/categoria-gravacao";
 
 export const Route = createFileRoute("/_authenticated/categorias")({
   head: () => ({ meta: [{ title: "Categorias — Entregas.net.br" }] }),
   component: CategoriasPage,
 });
 
-interface Categoria { id: string; nome: string; prefixo: number; imagem_url?: string | null; mostrar_cardapio?: boolean; mostrar_app?: boolean; }
+interface Categoria { id: string; nome: string; prefixo: number; imagem_url?: string | null; mostrar_cardapio?: boolean; mostrar_app?: boolean; imprime_cozinha?: boolean; }
 interface Subcategoria { id: string; categoria_id: string; nome: string; }
 
 function CategoriasPage() {
@@ -33,6 +34,7 @@ function CategoriasPage() {
   const [imagem, setImagem] = useState<string | null>(null);
   const [mostrarCardapio, setMostrarCardapio] = useState(true);
   const [mostrarApp, setMostrarApp] = useState(true);
+  const [imprimeCozinha, setImprimeCozinha] = useState(false);
   const [enviando, setEnviando] = useState(false);
   async function enviarImagem(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -75,23 +77,25 @@ function CategoriasPage() {
   });
 
   function startNew() {
-    setEditId(null); setNome(""); setImagem(null); setMostrarCardapio(true); setMostrarApp(true);
+    setEditId(null); setNome(""); setImagem(null); setMostrarCardapio(true); setMostrarApp(true); setImprimeCozinha(false);
     const used = new Set(categorias.map((c) => c.prefixo));
     let next = 1; while (used.has(next) && next < 100) next++;
     setPrefixo(String(next)); setOpen(true);
   }
   function startEdit(c: Categoria) {
-    setEditId(c.id); setNome(c.nome); setImagem(c.imagem_url ?? null); setMostrarCardapio(c.mostrar_cardapio !== false); setMostrarApp(c.mostrar_app !== false); setPrefixo(String(c.prefixo)); setOpen(true);
+    setEditId(c.id); setNome(c.nome); setImagem(c.imagem_url ?? null); setMostrarCardapio(c.mostrar_cardapio !== false); setMostrarApp(c.mostrar_app !== false); setImprimeCozinha(!!c.imprime_cozinha); setPrefixo(String(c.prefixo)); setOpen(true);
   }
   async function save() {
     if (!nome.trim()) return toast.error("Nome obrigatório");
     const p = Number(prefixo);
     if (!p || p < 1 || p > 99) return toast.error("Prefixo deve ser entre 1 e 99");
-    const payload = { nome: nome.trim(), prefixo: p, imagem_url: imagem, mostrar_cardapio: mostrarCardapio, mostrar_app: mostrarApp };
-    const { error } = editId
-      ? await supabase.from("categorias").update(payload).eq("id", editId)
-      : await supabase.from("categorias").insert(payload);
-    if (error) return toast.error(error.message);
+    const payload = { nome: nome.trim(), prefixo: p, imagem_url: imagem, mostrar_cardapio: mostrarCardapio, mostrar_app: mostrarApp, imprime_cozinha: imprimeCozinha };
+    // Exige a linha de volta: sem ela a RLS não deixou gravar (categoria-gravacao.ts).
+    try {
+      await gravarCategoria(payload, editId);
+    } catch (e) {
+      return toast.error(e instanceof Error ? e.message : "Não foi possível salvar a categoria.");
+    }
     toast.success(editId ? "Categoria atualizada" : "Categoria cadastrada");
     setOpen(false);
     qc.invalidateQueries({ queryKey: ["categorias"] });
@@ -170,6 +174,7 @@ function CategoriasPage() {
                       <TableCell className="font-medium">
                         {c.imagem_url && <img src={c.imagem_url} alt="" className="mr-2 inline-block h-8 w-8 rounded-full object-cover align-middle" />}
                         {c.nome}
+                        {c.imprime_cozinha && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">Cozinha</span>}
                         {cSubs.length > 0 && <span className="ml-2 text-xs text-muted-foreground">({cSubs.length} subcategoria{cSubs.length > 1 ? "s" : ""})</span>}
                       </TableCell>
                       <TableCell className="text-right">
@@ -226,6 +231,10 @@ function CategoriasPage() {
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={mostrarCardapio} onChange={(e) => setMostrarCardapio(e.target.checked)} /> Mostrar no cardápio</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={mostrarApp} onChange={(e) => setMostrarApp(e.target.checked)} /> Mostrar no app</label>
               <p className="text-xs text-muted-foreground">Desmarcada, a categoria e seus produtos ficam disponíveis só para venda no caixa/PDV.</p>
+            </div>
+            <div className="space-y-1">
+              <label className="flex min-h-11 items-center gap-2 text-sm cursor-pointer"><input type="checkbox" className="h-4 w-4" checked={imprimeCozinha} onChange={(e) => setImprimeCozinha(e.target.checked)} /> Vai para a cozinha</label>
+              <p className="text-xs text-muted-foreground">Os itens desta categoria saem na comanda da cozinha (pizza sim, cerveja não).</p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="categoria-imagem">Imagem do cardápio</Label>

@@ -49,7 +49,10 @@ export const enviarPedidoConvidado = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { cabecalhosDaRequisicao } = await import("./limite-consulta.server");
     const { enviarPedidoConvidadoComLimite } = await import("./pedido-convidado.server");
+    const { comPrecoMudou } = await import("./pedido.server");
     // R24: a taxa é calculada no servidor; taxa_entrega do navegador é ignorada.
     // I3: 10/min por IP e 5/min por celular, antes de qualquer consulta ou geocodificação.
-    return enviarPedidoConvidadoComLimite(supabaseAdmin, await cabecalhosDaRequisicao(), data);
+    // "O preço mudou" volta com o preço do banco ({ ok:false, precoMudou }), como a taxa (R27).
+    const cabecalhos = await cabecalhosDaRequisicao();
+    return comPrecoMudou(() => enviarPedidoConvidadoComLimite(supabaseAdmin, cabecalhos, data));
   });
