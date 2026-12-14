@@ -50,6 +50,10 @@ select id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticat
        now(), now(), '', '', '', '', '', '', '', ''
 from _pessoas;
 
+-- O Master vive em super_admins (a migração só enxerga quem já existia antes dela).
+insert into public.super_admins (user_id) values ('00000000-0000-0000-0000-0000000000b0')
+on conflict do nothing;
+
 -- Lojas extras de cada pessoa (a loja principal já foi vinculada pelo gatilho).
 insert into public.usuario_depositos (user_id, deposito_id) values
   ('00000000-0000-0000-0000-0000000000b0','00000000-0000-0000-0000-0000000000a2'),

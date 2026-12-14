@@ -363,6 +363,83 @@ select pg_temp.esperar(pg_temp.conta('depositos') = 1,            'admin1 lê s�
 
 select pg_temp.como('postgres');
 
+-- ===================== SEÇÃO: níveis =====================
+select pg_temp.como('postgres');
+select pg_temp.esperar(public.nivel_usuario(pg_temp.pessoa('admin1'), '00000000-0000-0000-0000-0000000000a1') = 'admin',
+                       'nível: admin1 na L1 é admin');
+select pg_temp.esperar(public.nivel_usuario(pg_temp.pessoa('gerente1'), '00000000-0000-0000-0000-0000000000a1') = 'gerente',
+                       'nível: gerente1 na L1 é gerente');
+select pg_temp.esperar(public.nivel_usuario(pg_temp.pessoa('caixa1'), '00000000-0000-0000-0000-0000000000a1') = 'equipe',
+                       'nível: caixa1 na L1 é equipe');
+select pg_temp.esperar(public.nivel_usuario(pg_temp.pessoa('entregador1'), '00000000-0000-0000-0000-0000000000a2') = 'entregador',
+                       'nível: entregador1 na L2 é entregador');
+select pg_temp.esperar(public.nivel_usuario(pg_temp.pessoa('misto'), '00000000-0000-0000-0000-0000000000a1') = 'cliente',
+                       'nível: misto na L1 é cliente');
+select pg_temp.esperar(public.nivel_usuario(pg_temp.pessoa('misto'), '00000000-0000-0000-0000-0000000000a2') = 'equipe',
+                       'nível: misto na L2 é equipe');
+select pg_temp.esperar(public.nivel_usuario(pg_temp.pessoa('exfunc'), '00000000-0000-0000-0000-0000000000a1') = 'cliente',
+                       'nível: funcionário desativado (exfunc) na L1 vira cliente');
+select pg_temp.esperar(public.nivel_usuario(pg_temp.pessoa('clienteB'), '00000000-0000-0000-0000-0000000000a2') is null,
+                       'nível: clienteB na L2 não tem nível');
+
+-- Nível acompanha a loja ativa (cliente numa, equipe na outra).
+select pg_temp.como('misto', 'L1');
+select pg_temp.esperar(public.meu_nivel() = 'cliente' and not public.sou_equipe(), 'misto na L1: meu_nivel cliente, não é equipe');
+select pg_temp.como('misto', 'L2');
+select pg_temp.esperar(public.meu_nivel() = 'equipe' and public.sou_equipe() and not public.sou_gerente(),
+                       'misto na L2: meu_nivel equipe, sou_equipe sim, sou_gerente não');
+select pg_temp.como('exfunc', 'L1');
+select pg_temp.esperar(public.meu_nivel() = 'cliente' and not public.sou_equipe(), 'exfunc na L1 perde a equipe');
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(public.sou_gerente() and public.is_admin_or_manager(pg_temp.pessoa('gerente1'))
+                       and public.has_role(pg_temp.pessoa('gerente1'), 'manager')
+                       and not public.has_role(pg_temp.pessoa('gerente1'), 'admin'),
+                       'gerente1: sou_gerente, is_admin_or_manager e has_role manager');
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(public.has_role(pg_temp.pessoa('caixa1'), 'staff') and public.is_caixa(pg_temp.pessoa('caixa1'))
+                       and not public.is_admin_or_manager(pg_temp.pessoa('caixa1')),
+                       'caixa1: staff e caixa, sem admin/gerente');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(public.has_role(pg_temp.pessoa('clienteA'), 'cliente') and not public.sou_equipe(),
+                       'clienteA: has_role cliente, não é equipe');
+
+-- Master opera qualquer loja como admin, mesmo sem cadastro de funcionário.
+select pg_temp.como('master', 'L2');
+select pg_temp.esperar(public.meu_nivel() = 'admin' and public.sou_master() and public.sou_gerente(),
+                       'master na L2 (sem cadastro de funcionário): meu_nivel admin');
+select pg_temp.esperar(public.is_admin_or_manager(pg_temp.pessoa('master')), 'master é is_admin_or_manager');
+
+-- Mudar o CPF de outro perfil para o do Master não dá Master (o CPF é único, então
+-- o do Master é liberado antes; ele continua Master pela tabela).
+select pg_temp.como('postgres');
+update public.profiles set cpf = null where id = pg_temp.pessoa('master');
+update public.profiles set cpf = '12553244738' where id = pg_temp.pessoa('clienteA');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(not public.sou_master() and not public.is_super_admin(pg_temp.pessoa('clienteA')),
+                       'clienteA com CPF do Master continua sem ser Master');
+select pg_temp.como('postgres');
+
+-- super_admins fechada para o app; view de pendências só para service_role.
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.conta('super_admins') = -1, 'caixa1 não lê super_admins');
+select pg_temp.esperar(pg_temp.afeta('insert into public.super_admins (user_id) values (''00000000-0000-0000-0000-0000000000b3'')') = -1,
+                       'caixa1 não se torna Master');
+select pg_temp.esperar(pg_temp.conta('acessos_pendentes') = -1, 'caixa1 não lê acessos_pendentes');
+select pg_temp.como('anon');
+select pg_temp.esperar(pg_temp.conta('acessos_pendentes') = -1, 'anon não lê acessos_pendentes');
+select pg_temp.como('postgres');
+
+-- Cargos padrão de loja nova (mesmo caminho do app: insert direto em depositos).
+insert into public.depositos (id, nome, slug, ativo)
+  values ('00000000-0000-0000-0000-0000000000a9', 'Loja Nova', 'loja-nova', true);
+select pg_temp.esperar((select count(*) from public.cargos where deposito_id = '00000000-0000-0000-0000-0000000000a9') = 6,
+                       'loja nova ganha seis cargos');
+select pg_temp.esperar((select string_agg(nome || '=' || nivel::text, ',' order by nome)
+                          from public.cargos where deposito_id = '00000000-0000-0000-0000-0000000000a9')
+  = 'Atendente=equipe,Auxiliar de Serviços Gerais=equipe,Caixa=equipe,Diretor=admin,Entregador=entregador,Gerente=gerente',
+                       'cargos da loja nova com o nível do mapeamento');
+select pg_temp.como('postgres');
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');
