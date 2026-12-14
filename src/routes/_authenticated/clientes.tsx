@@ -15,6 +15,7 @@ import { Plus, Pencil, Trash2, Search, KeyRound, MessageCircle } from "lucide-re
 import { toast } from "sonner";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import { useServerFn } from "@tanstack/react-start";
+import { AdicionarCelularAoAcesso } from "@/components/AdicionarCelularAoAcesso";
 import { criarUsuarioAuth, resetarSenhaUsuario, excluirUsuarioCompleto, editarCadastroSistema } from "@/lib/usuarios.functions";
 import { atualizarTelefone } from '@/lib/cadastro-contatos.shared';
 import { useAuth } from "@/hooks/useAuth";
@@ -71,6 +72,8 @@ function ClientesPage() {
   const dupConfirm = useDuplicateConfirm();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  // Cadastro aberto na edição já ligado a uma conta (mostra "Adicionar celular ao acesso").
+  const [contaLigada, setContaLigada] = useState(false);
   const [form, setForm] = useState({ ...empty });
   const [telefoneOriginal, setTelefoneOriginal] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -164,6 +167,7 @@ function ClientesPage() {
   function startNew() {
     setTelefoneOriginal(null);
     setEditId(null);
+    setContaLigada(false);
     setForm({ ...empty });
     setEnderecosExtras([]);
     setOpen(true);
@@ -173,6 +177,7 @@ function ClientesPage() {
     const { data } = await supabase.from("clientes").select("*").eq("id", c.id).single();
     if (!data) return;
     setEditId(c.id);
+    setContaLigada(!!data.portal_usuario_id);
     setTelefoneOriginal(data.telefone ?? "");
     setForm({
       nome: data.nome,
@@ -413,6 +418,11 @@ function ClientesPage() {
                 <Label>WhatsApp</Label>
                 <Input value={formatPhone(form.whatsapp)} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} />
               </div>
+              {editId && contaLigada && isAdminOrManager && (
+                <div className="col-span-12">
+                  <AdicionarCelularAoAcesso tabela="clientes" cadastroId={editId} celular={form.telefone || form.whatsapp} />
+                </div>
+              )}
 
             </div>
 

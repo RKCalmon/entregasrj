@@ -68,6 +68,27 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
   });
 
 /**
+ * "Adicionar celular ao acesso" (pessoa que trocou de número): acrescenta o celular em
+ * app_metadata.telefones da conta ligada a um cadastro da loja ativa. Master, admin ou gerente
+ * (que não altera conta de admin, como no reset); auditado só com os 4 últimos dígitos.
+ * Regras em celular-acesso.server.
+ */
+export const adicionarCelularAoAcesso = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({
+    tabela: z.enum(["clientes", "funcionarios"]),
+    cadastroId: z.string().uuid(),
+    celular: z.string().min(1),
+  }))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { adicionarCelularAoAcessoNoServidor } = await import("./celular-acesso.server");
+    return adicionarCelularAoAcessoNoServidor(context.supabase, supabaseAdmin, context.userId, data,
+      (conta, cadastro, acesso) => exigirPodeAlterarConta(supabaseAdmin, acesso, conta,
+        { doCadastroDaLoja: true, cargoId: data.tabela === "funcionarios" ? cadastro.cargo_id ?? null : null }));
+  });
+
+/**
  * Reseta a senha do usuário para uma provisória individual e força troca no próximo login.
  * Alcança só a pessoa cadastrada NA LOJA ATIVA: as contas ligadas aos cadastros dela nesta
  * loja (funcionário ou cliente) e as contas dos CPFs/celulares desses cadastros que também
