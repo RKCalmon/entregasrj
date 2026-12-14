@@ -4,11 +4,13 @@
 -- O responsável é decidido pelo nível (nivel_usuario admin/gerente) ou pelo Master, nunca pelo
 -- nome do cargo (AGENTS.md). Idempotente.
 
--- 1) Motivos cobertos pelo código e listas fechadas de tipo e ação.
+-- 1) Motivos cobertos pelo código e listas fechadas de tipo e ação. total_menor_que_original:
+--    a venda reaberta (Voltar ou correção "reabrir") finalizada de novo com total menor que o
+--    da última finalização (vendas.total_original, 0059).
 ALTER TABLE public.caixa_autorizacoes ADD COLUMN IF NOT EXISTS motivos text[] NOT NULL DEFAULT '{}';
--- Valores que o gerente autorizou (desconto, taxa de entrega e o saldo devedor do fiado depois
--- da venda, quando há): finalizar_venda recusa um desconto maior, uma taxa menor ou um saldo
--- devedor maior que estes.
+-- Valores que o gerente autorizou (desconto, taxa de entrega, o saldo devedor do fiado depois
+-- da venda e o total mínimo da venda reaberta, quando há): finalizar_venda recusa um desconto
+-- maior, uma taxa menor, um saldo devedor maior ou um total menor que estes.
 ALTER TABLE public.caixa_autorizacoes ADD COLUMN IF NOT EXISTS valores jsonb NOT NULL DEFAULT '{}';
 ALTER TABLE public.caixa_autorizacoes DROP CONSTRAINT IF EXISTS caixa_autorizacoes_valores_check;
 ALTER TABLE public.caixa_autorizacoes ADD CONSTRAINT caixa_autorizacoes_valores_check
@@ -21,7 +23,8 @@ ALTER TABLE public.caixa_autorizacoes ADD CONSTRAINT caixa_autorizacoes_acao_che
   CHECK (acao IN ('editar','excluir','reabrir','finalizar','cancelar','fechar'));
 ALTER TABLE public.caixa_autorizacoes DROP CONSTRAINT IF EXISTS caixa_autorizacoes_motivos_check;
 ALTER TABLE public.caixa_autorizacoes ADD CONSTRAINT caixa_autorizacoes_motivos_check
-  CHECK (motivos <@ ARRAY['desconto_acima_limite','taxa_entrega_reduzida','fiado_acima_limite','cancelamento','fechamento_entrega_na_rua']);
+  CHECK (motivos <@ ARRAY['desconto_acima_limite','taxa_entrega_reduzida','fiado_acima_limite','cancelamento','fechamento_entrega_na_rua',
+                          'total_menor_que_original']);
 
 -- 2) Limite de desconto da loja, em % do subtotal (comparado em centavos nas tasks seguintes).
 ALTER TABLE public.empresa_config ADD COLUMN IF NOT EXISTS desconto_limite_pct numeric(5,2) NOT NULL DEFAULT 10;
@@ -91,7 +94,8 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$
 #variable_conflict use_variable
 DECLARE
-  v_ordem constant text[] := ARRAY['desconto_acima_limite','taxa_entrega_reduzida','fiado_acima_limite','cancelamento','fechamento_entrega_na_rua'];
+  v_ordem constant text[] := ARRAY['desconto_acima_limite','taxa_entrega_reduzida','fiado_acima_limite','cancelamento','fechamento_entrega_na_rua',
+                                    'total_menor_que_original'];
   v_rotulos text;
   a public.caixa_autorizacoes%rowtype;
 BEGIN
@@ -114,7 +118,8 @@ BEGIN
              WHEN 'taxa_entrega_reduzida' THEN 'Taxa de entrega reduzida'
              WHEN 'fiado_acima_limite' THEN 'Fiado acima do limite'
              WHEN 'cancelamento' THEN 'Cancelamento de venda finalizada'
-             WHEN 'fechamento_entrega_na_rua' THEN 'Fechamento com entrega na rua' END, ', ' ORDER BY o)
+             WHEN 'fechamento_entrega_na_rua' THEN 'Fechamento com entrega na rua'
+             WHEN 'total_menor_que_original' THEN 'Total menor que o da venda original' END, ', ' ORDER BY o)
       INTO v_rotulos
       FROM unnest(v_ordem) WITH ORDINALITY AS t(m, o)
      WHERE m = ANY(_motivos);

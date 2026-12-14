@@ -252,6 +252,8 @@ GRANT EXECUTE ON FUNCTION public.cancelar_venda(uuid, text, text) TO authenticat
 
 -- 5) "Voltar" no cupom (mesma assinatura, mesmas conferências e mensagens, sem autorização): os
 --    laços de estoque e fiado e o DELETE do caixa dão lugar a venda_estornar no caixa da venda.
+--    Guarda o total estornado em vendas.total_original: finalizar de novo com total menor pede
+--    o gerente (venda_calcular), e o caixa não fecha com a venda reaberta pendente (fechar_caixa).
 CREATE OR REPLACE FUNCTION public.venda_reabrir_direto(_venda uuid)
 RETURNS uuid
 LANGUAGE plpgsql
@@ -287,7 +289,7 @@ BEGIN
    END IF;
    RAISE;
  END;
- UPDATE public.vendas SET status='aberta',subtotal=0,total=0,taxa_servico=0,finalizada_em=NULL,valor_recebido=NULL,updated_at=now() WHERE id=v.id;
+ UPDATE public.vendas SET status='aberta',total_original=v.total,subtotal=0,total=0,taxa_servico=0,finalizada_em=NULL,valor_recebido=NULL,updated_at=now() WHERE id=v.id;
  SELECT to_jsonb(vs)||jsonb_build_object('itens',(SELECT jsonb_agg(to_jsonb(i)) FROM public.venda_itens i WHERE venda_id=vs.id)) INTO newjson FROM public.vendas vs WHERE vs.id=v.id;
  INSERT INTO public.caixa_auditoria(deposito_id,operador_id,responsavel_id,registro_id,tipo,acao,motivo,antes,depois) VALUES(deposito,user_id,user_id,v.id,'venda','reabrir','Voltar no cupom: reabertura da venda para edição',oldjson,newjson);
  RETURN v.id;
@@ -298,8 +300,14 @@ GRANT EXECUTE ON FUNCTION public.venda_reabrir_direto(uuid) TO authenticated;
 
 -- 6) Correção autorizada (mesma assinatura e conferências). Só lançamentos novos:
 --    - venda excluir/reabrir/editar: venda_estornar no caixa da venda (aberto);
---    - editar: troca os itens (o preço do gerente vale só aqui), recalcula com venda_calcular
---      (os motivos são ignorados: o gerente já autorizou), confere a soma e chama venda_lancar;
+--    - editar: troca os itens (o preço do gerente vale só aqui), recalcula com venda_calcular,
+--      confere a soma e chama venda_lancar. O código da correção não traz valores (o gerente
+--      autoriza antes dos dados novos existirem): fiado acima do limite, desconto acima do
+--      limite, taxa de entrega reduzida ou total menor que o da venda só passam com o operador
+--      responsável, ou quando a venda já tinha o mesmo motivo com valor não pior (desconto não
+--      maior, taxa não menor, fiado do mesmo cliente não maior). Total menor, só o responsável.
+--      Fora disso, o caminho é "Voltar" e finalizar, onde o código do gerente fica preso ao valor;
+--    - reabrir: como o "Voltar", guarda o total estornado em vendas.total_original;
 --    - movimento excluir/editar: estorno com estorno_de (e o débito que compensa o recebimento
 --      de fiado); editar grava também o movimento novo (e o crédito novo).
 --    Travas: o registro (venda, ou o caixa do movimento e depois o movimento), o caixa, e só
@@ -315,7 +323,8 @@ DECLARE a public.caixa_autorizacoes%rowtype; v public.vendas%rowtype; m public.c
  s public.caixa_sessoes%rowtype; l public.cliente_lancamentos%rowtype; j jsonb; oldjson jsonb; newjson jsonb;
  v_tipo text; v_registro uuid; v_sessao uuid; cliente uuid; c jsonb; v_total numeric(12,2); v_pago numeric(12,2);
  v_formas text[]; v_recebido numeric; v_descricao text; v_forma text; v_novo_lanc uuid; v_novo_mov uuid;
- v_esperado numeric(12,2);
+ v_esperado numeric(12,2); v_motivos text[]; v_barrados text; v_fiado_antes numeric(12,2); v_fiado_novo numeric(12,2);
+ v_pct numeric; v_efetivo_antes numeric(12,2); v_reducao_antes numeric(12,2); v_acima_antes boolean;
 BEGIN
  -- 1) Qual registro o código cobre (sem travar o código ainda).
  SELECT tipo, registro_id INTO v_tipo, v_registro FROM public.caixa_autorizacoes WHERE token_hash=_token_hash;
@@ -372,6 +381,13 @@ BEGIN
     cliente:=NULLIF(_dados->>'cliente_id','')::uuid;
     IF cliente IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.clientes WHERE id=cliente AND deposito_id=_deposito_id) THEN RAISE EXCEPTION 'Cliente de outro depósito ou não encontrado.'; END IF;
     IF cliente IS NULL AND EXISTS(SELECT 1 FROM jsonb_array_elements(_dados->'pagamentos') x WHERE x->>'forma'='fiado') THEN RAISE EXCEPTION 'Selecione o cliente para a venda no fiado.'; END IF;
+    -- A venda como estava: fiado ativo e se o desconto efetivo já passava do limite.
+    SELECT COALESCE(sum(valor),0) INTO v_fiado_antes FROM public.venda_pagamentos
+     WHERE venda_id=v.id AND forma='fiado' AND estornado_em IS NULL;
+    SELECT desconto_limite_pct INTO v_pct FROM public.empresa_config WHERE deposito_id=_deposito_id LIMIT 1;
+    v_reducao_antes:=CASE WHEN v.taxa_entrega_calculada IS NULL THEN 0 ELSE greatest(v.taxa_entrega_calculada-COALESCE(v.taxa_entrega,0),0) END;
+    v_efetivo_antes:=COALESCE(v.desconto,0)+v_reducao_antes;
+    v_acima_antes:=v_efetivo_antes > round(COALESCE(v.subtotal,0)*COALESCE(v_pct,10)/100,2);
     -- Desfaz o lançado, troca os itens e lança de novo.
     -- Sem a conferência por parte: a venda é relançada logo abaixo e só o resultado final conta.
     PERFORM public.venda_estornar(v.id, s.id, _operador_id, 'correcao', 'Correção autorizada da venda #'||v.numero||': '||_motivo, false);
@@ -391,6 +407,34 @@ BEGIN
       RAISE EXCEPTION 'A soma dos pagamentos (R$ %) não bate com o total (R$ %).',
         replace(to_char(v_pago, 'FM999999999990.00'), '.', ','), replace(to_char(v_total, 'FM999999999990.00'), '.', ',');
     END IF;
+    -- Motivos que o código da correção não cobre (ele não traz valores): só o responsável, ou o
+    -- mesmo motivo que a venda já tinha, com valor não pior.
+    IF NOT public.sou_responsavel(_operador_id,_deposito_id) THEN
+      v_motivos:=ARRAY(SELECT jsonb_array_elements_text(c->'motivos'));
+      SELECT COALESCE(sum((x->>'valor')::numeric),0) INTO v_fiado_novo FROM jsonb_array_elements(_dados->'pagamentos') x WHERE x->>'forma'='fiado';
+      IF 'fiado_acima_limite'=ANY(v_motivos) AND cliente IS NOT DISTINCT FROM v.cliente_id AND v_fiado_novo<=v_fiado_antes THEN
+        v_motivos:=array_remove(v_motivos,'fiado_acima_limite');
+      END IF;
+      IF 'desconto_acima_limite'=ANY(v_motivos) AND v_acima_antes AND COALESCE(v.desconto,0)>0
+         AND (c->>'desconto')::numeric<=COALESCE(v.desconto,0) THEN
+        v_motivos:=array_remove(v_motivos,'desconto_acima_limite');
+      END IF;
+      IF 'taxa_entrega_reduzida'=ANY(v_motivos) AND v_acima_antes AND v_reducao_antes>0
+         AND (c->>'taxa_entrega')::numeric>=COALESCE(v.taxa_entrega,0) THEN
+        v_motivos:=array_remove(v_motivos,'taxa_entrega_reduzida');
+      END IF;
+      SELECT string_agg(CASE t.mot
+               WHEN 'desconto_acima_limite' THEN 'Desconto acima do limite'
+               WHEN 'taxa_entrega_reduzida' THEN 'Taxa de entrega reduzida'
+               WHEN 'fiado_acima_limite' THEN 'Fiado acima do limite'
+               WHEN 'total_menor_que_original' THEN 'Total menor que o da venda original' END, ', ' ORDER BY t.ord)
+        INTO v_barrados
+        FROM unnest(ARRAY['desconto_acima_limite','taxa_entrega_reduzida','fiado_acima_limite','total_menor_que_original']) WITH ORDINALITY AS t(mot, ord)
+       WHERE t.mot=ANY(v_motivos);
+      IF v_barrados IS NOT NULL THEN
+        RAISE EXCEPTION 'Esta correção precisa do gerente para o valor (%). Use "Voltar" no cupom e finalize de novo com a autorização do gerente, ou peça ao gerente para fazer a correção.', v_barrados;
+      END IF;
+    END IF;
     UPDATE public.vendas SET subtotal=(c->>'subtotal')::numeric, desconto=(c->>'desconto')::numeric,
            taxa_entrega=(c->>'taxa_entrega')::numeric, taxa_servico=(c->>'taxa_servico')::numeric,
            total=v_total, valor_recebido=v_recebido, updated_at=now()
@@ -409,7 +453,7 @@ BEGIN
   ELSE
     -- A venda volta à tela de venda: os itens permanecem, os valores lançados são estornados.
     PERFORM public.venda_estornar(v.id, s.id, _operador_id, 'reabertura', 'Reabertura autorizada da venda #'||v.numero||': '||_motivo);
-    UPDATE public.vendas SET status='aberta',subtotal=0,total=0,taxa_servico=0,finalizada_em=NULL,valor_recebido=NULL,updated_at=now() WHERE id=v.id;
+    UPDATE public.vendas SET status='aberta',total_original=v.total,subtotal=0,total=0,taxa_servico=0,finalizada_em=NULL,valor_recebido=NULL,updated_at=now() WHERE id=v.id;
   END IF;
   SELECT to_jsonb(vs)||jsonb_build_object('itens',(SELECT jsonb_agg(to_jsonb(i)) FROM public.venda_itens i WHERE venda_id=vs.id),
                                           'pagamentos',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.created_at, p.id) FROM public.venda_pagamentos p WHERE p.venda_id=vs.id))

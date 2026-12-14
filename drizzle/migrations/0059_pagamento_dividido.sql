@@ -64,6 +64,12 @@ CREATE TRIGGER trg_dep_caixa_mov BEFORE INSERT OR UPDATE ON public.caixa_movimen
   FOR EACH ROW EXECUTE FUNCTION public.tg_mesmo_deposito('sessao_id', 'caixa_sessoes', 'venda_id', 'vendas',
                                                          'venda_pagamento_id', 'venda_pagamentos', 'estorno_de', 'caixa_movimentos');
 
+-- 2b) Venda reaberta: o total da última finalização desfeita (Voltar ou correção "reabrir", na
+--     0062, gravam o total que estornam; cada novo Voltar troca pelo da última finalização).
+--     venda_calcular compara a finalização de novo com ele (motivo total_menor_que_original).
+--     Fica nulo nas vendas que nunca foram reabertas com o bloco no ar.
+ALTER TABLE public.vendas ADD COLUMN IF NOT EXISTS total_original numeric(12,2);
+
 -- 3) Estoque: motivo de cada movimento e a cortesia que o causou.
 ALTER TABLE public.estoque_movimentos ADD COLUMN IF NOT EXISTS motivo text;
 ALTER TABLE public.estoque_movimentos ADD COLUMN IF NOT EXISTS cortesia_id uuid REFERENCES public.cortesias(id) ON DELETE SET NULL;
@@ -259,6 +265,7 @@ DECLARE
   v_saldo numeric(12,2); v_limite_fiado numeric(12,2);
   v_fiado_json jsonb := 'null'::jsonb;
   v_avisos jsonb;
+  v_original numeric(12,2);
 BEGIN
   SELECT * INTO v FROM public.vendas WHERE id = _venda;
   IF NOT FOUND THEN RAISE EXCEPTION 'Venda não encontrada neste estabelecimento.'; END IF;
@@ -330,6 +337,14 @@ BEGIN
   IF v_tem_fiado AND COALESCE(v_limite_fiado, 0) > 0 AND v_saldo + v_fiado > v_limite_fiado THEN
     v_motivos := v_motivos || 'fiado_acima_limite'::text;
   END IF;
+  -- Total menor que o da última finalização: a venda aberta reaberta (total_original gravado
+  -- pelo Voltar ou pela correção "reabrir") ou a finalizada que a correção "editar" refaz (o
+  -- total dela). Vale para o responsável também: autorizacao_consumir aprova e audita.
+  v_original := CASE WHEN v.status = 'finalizada' THEN v.total
+                     WHEN v.status = 'aberta' THEN v.total_original END;
+  IF v_original IS NOT NULL AND v_total < v_original THEN
+    v_motivos := v_motivos || 'total_menor_que_original'::text;
+  END IF;
 
   -- Avisos de estoque: o pedido passa do estoque do sistema (não bloqueia).
   SELECT COALESCE(jsonb_agg(jsonb_build_object('produto_id', pr.id, 'descricao', pr.descricao,
@@ -343,7 +358,7 @@ BEGIN
     'subtotal', v_subtotal, 'desconto', v_desconto, 'taxa_entrega', v_taxa, 'taxa_servico', v_servico,
     'total', v_total, 'pago', v_pago, 'falta', v_total - v_pago, 'troco', v_troco,
     'limite_desconto', v_limite, 'desconto_efetivo', v_efetivo, 'motivos', to_jsonb(v_motivos),
-    'fiado', v_fiado_json, 'avisos_estoque', v_avisos);
+    'fiado', v_fiado_json, 'avisos_estoque', v_avisos, 'total_original', v_original);
 END;
 $$;
 REVOKE ALL ON FUNCTION public.venda_calcular(uuid, jsonb, numeric, numeric, boolean, uuid) FROM PUBLIC, anon, authenticated;
@@ -462,8 +477,8 @@ BEGIN
       replace(to_char(v_pago, 'FM999999999990.00'), '.', ','), replace(to_char(v_total, 'FM999999999990.00'), '.', ',');
   END IF;
   -- 5) Autorização do gerente (a venda já está travada). O código vale só até os valores
-  --    autorizados: desconto não maior, taxa de entrega não menor e saldo devedor do fiado
-  --    depois da venda não maior que os da autorização.
+  --    autorizados: desconto não maior, taxa de entrega não menor, saldo devedor do fiado
+  --    depois da venda não maior e total da venda reaberta não menor que os da autorização.
   v_motivos := ARRAY(SELECT jsonb_array_elements_text(c->'motivos'));
   v_responsavel := public.autorizacao_consumir(_autorizacao, auth.uid(), v.deposito_id, 'venda', v.id, 'finalizar', v_motivos);
   IF v_responsavel IS NOT NULL AND v_responsavel IS DISTINCT FROM auth.uid() THEN
@@ -477,7 +492,10 @@ BEGIN
              OR (c->>'taxa_entrega')::numeric < (v_valores->>'taxa_entrega')::numeric))
        OR ('fiado_acima_limite' = ANY(v_motivos)
         AND (jsonb_typeof(v_valores->'fiado') IS DISTINCT FROM 'number'
-             OR (c->'fiado'->>'depois')::numeric > (v_valores->>'fiado')::numeric)) THEN
+             OR (c->'fiado'->>'depois')::numeric > (v_valores->>'fiado')::numeric))
+       OR ('total_menor_que_original' = ANY(v_motivos)
+        AND (jsonb_typeof(v_valores->'total_minimo') IS DISTINCT FROM 'number'
+             OR v_total < (v_valores->>'total_minimo')::numeric)) THEN
       RAISE EXCEPTION 'A autorização do gerente não cobre este valor.';
     END IF;
   END IF;

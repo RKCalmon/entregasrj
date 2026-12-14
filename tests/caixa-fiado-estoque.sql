@@ -2358,16 +2358,30 @@ select pg_temp.esperar((select status from public.vendas where id = :'rf_d') = '
     and (select count(*) from public.caixa_movimentos where venda_id = :'rf_d') = 2,
   'revisão: Voltar, esvaziar e descartar guarda a venda, o pagamento e os movimentos');
 
--- O fechamento apaga o rascunho vazio, mas guarda a venda reaberta vazia.
+-- A venda reaberta vazia impede o fechamento (residual b): a mensagem e o resumo a listam.
 select pg_temp.como('caixa1', 'L1');
 select public.venda_criar('balcao') as rf_r \gset
+select numero as rf_dn from public.vendas where id = :'rf_d' \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.fechar_caixa(%L, %s)', :'rf_s', pg_temp.esperado(:'rf_s')))
+    = format('Venda reaberta #%s: finalize ou cancele (com o gerente) antes de fechar o caixa.', :'rf_dn'),
+  'residual: Voltar, esvaziar e fechar o caixa é recusado');
+select pg_temp.esperar((select count(*) = 1 from jsonb_array_elements(public.caixa_resumo(:'rf_s')->'vendas_reabertas') x
+                         where x->>'venda_id' = :'rf_d' and (x->>'numero')::int = :'rf_dn'::int and x->>'tipo' = 'balcao'),
+  'residual: o resumo do caixa lista a venda reaberta vazia');
+select pg_temp.esperar(not exists (select 1 from jsonb_array_elements(public.caixa_resumo(:'rf_s')->'comandas_abertas') x
+                                    where x->>'venda_id' = :'rf_d'),
+  'residual: a venda reaberta não aparece duas vezes (fora das comandas abertas)');
+-- Cancelada com o gerente, o caixa fecha: o rascunho vazio some e a venda guarda o pagamento.
+select pg_temp.como('gerente1', 'L1');
+select public.cancelar_venda(:'rf_d', 'venda esvaziada');
+select pg_temp.como('caixa1', 'L1');
 select public.fechar_caixa(:'rf_s', pg_temp.esperado(:'rf_s'));
 select pg_temp.como('postgres');
 select pg_temp.esperar(not exists (select 1 from public.vendas where id = :'rf_r'),
   'revisão: o fechamento apaga o rascunho vazio sem pagamento');
-select pg_temp.esperar((select status from public.vendas where id = :'rf_d') = 'aberta'
+select pg_temp.esperar((select status from public.vendas where id = :'rf_d') = 'cancelada'
     and (select count(*) from public.venda_pagamentos where venda_id = :'rf_d') = 1,
-  'revisão: o fechamento guarda a venda reaberta vazia e o pagamento');
+  'revisão: o fechamento nunca apagou a venda reaberta vazia nem o pagamento');
 
 -- Fiado: o código fica preso ao saldo devedor que o gerente viu.
 insert into public.clientes (id, nome, deposito_id, pode_comprar_fiado, limite_fiado, ativo)
@@ -2416,6 +2430,161 @@ select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L
   'revisão: baixar a taxa do pedido do app sem código é recusado');
 select pg_temp.esperar((public.finalizar_venda(:'rf_ae', '[{"forma":"pix","valor":21}]', 0, 5)->>'total')::numeric = 21,
   'revisão: manter a taxa do pedido do app passa sem código');
+
+-- ===================== RESIDUAIS DO VOLTAR E DA CORREÇÃO =====================
+-- (a) Finalizar de novo a venda reaberta com total menor que o da última finalização pede o
+-- gerente, preso ao total que ele viu (valores.total_minimo). (b) Venda reaberta impede o
+-- fechamento, de qualquer tipo. (c) A correção "editar" não passa motivo novo sem o gerente.
+select pg_temp.como('caixa1', 'L1');
+
+-- (a) Voltar, tirar a Porção (51 → 16) e finalizar sem código: recusado.
+select pg_temp.venda('balcao', pg_temp.itens51()) as rs_v \gset
+select public.finalizar_venda(:'rs_v', '[{"forma":"pix","valor":51}]');
+select public.venda_reabrir_direto(:'rs_v');
+select count(*) from (select public.venda_item_remover(id) from public.venda_itens
+                       where venda_id = :'rs_v' and produto_id = :'porc') x;
+select public.venda_conferir_finalizacao(:'rs_v', '[{"forma":"pix","valor":16}]') as rs_c \gset
+select pg_temp.esperar(pg_temp.motivos(:'rs_c'::jsonb) = '{total_menor_que_original}'
+    and (:'rs_c'::jsonb->>'total_original')::numeric = 51 and (:'rs_c'::jsonb->>'total')::numeric = 16,
+  'residual: Voltar e total 16 (era 51) pede total_menor_que_original e devolve o total original');
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L)', :'rs_v', '[{"forma":"pix","valor":16}]'))
+    = 'Esta operação precisa de autorização do gerente: Total menor que o da venda original.',
+  'residual: Voltar e finalizar com total menor sem código é recusado');
+-- Código preso a um total maior (20): não vale para 16.
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'rs_v', 'finalizar', '{total_menor_que_original}',
+                         '{"total_minimo":20}') as rs_t20 \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 0, 0, false, %L)', :'rs_v',
+                                           '[{"forma":"pix","valor":16}]', :'rs_t20'))
+    = 'A autorização do gerente não cobre este valor.',
+  'residual: código preso ao total 20 não vale para o total 16');
+-- Código sem o total: recusado.
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'rs_v', 'finalizar', '{total_menor_que_original}') as rs_t0 \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 0, 0, false, %L)', :'rs_v',
+                                           '[{"forma":"pix","valor":16}]', :'rs_t0'))
+    = 'A autorização do gerente não cobre este valor.',
+  'residual: código sem total_minimo é recusado');
+-- Código preso ao total 16: passa.
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'rs_v', 'finalizar', '{total_menor_que_original}',
+                         '{"total_minimo":16}') as rs_t16 \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 0, 0, false, %L)', :'rs_v',
+                                           '[{"forma":"pix","valor":16}]', :'rs_t16')) is null,
+  'residual: código preso ao total 16 passa');
+select public.finalizar_venda(:'rs_v', '[{"forma":"pix","valor":16}]', 0, 0, false, :'rs_t16');
+select pg_temp.esperar((select status = 'finalizada' and total = 16 from public.vendas where id = :'rs_v'),
+  'residual: a venda fica finalizada com 16');
+-- Outro ciclo: o total de referência é o da última finalização (16), não o primeiro (51).
+select public.venda_reabrir_direto(:'rs_v');
+select pg_temp.esperar(pg_temp.motivos(public.venda_conferir_finalizacao(:'rs_v', '[{"forma":"pix","valor":16}]')) = '{}',
+  'residual: segundo Voltar, mesmo total 16: sem motivo');
+select public.finalizar_venda(:'rs_v', '[{"forma":"pix","valor":16}]');
+select public.venda_reabrir_direto(:'rs_v');
+select public.venda_item_quantidade(id, 1) from public.venda_itens where venda_id = :'rs_v';
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L)', :'rs_v', '[{"forma":"pix","valor":8}]'))
+    = 'Esta operação precisa de autorização do gerente: Total menor que o da venda original.',
+  'residual: terceiro Voltar, total 8 (era 16): pede o gerente de novo');
+select public.venda_item_quantidade(id, 3) from public.venda_itens where venda_id = :'rs_v';
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L)', :'rs_v', '[{"forma":"pix","valor":24}]')) is null,
+  'residual: total maior que o original passa sem código');
+select public.finalizar_venda(:'rs_v', '[{"forma":"pix","valor":24}]');
+
+-- Gerente: Voltar e finalizar com total menor sem código (aprovação própria na auditoria).
+select pg_temp.venda('balcao', pg_temp.itens51()) as rs_g \gset
+select public.finalizar_venda(:'rs_g', '[{"forma":"pix","valor":51}]');
+select public.venda_reabrir_direto(:'rs_g');
+select count(*) from (select public.venda_item_remover(id) from public.venda_itens
+                       where venda_id = :'rs_g' and produto_id = :'porc') x;
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L)', :'rs_g', '[{"forma":"pix","valor":16}]')) is null,
+  'residual: o gerente finaliza com total menor sem código');
+select public.finalizar_venda(:'rs_g', '[{"forma":"pix","valor":16}]');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select count(*) from public.auditoria
+                         where acao = 'autorizacao_gerente' and registro_id = :'rs_g'::uuid and user_id = pg_temp.pessoa('gerente1')
+                           and detalhes->'motivos' = '["total_menor_que_original"]'::jsonb) = 1,
+  'residual: a aprovação do próprio gerente (total menor) grava a auditoria');
+
+-- (b) Entrega reaberta e vazia também impede o fechamento, e aparece no resumo. (O Refri saiu
+-- na importação da planilha: volta a ficar ativo para a entrega de 17.)
+update public.produtos set ativo = true where id = :'refr';
+-- Comandas abertas das seções anteriores saem, para só as reabertas barrarem o fechamento.
+delete from public.vendas where deposito_id = :'L1' and status = 'aberta' and not public.venda_tem_lancamentos(id);
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.entrega17() as rs_e \gset
+select public.venda_reabrir_direto(:'rs_e');
+select count(*) from (select public.venda_item_remover(id) from public.venda_itens where venda_id = :'rs_e') x;
+select numero as rs_en from public.vendas where id = :'rs_e' \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.fechar_caixa(%L, %s)', :'rf_s2', pg_temp.esperado(:'rf_s2')))
+    = format('Venda reaberta #%s: finalize ou cancele (com o gerente) antes de fechar o caixa.', :'rs_en'),
+  'residual: entrega reaberta e vazia impede o fechamento');
+select pg_temp.esperar((select count(*) = 1 from jsonb_array_elements(public.caixa_resumo(:'rf_s2')->'vendas_reabertas') x
+                         where x->>'venda_id' = :'rs_e' and x->>'tipo' = 'entrega'),
+  'residual: o resumo lista a entrega reaberta');
+-- Duas reabertas: a mensagem traz as duas.
+select pg_temp.venda('mesa', pg_temp.itens51()) as rs_m \gset
+select public.finalizar_venda(:'rs_m', '[{"forma":"pix","valor":51}]');
+select public.venda_reabrir_direto(:'rs_m');
+select numero as rs_mn from public.vendas where id = :'rs_m' \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.fechar_caixa(%L, %s)', :'rf_s2', pg_temp.esperado(:'rf_s2')))
+    = format('Vendas reabertas #%s, #%s: finalize ou cancele (com o gerente) antes de fechar o caixa.',
+             least(:'rs_en'::int, :'rs_mn'::int), greatest(:'rs_en'::int, :'rs_mn'::int)),
+  'residual: duas vendas reabertas aparecem na mesma mensagem');
+select pg_temp.como('gerente1', 'L1');
+select public.cancelar_venda(:'rs_e', 'entrega desfeita');
+select public.cancelar_venda(:'rs_m', 'mesa desfeita');
+
+-- (c) Correção "editar": passar a venda para o fiado acima do limite.
+select pg_temp.como('postgres');
+insert into public.clientes (id, nome, deposito_id, pode_comprar_fiado, limite_fiado, ativo)
+  values ('00000000-0000-0000-0000-00000000fd03', 'Fiado Correção', :'L1', true, 20, true);
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.venda('balcao', pg_temp.itens51(), '00000000-0000-0000-0000-00000000fd03') as rs_c1 \gset
+select public.finalizar_venda(:'rs_c1', '[{"forma":"pix","valor":51}]');
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'rs_c1', 'editar', '{}') as rs_tc1 \gset
+create function pg_temp.dados51(pagamentos text, desconto numeric default 0) returns jsonb language sql as $$
+  select format('{"itens":[{"produto_id":"00000000-0000-0000-0000-0000000000d3","quantidade":2,"preco_unitario":8},'
+             || '{"produto_id":"00000000-0000-0000-0000-0000000000d5","quantidade":1,"preco_unitario":35}],'
+             || '"cliente_id":"00000000-0000-0000-0000-00000000fd03","pagamentos":%s,"desconto":%s,'
+             || '"taxa_entrega":0,"servico":false,"observacoes":""}', pagamentos, desconto)::jsonb
+$$;
+select pg_temp.esperar(pg_temp.erro(format('select pg_temp.corrigir(%L, %L, %L)', :'rs_tc1',
+                                           pg_temp.dados51('[{"forma":"fiado","valor":51}]'), 'passou para o fiado'))
+    = 'Esta correção precisa do gerente para o valor (Fiado acima do limite). Use "Voltar" no cupom e finalize de novo com a autorização do gerente, ou peça ao gerente para fazer a correção.',
+  'residual: correção do caixa1 para o fiado acima do limite é recusada');
+select pg_temp.esperar(pg_temp.erro(format('select pg_temp.corrigir(%L, %L, %L)', :'rs_tc1',
+                                           pg_temp.dados51('[{"forma":"pix","valor":41}]', 10), 'desconto'))
+    = 'Esta correção precisa do gerente para o valor (Desconto acima do limite, Total menor que o da venda original). Use "Voltar" no cupom e finalize de novo com a autorização do gerente, ou peça ao gerente para fazer a correção.',
+  'residual: correção do caixa1 com desconto acima do limite é recusada');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select usado_em is null from public.caixa_autorizacoes
+                         where token_hash = encode(extensions.digest(:'rs_tc1', 'sha256'), 'hex')),
+  'residual: o código da correção recusada continua sem uso');
+-- O gerente faz a mesma correção: passa (a loja ativa dele é a L1, como o servidor confere).
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.como('postgres');
+select pg_temp.autorizar('gerente1', 'gerente1', 'venda', :'rs_c1', 'editar', '{}') as rs_tc2 \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.caixa_corrigir_autorizado(%L, %L, %L, %L, %L)',
+                                           encode(extensions.digest(:'rs_tc2', 'sha256'), 'hex'), pg_temp.pessoa('gerente1'), :'L1',
+                                           pg_temp.dados51('[{"forma":"fiado","valor":51}]'), 'passou para o fiado')) is null,
+  'residual: a mesma correção feita pelo gerente passa');
+select public.caixa_corrigir_autorizado(encode(extensions.digest(:'rs_tc2', 'sha256'), 'hex'), pg_temp.pessoa('gerente1'), :'L1',
+                                        pg_temp.dados51('[{"forma":"fiado","valor":51}]'), 'passou para o fiado');
+select pg_temp.esperar(public.cliente_saldo_fiado('00000000-0000-0000-0000-00000000fd03') = 51,
+  'residual: a correção do gerente lança o fiado de 51');
+-- Exceção: o mesmo motivo já estava na venda, com valor não pior (fiado 51 → 41 + pix 10): o caixa1 passa.
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'rs_c1', 'editar', '{}') as rs_tc3 \gset
+select pg_temp.esperar(pg_temp.erro(format('select pg_temp.corrigir(%L, %L, %L)', :'rs_tc3',
+                                           pg_temp.dados51('[{"forma":"fiado","valor":41},{"forma":"pix","valor":10}]'), 'parte no pix')) is null,
+  'residual: correção do caixa1 que diminui o fiado já acima do limite passa');
+-- O mesmo fiado (51 → 51) também não é pior: passa.
+select pg_temp.esperar(pg_temp.erro(format('select pg_temp.corrigir(%L, %L, %L)', :'rs_tc3',
+                                           pg_temp.dados51('[{"forma":"fiado","valor":51}]'), 'só a observação')) is null,
+  'residual: correção do caixa1 que mantém o mesmo fiado passa');
+-- Total menor que o da venda, pela correção do caixa1: recusado.
+select pg_temp.esperar(pg_temp.erro(format('select pg_temp.corrigir(%L, %L, %L)', :'rs_tc3',
+    format('{"itens":[{"produto_id":"%s","quantidade":2,"preco_unitario":8}],"cliente_id":null,"pagamentos":[{"forma":"pix","valor":16}],"desconto":0,"taxa_entrega":0,"servico":false,"observacoes":""}', :'cerv'),
+    'tirou a porção'))
+    = 'Esta correção precisa do gerente para o valor (Total menor que o da venda original). Use "Voltar" no cupom e finalize de novo com a autorização do gerente, ou peça ao gerente para fazer a correção.',
+  'residual: correção do caixa1 com total menor é recusada');
 
 
 -- ===================== FIM =====================
