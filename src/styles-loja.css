@@ -88,13 +88,17 @@ html:has(.loja) [data-state]:has(+ .loja-folha) {
   font-variant-numeric: tabular-nums;
 }
 
+/* Movimento reduzido: vale também para a folha e os diálogos, que ficam em portal fora de .loja. */
 @media (prefers-reduced-motion: reduce) {
   .loja,
   .loja *,
   .loja *::before,
-  .loja *::after {
+  .loja *::after,
+  html:has(.loja) *,
+  html:has(.loja) *::before,
+  html:has(.loja) *::after {
     transition-duration: 0s !important;
-    animation-duration: 0s !important;
+    animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
 }

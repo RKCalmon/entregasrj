@@ -107,4 +107,7 @@ describe('Resumo da barra do carrinho', () => {
   test('taxa zero é entrega conhecida, sem complemento', () => {
     expect(resumoBarraCarrinho({ itens: 3, subtotal: 30, taxa: 0 })).toEqual({ quantidade: 3, valor: 30, complemento: null })
   })
+  test('endereço fora da área diz "fora da área" em vez de "+ entrega"', () => {
+    expect(resumoBarraCarrinho({ itens: 3, subtotal: 30, taxa: null, fora: true })).toEqual({ quantidade: 3, valor: 30, complemento: 'fora da área' })
+  })
 })

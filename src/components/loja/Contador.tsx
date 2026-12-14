@@ -30,10 +30,11 @@ export function Contador({
     ? 'h-12 rounded-xl bg-[var(--loja-tinta)] text-white'
     : 'h-11 rounded-xl border-[1.5px] border-[var(--loja-linha)] bg-[var(--loja-papel)] text-[var(--loja-tinta)]'
   const botao = (linha ? 'w-[42px]' : 'w-10') + ' grid h-full shrink-0 place-items-center rounded-xl'
-  const MenosIcone = !linha && quantidade <= 1 ? Trash2 : Minus
+  const remove = !linha && quantidade <= 1
+  const MenosIcone = remove ? Trash2 : Minus
   return (
     <div className={'flex shrink-0 items-center ' + caixa}>
-      <button type="button" aria-label={'Menos ' + rotulo} onClick={onMenos} className={botao}>
+      <button type="button" aria-label={(remove ? 'Remover ' : 'Menos ') + rotulo} onClick={onMenos} className={botao}>
         <MenosIcone aria-hidden className="h-[18px] w-[18px]" strokeWidth={2.4} />
       </button>
       {onDigitar ? (

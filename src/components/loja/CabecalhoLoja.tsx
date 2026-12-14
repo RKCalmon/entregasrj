@@ -49,6 +49,7 @@ export function CabecalhoLoja({
         )}
         <div className="min-w-0 flex-1">
           <h1
+            tabIndex={-1}
             className={
               'm-0 break-words uppercase leading-[.9] ' +
               (cardapio

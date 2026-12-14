@@ -188,7 +188,8 @@ function CardapioPage() {
   function focoAoFecharCarrinho(evento: Event) {
     evento.preventDefault();
     if (quantidadeTotal > 0) barraRef.current?.focus();
-    else document.querySelector<HTMLInputElement>('.loja input[type="search"]')?.focus();
+    // Sem itens, o foco vai ao nome da loja: a busca abriria o teclado no celular.
+    else document.querySelector<HTMLElement>('.loja header h1')?.focus({ preventScroll: true });
   }
   function removerAdicional(produtoId: string, adicionalId: string) {
     const depositoId = catalogo?.deposito?.id;

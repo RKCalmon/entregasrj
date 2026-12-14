@@ -1,0 +1,35 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+
+const ler = (caminho: string) => readFileSync(new URL('../' + caminho, import.meta.url), 'utf8')
+
+describe('Ajustes do visual do cliente', () => {
+  test('a barra da tela de pedido sabe quando o endereço está fora da área', () => {
+    const pedido = ler('src/routes/portal.pedido.tsx')
+    expect(pedido).toContain('fora: !!taxaAtual?.fora')
+  })
+  test('o cabeçalho só sobe quando não há o link "Voltar ao início"', () => {
+    const pedido = ler('src/routes/portal.pedido.tsx')
+    expect(pedido.includes('<div className="-mx-4 -mt-4">')).toBe(false)
+    expect(pedido).toContain('user ? "-mx-4" : "-mx-4 -mt-4"')
+  })
+  test('o carrinho da tela de pedido tem uma só lixeira, a do contador', () => {
+    const pedido = ler('src/routes/portal.pedido.tsx')
+    expect(pedido.includes('aria-label={"Remover " + it.descricao}')).toBe(false)
+    const contador = ler('src/components/loja/Contador.tsx')
+    expect(contador).toContain("(remove ? 'Remover ' : 'Menos ') + rotulo")
+  })
+  test('esvaziar o carrinho do cardápio leva o foco ao nome da loja, não à busca', () => {
+    const slug = ler('src/routes/$slug.tsx')
+    expect(slug.includes('input[type="search"]')).toBe(false)
+    expect(slug).toContain("'.loja header h1'")
+    const cabecalho = ler('src/components/loja/CabecalhoLoja.tsx')
+    expect(cabecalho).toContain('tabIndex={-1}')
+  })
+  test('movimento reduzido alcança a folha e os diálogos em portal', () => {
+    const css = ler('src/styles-loja.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    const bloco = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))
+    expect(bloco).toContain('html:has(.loja) *')
+    expect(bloco).toContain('html:has(.loja) *::before')
+  })
+})

@@ -49,7 +49,6 @@ import { CurrencyInput } from "@/components/CurrencyInput";
 import { DocumentoInput } from "@/components/DocumentoInput";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
 import {
-  Trash2,
   Send,
   ChevronRight,
   ArrowLeft,
@@ -1084,7 +1083,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   }
 
 
-  const barra = resumoBarraCarrinho({ itens: totalItens, subtotal, taxa: taxaExibida });
+  const barra = resumoBarraCarrinho({ itens: totalItens, subtotal, taxa: taxaExibida, fora: !!taxaAtual?.fora });
   const tituloBloco = "m-0 pt-1 text-[26px] uppercase leading-none [font-family:'Barlow_Condensed','Arial_Narrow',sans-serif] [font-weight:800]";
   const tituloCategoria = "m-0 text-[30px] uppercase leading-[.95] [font-family:'Barlow_Condensed','Arial_Narrow',sans-serif] [font-weight:800]";
   const contarItens = (catId: string, subId?: string) => {
@@ -1101,7 +1100,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
           <Link to="/portal" className="inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground"><ArrowLeft className="h-4 w-4 mr-1.5" /> Voltar ao início</Link>
         ) : null}
 
-        <div className="-mx-4 -mt-4">
+        <div className={user ? "-mx-4" : "-mx-4 -mt-4"}>
           <CabecalhoLoja
             estilo="deposito"
             nome={depositoAtual.nome}
@@ -1256,7 +1255,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                         </div>)}
                         {!!it.adicionais?.length && <p className="mt-2 text-xs font-semibold">Total com adicionais: {fmt(valorItemCarrinho(it))}</p>}
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex shrink-0 items-center">
                         <Contador
                           tamanho="mini"
                           rotulo={it.descricao}
@@ -1265,9 +1264,6 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                           onMais={() => setCart((c) => ({ ...c, [it.id]: { ...it, qtd: it.qtd + 1 } }))}
                           onDigitar={(n) => setQtd(it.id, n)}
                         />
-                        <Button size="icon" variant="ghost" className="h-11 w-11" aria-label={"Remover " + it.descricao} onClick={() => removeItem(it.id)}>
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
                       </div>
                     </CardContent>
                   </Card>
