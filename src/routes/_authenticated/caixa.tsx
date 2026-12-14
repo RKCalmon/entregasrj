@@ -29,7 +29,7 @@ import { format } from "date-fns";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { printThermal } from "@/lib/thermalPrint";
 import { buildCaixaReportLines } from "@/lib/caixaReport";
-import { buscarCaixaResumo, buscarNaRuaAnteriores, totaisPorForma } from "@/lib/caixa-resumo";
+import { buscarCaixaResumo, buscarNaRuaAnteriores, cartaoVendasDinheiro, totaisPorForma } from "@/lib/caixa-resumo";
 import { abrirCaixa as abrirCaixaRpc, fecharCaixa as fecharCaixaRpc, movimentarCaixa } from "@/lib/caixa-rpc";
 import { AutorizacaoGerenteDialog } from "@/components/AutorizacaoGerenteDialog";
 import { CurrencyInput } from "@/components/CurrencyInput";
@@ -253,7 +253,20 @@ function CaixaPage() {
                     </dl>
                   )}
                 </Stat>
-                <Stat label="Vendas em dinheiro" value={fmt(resumo?.dinheiro.vendas ?? 0)} accent="text-emerald-600" />
+                {(() => {
+                  // Líquido em destaque; vendido e estornos de detalhe (os mesmos números do saldo).
+                  const cartao = resumo ? cartaoVendasDinheiro(resumo) : null;
+                  return (
+                    <Stat label="Vendas em dinheiro (líquido)" value={fmt(cartao?.liquido ?? 0)} accent="text-emerald-600">
+                      {cartao && cartao.estornos !== 0 && (
+                        <dl className="mt-1 space-y-0.5 text-[11px] leading-tight text-muted-foreground">
+                          <div className="flex justify-between gap-2"><dt>Vendido</dt><dd className="whitespace-nowrap tabular-nums">{fmt(cartao.vendido)}</dd></div>
+                          <div className="flex justify-between gap-2"><dt>Estornos</dt><dd className="whitespace-nowrap tabular-nums">{cartao.estornos > 0 ? "-" + fmt(cartao.estornos) : "+" + fmt(-cartao.estornos)}</dd></div>
+                        </dl>
+                      )}
+                    </Stat>
+                  );
+                })()}
                 <Stat label="Taxa de Serviço" value={fmt(resumo?.taxa_servico ?? 0)} accent="text-indigo-600" />
                 <Stat label="Taxa de Entrega" value={fmt(resumo?.taxa_entrega ?? 0)} accent="text-cyan-600" />
                 <Stat label="Vendas Fiado" value={fmt(resumo?.por_forma.fiado ?? 0)} accent="text-amber-600" />

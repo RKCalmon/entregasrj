@@ -138,3 +138,14 @@ export function totaisPorForma(r: CaixaResumo): { formas: Array<{ forma: FormaCa
   const centavos = formas.reduce((s, f) => s + Math.round(f.valor * 100), 0);
   return { formas, total: centavos / 100 };
 }
+
+/**
+ * O cartão "Vendas em dinheiro" da tela do caixa: o líquido (vendido em dinheiro − estornos em
+ * dinheiro) em destaque, com o vendido e os estornos como detalhe. Só reorganiza os números do
+ * caixa_resumo: o saldo esperado e os demais totais não mudam.
+ */
+export function cartaoVendasDinheiro(r: Pick<CaixaResumo, "dinheiro">): { liquido: number; vendido: number; estornos: number } {
+  const c = (n: number) => Math.round(Number(n || 0) * 100);
+  const vendido = c(r.dinheiro.vendas), estornos = c(r.dinheiro.estornos);
+  return { liquido: (vendido - estornos) / 100, vendido: vendido / 100, estornos: estornos / 100 };
+}
