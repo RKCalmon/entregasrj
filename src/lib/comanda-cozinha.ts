@@ -44,8 +44,8 @@ export function comandaCozinhaHtml(
     + `<p>${escapeHtml(dados.hora)}${dados.atendente ? ` · ${escapeHtml(dados.atendente)}` : ""}</p></div>`;
   const itens = dados.itens.map((i) => {
     const linhas = i.linhas.map((l) => l.startsWith("OBS:")
-      ? `<p style="padding-left:12px;font-size:14px"><strong>${escapeHtml(l)}</strong></p>`
-      : `<p style="padding-left:12px">${escapeHtml(l)}</p>`).join("");
+      ? `<p class="receipt-obs">${escapeHtml(l)}</p>`
+      : `<p class="receipt-sub">${escapeHtml(l)}</p>`).join("");
     return `<div class="receipt-report-item"><p class="receipt-heading">${escapeHtml(`${qtdTexto(i.quantidade)}x ${i.descricao}`)}</p>${linhas}</div>`;
   }).join("");
   return thermalDocumentHtml(`${cabecalho}<div class="receipt-section">${itens}</div>`, "COZINHA", empresa);
@@ -92,39 +92,53 @@ const depoisDePintar = () => new Promise<void>((resolve) =>
 
 /**
  * Imprime a comanda da venda pelo iframe oculto na mesma aba, depois do próximo quadro pintado.
- * Sem nada para a cozinha (ou loja sem comanda), devolve false. Sem `todos`, marca as linhas
- * impressas (cozinha_qtd = quantidade) logo depois de começar a impressão: o Edge pode nunca
- * disparar o afterprint. Com `todos` (reimprimir), imprime tudo e não marca.
+ * Sem `todos` (reserve-e-imprima): o banco (venda_itens_cozinha_marcar) separa e marca, sob a trava
+ * da venda, o que falta ir para a cozinha e devolve exatamente isso; a comanda leva só o que voltou.
+ * Assim um aumento no meio não some, dois aparelhos ou um duplo clique não imprimem duas vezes (o
+ * segundo recebe vazio) e não existe "imprimiu mas não marcou" (o Edge pode nunca disparar o
+ * afterprint). Com `todos` (reimprimir), imprime tudo o que a tela lê e não marca.
+ * Sem nada para a cozinha (ou loja sem comanda), devolve false.
  */
 export async function imprimirComandaCozinha(vendaId: string, p: { todos?: boolean }): Promise<boolean> {
+  const todos = p.todos === true;
   const { data, error } = await db().from("vendas")
     .select("id, numero, tipo, mesa_numero, deposito_id, vendedor_id, itens:venda_itens(id, quantidade, cozinha_qtd, escolhas, observacoes, produto:produtos(descricao, categoria:categorias(imprime_cozinha)))")
     .eq("id", vendaId).maybeSingle();
   if (error) throw new Error(error.message);
   const venda = data as VendaLida | null;
   if (!venda) return false;
-  const itens = itensParaCozinha((venda.itens ?? []).map((i) => ({
-    id: i.id, quantidade: Number(i.quantidade), cozinha_qtd: Number(i.cozinha_qtd ?? 0),
-    categoria_imprime_cozinha: i.produto?.categoria?.imprime_cozinha === true,
-    descricao: i.produto?.descricao ?? "Produto", escolhas: i.escolhas ?? null, observacoes: i.observacoes ?? null,
-  })), p.todos === true);
-  if (itens.length === 0) return false;
 
   const { data: emp, error: errEmp } = await db().from("empresa_config").select(EMPRESA_COMANDA).eq("deposito_id", venda.deposito_id).maybeSingle();
   if (errEmp) throw new Error(errEmp.message);
   const empresa = emp as (ThermalEmpresa & { comanda_cozinha?: boolean }) | null;
   if (empresa?.comanda_cozinha !== true) return false;
 
-  // Quem lançou: o nome do funcionário da loja, se a equipe o enxerga; senão, sem nome.
-  let atendente: string | null = null;
-  if (venda.vendedor_id) {
-    const { data: f } = await db().from("funcionarios").select("nome").eq("user_id", venda.vendedor_id).maybeSingle();
-    atendente = (f as { nome?: string } | null)?.nome ?? null;
-  }
+  const itens: ItemDaComanda[] = todos
+    ? itensParaCozinha((venda.itens ?? []).map((i) => ({
+        id: i.id, quantidade: Number(i.quantidade), cozinha_qtd: Number(i.cozinha_qtd ?? 0),
+        categoria_imprime_cozinha: i.produto?.categoria?.imprime_cozinha === true,
+        descricao: i.produto?.descricao ?? "Produto", escolhas: i.escolhas ?? null, observacoes: i.observacoes ?? null,
+      })), true)
+    : (await marcarCozinha(vendaId)).map((s) => ({
+        id: s.id, quantidade: Number(s.quantidade), descricao: s.descricao ?? "Produto",
+        linhas: linhasDasEscolhas(s.escolhas ?? null, s.observacoes ?? null),
+      })).filter((i) => i.quantidade > 0);
+  if (itens.length === 0) return false;
 
-  const html = comandaCozinhaHtml({ origem: origemDaVenda(venda), hora: horaAgora(), atendente, itens }, empresa);
-  await depoisDePintar();
-  printThermalHtml(html, "Comanda da cozinha");
-  if (!p.todos) await marcarCozinha(vendaId, itens.map((i) => i.id));
+  try {
+    // Quem lançou: o nome do funcionário da loja, se a equipe o enxerga; senão, sem nome.
+    let atendente: string | null = null;
+    if (venda.vendedor_id) {
+      const { data: f } = await db().from("funcionarios").select("nome").eq("user_id", venda.vendedor_id).maybeSingle();
+      atendente = (f as { nome?: string } | null)?.nome ?? null;
+    }
+    const html = comandaCozinhaHtml({ origem: origemDaVenda(venda), hora: horaAgora(), atendente, itens }, empresa);
+    await depoisDePintar();
+    printThermalHtml(html, "Comanda da cozinha");
+  } catch (e) {
+    if (todos) throw e;
+    // Já separado no banco: não volta a sair sozinho. O "Reimprimir comanda" imprime tudo.
+    throw new Error("Os itens foram marcados como enviados, mas a comanda não imprimiu. Use \"Reimprimir comanda\".");
+  }
   return true;
 }

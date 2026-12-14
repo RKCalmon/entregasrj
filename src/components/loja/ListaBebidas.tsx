@@ -17,7 +17,8 @@ export function ListaBebidas({
         <li key={item.id} className="flex min-h-[52px] items-center gap-2">
           <span className="min-w-0 max-w-[62%] truncate text-base [font-weight:550]">{item.nome}</span>
           <span aria-hidden className="min-w-4 flex-1 translate-y-1 border-b-2 border-dotted border-[#C9C1B4]" />
-          <span className="num whitespace-nowrap text-[15px] font-bold">{item.aPartirDe && <span className="text-[12.5px] font-semibold text-[var(--loja-apagado)]">a partir de </span>}{formatarDinheiro(item.preco)}</span>
+          {/* Sem preço (o catálogo ainda carrega): nada, em vez de R$ 0,00. */}
+          {item.preco !== null && <span className="num whitespace-nowrap text-[15px] font-bold">{item.aPartirDe && <span className="text-[12.5px] font-semibold text-[var(--loja-apagado)]">a partir de </span>}{formatarDinheiro(item.preco)}</span>}
           <button
             type="button"
             aria-label={'Adicionar ' + item.nome}

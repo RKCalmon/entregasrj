@@ -58,3 +58,26 @@ describe("aviso de nova entrega ao entregador", () => {
     expect(aviso.depositoNome).toBe("Estabelecimento");
   });
 });
+
+import { itemDoPedidoEntregador } from "../src/lib/tracking.shared";
+import { retratoMassa } from "./escolhas-fixtures";
+
+describe("verPedidoEntregador: o item que vai ao navegador", () => {
+  it("leva só as linhas das escolhas e a observação, nunca o retrato cru com acréscimos", () => {
+    const item = itemDoPedidoEntregador({
+      quantidade: 2, preco_unitario: 39.9, subtotal: 79.8, escolhas: retratoMassa, observacoes: "sem cebola",
+      produto: { descricao: "Monte sua massa" },
+    });
+    expect(item).toEqual({
+      descricao: "Monte sua massa", quantidade: 2, subtotal: 79.8,
+      linhas: ["Massa: Penne", "Acompanhamentos: Alho, Bacon, Milho, Tomate", "+ Camarão", "+ Frango desfiado", "Molho: Sugo", "Parmesão: Sim"],
+      observacoes: "sem cebola",
+    });
+    expect(JSON.stringify(item)).not.toContain("acrescimo");
+    expect(JSON.stringify(item)).not.toContain("opcao_id");
+  });
+  it("item antigo sem escolhas: linhas vazias; produto em lista (join) também serve", () => {
+    expect(itemDoPedidoEntregador({ quantidade: 1, preco_unitario: 5, subtotal: null, escolhas: null, observacoes: null, produto: [{ descricao: "Água" }] }))
+      .toEqual({ descricao: "Água", quantidade: 1, subtotal: 5, linhas: [], observacoes: null });
+  });
+});

@@ -14,6 +14,7 @@ import { Plus, Pencil, Trash2, ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { caminhoDaImagemDaLoja } from "@/lib/imagens-loja";
+import { gravarCategoria } from "@/lib/categoria-gravacao";
 
 export const Route = createFileRoute("/_authenticated/categorias")({
   head: () => ({ meta: [{ title: "Categorias — Entregas.net.br" }] }),
@@ -89,11 +90,12 @@ function CategoriasPage() {
     const p = Number(prefixo);
     if (!p || p < 1 || p > 99) return toast.error("Prefixo deve ser entre 1 e 99");
     const payload = { nome: nome.trim(), prefixo: p, imagem_url: imagem, mostrar_cardapio: mostrarCardapio, mostrar_app: mostrarApp, imprime_cozinha: imprimeCozinha };
-    // TODO(tipos do Lovable): imprime_cozinha (0066) entra nos tipos gerados na regeneração.
-    const { error } = editId
-      ? await (supabase as any).from("categorias").update(payload).eq("id", editId)
-      : await (supabase as any).from("categorias").insert(payload);
-    if (error) return toast.error(error.message);
+    // Exige a linha de volta: sem ela a RLS não deixou gravar (categoria-gravacao.ts).
+    try {
+      await gravarCategoria(payload, editId);
+    } catch (e) {
+      return toast.error(e instanceof Error ? e.message : "Não foi possível salvar a categoria.");
+    }
     toast.success(editId ? "Categoria atualizada" : "Categoria cadastrada");
     setOpen(false);
     qc.invalidateQueries({ queryKey: ["categorias"] });

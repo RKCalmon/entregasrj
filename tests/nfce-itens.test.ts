@@ -15,6 +15,14 @@ describe('NFC-e: o item com as escolhas', () => {
     expect(UNIDADE_FISCAL_EMBALAGEM).toBe('CX');
     expect(f).toEqual({ xProd: 'Brahma 350ml, Engradado 24', uCom: 'CX', qCom: 1, vUnCom: 179.9 });
   });
+  test('a massa real com nome de grupo e cortada: sem "…", sem vírgula no fim, tudo em Latin-1', () => {
+    const f = itemFiscal({ descricao: 'Monte sua massa especial da casa', unidade: 'UN', quantidade: 1, preco_unitario: 39.9, escolhas: retratoMassa });
+    expect(f.xProd.length).toBeLessThanOrEqual(120);
+    expect(f.xProd.startsWith('Monte sua massa especial da casa, Massa: Penne, Acompanhamentos: Alho, Bacon')).toBe(true);
+    expect(f.xProd.includes('…')).toBe(false);
+    expect(/[,\s]$/.test(f.xProd)).toBe(false);
+    for (const ch of f.xProd) expect(ch.codePointAt(0)!).toBeLessThanOrEqual(0xff);
+  });
   test('item sem escolhas (venda antiga) fica como antes', () => {
     expect(itemFiscal({ descricao: 'Água', unidade: '', quantidade: 3, preco_unitario: 2.5, escolhas: null }))
       .toEqual({ xProd: 'Água', uCom: 'UN', qCom: 3, vUnCom: 2.5 });

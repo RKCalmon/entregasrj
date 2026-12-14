@@ -158,6 +158,39 @@ export function diffPrecos(existentes: { opcao_id: string; quando_opcao_id: stri
   };
 }
 
+/**
+ * A ordem segura de gravar a grade (salvarPrecos):
+ * - `trocam`: opções cuja condição troca de grupo (o gatilho aceita um grupo só por opção): todos os
+ *   preços antigos delas saem ANTES, num delete único;
+ * - `gravar`: o novo ou mudado (upsert);
+ * - `sobras`: o que saiu da grade nas demais opções, apagado POR ÚLTIMO, por opção.
+ * Assim uma falha no meio nunca deixa uma opção sem preço por engano (cair no acréscimo base em silêncio).
+ */
+export function planoDosPrecos(existentes: { opcao_id: string; quando_opcao_id: string; acrescimo: number | string }[],
+                               novos: PrecoLinha[], opcoes: { id: string; grupo_id: string }[]):
+  { trocam: string[]; gravar: PrecoLinha[]; sobras: { opcao_id: string; quando: string[] }[] } {
+  const grupoDe = new Map(opcoes.map((o) => [o.id, o.grupo_id]));
+  const grupoDaOpcao = (linhas: { opcao_id: string; quando_opcao_id: string }[], id: string) => {
+    const l = linhas.find((x) => x.opcao_id === id);
+    return l ? grupoDe.get(l.quando_opcao_id) ?? null : null;
+  };
+  const ids = [...new Set(existentes.map((p) => p.opcao_id))];
+  const trocam = ids.filter((id) => {
+    const antes = grupoDaOpcao(existentes, id);
+    const depois = grupoDaOpcao(novos, id);
+    return depois !== null && antes !== depois;
+  });
+  const trocou = new Set(trocam);
+  const { apagar, gravar } = diffPrecos(existentes.filter((p) => !trocou.has(p.opcao_id)), novos.filter((p) => !trocou.has(p.opcao_id)));
+  const sobras = new Map<string, string[]>();
+  for (const a of apagar) sobras.set(a.opcao_id, [...(sobras.get(a.opcao_id) ?? []), a.quando_opcao_id]);
+  return {
+    trocam,
+    gravar: [...novos.filter((p) => trocou.has(p.opcao_id)), ...gravar],
+    sobras: [...sobras].map(([opcao_id, quando]) => ({ opcao_id, quando })),
+  };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Ordem (setas ↑ ↓) e condição "só aparece se…".
 
@@ -198,6 +231,38 @@ export function dependentesDoGrupo(p: { produtoId: string; grupoId: string; vinc
     .map((v) => v.grupo_id);
 }
 
+/**
+ * Os grupos, em qualquer produto, que só aparecem com uma destas opções ("só aparece se…"), como
+ * "<Grupo> (<Produto>)". Excluir as opções tira esses grupos dos produtos; pausá-las os esconde.
+ */
+export function dependentesDasOpcoes(opcaoIds: string[],
+                                     dados: { grupos: { id: string; nome: string }[]; vinculos: VinculoLinha[] },
+                                     produtos: { id: string; descricao: string }[]): string[] {
+  const ids = new Set(opcaoIds);
+  const grupo = new Map(dados.grupos.map((g) => [g.id, g.nome]));
+  const produto = new Map(produtos.map((p) => [p.id, p.descricao]));
+  return dados.vinculos.filter((v) => v.depende_opcao_id && ids.has(v.depende_opcao_id))
+    .map((v) => `${grupo.get(v.grupo_id) ?? "Grupo"} (${produto.get(v.produto_id) ?? "produto"})`)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+/** A confirmação de excluir o grupo, com os grupos de outros produtos que dependem das opções dele. */
+export function avisoExcluirGrupo(nomeGrupo: string, dependentes: string[]): string {
+  const extra = dependentes.length > 0
+    ? ` Os grupos que só aparecem com uma opção dele também saem dos produtos: ${dependentes.join(", ")}.`
+    : "";
+  return `Excluir o grupo ${nomeGrupo}? As opções, os preços e as ligações com produtos saem juntos.${extra}`
+    + ` As vendas já feitas não mudam. Para só esconder, desligue "Ativo".`;
+}
+
+/** A confirmação de pausar uma opção ou um grupo com dependentes; sem dependentes, null (não pergunta). */
+export function avisoPausar(oQue: "a opção" | "o grupo", nome: string, dependentes: string[]): string | null {
+  if (dependentes.length === 0) return null;
+  const pausado = oQue === "a opção" ? "pausada" : "pausado";
+  const dele = oQue === "a opção" ? "dela" : "dele";
+  return `Pausar ${oQue} ${nome}? Enquanto estiver ${pausado}, deixam de aparecer os grupos que dependem ${dele}: ${dependentes.join(", ")}.`;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Erros do banco.
 
@@ -236,6 +301,7 @@ type TabelaAdmin = "opcao_grupos" | "opcoes" | "opcao_precos" | "produto_opcao_g
 type Resposta = { data: unknown; error: ErroDb | null };
 interface Consulta extends PromiseLike<Resposta> {
   eq: (coluna: string, valor: string) => Consulta;
+  in: (coluna: string, valores: string[]) => Consulta;
   select: (colunas: string) => Consulta;
 }
 interface Tabela {
@@ -253,6 +319,15 @@ async function linhas<T = { id: string }>(consulta: PromiseLike<Resposta>): Prom
   if (error) throw new Error(mensagemDoErro(error));
   if (!Array.isArray(data) || data.length === 0) throw new Error(MSG_SEM_PERMISSAO);
   return data as T[];
+}
+
+/**
+ * Delete: lança a mensagem do erro; sem linha de volta é sucesso (outro aparelho já apagou: o estado
+ * final é o pedido). A tela recarrega depois de qualquer gravação.
+ */
+async function apagar(consulta: PromiseLike<Resposta>): Promise<void> {
+  const { error } = await consulta;
+  if (error) throw new Error(mensagemDoErro(error));
 }
 
 async function ler<T>(consulta: PromiseLike<Resposta>): Promise<T[]> {
@@ -330,7 +405,7 @@ export async function salvarGrupo(depositoId: string, dados: unknown, id?: strin
 }
 
 export async function excluirGrupo(depositoId: string, id: string): Promise<void> {
-  await linhas(db().from("opcao_grupos").delete().eq("id", id).eq("deposito_id", depositoId).select("id"));
+  await apagar(db().from("opcao_grupos").delete().eq("id", id).eq("deposito_id", depositoId).select("id"));
 }
 
 export async function salvarOpcao(depositoId: string, grupoId: string, dados: unknown, id?: string | null): Promise<string> {
@@ -348,31 +423,53 @@ export async function pausarOpcao(depositoId: string, id: string, ativo: boolean
 }
 
 export async function excluirOpcao(depositoId: string, id: string): Promise<void> {
-  await linhas(db().from("opcoes").delete().eq("id", id).eq("deposito_id", depositoId).select("id"));
+  await apagar(db().from("opcoes").delete().eq("id", id).eq("deposito_id", depositoId).select("id"));
+}
+
+// Reordenar são várias requisições: se uma falha no meio, a ordem fica pela metade. A mensagem diz
+// isso, e a tela recarrega a lista (executar → recarregarOpcoes) para mostrar o que ficou gravado.
+async function emOrdem(mudancas: { id: string; ordem: number }[], gravar: (m: { id: string; ordem: number }) => Promise<unknown>) {
+  try {
+    for (const m of mudancas) await gravar(m);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    throw new Error(`A nova ordem não foi gravada inteira (${msg}). A lista foi recarregada; confira e tente de novo.`);
+  }
 }
 
 /** Grava a nova ordem das linhas que mudaram (resultado de `reordenar`). */
 export async function salvarOrdem(depositoId: string, tabela: "opcoes" | "produto_embalagens",
                                   mudancas: { id: string; ordem: number }[]): Promise<void> {
-  for (const m of mudancas) {
-    await linhas(db().from(tabela).update({ ordem: m.ordem }).eq("id", m.id).eq("deposito_id", depositoId).select("id"));
-  }
+  await emOrdem(mudancas, (m) =>
+    linhas(db().from(tabela).update({ ordem: m.ordem }).eq("id", m.id).eq("deposito_id", depositoId).select("id")));
+}
+
+/** A nova ordem dos grupos ligados a um produto (as setas da seção "Grupos de opções"). */
+export async function salvarOrdemDosGrupos(depositoId: string, produtoId: string,
+                                           mudancas: { id: string; ordem: number }[]): Promise<void> {
+  await emOrdem(mudancas, (m) => ajustarLigacao(depositoId, produtoId, m.id, { ordem: m.ordem }));
 }
 
 /**
- * Grava a grade "Preço muda conforme…" das opções de um grupo: apaga o que saiu (primeiro, para a
- * troca de grupo da condição passar no gatilho) e grava o novo ou mudado.
+ * Grava a grade "Preço muda conforme…" das opções de um grupo, na ordem de planoDosPrecos: se a
+ * condição troca de grupo, um delete único (.in) dos preços antigos dessas opções; depois o upsert
+ * do novo ou mudado; por último, as sobras. Uma falha no meio nunca apaga antes de gravar (fora da
+ * troca de grupo, que o gatilho exige); a tela recarrega a grade depois de qualquer tentativa.
  */
-export async function salvarPrecos(depositoId: string, existentes: PrecoLinha[], novos: PrecoLinha[]): Promise<void> {
-  const { apagar, gravar } = diffPrecos(existentes, novos);
-  for (const p of apagar) {
-    await linhas(db().from("opcao_precos").delete().eq("opcao_id", p.opcao_id).eq("quando_opcao_id", p.quando_opcao_id)
-      .eq("deposito_id", depositoId).select("opcao_id"));
+export async function salvarPrecos(depositoId: string, existentes: PrecoLinha[], novos: PrecoLinha[],
+                                   opcoes: { id: string; grupo_id: string }[]): Promise<void> {
+  const { trocam, gravar, sobras } = planoDosPrecos(existentes, novos, opcoes);
+  if (trocam.length > 0) {
+    await apagar(db().from("opcao_precos").delete().eq("deposito_id", depositoId).in("opcao_id", trocam).select("opcao_id"));
   }
   if (gravar.length > 0) {
     await linhas(db().from("opcao_precos")
       .upsert(gravar.map((p) => ({ ...p, deposito_id: depositoId })), { onConflict: "opcao_id,quando_opcao_id" })
       .select("opcao_id"));
+  }
+  for (const s of sobras) {
+    await apagar(db().from("opcao_precos").delete().eq("opcao_id", s.opcao_id).in("quando_opcao_id", s.quando)
+      .eq("deposito_id", depositoId).select("opcao_id"));
   }
 }
 
@@ -391,7 +488,7 @@ export async function ajustarLigacao(depositoId: string, produtoId: string, grup
 }
 
 export async function desligarGrupo(depositoId: string, produtoId: string, grupoId: string): Promise<void> {
-  await linhas(db().from("produto_opcao_grupos").delete()
+  await apagar(db().from("produto_opcao_grupos").delete()
     .eq("produto_id", produtoId).eq("grupo_id", grupoId).eq("deposito_id", depositoId).select("grupo_id"));
 }
 
@@ -406,5 +503,5 @@ export async function salvarEmbalagem(depositoId: string, produtoId: string, dad
 
 /** Apagar a embalagem não mexe nas vendas: o item guarda o retrato (embalagem_id vira nulo). */
 export async function excluirEmbalagem(depositoId: string, id: string): Promise<void> {
-  await linhas(db().from("produto_embalagens").delete().eq("id", id).eq("deposito_id", depositoId).select("id"));
+  await apagar(db().from("produto_embalagens").delete().eq("id", id).eq("deposito_id", depositoId).select("id"));
 }

@@ -8,7 +8,6 @@ import { appMessage } from "@/components/AppMessage";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Truck, MapPin } from "lucide-react";
-import { linhasDasEscolhas } from "@/lib/opcoes.shared";
 
 const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -87,7 +86,7 @@ export function EntregadorNotifier() {
         {pedido.data && <>
           {pedido.data.itens.length === 0 && <p className="text-muted-foreground">Pedido ainda sem itens.</p>}
           {pedido.data.itens.map((i, n) => {
-            const linhas = linhasDasEscolhas(i.escolhas, i.observacoes);
+            const linhas = i.observacoes ? [...i.linhas, `OBS: ${i.observacoes}`] : i.linhas;
             return <div key={n}>
               <p className="flex justify-between gap-2"><span>{i.quantidade}x {i.descricao}</span><span>{moeda(i.subtotal)}</span></p>
               {linhas.length > 0 && <ul className="pl-3 text-xs text-muted-foreground">{linhas.map((l, k) => <li key={k}>{l}</li>)}</ul>}

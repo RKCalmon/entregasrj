@@ -1,9 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { aceitePendenteEntregador, gpsSchema, trackingTokenSchema, type TrackingView } from "./tracking.shared";
+import { aceitePendenteEntregador, gpsSchema, itemDoPedidoEntregador, trackingTokenSchema, type TrackingView } from "./tracking.shared";
 import { STATUS_ENTREGAS_ATIVAS } from "./entregador.shared";
-import type { RetratoEscolhas } from "./opcoes.shared";
 import { exigirNivel, vinculosDeEntregador } from "./acesso.server";
 import { entregasConcluidasDaEquipe, entregasEmRotaDaEquipe, exigirEquipeDaLoja } from "./entregas-equipe.server";
 
@@ -191,14 +190,7 @@ export const verPedidoEntregador = createServerFn({ method: "POST" })
       numero: venda?.numero ?? null, total: Number(venda?.total ?? 0), taxa: Number(venda?.taxa_entrega ?? 0),
       formaPagamento: venda?.forma_pagamento ?? null, valorRecebido: venda?.valor_recebido != null ? Number(venda.valor_recebido) : null,
       observacoes: venda?.observacoes ?? null,
-      itens: (itens ?? []).map(i => {
-        const p = Array.isArray(i.produto) ? i.produto[0] : i.produto;
-        const extra = i as unknown as { escolhas?: RetratoEscolhas | null; observacoes?: string | null };
-        return {
-          descricao: p?.descricao ?? "Produto", quantidade: Number(i.quantidade),
-          subtotal: Number(i.subtotal ?? Number(i.quantidade) * Number(i.preco_unitario)),
-          escolhas: extra.escolhas ?? null, observacoes: extra.observacoes ?? null,
-        };
-      }),
+      // Só as linhas de texto das escolhas e a observação; o retrato cru (ids, acréscimos) fica aqui.
+      itens: (itens ?? []).map(i => itemDoPedidoEntregador(i as unknown as Parameters<typeof itemDoPedidoEntregador>[0])),
     };
   });

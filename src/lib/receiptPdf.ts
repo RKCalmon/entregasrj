@@ -1,4 +1,5 @@
-import { receiptPdfDimensions, receiptPdfDocument } from "./receipt-whatsapp.shared";
+import { receiptPdfDimensions } from "./receipt-whatsapp.shared";
+import { receiptPdfDocument } from "./thermalPrint";
 
 /** Rasterize the frozen printed markup, not a separately reconstructed receipt. */
 export async function createReceiptPdf(content: string, saleNumber: string): Promise<File> {

@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  avisoExcluirGrupo,
+  avisoPausar,
+  dependentesDasOpcoes,
   dependentesDoGrupo,
   diffPrecos,
   embalagemSchema,
@@ -189,5 +192,33 @@ describe('menu: Opções do cardápio', () => {
     expect(itensDeMenuPermitidos('gerente', false).has('opcoes')).toBe(true);
     expect(itensDeMenuPermitidos(null, true).has('opcoes')).toBe(true);
     expect(rotaPermitida('/opcoes', 'equipe', false)).toBe(false);
+  });
+});
+
+describe('textos de confirmação com os grupos dependentes (T10 I3)', () => {
+  const dados = {
+    grupos: [{ id: 'trio', nome: 'Transformar em trio?' }, { id: 'refri', nome: 'Sabor do refri' }],
+    opcoes: [{ id: 'sim', grupo_id: 'trio' }, { id: 'coca', grupo_id: 'refri' }],
+    vinculos: [
+      { produto_id: 'hamb', grupo_id: 'trio', ordem: 1, depende_opcao_id: null },
+      { produto_id: 'hamb', grupo_id: 'refri', ordem: 2, depende_opcao_id: 'sim' },
+      { produto_id: 'xbacon', grupo_id: 'refri', ordem: 2, depende_opcao_id: 'sim' },
+    ],
+  };
+  const produtos = [{ id: 'hamb', descricao: 'Hambúrguer' }, { id: 'xbacon', descricao: 'X-Bacon' }];
+  test('dependentesDasOpcoes lista grupo e produto, de qualquer produto', () => {
+    expect(dependentesDasOpcoes(['sim'], dados, produtos)).toEqual(['Sabor do refri (Hambúrguer)', 'Sabor do refri (X-Bacon)']);
+    expect(dependentesDasOpcoes(['coca'], dados, produtos)).toEqual([]);
+  });
+  test('excluir grupo avisa que os grupos dependentes de outros produtos também saem', () => {
+    const t = avisoExcluirGrupo('Transformar em trio?', ['Sabor do refri (Hambúrguer)']);
+    expect(t).toContain('Excluir o grupo Transformar em trio?');
+    expect(t).toContain('também saem dos produtos: Sabor do refri (Hambúrguer)');
+    expect(avisoExcluirGrupo('Molho', [])).not.toContain('também saem');
+  });
+  test('pausar avisa que os grupos dependentes deixam de aparecer; sem dependentes, nada a avisar', () => {
+    expect(avisoPausar('a opção', 'Sim', ['Sabor do refri (Hambúrguer)']))
+      .toBe('Pausar a opção Sim? Enquanto estiver pausada, deixam de aparecer os grupos que dependem dela: Sabor do refri (Hambúrguer).');
+    expect(avisoPausar('o grupo', 'Molho', [])).toBeNull();
   });
 });

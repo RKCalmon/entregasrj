@@ -9,7 +9,7 @@ const query = {
   order: async () => ({ data: failure ? null : [deborah], error: failure }),
 };
 mock.module("@/integrations/supabase/client", () => ({ supabase: { from: () => query } }));
-const { linhasDoItemPedido, pedidosAppPendentesOptions } = await import("../src/lib/pedidos-app-pendentes");
+const { itemPedidoComSemGelo, linhasDoItemPedido, pedidosAppPendentesOptions } = await import("../src/lib/pedidos-app-pendentes");
 const { linhasMassa, retratoEngradado, retratoMassa } = await import("./escolhas-fixtures");
 describe("caixa de entrada dos pedidos do app", () => {
   test("pedido da Déborah continua acessível independentemente de avisos fechados", async () => {
@@ -41,5 +41,13 @@ describe("escolhas dos itens do pedido do app", () => {
       .toEqual(["OBS: (sem gelo) com limão"]);
     expect(linhasDoItemPedido(null)).toEqual([]);
     expect(linhasDoItemPedido({ escolhas: "x" })).toEqual([]);
+  });
+  test("aviso de pedido novo: o \"(sem gelo)\" sai à parte, para o destaque, e sem o \"OBS:\"", () => {
+    expect(itemPedidoComSemGelo({ descricao: "Coca", sem_gelo: true })).toEqual({ semGelo: true, linhas: [] });
+    expect(itemPedidoComSemGelo({ descricao: "Coca", sem_gelo: true, observacao: "(sem gelo) com limão" }))
+      .toEqual({ semGelo: true, linhas: ["OBS: com limão"] });
+    expect(itemPedidoComSemGelo({ descricao: "Água" })).toEqual({ semGelo: false, linhas: [] });
+    const massa = { descricao: "Monte sua massa", escolhas: retratoMassa, observacao: "sem cebola" };
+    expect(itemPedidoComSemGelo(massa)).toEqual({ semGelo: false, linhas: linhasMassa });
   });
 });
