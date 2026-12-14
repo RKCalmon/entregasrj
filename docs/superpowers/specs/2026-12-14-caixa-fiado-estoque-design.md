@@ -245,6 +245,10 @@ O levantamento completo está na conversa de 14/12/2026 e resumido no apêndice.
    - para as entregas, ver o item 3.
 9. **Produto composto (kit, receita, combo):** não existe hoje. Uma venda baixa só o próprio produto. Composição é Bloco 3.
 10. **Numeração das migrações:** o próximo número livre depois da última migração do Bloco 1 na hora de escrever o plano. Se o Bloco 1 mudar, as migrações do Bloco 2 são renumeradas antes de aplicar.
+11. **"Voltar" continua livre, com duas travas** (decisão do Ryan, 14/12/2026):
+    - finalizar de novo a venda reaberta com total menor que o da última finalização pede o gerente (motivo `total_menor_que_original`). O total de referência fica em `vendas.total_original`, gravado pelo "Voltar" (e pela correção "reabrir") a cada reabertura, então vale em vários ciclos. O código fica preso ao novo total (`valores.total_minimo`); o gerente aprova a própria venda;
+    - o caixa não fecha enquanto houver venda reaberta pendente, de qualquer tipo, com ou sem item. A tela e a mensagem listam todas.
+    - A correção "editar" não leva valores no código, então recusa fiado ou desconto acima do limite, taxa reduzida e total menor para quem não é gerente (salvo o mesmo motivo já na venda, com valor não pior). O caminho é "Voltar" e finalizar.
 
 ## Fica para quem construir
 
