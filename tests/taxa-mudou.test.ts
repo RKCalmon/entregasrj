@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { MSG_FORA_DA_AREA, dialogoTaxaMudou } from '../src/lib/taxa-mudou.shared';
+import { MSG_FORA_DA_AREA, criarTravaDeEnvio, dialogoTaxaMudou } from '../src/lib/taxa-mudou.shared';
 
 /**
  * D2 (decisões do Ryan): quando o servidor recusa o pedido porque a taxa mudou (R27), a tela
@@ -28,4 +28,18 @@ test('D2: sem taxa vista antes (o navegador não conseguiu calcular), a antiga a
 
 test('D2: a recusa por endereço fora da área tem mensagem fixa, para a tela abrir o diálogo', () => {
   expect(MSG_FORA_DA_AREA).toBe('Seu endereço está fora da área de entrega.');
+});
+
+test('trava de envio: "Confirmar e enviar" solta na hora, e o atraso do envio anterior não solta o reenvio', async () => {
+  const trava = criarTravaDeEnvio(20);
+  expect(trava.tentar()).toBe(true);
+  expect(trava.tentar()).toBe(false); // clique duplo
+  trava.soltarDepois();                // fim do 1º envio (recusado: a taxa mudou)
+  trava.soltarAgora();                 // "Confirmar e enviar"
+  expect(trava.tentar()).toBe(true);   // reenvio em andamento
+  await new Promise((r) => setTimeout(r, 40)); // o atraso do 1º envio já teria vencido
+  expect(trava.tentar()).toBe(false);  // e não soltou a trava do reenvio
+  trava.soltarDepois();
+  await new Promise((r) => setTimeout(r, 40));
+  expect(trava.tentar()).toBe(true);
 });

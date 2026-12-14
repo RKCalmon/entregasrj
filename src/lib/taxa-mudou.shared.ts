@@ -38,3 +38,29 @@ export function dialogoTaxaMudou(t: TaxaMudou, fmt: (n: number) => string): Dial
 
 /** Recusa do servidor para endereço fora da área: a tela abre o diálogo "Fora da área". */
 export const MSG_FORA_DA_AREA = "Seu endereço está fora da área de entrega.";
+
+/**
+ * Trava contra envio duplo do pedido. Depois de cada envio ela só solta passado `espera` ms
+ * (soltarDepois), para segurar o clique repetido. "Confirmar e enviar" solta na hora
+ * (soltarAgora) e cancela esse atraso pendente: senão ele soltaria a trava no meio do reenvio.
+ */
+export function criarTravaDeEnvio(espera = 1500) {
+  let presa = false;
+  let atraso: ReturnType<typeof setTimeout> | null = null;
+  const cancelar = () => { if (atraso) { clearTimeout(atraso); atraso = null; } };
+  return {
+    tentar(): boolean {
+      if (presa) return false;
+      presa = true;
+      return true;
+    },
+    soltarDepois(): void {
+      cancelar();
+      atraso = setTimeout(() => { atraso = null; presa = false; }, espera);
+    },
+    soltarAgora(): void {
+      cancelar();
+      presa = false;
+    },
+  };
+}

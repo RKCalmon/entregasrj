@@ -45,7 +45,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { MSG_FORA_DA_AREA, dialogoTaxaMudou, type TaxaMudou } from "@/lib/taxa-mudou.shared";
+import { MSG_FORA_DA_AREA, criarTravaDeEnvio, dialogoTaxaMudou, type TaxaMudou } from "@/lib/taxa-mudou.shared";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { DocumentoInput } from "@/components/DocumentoInput";
 import { EnderecoFields, emptyEndereco, type EnderecoData } from "@/components/EnderecoFields";
@@ -626,7 +626,8 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     return { taxa_entrega: res.taxa_entrega, total: res.total };
   }
 
-  const submittingRef = useRef(false);
+  // Trava contra envio duplo; "Confirmar e enviar" a solta sem o atraso do envio anterior.
+  const travaEnvioRef = useRef(criarTravaDeEnvio());
   const [pedidoEnviadoOpen, setPedidoEnviadoOpen] = useState(false);
   function fecharPedidoEnviado() {
     setPedidoEnviadoOpen(false);
@@ -634,12 +635,11 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   }
   const enviarMut = useMutation({
     mutationFn: async ({ endereco, convidado: convForcado, taxaConfirmada }: { endereco: EnderecoEntrega; convidado?: Convidado | null; taxaConfirmada?: number }) => {
-      if (submittingRef.current) throw new Error("Já enviando...");
-      submittingRef.current = true;
+      if (!travaEnvioRef.current.tentar()) throw new Error("Já enviando...");
       try {
         return await enviarPedidoAutenticado(endereco, convForcado, taxaConfirmada);
       } finally {
-        setTimeout(() => { submittingRef.current = false; }, 1500);
+        travaEnvioRef.current.soltarDepois();
       }
     },
     onSuccess: (resumo) => {
@@ -680,7 +680,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     if (!taxaMudou) return;
     const { endereco, convidado: conv, nova } = taxaMudou;
     setTaxaMudou(null);
-    submittingRef.current = false;
+    travaEnvioRef.current.soltarAgora();
     enviarMut.mutate({ endereco, convidado: conv, taxaConfirmada: nova });
   }
   const dialogoTaxa = taxaMudou ? dialogoTaxaMudou(taxaMudou, fmt) : null;
