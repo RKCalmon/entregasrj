@@ -43,7 +43,7 @@ BEGIN
   INSERT INTO public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
     VALUES (v_venda, v_prod, 2, 5, v_dep);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_resp, 'role', 'authenticated')::text, true);
-  PERFORM public.finalizar_venda(v_venda, 'dinheiro', 0, 0);
+  PERFORM public.finalizar_venda(v_venda, '[{"forma":"dinheiro","valor":10}]'::jsonb, 0, 0);
   PERFORM set_config('request.jwt.claims', '', true);
 
   SELECT status, total INTO v_status, v_total FROM public.vendas WHERE id = v_venda;
@@ -93,7 +93,9 @@ BEGIN
   INSERT INTO public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
     VALUES (v_venda2, v_prod, 1, 5, v_dep);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_resp, 'role', 'authenticated')::text, true);
-  PERFORM public.finalizar_venda(v_venda2, 'dinheiro', 0, 0);
+  -- Entrega da equipe: a taxa é calculada pelo servidor antes de finalizar (0058/0059).
+  PERFORM public.venda_gravar_taxa_calculada(v_venda2, 0);
+  PERFORM public.finalizar_venda(v_venda2, '[{"forma":"dinheiro","valor":5}]'::jsonb, 0, 0);
   PERFORM set_config('request.jwt.claims', '', true);
   INSERT INTO public.entregas (venda_id, deposito_id, status) VALUES (v_venda2, v_dep, 'entregue');
   v_tok := md5(random()::text || clock_timestamp()::text) || md5(random()::text || clock_timestamp()::text);

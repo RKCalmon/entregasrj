@@ -414,6 +414,13 @@
       "when": 1797191100000,
       "tag": "0058_venda_aberta",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797191200000,
+      "tag": "0059_pagamento_dividido",
+      "breakpoints": true
     }
   ]
 }

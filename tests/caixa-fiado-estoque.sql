@@ -527,6 +527,387 @@ update public.produtos set preco_loja = 7 where id = '00000000-0000-0000-0000-00
 update public.caixa_sessoes set status = 'fechada', fechado_em = now() where id = :'va_caixa';
 
 
+-- ===================== FINALIZAR (Task 4) =====================
+-- Pagamento dividido e finalizar numa transação só. Como caixa1 na L1, caixa aberto com 100.
+-- Toda venda de entrega criada neste arquivo chama, como postgres, venda_gravar_taxa_calculada
+-- antes de finalizar.
+select pg_temp.como('postgres');
+\set cerv '00000000-0000-0000-0000-0000000000d3'
+\set refr '00000000-0000-0000-0000-0000000000d4'
+\set porc '00000000-0000-0000-0000-0000000000d5'
+\set arre '00000000-0000-0000-0000-0000000000d6'
+\set cliA '00000000-0000-0000-0000-0000000000e1'
+\set cliB '00000000-0000-0000-0000-0000000000e2'
+-- Produto de 33,35 para o arredondamento da taxa de serviço.
+insert into public.produtos (id, codigo, descricao, preco_venda, preco_loja, preco_custo, estoque_atual, deposito_id) values
+  (:'arre', 'B2ARRE', 'Prato 33,35', 33.35, 0, 10, 10, '00000000-0000-0000-0000-0000000000a1');
+
+-- Motivos devolvidos (jsonb) como text[].
+create function pg_temp.motivos(r jsonb) returns text[] language sql as $$
+  select coalesce(array(select jsonb_array_elements_text(r->'motivos') order by 1), '{}')
+$$;
+-- Cria a venda aberta na loja ativa (persona atual) com os itens [[produto, quantidade], ...].
+create function pg_temp.venda(tipo text, itens jsonb, cliente uuid default null) returns uuid
+language plpgsql as $$
+declare v uuid; x jsonb;
+begin
+  v := public.venda_criar(tipo, cliente);
+  for x in select value from jsonb_array_elements(itens) loop
+    perform public.venda_item_adicionar(v, (x->>0)::uuid, 'deposito', (x->>1)::numeric);
+  end loop;
+  return v;
+end $$;
+-- 2 Cerveja + 1 Porção = 51,00.
+create function pg_temp.itens51() returns jsonb language sql as $$
+  select '[["00000000-0000-0000-0000-0000000000d3", 2], ["00000000-0000-0000-0000-0000000000d5", 1]]'::jsonb
+$$;
+-- 3 Cerveja + 1 Porção + 1 Refri = 65,00.
+create function pg_temp.itens65() returns jsonb language sql as $$
+  select '[["00000000-0000-0000-0000-0000000000d3", 3], ["00000000-0000-0000-0000-0000000000d5", 1],
+           ["00000000-0000-0000-0000-0000000000d4", 1]]'::jsonb
+$$;
+
+select pg_temp.como('caixa1', 'L1');
+select public.abrir_caixa(100) as fz_s1 \gset
+
+-- Balcão dividido: pix 20 + dinheiro 31 (recebido 50).
+select pg_temp.venda('balcao', pg_temp.itens51()) as fz_b \gset
+select public.finalizar_venda(:'fz_b', '[{"forma":"pix","valor":20},{"forma":"dinheiro","valor":31,"recebido":50}]') as fz_rb \gset
+select pg_temp.esperar((:'fz_rb'::jsonb->>'total')::numeric = 51.00 and (:'fz_rb'::jsonb->>'troco')::numeric = 19.00
+    and (:'fz_rb'::jsonb->>'venda_id')::uuid = :'fz_b'::uuid,
+  'finalizar: balcão dividido devolve total 51,00 e troco 19,00');
+select pg_temp.esperar((select status = 'finalizada' and forma_pagamento = 'misto' and valor_recebido = 50
+                               and subtotal = 51 and total = 51 and sessao_caixa_id = :'fz_s1'::uuid and finalizada_em is not null
+                          from public.vendas where id = :'fz_b'),
+  'finalizar: venda dividida fica misto, recebido 50, no caixa aberto');
+select pg_temp.esperar((select count(*) from public.venda_pagamentos where venda_id = :'fz_b') = 2,
+  'finalizar: 2 linhas em venda_pagamentos');
+select pg_temp.esperar((select array_agg(forma || ':' || valor order by forma) from public.caixa_movimentos
+                         where venda_id = :'fz_b' and tipo = 'venda') = '{dinheiro:31.00,pix:20.00}',
+  'finalizar: 2 movimentos de venda no caixa (pix 20, dinheiro 31)');
+select pg_temp.esperar((select bool_and(m.venda_pagamento_id = p.id and m.sessao_id = :'fz_s1'::uuid and not m.na_rua)
+                          from public.caixa_movimentos m join public.venda_pagamentos p on p.id = m.venda_pagamento_id
+                         where m.venda_id = :'fz_b'),
+  'finalizar: cada movimento liga ao seu pagamento, no caixa aberto e fora da rua');
+select pg_temp.esperar((select valor_recebido from public.venda_pagamentos where venda_id = :'fz_b' and forma = 'dinheiro') = 50,
+  'finalizar: a parte em dinheiro guarda o recebido 50');
+select pg_temp.esperar((select estoque_atual from public.produtos where id = :'cerv') = 48,
+  'finalizar: estoque da Cerveja baixa para 48');
+select pg_temp.esperar((select count(*) from public.estoque_movimentos
+                         where venda_id = :'fz_b' and produto_id = :'cerv' and motivo = 'venda' and tipo = 'saida' and quantidade = 2) = 1,
+  'finalizar: 1 estoque_movimentos da Cerveja com motivo venda');
+select pg_temp.esperar(pg_temp.conta('venda_pagamentos', format('venda_id = %L', :'fz_b')) = 2,
+  'finalizar: caixa1 lê os pagamentos da loja ativa');
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L)', :'fz_b', '[{"forma":"pix","valor":51}]'))
+    = 'Venda já finalizada ou cancelada.',
+  'finalizar: finalizar de novo a mesma venda é recusado');
+select pg_temp.como('caixa2', 'L2');
+select pg_temp.esperar(pg_temp.conta('venda_pagamentos', format('venda_id = %L', :'fz_b')) = 0,
+  'finalizar: caixa2 (L2) não lê pagamentos da L1');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.conta('venda_pagamentos') = 0, 'finalizar: clienteA não lê venda_pagamentos');
+select pg_temp.como('caixa1', 'L1');
+
+-- Mesa com 10%: 65,00 + 6,50 = 71,50, dividido por 3.
+select pg_temp.venda('mesa', pg_temp.itens65()) as fz_m \gset
+select public.venda_conferir_finalizacao(:'fz_m', '[]', 0, 0, true) as fz_cm \gset
+select pg_temp.esperar((:'fz_cm'::jsonb->>'subtotal')::numeric = 65 and (:'fz_cm'::jsonb->>'taxa_servico')::numeric = 6.50
+    and (:'fz_cm'::jsonb->>'total')::numeric = 71.50 and (:'fz_cm'::jsonb->>'falta')::numeric = 71.50
+    and (:'fz_cm'::jsonb->>'pago')::numeric = 0 and pg_temp.motivos(:'fz_cm'::jsonb) = '{}'
+    and :'fz_cm'::jsonb->'fiado' = 'null'::jsonb,
+  'finalizar: conferir a mesa com 10% devolve taxa 6,50, total 71,50 e falta 71,50');
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 0, 0, true)', :'fz_m',
+    '[{"forma":"pix","valor":23.83},{"forma":"debito","valor":23.83},{"forma":"credito","valor":23.83}]'))
+    = 'A soma dos pagamentos (R$ 71,49) não bate com o total (R$ 71,50).',
+  'finalizar: soma 71,49 é recusada com os dois valores');
+select public.finalizar_venda(:'fz_m', '[{"forma":"pix","valor":23.83},{"forma":"debito","valor":23.83},{"forma":"credito","valor":23.84}]',
+                              0, 0, true) as fz_rm \gset
+select pg_temp.esperar((:'fz_rm'::jsonb->>'total')::numeric = 71.50 and (:'fz_rm'::jsonb->>'troco')::numeric = 0,
+  'finalizar: mesa dividida por 3 (23,83 + 23,83 + 23,84) é aceita');
+select pg_temp.esperar((select taxa_servico = 6.50 and total = 71.50 and forma_pagamento = 'misto' and valor_recebido is null
+                          from public.vendas where id = :'fz_m'),
+  'finalizar: a mesa grava taxa 6,50 e total 71,50 (o total inclui a taxa)');
+select pg_temp.esperar((select sum(valor) from public.caixa_movimentos where venda_id = :'fz_m' and tipo = 'venda') = 71.50,
+  'finalizar: o caixa recebe 71,50 da mesa');
+
+-- Arredondamento: 33,35 com serviço = 3,335 → 3,34.
+select pg_temp.venda('mesa', format('[["%s", 1]]', :'arre')::jsonb) as fz_a \gset
+select pg_temp.esperar((public.venda_conferir_finalizacao(:'fz_a', '[]', 0, 0, true)->>'taxa_servico')::numeric = 3.34,
+  'finalizar: taxa de serviço de 33,35 arredonda para 3,34');
+select pg_temp.esperar((public.venda_conferir_finalizacao(:'fz_a', '[]', 0, 0, false)->>'taxa_servico')::numeric = 0,
+  'finalizar: sem cobrar serviço a taxa é 0');
+select pg_temp.venda('balcao', pg_temp.itens51()) as fz_b2 \gset
+select pg_temp.esperar((public.venda_conferir_finalizacao(:'fz_b2', '[]', 0, 0, true)->>'taxa_servico')::numeric = 0,
+  'finalizar: balcão não cobra serviço');
+
+-- Validações dos valores.
+select pg_temp.venda('balcao', pg_temp.itens51()) as fz_d \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, -1)', :'fz_d', '[{"forma":"pix","valor":52}]'))
+    = 'O desconto não pode ser negativo.',
+  'finalizar: desconto -1 é recusado');
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 51)', :'fz_d', '[{"forma":"pix","valor":1}]'))
+    = 'O desconto precisa ser menor que o subtotal.',
+  'finalizar: desconto igual ao subtotal é recusado');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_conferir_finalizacao(%L, %L)', :'fz_d', '[{"forma":"cheque","valor":51}]'))
+    = 'Forma de pagamento inválida.',
+  'finalizar: forma fora da lista é recusada');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_conferir_finalizacao(%L, %L)', :'fz_d', '[{"forma":"pix","valor":0}]'))
+    = 'Valor de pagamento inválido.',
+  'finalizar: parte de valor 0 é recusada');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_conferir_finalizacao(%L, %L)', :'fz_d', '[{"forma":"pix","valor":"51"}]'))
+    = 'Valor de pagamento inválido.',
+  'finalizar: valor em texto é recusado');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_conferir_finalizacao(%L, %L)', :'fz_d', '[{"forma":"pix","valor":51,"recebido":60}]'))
+    = 'Valor recebido só vale para dinheiro e não pode ser menor que a parte.',
+  'finalizar: recebido no pix é recusado');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_conferir_finalizacao(%L, %L)', :'fz_d', '[{"forma":"dinheiro","valor":51,"recebido":50}]'))
+    = 'Valor recebido só vale para dinheiro e não pode ser menor que a parte.',
+  'finalizar: recebido menor que a parte é recusado');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_conferir_finalizacao(%L, %L, 0, 5)', :'fz_d', '[]'))
+    = 'Taxa de entrega inválida.',
+  'finalizar: taxa de entrega fora da venda de entrega é recusada');
+select public.venda_criar('balcao') as fz_vazia \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L)', :'fz_vazia', '[{"forma":"pix","valor":1}]'))
+    = 'Venda sem itens.',
+  'finalizar: venda sem itens é recusada');
+select pg_temp.esperar(jsonb_array_length(public.venda_conferir_finalizacao(:'fz_d', '[{"forma":"pix","valor":20}]')->'avisos_estoque') = 0
+    and (public.venda_conferir_finalizacao(:'fz_d', '[{"forma":"pix","valor":20}]')->>'falta')::numeric = 31,
+  'finalizar: conferir devolve a falta (31) e nenhum aviso de estoque');
+select pg_temp.venda('balcao', format('[["%s", 5]]', :'refr')::jsonb) as fz_e \gset
+select pg_temp.esperar((select x->>'produto_id' = :'refr' and (x->>'pedido')::numeric = 5
+                               and (x->>'estoque')::numeric = (select estoque_atual from public.produtos where id = :'refr')
+                          from jsonb_array_elements(public.venda_conferir_finalizacao(:'fz_e', '[]')->'avisos_estoque') x),
+  'finalizar: pedido acima do estoque aparece em avisos_estoque (sem bloquear)');
+
+-- Limite de desconto: 6 em 51 (limite 5,10).
+select public.venda_conferir_finalizacao(:'fz_d', '[{"forma":"pix","valor":45}]', 6) as fz_cd \gset
+select pg_temp.esperar(pg_temp.motivos(:'fz_cd'::jsonb) = '{desconto_acima_limite}'
+    and (:'fz_cd'::jsonb->>'limite_desconto')::numeric = 5.10 and (:'fz_cd'::jsonb->>'desconto_efetivo')::numeric = 6
+    and (:'fz_cd'::jsonb->>'falta')::numeric = 0,
+  'finalizar: desconto 6 em 51 pede desconto_acima_limite (limite 5,10)');
+select pg_temp.esperar(pg_temp.motivos(public.venda_conferir_finalizacao(:'fz_d', '[{"forma":"pix","valor":45.90}]', 5.10)) = '{}',
+  'finalizar: desconto igual ao limite não pede autorização');
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 6)', :'fz_d', '[{"forma":"pix","valor":45}]'))
+    = 'Esta operação precisa de autorização do gerente: Desconto acima do limite.',
+  'finalizar: caixa1 sem código não dá desconto acima do limite');
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'fz_d', 'finalizar', '{desconto_acima_limite}') as fz_tok \gset
+select pg_temp.esperar((public.finalizar_venda(:'fz_d', '[{"forma":"pix","valor":45}]', 6, 0, false, :'fz_tok')->>'total')::numeric = 45,
+  'finalizar: com o código do gerente o desconto 6 passa');
+select pg_temp.esperar((select desconto = 6 and total = 45 from public.vendas where id = :'fz_d'),
+  'finalizar: a venda grava desconto 6 e total 45');
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.venda('balcao', pg_temp.itens51()) as fz_g \gset
+select pg_temp.esperar(pg_temp.motivos(public.venda_conferir_finalizacao(:'fz_g', '[{"forma":"pix","valor":45}]', 6)) = '{}',
+  'finalizar: gerente1 não tem limite de desconto (sem motivo)');
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 6)', :'fz_g', '[{"forma":"pix","valor":45}]')) is null,
+  'finalizar: gerente1 dá desconto 6 sem código');
+select pg_temp.como('caixa1', 'L1');
+
+-- Taxa de entrega reduzida conta como desconto.
+select pg_temp.venda('entrega', pg_temp.itens51()) as fz_t \gset
+select pg_temp.como('postgres');
+select public.venda_gravar_taxa_calculada(:'fz_t', 8);
+select pg_temp.como('caixa1', 'L1');
+select public.venda_conferir_finalizacao(:'fz_t', '[{"forma":"pix","valor":53}]', 0, 2) as fz_ct \gset
+select pg_temp.esperar(pg_temp.motivos(:'fz_ct'::jsonb) = '{taxa_entrega_reduzida}'
+    and (:'fz_ct'::jsonb->>'desconto_efetivo')::numeric = 6 and (:'fz_ct'::jsonb->>'total')::numeric = 53,
+  'finalizar: baixar a taxa calculada de 8 para 2 pede taxa_entrega_reduzida');
+select pg_temp.esperar(pg_temp.motivos(public.venda_conferir_finalizacao(:'fz_t', '[]', 0, 8)) = '{}',
+  'finalizar: taxa igual à calculada não pede autorização');
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L, 0, -1)', :'fz_t', '[{"forma":"pix","valor":50}]'))
+    = 'Taxa de entrega inválida.',
+  'finalizar: taxa de entrega negativa é recusada');
+-- Venda vinda do pedido do app: taxa_calculada_em preenchido e taxa calculada nula (como o vincular_pedido_app deixa).
+select pg_temp.venda('entrega', pg_temp.itens51()) as fz_app \gset
+select pg_temp.como('postgres');
+update public.vendas set taxa_entrega = 8, taxa_entrega_calculada = null, taxa_calculada_em = now() where id = :'fz_app';
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.motivos(public.venda_conferir_finalizacao(:'fz_app', '[]', 0, 2)) = '{}',
+  'finalizar: pedido do app (taxa calculada nula) não pede autorização');
+select pg_temp.venda('entrega', pg_temp.itens51()) as fz_sug \gset
+select pg_temp.como('postgres');
+select public.venda_gravar_taxa_calculada(:'fz_sug', 7, false);
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.motivos(public.venda_conferir_finalizacao(:'fz_sug', '[]', 0, 2)) = '{}',
+  'finalizar: taxa só sugerida (sem geocodificação) não pede autorização');
+-- Entrega da equipe sem cálculo da taxa.
+select pg_temp.venda('entrega', pg_temp.itens51()) as fz_sem \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L)', :'fz_sem', '[{"forma":"pix","valor":51}]'))
+    = 'Calcule a taxa de entrega do endereço antes de finalizar.',
+  'finalizar: entrega sem taxa calculada é recusada');
+
+-- Fiado: clienteA com limite 50 e saldo 10 do seed.
+select pg_temp.como('postgres');
+update public.clientes set limite_fiado = 50 where id = :'cliA';
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.venda('balcao', pg_temp.itens51(), :'cliA') as fz_f \gset
+select public.venda_conferir_finalizacao(:'fz_f', '[{"forma":"fiado","valor":43},{"forma":"pix","valor":8}]') as fz_cf \gset
+select pg_temp.esperar('fiado_acima_limite' = any(pg_temp.motivos(:'fz_cf'::jsonb))
+    and (:'fz_cf'::jsonb->'fiado'->>'saldo')::numeric = 10 and (:'fz_cf'::jsonb->'fiado'->>'limite')::numeric = 50
+    and (:'fz_cf'::jsonb->'fiado'->>'depois')::numeric = 53,
+  'finalizar: fiado 43 com saldo 10 e limite 50 pede fiado_acima_limite (depois 53)');
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L)', :'fz_f', '[{"forma":"fiado","valor":43},{"forma":"pix","valor":8}]'))
+    = 'Esta operação precisa de autorização do gerente: Fiado acima do limite.',
+  'finalizar: fiado acima do limite sem código é recusado');
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'fz_f', 'finalizar', '{fiado_acima_limite}') as fz_tokf \gset
+select public.finalizar_venda(:'fz_f', '[{"forma":"fiado","valor":43},{"forma":"pix","valor":8}]', 0, 0, false, :'fz_tokf');
+select pg_temp.esperar((select count(*) from public.cliente_lancamentos
+                         where venda_id = :'fz_f' and cliente_id = :'cliA' and tipo = 'debito' and valor = 43) = 1,
+  'finalizar: com o código, um débito de fiado 43 ligado à venda');
+select pg_temp.esperar((select array_agg(forma || ':' || valor) from public.caixa_movimentos where venda_id = :'fz_f') = '{pix:8.00}',
+  'finalizar: a parte fiado não entra no caixa; só o pix 8');
+select pg_temp.esperar((select count(*) from public.venda_pagamentos where venda_id = :'fz_f' and forma = 'fiado' and valor = 43) = 1,
+  'finalizar: a parte fiado fica em venda_pagamentos');
+select pg_temp.como('postgres');
+select pg_temp.esperar(public.cliente_saldo_fiado(:'cliA') = 53, 'finalizar: cliente_saldo_fiado(clienteA) = 53');
+select pg_temp.esperar(not has_function_privilege('authenticated', 'public.cliente_saldo_fiado(uuid)', 'EXECUTE'),
+  'finalizar: cliente_saldo_fiado é interna');
+-- clienteB sem autorização de fiado, e fiado sem cliente.
+select pg_temp.como('postgres');
+update public.clientes set pode_comprar_fiado = false where id = :'cliB';
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.venda('balcao', pg_temp.itens51(), :'cliB') as fz_fb \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L)', :'fz_fb', '[{"forma":"fiado","valor":51}]'))
+    = 'Fiado exige cliente autorizado.',
+  'finalizar: fiado para clienteB sem autorização é recusado');
+select pg_temp.venda('balcao', pg_temp.itens51()) as fz_fs \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_conferir_finalizacao(%L, %L)', :'fz_fs', '[{"forma":"fiado","valor":51}]'))
+    = 'Fiado exige cliente autorizado.',
+  'finalizar: fiado sem cliente é recusado');
+-- limite_fiado = 0: sem limite.
+select pg_temp.como('postgres');
+update public.clientes set limite_fiado = 0 where id = :'cliA';
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.venda('balcao', pg_temp.itens51(), :'cliA') as fz_f0 \gset
+select public.venda_conferir_finalizacao(:'fz_f0', '[{"forma":"fiado","valor":51}]') as fz_cf0 \gset
+select pg_temp.esperar(pg_temp.motivos(:'fz_cf0'::jsonb) = '{}' and (:'fz_cf0'::jsonb->'fiado'->>'depois')::numeric = 104,
+  'finalizar: limite_fiado 0 não pede autorização (qualquer valor)');
+-- Mesa no fiado com 10%: o débito é o total, já com a taxa.
+select pg_temp.venda('mesa', pg_temp.itens65(), :'cliA') as fz_fm \gset
+select public.finalizar_venda(:'fz_fm', '[{"forma":"fiado","valor":71.50}]', 0, 0, true);
+select pg_temp.esperar((select l.valor = v.total and v.total = 71.50 and v.forma_pagamento = 'fiado'
+                          from public.cliente_lancamentos l join public.vendas v on v.id = l.venda_id
+                         where l.venda_id = :'fz_fm' and l.tipo = 'debito'),
+  'finalizar: mesa no fiado lança o débito de 71,50 (com a taxa de serviço)');
+
+-- Permissões.
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L)', :'fz_fs', '[{"forma":"pix","valor":51}]'))
+    = 'Você não tem permissão para isso.',
+  'finalizar: clienteA não finaliza venda');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_conferir_finalizacao(%L, %L)', :'fz_fs', '[]'))
+    = 'Você não tem permissão para isso.',
+  'finalizar: clienteA não confere venda');
+select pg_temp.como('caixa2', 'L2');
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L)', :'fz_fs', '[{"forma":"pix","valor":51}]')) is not null,
+  'finalizar: caixa2 (L2) não finaliza venda da L1');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select status from public.vendas where id = :'fz_fs') = 'aberta',
+  'finalizar: as tentativas recusadas deixam a venda aberta');
+
+-- Comanda do caixa anterior vai para o caixa atual; sem caixa não finaliza.
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.venda('mesa', pg_temp.itens51()) as fz_cmd \gset
+select pg_temp.esperar((select sessao_caixa_id from public.vendas where id = :'fz_cmd') = :'fz_s1'::uuid,
+  'finalizar: (fixture) a comanda nasce no caixa S1');
+select pg_temp.como('postgres');
+update public.caixa_sessoes set status = 'fechada', fechado_em = now() where id = :'fz_s1';
+select count(*) as fz_mov_s1 from public.caixa_movimentos where sessao_id = :'fz_s1' \gset
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.erro(format('select public.finalizar_venda(%L, %L)', :'fz_cmd', '[{"forma":"pix","valor":51}]'))
+    = 'Abra o caixa antes de finalizar a venda.',
+  'finalizar: sem caixa aberto a venda não finaliza');
+select public.abrir_caixa(100) as fz_s2 \gset
+select public.finalizar_venda(:'fz_cmd', '[{"forma":"pix","valor":51}]');
+select pg_temp.esperar((select sessao_caixa_id from public.vendas where id = :'fz_cmd') = :'fz_s2'::uuid,
+  'finalizar: comanda do caixa anterior vai para o caixa atual');
+select pg_temp.esperar((select count(*) from public.caixa_movimentos where sessao_id = :'fz_s1') = :fz_mov_s1
+    and (select count(*) from public.caixa_movimentos where venda_id = :'fz_cmd' and sessao_id = :'fz_s2') = 1,
+  'finalizar: o caixa anterior não ganha movimento; o atual recebe a venda');
+
+-- Entrega na rua: dinheiro de entrega pendente fica na_rua.
+select pg_temp.venda('entrega', pg_temp.itens51()) as fz_rua \gset
+insert into public.entregas (venda_id, destinatario, logradouro, status, deposito_id)
+  values (:'fz_rua', 'Fulano', 'Rua A', 'pendente', '00000000-0000-0000-0000-0000000000a1');
+select pg_temp.como('postgres');
+select public.venda_gravar_taxa_calculada(:'fz_rua', 5);
+select pg_temp.esperar(public.venda_dinheiro_na_rua(:'fz_rua'), 'finalizar: venda_dinheiro_na_rua com entrega pendente');
+select pg_temp.esperar(not public.venda_dinheiro_na_rua(:'fz_b'), 'finalizar: venda_dinheiro_na_rua é falso no balcão');
+select pg_temp.como('caixa1', 'L1');
+select public.finalizar_venda(:'fz_rua', '[{"forma":"dinheiro","valor":56,"recebido":60}]', 0, 5) as fz_rr \gset
+select pg_temp.esperar((:'fz_rr'::jsonb->>'troco')::numeric = 4
+    and (select na_rua and forma = 'dinheiro' and valor = 56 from public.caixa_movimentos where venda_id = :'fz_rua' and tipo = 'venda'),
+  'finalizar: entrega pendente paga em dinheiro fica na_rua');
+select pg_temp.como('postgres');
+update public.entregas set status = 'entregue', entregue_em = now() where venda_id = :'fz_rua';
+select pg_temp.esperar(not public.venda_dinheiro_na_rua(:'fz_rua'), 'finalizar: entregue não está mais na rua');
+
+-- Dados antigos e o backfill.
+select pg_temp.esperar((select count(*) from public.venda_pagamentos
+                         where venda_id = '00000000-0000-0000-0000-000000000a11' and forma = 'fiado' and valor = 10) = 1
+    and (select count(*) from public.venda_pagamentos where venda_id = '00000000-0000-0000-0000-000000000a11') = 1,
+  'finalizar: a venda a11 do seed ganhou 1 venda_pagamentos fiado de 10');
+select pg_temp.esperar((public.bloco2_migrar_pagamentos()->>'venda_pagamentos')::int = 0
+    and (select count(*) from public.venda_pagamentos where venda_id = '00000000-0000-0000-0000-000000000a11') = 1,
+  'finalizar: rodar o backfill de novo não duplica');
+select pg_temp.esperar(pg_temp.erro($q$do $d$ begin
+    insert into public.vendas (tipo, status, subtotal, total, forma_pagamento, finalizada_em, deposito_id)
+      values ('balcao', 'finalizada', 10, 10, 'cheque', now(), '00000000-0000-0000-0000-0000000000a1');
+    perform public.bloco2_migrar_pagamentos();
+  end $d$$q$) = 'Forma de pagamento desconhecida: cheque',
+  'finalizar: backfill para com forma desconhecida');
+select pg_temp.esperar(pg_temp.erro($q$do $d$ declare v uuid; s uuid; m uuid; r jsonb; begin
+    select id into s from public.caixa_sessoes where deposito_id = '00000000-0000-0000-0000-0000000000a1' and status = 'aberta';
+    insert into public.vendas (tipo, status, subtotal, total, taxa_servico, forma_pagamento, valor_recebido, sessao_caixa_id, finalizada_em, deposito_id)
+      values ('mesa', 'finalizada', 65, 65, 6.50, 'dinheiro', 80, s, now(), '00000000-0000-0000-0000-0000000000a1') returning id into v;
+    insert into public.caixa_movimentos (sessao_id, tipo, valor, venda_id, deposito_id)
+      values (s, 'venda', 71.50, v, '00000000-0000-0000-0000-0000000000a1') returning id into m;
+    r := public.bloco2_migrar_pagamentos();
+    if (select total from public.vendas where id = v) <> 71.50 then raise exception 'total sem a taxa: %', r; end if;
+    if (select valor from public._bloco2_antes where tabela = 'vendas' and id = v and coluna = 'total') <> 65 then
+      raise exception '_bloco2_antes não guardou 65'; end if;
+    if (select count(*) from public.venda_pagamentos where venda_id = v and forma = 'dinheiro' and valor = 71.50 and valor_recebido = 80) <> 1 then
+      raise exception 'pagamento antigo errado'; end if;
+    if (select forma <> 'dinheiro' or venda_pagamento_id is distinct from (select id from public.venda_pagamentos where venda_id = v)
+          from public.caixa_movimentos where id = m) then raise exception 'movimento antigo sem forma ou sem pagamento'; end if;
+    perform public.bloco2_migrar_pagamentos();
+    if (select total from public.vendas where id = v) <> 71.50 then raise exception 'backfill somou a taxa duas vezes'; end if;
+  end $d$$q$) is null,
+  'finalizar: backfill soma a taxa de serviço ao total uma vez, guarda o antes e liga o movimento');
+select pg_temp.esperar(pg_temp.erro($q$do $d$ declare s uuid; e uuid; l uuid; m uuid; begin
+    select id into s from public.caixa_sessoes where deposito_id = '00000000-0000-0000-0000-0000000000a1' and status = 'aberta';
+    insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, deposito_id)
+      values ('00000000-0000-0000-0000-0000000000e1', 'credito', 5, null, '00000000-0000-0000-0000-0000000000a1') returning id into l;
+    insert into public.caixa_movimentos (sessao_id, tipo, valor, cliente_lancamento_id, deposito_id)
+      values (s, 'entrada', 5, l, '00000000-0000-0000-0000-0000000000a1') returning id into m;
+    insert into public.caixa_movimentos (sessao_id, tipo, valor, deposito_id)
+      values (s, 'sangria', 5, '00000000-0000-0000-0000-0000000000a1') returning id into e;
+    perform public.bloco2_migrar_pagamentos();
+    if (select forma from public.caixa_movimentos where id = m) <> 'sem_forma' then raise exception 'fiado antigo sem forma'; end if;
+    if (select forma from public.caixa_movimentos where id = e) <> 'dinheiro' then raise exception 'sangria sem dinheiro'; end if;
+  end $d$$q$) is null,
+  'finalizar: backfill do caixa: fiado antigo sem forma vira sem_forma; sangria vira dinheiro');
+select pg_temp.esperar(pg_temp.erro($q$do $d$ declare x uuid; begin
+    insert into public.estoque_movimentos (produto_id, tipo, quantidade, descricao, deposito_id)
+      values ('00000000-0000-0000-0000-0000000000d3', 'entrada', 1, 'Cancelamento de venda', '00000000-0000-0000-0000-0000000000a1') returning id into x;
+    perform public.bloco2_migrar_pagamentos();
+    if (select motivo from public.estoque_movimentos where id = x) <> 'cancelamento' then raise exception 'motivo não migrado'; end if;
+  end $d$$q$) is null,
+  'finalizar: backfill dá motivo ao estoque antigo pela descrição');
+select pg_temp.esperar((select relrowsecurity from pg_class where oid = 'public._bloco2_antes'::regclass)
+    and not has_table_privilege('authenticated', 'public._bloco2_antes', 'SELECT')
+    and not has_table_privilege('anon', 'public._bloco2_antes', 'SELECT'),
+  'finalizar: _bloco2_antes tem RLS e nenhum acesso para anon/authenticated');
+select pg_temp.esperar(not has_table_privilege('authenticated', 'public.venda_pagamentos', 'INSERT')
+    and has_table_privilege('authenticated', 'public.venda_pagamentos', 'SELECT'),
+  'finalizar: authenticated só lê venda_pagamentos');
+
+-- Limpeza: o caixa fecha e os clientes voltam ao seed, para as próximas seções.
+select pg_temp.como('postgres');
+update public.caixa_sessoes set status = 'fechada', fechado_em = now() where id = :'fz_s2';
+update public.clientes set limite_fiado = 500, pode_comprar_fiado = true where id in (:'cliA', :'cliB');
+
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');

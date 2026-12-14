@@ -1042,6 +1042,8 @@ insert into _auth_ok values
   -- Bloco 2: venda aberta (0058)
   ('venda_criar'), ('venda_item_adicionar'), ('venda_item_quantidade'), ('venda_item_remover'),
   ('venda_atualizar'), ('venda_descartar_rascunho'),
+  -- Bloco 2: pagamento dividido (0059; finalizar_venda já está acima)
+  ('venda_conferir_finalizacao'),
   -- públicas
   ('cardapio_publico'), ('rastreio_publico'), ('entregas_disponiveis'), ('empresa_config_publica');
 
@@ -1100,7 +1102,7 @@ select pg_temp.esperar(x is null, 'funções: defaults de coluna só usam funç�
 
 -- ---- Sem login: nada sensível, cardápio e rastreio sim ----
 select pg_temp.como('anon');
-select pg_temp.esperar(pg_temp.tenta($q$select public.finalizar_venda('00000000-0000-0000-0000-000000000a11', 'dinheiro')$q$) = '42501',
+select pg_temp.esperar(pg_temp.tenta($q$select public.finalizar_venda('00000000-0000-0000-0000-000000000a11', '[]')$q$) = '42501',
                        'funções: anon não chama finalizar_venda (42501)');
 select pg_temp.esperar(pg_temp.tenta($q$select public.registrar_pagamento_fiado('00000000-0000-0000-0000-0000000000e1', 5, 'dinheiro')$q$) = '42501',
                        'funções: anon não chama registrar_pagamento_fiado (42501)');
@@ -1124,7 +1126,7 @@ select pg_temp.esperar(pg_temp.tenta($q$select public.exigir_deposito_ativo('000
 select pg_temp.como('clienteA', 'L1');
 select pg_temp.esperar(pg_temp.tenta($q$select public.registrar_pagamento_fiado('00000000-0000-0000-0000-0000000000e1', 5, 'dinheiro')$q$) = '42501',
                        'funções: clienteA não registra pagamento de fiado (42501)');
-select pg_temp.esperar(pg_temp.tenta($q$select public.finalizar_venda('00000000-0000-0000-0000-000000000a11', 'dinheiro')$q$) = '42501',
+select pg_temp.esperar(pg_temp.tenta($q$select public.finalizar_venda('00000000-0000-0000-0000-000000000a11', '[]')$q$) = '42501',
                        'funções: clienteA não finaliza venda (42501)');
 select pg_temp.esperar(pg_temp.tenta($q$select public.fechar_caixa('00000000-0000-0000-0000-0000000000f1', 0)$q$) = '42501',
                        'funções: clienteA não fecha caixa (42501)');
@@ -1201,7 +1203,7 @@ select pg_temp.esperar(pg_temp.tenta($q$do $d$ declare v uuid; begin
       values ('balcao', 'aberta', '00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1') returning id into v;
     insert into public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
       values (v, '00000000-0000-0000-0000-0000000000d1', 1, 10, '00000000-0000-0000-0000-0000000000a1');
-    perform public.finalizar_venda(v, 'dinheiro');
+    perform public.finalizar_venda(v, '[{"forma":"dinheiro","valor":10}]');
   end $d$$q$) = '00000', 'funções: caixa1 finaliza venda');
 select pg_temp.esperar(pg_temp.tenta(format($q$do $d$ declare v uuid; begin
     update public.pedidos_app set itens = '[{"produto_id":"00000000-0000-0000-0000-0000000000d1","quantidade":1,"preco":10}]' where id = %L;
@@ -1379,7 +1381,7 @@ select pg_temp.esperar(pg_temp.tenta($q$do $d$ declare v uuid; begin
       values ('balcao', 'aberta', '00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000a2') returning id into v;
     insert into public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
       values (v, '00000000-0000-0000-0000-0000000000d2', 1, 10, '00000000-0000-0000-0000-0000000000a2');
-    perform public.finalizar_venda(v, 'dinheiro');
+    perform public.finalizar_venda(v, '[{"forma":"dinheiro","valor":10}]');
   end $d$$q$) = '00000', 'servidor: Master (sem funcionário) finaliza venda na L2');
 select pg_temp.como('postgres');
 

@@ -95,9 +95,53 @@ SQL
   limpar_abrir
 }
 
+# Duas finalizações da mesma venda (clique duplo, duas abas): só uma vale; a outra recebe a mensagem.
+VENDA_FIN="00000000-0000-0000-0000-00000000c401"
+PROD_FIN="00000000-0000-0000-0000-00000000c402"
+limpar_finalizar() {
+  psql_db <<SQL
+delete from public.estoque_movimentos where venda_id = '$VENDA_FIN' or produto_id = '$PROD_FIN';
+delete from public.caixa_movimentos where venda_id = '$VENDA_FIN';
+delete from public.vendas where id = '$VENDA_FIN';
+delete from public.produtos where id = '$PROD_FIN';
+SQL
+}
+
+caso_finalizar() {
+  echo "== caso finalizar"
+  limpar_finalizar
+  psql_db <<SQL
+update public.caixa_sessoes set status = 'aberta', fechado_em = null where id = '$SESSAO_SEED';
+insert into public.produtos (id, codigo, descricao, preco_venda, preco_custo, estoque_atual, deposito_id)
+  values ('$PROD_FIN', 'CONCFIN', 'Cerveja', 8, 4, 50, '$L1');
+insert into public.vendas (id, tipo, status, sessao_caixa_id, deposito_id)
+  values ('$VENDA_FIN', 'balcao', 'aberta', '$SESSAO_SEED', '$L1');
+insert into public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
+  values ('$VENDA_FIN', '$PROD_FIN', 1, 8, '$L1');
+SQL
+  ativar_loja "$CAIXA1" "$L1"
+  rodar_duas "$(como "$CAIXA1")" "public.finalizar_venda('$VENDA_FIN', '[{\"forma\":\"pix\",\"valor\":8}]'::jsonb)"
+  conferir "um pagamento da venda" "1" \
+    "select count(*) from public.venda_pagamentos where venda_id = '$VENDA_FIN';"
+  conferir "um movimento de caixa da venda" "1" \
+    "select count(*) from public.caixa_movimentos where venda_id = '$VENDA_FIN';"
+  conferir "estoque baixado uma vez (49)" "49" \
+    "select estoque_atual::int from public.produtos where id = '$PROD_FIN';"
+  conferir "um movimento de estoque" "1" \
+    "select count(*) from public.estoque_movimentos where venda_id = '$VENDA_FIN';"
+  echo "sessão A: $(tr '\n' ' ' <"$SAIDA_A")"
+  echo "sessão B: $(tr '\n' ' ' <"$SAIDA_B")"
+  if grep -q '"venda_id"' "$SAIDA_A"; then echo "ok: sessão A finalizou"; else
+    echo "FALHOU: sessão A não finalizou" >&2; FALHAS=$((FALHAS + 1)); fi
+  if grep -q 'Venda já finalizada ou cancelada.' "$SAIDA_B"; then echo "ok: sessão B recebeu a mensagem"; else
+    echo "FALHOU: sessão B não recebeu 'Venda já finalizada ou cancelada.'" >&2; FALHAS=$((FALHAS + 1)); fi
+  rm -f "$SAIDA_A" "$SAIDA_B"
+  limpar_finalizar
+}
+
 CASOS=("$@")
 if [ "${#CASOS[@]}" -eq 0 ]; then
-  CASOS=(abrir)
+  CASOS=(abrir finalizar)
 fi
 
 for c in "${CASOS[@]}"; do

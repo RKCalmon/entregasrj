@@ -43,7 +43,7 @@ BEGIN
     VALUES ('balcao', 'aberta', v_dep, v_sessao) RETURNING id INTO v_venda;
   INSERT INTO public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
     VALUES (v_venda, v_prod, 2, 5, v_dep);
-  PERFORM public.finalizar_venda(v_venda, 'dinheiro', 0, 0);
+  PERFORM public.finalizar_venda(v_venda, '[{"forma":"dinheiro","valor":10}]'::jsonb, 0, 0);
 
   SELECT status, total, subtotal INTO v_status, v_total, v_sub FROM public.vendas WHERE id = v_venda;
   IF v_status <> 'finalizada' OR v_total <> 10 THEN RAISE EXCEPTION 'A venda de teste não finalizou como esperado (% / R$ %).', v_status, v_total; END IF;
@@ -77,7 +77,9 @@ BEGIN
     VALUES ('entrega', 'aberta', v_dep, v_sessao) RETURNING id INTO v_venda2;
   INSERT INTO public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
     VALUES (v_venda2, v_prod, 1, 5, v_dep);
-  PERFORM public.finalizar_venda(v_venda2, 'dinheiro', 0, 0);
+  -- Entrega da equipe: a taxa é calculada pelo servidor antes de finalizar (0058/0059).
+  PERFORM public.venda_gravar_taxa_calculada(v_venda2, 0);
+  PERFORM public.finalizar_venda(v_venda2, '[{"forma":"dinheiro","valor":5}]'::jsonb, 0, 0);
   INSERT INTO public.entregas (venda_id, deposito_id, status) VALUES (v_venda2, v_dep, 'entregue');
   v_erro := 'NAO_FALHOU';
   BEGIN
