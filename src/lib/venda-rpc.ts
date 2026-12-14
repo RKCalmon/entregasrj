@@ -8,7 +8,7 @@ import { partesParaRpc, type ParteDePagamento } from "./venda-totais.shared";
  * manda só o produto e o modo de preço. Cada chamada lança Error(mensagem do banco).
  */
 
-// TODO(Task 11): as funções da 0058 e da 0059 entram nos tipos gerados na regeneração.
+// TODO(tipos do Lovable): as funções da 0058 e da 0059 entram nos tipos gerados na regeneração.
 type FnVendaAberta = "venda_criar" | "venda_item_adicionar" | "venda_item_quantidade" | "venda_item_remover"
   | "venda_atualizar" | "venda_descartar_rascunho" | "venda_conferir_finalizacao" | "finalizar_venda"
   // cancelar_venda mudou de assinatura na 0062 (motivo e código do gerente).
@@ -109,7 +109,7 @@ type Leitura = {
 
 /** Partes não estornadas do pagamento da venda, na ordem em que foram lançadas. */
 export async function buscarPagamentosDaVenda(vendaId: string): Promise<PagamentoDaVenda[]> {
-  // TODO(Task 11): venda_pagamentos entra nos tipos gerados na regeneração.
+  // TODO(tipos do Lovable): venda_pagamentos entra nos tipos gerados na regeneração.
   const { data, error } = await (supabase as unknown as Leitura).from("venda_pagamentos")
     .select("id, forma, valor, valor_recebido, estornado_em, created_at").eq("venda_id", vendaId).order("created_at");
   if (error) throw new Error(error.message);

@@ -171,6 +171,60 @@ select pg_temp.esperar(pg_temp.afeta($$delete from public.cortesias$$) = -1,
   'gravação direta: equipe não apaga cortesias');
 select pg_temp.como('postgres');
 
+-- ===== SEÇÃO: Task 11 (0064), as outras travas =====
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('entrega') as gd_ent \gset
+select pg_temp.como('postgres');
+
+-- Taxa calculada: só venda_gravar_taxa_calculada (o servidor) grava um valor; zerar continua livre
+-- (endereço novo, pedido do app). Nem o dono grava um valor direto.
+select pg_temp.esperar(pg_temp.erro(format('update public.vendas set taxa_entrega_calculada = 5 where id = %L', :'gd_ent'))
+    = 'Você não tem permissão para isso.',
+  'taxa calculada: update direto com valor é recusado (até como dono)');
+select pg_temp.esperar(pg_temp.erro($$insert into public.vendas (tipo, status, taxa_entrega_calculada, deposito_id)
+    values ('entrega', 'aberta', 5, '00000000-0000-0000-0000-0000000000a1')$$) = 'Você não tem permissão para isso.',
+  'taxa calculada: insert direto com valor é recusado');
+select public.venda_gravar_taxa_calculada(:'gd_ent', 6);
+select pg_temp.esperar((select taxa_entrega_calculada = 6 from public.vendas where id = :'gd_ent'),
+  'taxa calculada: venda_gravar_taxa_calculada continua gravando');
+select pg_temp.esperar(pg_temp.erro(format('update public.vendas set taxa_entrega_calculada = null where id = %L', :'gd_ent')) is null,
+  'taxa calculada: zerar continua livre');
+select pg_temp.esperar(pg_temp.erro(format('update public.vendas set observacoes = %L where id = %L', 'x', :'gd_ent')) is null,
+  'taxa calculada: mudar outra coluna da venda não esbarra na trava');
+
+-- Entrega cancelada não volta a "entregue" (nem como dono, nem pelo entregador).
+update public.entregas set status = 'cancelada' where venda_id = '00000000-0000-0000-0000-000000000a11';
+select pg_temp.esperar(pg_temp.erro($$update public.entregas set status = 'entregue'
+    where venda_id = '00000000-0000-0000-0000-000000000a11'$$) = 'A entrega foi cancelada e não pode ser marcada como entregue.',
+  'entrega: cancelada não vira entregue');
+select pg_temp.esperar(pg_temp.erro($$update public.entregas set status = 'cancelada', updated_at = now()
+    where venda_id = '00000000-0000-0000-0000-000000000a11'$$) is null,
+  'entrega: cancelada continua aceitando update sem virar entregue');
+
+-- Fiado: o cliente com lançamentos não é apagado (RESTRICT); o servidor pega o 23503 e desativa.
+select pg_temp.esperar((select confdeltype = 'r' from pg_constraint where conname = 'cliente_lancamentos_cliente_id_fkey'),
+  'fiado: cliente_lancamentos_cliente_id_fkey é RESTRICT');
+insert into public.clientes (id, nome, deposito_id) values
+  ('00000000-0000-0000-0000-00000000ce11', 'Cliente com crédito', '00000000-0000-0000-0000-0000000000a1');
+insert into public.cliente_lancamentos (cliente_id, tipo, valor, descricao, deposito_id)
+  values ('00000000-0000-0000-0000-00000000ce11', 'credito', 5, 'teste', '00000000-0000-0000-0000-0000000000a1');
+select pg_temp.esperar(pg_temp.erro($$delete from public.clientes where id = '00000000-0000-0000-0000-00000000ce11'$$)
+    like '%cliente_lancamentos_cliente_id_fkey%',
+  'fiado: apagar cliente com lançamentos dá erro de FK (23503)');
+
+-- Exclusão do operador (servidor, service_role): soltar created_by/vendedor_id/fechado_por continua.
+set local role service_role;
+select pg_temp.esperar(pg_temp.afeta($$update public.caixa_movimentos set created_by = null$$) >= 0,
+  'servidor: service_role solta caixa_movimentos.created_by');
+select pg_temp.esperar(pg_temp.afeta($$update public.estoque_movimentos set created_by = null$$) >= 0,
+  'servidor: service_role solta estoque_movimentos.created_by');
+select pg_temp.esperar(pg_temp.afeta($$update public.vendas set vendedor_id = null where vendedor_id = '00000000-0000-0000-0000-0000000000b1'$$) >= 1,
+  'servidor: service_role solta vendas.vendedor_id');
+select pg_temp.esperar(pg_temp.afeta($$update public.caixa_sessoes set fechado_por = null$$) >= 0,
+  'servidor: service_role solta caixa_sessoes.fechado_por');
+reset role;
+select pg_temp.como('postgres');
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');

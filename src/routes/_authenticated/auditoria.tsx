@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ReportActions } from "@/components/ReportActions";
 import { History, Search, X } from "lucide-react";
+import { hojeSaoPaulo, inicioDoMesSaoPaulo, periodoSaoPaulo } from "@/lib/data-sp";
 
 export const Route = createFileRoute("/_authenticated/auditoria")({
   head: () => ({ meta: [{ title: "Auditoria — Entregas.net.br" }] }),
@@ -71,14 +72,6 @@ function acaoCor(a: string): "default" | "secondary" | "destructive" | "outline"
   return "secondary";
 }
 
-function hoje() {
-  return new Date().toISOString().slice(0, 10);
-}
-function inicioMes() {
-  const d = new Date();
-  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
-}
-
 interface AuditRow {
   id: string;
   created_at: string;
@@ -92,8 +85,8 @@ interface AuditRow {
 }
 
 function AuditoriaPage() {
-  const [de, setDe] = useState(inicioMes());
-  const [ate, setAte] = useState(hoje());
+  const [de, setDe] = useState(inicioDoMesSaoPaulo());
+  const [ate, setAte] = useState(hojeSaoPaulo());
   const [texto, setTexto] = useState("");
   const [entidade, setEntidade] = useState("todas");
   const [acao, setAcao] = useState("todas");
@@ -101,14 +94,11 @@ function AuditoriaPage() {
   const [valorMin, setValorMin] = useState("");
   const [valorMax, setValorMax] = useState("");
 
-  const periodo = useMemo(() => {
-    const ini = new Date(de + "T00:00:00").toISOString();
-    const fim = new Date(ate + "T23:59:59.999").toISOString();
-    return { ini, fim };
-  }, [de, ate]);
+  // Dias de São Paulo (spec do Bloco 2): [ini, fimExclusivo).
+  const periodo = useMemo(() => periodoSaoPaulo(de, ate), [de, ate]);
 
   const { data: rows = [], isLoading } = useQuery({
-    queryKey: ["auditoria", periodo.ini, periodo.fim],
+    queryKey: ["auditoria", periodo.ini, periodo.fimExclusivo],
     queryFn: async () => {
       const all: AuditRow[] = [];
       let from = 0;
@@ -118,7 +108,7 @@ function AuditoriaPage() {
           .from("auditoria" as any)
           .select("id, created_at, acao, entidade, descricao, user_nome, valor, registro_id, detalhes")
           .gte("created_at", periodo.ini)
-          .lte("created_at", periodo.fim)
+          .lt("created_at", periodo.fimExclusivo)
           .order("created_at", { ascending: false })
           .range(from, from + pageSize - 1);
         if (error) throw error;
@@ -168,8 +158,8 @@ function AuditoriaPage() {
     setUsuario("todos");
     setValorMin("");
     setValorMax("");
-    setDe(inicioMes());
-    setAte(hoje());
+    setDe(inicioDoMesSaoPaulo());
+    setAte(hojeSaoPaulo());
   };
 
   const buildSpec = () => ({

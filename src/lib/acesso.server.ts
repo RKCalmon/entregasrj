@@ -7,7 +7,7 @@ type Cliente = SupabaseClient<Database>;
 /** Quem chamou e em que loja: o resultado de exigirNivel. */
 export type AcessoLoja = { userId: string; depositoId: string; nivel: Nivel | null; master: boolean };
 
-// TODO(Task 11): regenerar src/integrations/supabase/types.ts. meu_nivel, sou_master e
+// TODO(tipos do Lovable): regenerar src/integrations/supabase/types.ts. meu_nivel, sou_master e
 // nivel_usuario (0049) ainda não estão nos tipos gerados; até lá, só estas RPCs passam por
 // esta assinatura estreita.
 type RpcNivel = "meu_nivel" | "sou_master" | "nivel_usuario" | "cadastros_por_identificador";
@@ -121,7 +121,7 @@ export async function cadastrosAdminDaConta(admin: Cliente, userId: string): Pro
   }
   const comCargo = cadastros.filter((f) => f.cargo_id);
   if (!comCargo.length) return [];
-  // TODO(Task 11): cargos.nivel entra nos tipos gerados; até lá a linha é lida inteira.
+  // TODO(tipos do Lovable): cargos.nivel entra nos tipos gerados; até lá a linha é lida inteira.
   const { data: cargosR, error: cargosError } = await admin.from("cargos").select("*").in("id", [...new Set(comCargo.map((f) => f.cargo_id as string))]);
   if (cargosError) throw new Error(MSG_FALHA_CONFERENCIA);
   const cargoAdmin = new Set((cargosR ?? [])
@@ -221,7 +221,7 @@ export async function contasComIdentidadeNaLoja(admin: Cliente, depositoId: stri
 
 /**
  * Nível de um cargo da loja (cargos.nivel, 0049). Nulo quando não há cargo.
- * TODO(Task 11): cargos.nivel entra nos tipos gerados na regeneração; até lá a linha é lida
+ * TODO(tipos do Lovable): cargos.nivel entra nos tipos gerados na regeneração; até lá a linha é lida
  * inteira e só o campo nivel é convertido.
  */
 export async function nivelDoCargo(admin: Cliente, depositoId: string, cargoId: string | null | undefined): Promise<Nivel | null> {

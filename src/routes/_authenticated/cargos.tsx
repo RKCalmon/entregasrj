@@ -42,7 +42,7 @@ function CargosPage() {
     queryFn: async () => {
       const { data, error } = await supabase.from("cargos").select("*").order("nome");
       if (error) throw error;
-      // TODO(Task 11): cargos.nivel (0049) entra nos tipos gerados na regeneração.
+      // TODO(tipos do Lovable): cargos.nivel (0049) entra nos tipos gerados na regeneração.
       return (data ?? []).map((c) => ({ ...c, nivel: nivelDe((c as { nivel?: unknown }).nivel) })) as Cargo[];
     },
   });

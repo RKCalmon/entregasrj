@@ -12,7 +12,7 @@ const cargos = [
   { id: 'caixa', deposito_id: L1, nivel: 'equipe' },
 ];
 
-type Falha = (tabela: string, op: string, dados?: any) => { message: string } | null;
+type Falha = (tabela: string, op: string, dados?: any) => { message: string; code?: string } | null;
 
 // Cliente de serviço falso, em memória: select/update/upsert/delete com .eq/.in/.is.
 function fakeAdmin(tabelas: Record<string, any[]>, rpcs: Record<string, (args: any) => unknown> = {}, falha: Falha = () => null) {
@@ -490,6 +490,27 @@ describe('D3: cliente com histórico é desativado em vez de apagado', () => {
     const fake = fakeAdmin(dados());
     expect(await excluir(fake)).toEqual({ desativado: false, mensagem: null });
     expect(fake.tabelas.clientes.map((r: any) => r.id)).toEqual(['c-l2']);
+  });
+
+  test('fiado gravado entre a conferência e o delete: a FK RESTRICT (23503) vira desativação', async () => {
+    const d = dados();
+    // A conferência não acha histórico; o delete esbarra no lançamento gravado no meio (0064: RESTRICT).
+    const fake = fakeAdmin(d, {}, (tabela, op) => {
+      if (tabela === 'clientes' && op === 'delete') {
+        d.cliente_lancamentos.push({ id: 'l9', cliente_id: 'c', deposito_id: L1, tipo: 'debito', valor: 5 });
+        return { code: '23503', message: 'update or delete on table "clientes" violates foreign key constraint "cliente_lancamentos_cliente_id_fkey"' };
+      }
+      return null;
+    });
+    expect(await excluir(fake)).toEqual({ desativado: true, mensagem: MSG_CLIENTE_DESATIVADO_FIADO });
+    expect(fake.tabelas.clientes.find((r: any) => r.id === 'c')).toMatchObject({ ativo: false, portal_usuario_id: null, pode_comprar_fiado: false });
+    expect(fake.tabelas.cliente_lancamentos).toHaveLength(1);
+    expect(fake.removidas).toEqual([]);
+  });
+
+  test('outro erro no delete continua subindo', async () => {
+    const fake = fakeAdmin(dados(), {}, (tabela, op) => (tabela === 'clientes' && op === 'delete' ? { code: '42501', message: 'negado' } : null));
+    await expect(excluir(fake)).rejects.toThrow('negado');
   });
 
   test('o histórico de outra loja não conta', async () => {

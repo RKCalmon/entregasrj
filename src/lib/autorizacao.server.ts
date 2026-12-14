@@ -51,7 +51,7 @@ export async function gravarAutorizacao(entrada: {
   if (versionError || !version) throw new Error("Registro não encontrado neste estabelecimento.");
   const token = crypto.randomUUID() + crypto.randomUUID();
   const tokenHash = await hashDoToken(token);
-  // TODO(Task 11): caixa_autorizacoes.motivos e .valores (0057) entram nos tipos gerados na regeneração.
+  // TODO(tipos do Lovable): caixa_autorizacoes.motivos e .valores (0057) entram nos tipos gerados na regeneração.
   const linha = { token_hash: tokenHash, operador_id: entrada.operadorId, responsavel_id: entrada.responsavelId, deposito_id: entrada.depositoId, registro_id: entrada.registroId, tipo: entrada.tipo, acao: entrada.acao, versao: version, motivos: entrada.motivos, valores: entrada.valores ?? {} };
   const { error } = await supabaseAdmin.from("caixa_autorizacoes").insert(linha as never);
   if (error) throw new Error("Não foi possível registrar a autorização.");

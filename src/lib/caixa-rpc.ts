@@ -6,7 +6,7 @@ import { normalizarCaixaResumo, type CaixaResumo } from "@/lib/caixa-resumo";
  * vendas do período. Cada chamada lança Error(mensagem do banco).
  */
 
-// TODO(Task 11): as funções da 0060 entram nos tipos gerados na regeneração.
+// TODO(tipos do Lovable): as funções da 0060 entram nos tipos gerados na regeneração.
 type FnCaixa = "abrir_caixa" | "fechar_caixa" | "caixa_movimentar" | "relatorio_vendas_periodo";
 type Rpc = { rpc: (fn: FnCaixa, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }> };
 async function chamar(fn: FnCaixa, args: Record<string, unknown>): Promise<unknown> {
@@ -77,7 +77,7 @@ type LeituraSessoes = {
 
 /** Caixas fechados no intervalo [ini, fimExclusivo), com a diferença congelada no resumo. */
 export async function buscarCaixasFechados(ini: string, fimExclusivo: string): Promise<CaixaFechado[]> {
-  // TODO(Task 11): caixa_sessoes.resumo (0060) entra nos tipos gerados na regeneração.
+  // TODO(tipos do Lovable): caixa_sessoes.resumo (0060) entra nos tipos gerados na regeneração.
   const { data, error } = await (supabase as unknown as LeituraSessoes).from("caixa_sessoes")
     .select("id, numero_dia, aberto_em, fechado_em, valor_abertura, valor_fechamento, valor_esperado, diferenca:resumo->diferenca")
     .eq("status", "fechada").gte("fechado_em", ini).lt("fechado_em", fimExclusivo)

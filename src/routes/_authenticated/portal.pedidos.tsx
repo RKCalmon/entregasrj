@@ -148,7 +148,7 @@ function MeusPedidos() {
       if (!user || !depositoId) return [];
       // Compras do cliente na loja ativa (inclusive abertas), com o primeiro nome do entregador,
       // pela função do banco: o cliente não lê funcionarios.
-      // TODO(Task 11): cliente_historico (0051) entra nos tipos gerados na regeneração.
+      // TODO(tipos do Lovable): cliente_historico (0051) entra nos tipos gerados na regeneração.
       const rpc = supabase as unknown as { rpc: (fn: "cliente_historico") => PromiseLike<{ data: unknown; error: Error | null }> };
       const { data, error } = await rpc.rpc("cliente_historico");
       if (error) throw error;

@@ -9,7 +9,7 @@ const MSG_VENDA = "Venda de entrega não encontrada neste estabelecimento.";
 const COLUNAS_CONFIG =
   "taxa_entrega_padrao, distancia_maxima_km, faixa_1_km, faixa_1_taxa, faixa_2_km, faixa_2_taxa, faixa_3_km, faixa_3_taxa, cep, logradouro, numero, bairro, cidade, uf";
 
-// TODO(Task 11): venda_gravar_taxa_calculada (0058) entra nos tipos gerados na regeneração.
+// TODO(tipos do Lovable): venda_gravar_taxa_calculada (0058) entra nos tipos gerados na regeneração.
 type RpcTaxa = {
   rpc: (fn: "venda_gravar_taxa_calculada", args: { _venda: string; _taxa: number; _calculada: boolean }) =>
     PromiseLike<{ data: unknown; error: { message: string } | null }>;

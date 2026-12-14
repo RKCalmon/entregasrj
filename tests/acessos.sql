@@ -265,8 +265,8 @@ values ('00000000-0000-0000-0000-0000000000a1', 'teste', 'teste', 'linha do test
 -- ---- equipe (caixa1): controles positivos de insert e delete ----
 select pg_temp.como('caixa1', 'L1');
 select pg_temp.esperar(pg_temp.afeta($q$insert into public.caixa_movimentos (sessao_id, tipo, valor, deposito_id)
-  values ('00000000-0000-0000-0000-0000000000f1', 'entrada', 1, '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
-                       'caixa1 insere em caixa_movimentos (controle positivo)');
+  values ('00000000-0000-0000-0000-0000000000f1', 'entrada', 1, '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'caixa1 não insere em caixa_movimentos direto (Task 11: só pelas funções)');
 select pg_temp.esperar(pg_temp.afeta($q$insert into public.pedidos_app (cliente_id, cliente_nome, itens, total, deposito_id)
   values ('00000000-0000-0000-0000-0000000000e1', 'Cliente A', '[]'::jsonb, 1, '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
                        'caixa1 não insere pedidos_app direto (Task 8: só o servidor grava o pedido)');
@@ -279,8 +279,54 @@ select pg_temp.esperar(pg_temp.afeta('update public.depositos set nome = nome') 
                        'caixa1 não altera depositos');
 select pg_temp.esperar(pg_temp.afeta('delete from public.depositos') <= 0,
                        'caixa1 não apaga depositos');
-select pg_temp.esperar(pg_temp.afeta('delete from public.cliente_lancamentos') = 2,
-                       'caixa1 apaga fiado da loja (controle positivo de delete)');
+select pg_temp.esperar(pg_temp.afeta('delete from public.cliente_lancamentos') = -1,
+                       'caixa1 não apaga fiado da loja (Task 11: só pelas funções)');
+
+-- ---- Task 11 (0064): a equipe só LÊ dinheiro e estoque; grava só pelas funções ----
+-- O comando não toca linha nenhuma (where false): sem o privilégio dá 42501 (-1); com o
+-- privilégio daria 0, e a asserção falharia sem parar o arquivo.
+do $$
+declare t text;
+begin
+  foreach t in array array['vendas','venda_itens','venda_pagamentos','caixa_sessoes','caixa_movimentos',
+                           'cliente_lancamentos','estoque_movimentos','cortesias','cortesia_itens'] loop
+    perform pg_temp.como('caixa1', 'L1');
+    perform pg_temp.esperar(pg_temp.afeta(format('insert into public.%I (deposito_id) select deposito_id from public.%I where false', t, t)) = -1,
+                            format('somente leitura: caixa1 não insere em %s', t));
+    perform pg_temp.esperar(pg_temp.afeta(format('update public.%I set deposito_id = deposito_id where false', t)) = -1,
+                            format('somente leitura: caixa1 não altera %s', t));
+    perform pg_temp.esperar(pg_temp.afeta(format('delete from public.%I where false', t)) = -1,
+                            format('somente leitura: caixa1 não apaga %s', t));
+  end loop;
+  perform pg_temp.como('postgres');
+end $$;
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.conta('vendas') > 0,                 'somente leitura: caixa1 continua lendo vendas');
+-- O backfill do seed (bloco2_migrar_pagamentos) grava um pagamento em cada venda do seed: a11 e a12 na L1.
+select pg_temp.esperar(pg_temp.conta('venda_pagamentos') = 2,       'somente leitura: caixa1 lê os pagamentos da L1 (a11 e a12)');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.conta('vendas') = 1,                 'somente leitura: clienteA continua vendo a própria venda');
+select pg_temp.esperar(pg_temp.conta('cliente_lancamentos') = 1,    'somente leitura: clienteA continua vendo o próprio fiado');
+select pg_temp.esperar(pg_temp.conta('venda_pagamentos') = 0,       'somente leitura: clienteA não lê venda_pagamentos');
+select pg_temp.como('anon');
+-- anon não tem nem SELECT em venda_pagamentos: conta() devolve -1 (negado).
+select pg_temp.esperar(pg_temp.conta('venda_pagamentos') <= 0,      'somente leitura: anon não lê venda_pagamentos');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select count(*) from pg_policies where schemaname = 'public'
+    and tablename in ('vendas','venda_itens','venda_pagamentos','caixa_sessoes','caixa_movimentos',
+                      'cliente_lancamentos','estoque_movimentos','cortesias','cortesia_itens')
+    and cmd <> 'SELECT') = 0,
+  'somente leitura: toda política das nove tabelas é SELECT');
+select pg_temp.esperar((select count(*) from (values ('vendas'),('venda_itens'),('venda_pagamentos'),('caixa_sessoes'),
+      ('caixa_movimentos'),('cliente_lancamentos'),('estoque_movimentos'),('cortesias'),('cortesia_itens')) v(t)
+    where (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = v.t
+             and p.policyname = 'Equipe lê a loja ativa') <> 1) = 0,
+  'somente leitura: cada tabela tem exatamente uma política "Equipe lê a loja ativa"');
+select pg_temp.esperar(not exists (select 1 from pg_policies where schemaname = 'public' and policyname = 'Equipe opera a loja ativa'
+    and tablename in ('vendas','venda_itens','venda_pagamentos','caixa_sessoes','caixa_movimentos',
+                      'cliente_lancamentos','estoque_movimentos','cortesias','cortesia_itens')),
+  'somente leitura: nenhuma "Equipe opera a loja ativa" sobra nas nove tabelas');
+select pg_temp.como('caixa1', 'L1');
 
 -- ---- contas a pagar: gerente/admin gravam, caixa não ----
 select pg_temp.como('gerente1', 'L1');
@@ -632,8 +678,11 @@ begin
       perform pg_temp.como(quem, 'L1');
       perform pg_temp.esperar(pg_temp.conta(t) = n1, format('tabelas: %s lê %s da L1 (%s)', quem, t, n1));
       perform pg_temp.esperar(pg_temp.conta(t, format('deposito_id = %L', l2)) = 0, format('tabelas: %s não lê %s da L2', quem, t));
-      perform pg_temp.esperar(pg_temp.afeta(format('update public.%I set deposito_id = deposito_id', t)) = n1,
-                              format('tabelas: %s altera %s da L1', quem, t));
+      -- Task 11: dinheiro e estoque só pelas funções (42501); as demais, a loja ativa inteira.
+      perform pg_temp.esperar(pg_temp.afeta(format('update public.%I set deposito_id = deposito_id', t))
+                                = case when t in ('vendas','venda_itens','caixa_sessoes','caixa_movimentos','estoque_movimentos',
+                                                  'cortesias','cortesia_itens','cliente_lancamentos') then -1 else n1 end,
+                              format('tabelas: %s altera %s da L1 (dinheiro e estoque: só pelas funções)', quem, t));
     end loop;
     perform pg_temp.como('caixa2', 'L2');
     perform pg_temp.esperar(pg_temp.conta(t) = n2, format('tabelas: caixa2 lê %s da L2 (%s)', t, n2));
@@ -1205,16 +1254,13 @@ select pg_temp.esperar(pg_temp.tenta($q$do $d$ begin
     perform public.abrir_caixa(0);
   end $d$$q$) = '00000', 'funções: caixa1 abre o caixa');
 select pg_temp.esperar(pg_temp.tenta($q$do $d$ declare v uuid; begin
-    insert into public.vendas (tipo, status, sessao_caixa_id, deposito_id)
-      values ('balcao', 'aberta', '00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1') returning id into v;
-    insert into public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
-      values (v, '00000000-0000-0000-0000-0000000000d1', 1, 10, '00000000-0000-0000-0000-0000000000a1');
+    v := public.venda_criar('balcao');
+    perform public.venda_item_adicionar(v, '00000000-0000-0000-0000-0000000000d1');
     perform public.finalizar_venda(v, '[{"forma":"dinheiro","valor":10}]');
   end $d$$q$) = '00000', 'funções: caixa1 finaliza venda');
 select pg_temp.esperar(pg_temp.tenta(format($q$do $d$ declare v uuid; begin
     update public.pedidos_app set itens = '[{"produto_id":"00000000-0000-0000-0000-0000000000d1","quantidade":1,"preco":10}]' where id = %L;
-    insert into public.vendas (tipo, status, sessao_caixa_id, deposito_id)
-      values ('entrega', 'aberta', '00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1') returning id into v;
+    v := public.venda_criar('entrega');
     perform public.vincular_pedido_app(%L, v, '{}'::jsonb);
   end $d$$q$, :'ped_l1', :'ped_l1')) = '00000', 'funções: caixa1 atende pedido do app (SECURITY DEFINER)');
 select pg_temp.esperar(pg_temp.tenta($q$select public.definir_entregas_habilitadas('00000000-0000-0000-0000-0000000000a1', false)$q$) = '00000',
@@ -1386,10 +1432,8 @@ select pg_temp.esperar(pg_temp.tenta($q$do $d$ begin
     perform public.abrir_caixa(0);
   end $d$$q$) = '00000', 'servidor: Master (sem funcionário) abre o caixa da L2');
 select pg_temp.esperar(pg_temp.tenta($q$do $d$ declare v uuid; begin
-    insert into public.vendas (tipo, status, sessao_caixa_id, deposito_id)
-      values ('balcao', 'aberta', '00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000a2') returning id into v;
-    insert into public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
-      values (v, '00000000-0000-0000-0000-0000000000d2', 1, 10, '00000000-0000-0000-0000-0000000000a2');
+    v := public.venda_criar('balcao');
+    perform public.venda_item_adicionar(v, '00000000-0000-0000-0000-0000000000d2');
     perform public.finalizar_venda(v, '[{"forma":"dinheiro","valor":10}]');
   end $d$$q$) = '00000', 'servidor: Master (sem funcionário) finaliza venda na L2');
 select pg_temp.como('postgres');

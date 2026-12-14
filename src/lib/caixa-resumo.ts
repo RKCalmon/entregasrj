@@ -85,7 +85,7 @@ export function normalizarCaixaResumo(raw: unknown): CaixaResumo {
   };
 }
 
-// TODO(Task 11): as funções da 0060 e da 0061 entram nos tipos gerados na regeneração.
+// TODO(tipos do Lovable): as funções da 0060 e da 0061 entram nos tipos gerados na regeneração.
 type FnCaixa = "caixa_resumo" | "caixa_na_rua_anteriores";
 type Rpc = { rpc: (fn: FnCaixa, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }> };
 async function chamar(fn: FnCaixa, args?: Record<string, unknown>): Promise<unknown> {
