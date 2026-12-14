@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { exigirMaster } from "@/lib/acesso.server";
-import { cadastrosDoCliente, type CadastroCliente } from "@/lib/vinculo-cliente.shared";
 
 /** Lista todos os estabelecimentos (somente Master). */
 export const listarDepositos = createServerFn({ method: "GET" })
@@ -219,88 +218,19 @@ export const alterarStatusDeposito = createServerFn({ method: "POST" })
 export const sincronizarDepositosCliente = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    // Identidade da conta como no banco (atualizar_meu_cadastro): CPF do perfil ou, sem ele, o
+    // do e-mail de login; celular do e-mail tel<dígitos>@ (identidadeDaConta).
     const { data: perfil } = await context.supabase
       .from("profiles")
-      .select("cpf")
+      .select("cpf, email")
       .eq("id", context.userId)
       .maybeSingle();
-    const cpf = String(perfil?.cpf ?? "").replace(/\D/g, "");
-
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-    const CAMPOS = "id, deposito_id, cpf, telefone, whatsapp, portal_usuario_id";
-    let porCpf: CadastroCliente[] = [];
-    let celularLogin: string | null = null;
-
-    if (cpf.length === 11) {
-      const { data, error } = await supabaseAdmin
-        .from("clientes")
-        .select(CAMPOS)
-        .or(`cpf.eq.${cpf},portal_usuario_id.eq.${context.userId}`);
-      if (error) throw new Error(error.message);
-      porCpf = data ?? [];
-    } else {
-      // Cliente sem CPF: a conta é identificada pelo celular (email tel<celular>@gestao.local)
+    let email = (perfil as { email?: string | null } | null)?.email ?? null;
+    if (!email) {
       const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(context.userId);
-      const celular = String(authUser?.user?.email ?? "").match(/^tel(\d{10,11})@gestao\.local$/)?.[1] ?? "";
-      if (!celular) return { depositos: [] as string[] };
-      celularLogin = celular;
-      const { data, error } = await supabaseAdmin
-        .from("clientes")
-        .select(CAMPOS)
-        .or(`portal_usuario_id.eq.${context.userId},telefone.eq.${celular},whatsapp.eq.${celular}`);
-      if (error) throw new Error(error.message);
-      porCpf = data ?? [];
+      email = authUser?.user?.email ?? null;
     }
-
-    // Um mesmo cliente pode usar celulares diferentes em estabelecimentos diferentes:
-    // reunimos os números dos cadastros dele e procuramos os demais estabelecimentos.
-    const celulares = new Set<string>();
-    for (const r of porCpf) {
-      for (const valor of [r.telefone, r.whatsapp]) {
-        const digitos = String(valor ?? "").replace(/\D/g, "");
-        if (digitos.length >= 10) celulares.add(digitos);
-      }
-    }
-    const cadastros = new Map(porCpf.map((r) => [r.id, r]));
-    if (celulares.size) {
-      const filtro = [...celulares].flatMap((c) => [`telefone.eq.${c}`, `whatsapp.eq.${c}`]).join(",");
-      const { data: porCelular, error } = await supabaseAdmin
-        .from("clientes")
-        .select(CAMPOS)
-        .or(filtro);
-      if (error) throw new Error(error.message);
-      for (const r of porCelular ?? []) cadastros.set(r.id, r);
-    }
-
-    const { ligar: livres, lojas: lista } = cadastrosDoCliente([...cadastros.values()],
-      { userId: context.userId, cpf: cpf || null, celularLogin });
-
-    // Liga só os cadastros que batem direto com a conta (é o que dá o nível cliente na loja).
-    if (livres.length) {
-      const { error } = await supabaseAdmin
-        .from("clientes")
-        .update({ portal_usuario_id: context.userId })
-        .in("id", livres)
-        .is("portal_usuario_id", null);
-      if (error) throw new Error("Não foi possível vincular seus cadastros. Tente novamente.");
-    }
-
-    if (lista.length) {
-      // Só grava os vínculos que ainda faltam, em vez de regravar todos a cada acesso.
-      const { data: existentes, error: existentesError } = await supabaseAdmin
-        .from("usuario_depositos")
-        .select("deposito_id")
-        .eq("user_id", context.userId);
-      if (existentesError) throw new Error("Não foi possível conferir seus estabelecimentos.");
-      const ja = new Set((existentes ?? []).map((r) => String(r.deposito_id)));
-      const faltam = lista.filter((d) => !ja.has(d));
-      if (faltam.length) {
-        const { error } = await supabaseAdmin
-          .from("usuario_depositos")
-          .upsert(faltam.map((deposito_id) => ({ user_id: context.userId, deposito_id })), { onConflict: "user_id,deposito_id", ignoreDuplicates: true });
-        if (error) throw new Error("Não foi possível vincular seus estabelecimentos. Tente novamente.");
-      }
-    }
-    return { depositos: lista };
+    const { sincronizarLojasDaConta } = await import("./depositos.server");
+    return sincronizarLojasDaConta(supabaseAdmin, context.userId, { email, cpf: (perfil as { cpf?: string | null } | null)?.cpf ?? null });
   });

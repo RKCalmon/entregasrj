@@ -85,6 +85,18 @@ export function ehNivelDeEquipe(nivel: Nivel | null): boolean {
 const digitosDe = (v: unknown) => String(v ?? "").replace(/\D/g, "");
 
 /**
+ * Identidade da CONTA, lida do mesmo jeito em todo lugar (atualizar_meu_cadastro em 0052,
+ * contaConfereComCadastro, sincronizarDepositosCliente): o CPF é o do perfil ou, sem ele, o do
+ * e-mail de login <cpf>@gestao.local; o celular é o do e-mail tel<dígitos>@gestao.local.
+ */
+export function identidadeDaConta(conta: { email?: string | null; cpf?: string | null }): { cpf: string | null; celular: string | null } {
+  const email = String(conta.email ?? "").toLowerCase();
+  const cpf = digitosDe(conta.cpf) || (email.match(/^(\d{11})@gestao\.local$/)?.[1] ?? "");
+  const celular = email.match(/^tel(\d{10,11})@gestao\.local$/)?.[1] ?? "";
+  return { cpf: cpf || null, celular: celular || null };
+}
+
+/**
  * A conta é a pessoa do cadastro pelos identificadores DA CONTA (só dígitos, R23)? Decide se um
  * vínculo achado por busca (por exemplo, pelo celular, no aviso) pode ser gravado no cadastro:
  * - cadastro com CPF: o CPF da conta (o do perfil ou, sem ele, o do e-mail de login <cpf>@) é
@@ -97,9 +109,9 @@ export function contaConfereComCadastro(
   conta: { email?: string | null; cpf?: string | null },
   cadastro: { cpf?: string | null; telefone?: string | null; whatsapp?: string | null },
 ): boolean {
-  const email = String(conta.email ?? "").toLowerCase();
-  const cpfConta = digitosDe(conta.cpf) || (email.match(/^(\d{11})@gestao\.local$/)?.[1] ?? "");
-  const celularConta = email.match(/^tel(\d{10,11})@gestao\.local$/)?.[1] ?? "";
+  const identidade = identidadeDaConta(conta);
+  const cpfConta = identidade.cpf ?? "";
+  const celularConta = identidade.celular ?? "";
   const cpfCadastro = digitosDe(cadastro.cpf);
   if (cpfCadastro) return cpfConta === cpfCadastro;
   if (cpfConta || !celularConta) return false;
