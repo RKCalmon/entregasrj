@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { conferirItensPedido, meuCadastroDeEquipe, registrarPedidoCliente } from '../src/lib/pedido.server';
+import { conferirItensPedido, meuCadastroDeEquipe, meuSolicitantePedido, registrarPedidoCliente } from '../src/lib/pedido.server';
 
 /**
  * Task 8: pedido do cliente logado pelo servidor. As conferências do pedido pelo link
@@ -52,8 +52,10 @@ const CONFIG = {
   cep: '20000001', logradouro: 'Rua da Loja', numero: '1', bairro: 'Centro', cidade: 'Rio', uf: 'RJ',
 };
 
-function adminFalso(opcoes: { nivel?: string | null; ativa?: string | null; tabelas?: Record<string, any[]> } = {}) {
+function adminFalso(opcoes: { nivel?: string | null; tabelas?: Record<string, any[]>; falhas?: string[] } = {}) {
   const inseridos: Array<{ table: string; row: any }> = [];
+  const atualizados: Array<{ table: string; row: any; filtros: Record<string, unknown> }> = [];
+  const falhas = new Set(opcoes.falhas ?? []);
   const t: Record<string, any[]> = {
     depositos: [{ id: LOJA, slug: 'loja', ativo: true }, { id: OUTRA, slug: 'outra', ativo: true }],
     produtos: PRODUTOS.map((p) => ({ ...p, deposito_id: LOJA, ativo: true, mostrar_app: true, vendas_pausada: false })),
@@ -72,16 +74,20 @@ function adminFalso(opcoes: { nivel?: string | null; ativa?: string | null; tabe
       { id: 'func-1', deposito_id: LOJA, ativo: true, user_id: USUARIO, nome: 'Bruno Lima', telefone: '21977776666', whatsapp: null, cpf: '12345678901',
         email: null, cargo_id: 'cargo', cep: '20000002', logradouro: 'Rua do Entregador', numero: '7', complemento: null, bairro: 'Tijuca', cidade: 'Rio', uf: 'RJ', created_at: '2020-01-01' },
     ],
+    usuario_depositos: [{ user_id: USUARIO, deposito_id: LOJA }, { user_id: USUARIO, deposito_id: OUTRA }],
     ...(opcoes.tabelas ?? {}),
   };
   const rpcs: Array<{ fn: string; args: any }> = [];
+  const selects: Array<{ table: string; cols: string }> = [];
   return {
     inseridos,
+    atualizados,
     rpcs,
+    selects,
     rpc: async (fn: string, args: any) => {
       rpcs.push({ fn, args });
+      if (falhas.has(fn)) return { data: null, error: { message: 'falha' } };
       if (fn === 'entregas_disponiveis') return { data: true, error: null };
-      if (fn === 'deposito_ativo') return { data: opcoes.ativa === undefined ? LOJA : opcoes.ativa, error: null };
       if (fn === 'nivel_usuario') return { data: opcoes.nivel === undefined ? 'cliente' : opcoes.nivel, error: null };
       return { data: null, error: null };
     },
@@ -89,13 +95,19 @@ function adminFalso(opcoes: { nivel?: string | null; ativa?: string | null; tabe
       const filtros: Array<(r: any) => boolean> = [];
       const linhas = () => (t[table] ?? []).filter((r) => filtros.every((f) => f(r)));
       const chain: any = {
-        select: () => chain, order: () => chain, limit: () => chain,
+        select: (cols: string) => { selects.push({ table, cols }); return chain; }, order: () => chain, limit: () => chain,
         eq: (k: string, v: unknown) => { filtros.push((r) => r[k] === v); return chain; },
         in: (k: string, vs: unknown[]) => { filtros.push((r) => vs.includes(r[k])); return chain; },
         or: () => chain,
         insert: async (row: any) => { inseridos.push({ table, row }); return { error: null }; },
+        update: (row: any) => {
+          const filtrosUpd: Record<string, unknown> = {};
+          atualizados.push({ table, row, filtros: filtrosUpd });
+          const upd: any = { eq: (k: string, v: unknown) => { filtrosUpd[k] = v; return upd; }, then: (done: any) => Promise.resolve({ error: null }).then(done) };
+          return upd;
+        },
         maybeSingle: async () => ({ data: linhas()[0] ?? null, error: null }),
-        then: (done: any) => Promise.resolve({ data: linhas(), error: null }).then(done),
+        then: (done: any) => Promise.resolve(falhas.has(table) ? { data: null, error: { message: 'falha' } } : { data: linhas(), error: null }).then(done),
       };
       return chain;
     },
@@ -147,13 +159,27 @@ test('cliente logado: preço mudado é recusado no servidor', async () => {
   expect(admin.inseridos).toEqual([]);
 });
 
-test('cliente sem permissão de pedir pelo app: recusado', async () => {
-  const admin = adminFalso({ tabelas: { clientes: [{ id: 'cli-1', deposito_id: LOJA, ativo: true, portal_usuario_id: USUARIO, nome: 'Ana', logradouro: 'Rua A', pode_pedir_app: false }] } });
+test('cliente sem permissão de pedir pelo app (e sem equipe): recusado', async () => {
+  const admin = adminFalso({ tabelas: { funcionarios: [], clientes: [{ id: 'cli-1', deposito_id: LOJA, ativo: true, portal_usuario_id: USUARIO, nome: 'Ana', logradouro: 'Rua A', pode_pedir_app: false }] } });
   await expect(registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: 'principal' }), tresKm)).rejects.toThrow('pedido pelo app não está habilitada');
 });
 
-test('funcionário (entregador) pede para si com o endereço do cadastro da equipe, sem cadastro de cliente', async () => {
+const SO_EQUIPE = { tabelas: { clientes: [] as any[] } };
+
+test('R30: entregador que também é cliente na loja pede como cliente, com cliente_id e os endereços extras dele', async () => {
+  // nivel_usuario dá "entregador" (o funcionário vence no nível), mas quem pede é o cliente.
   const admin = adminFalso({ nivel: 'entregador' });
+  const res = await registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: E1 }), tresKm);
+  expect(res).toEqual({ ok: true, total: 29, taxa_entrega: 9 });
+  expect(admin.inseridos.find((i) => i.table === 'pedidos_app')?.row).toMatchObject({ cliente_id: 'cli-1', cliente_nome: 'Ana Souza', cliente_logradouro: 'Av. B, 100' });
+  // A tela recebe o mesmo: cliente, endereço principal do cliente e os extras dele.
+  const tela = await meuSolicitantePedido(adminFalso({ nivel: 'entregador' }), USUARIO, LOJA);
+  expect(tela).toMatchObject({ ok: true, tipo: 'cliente', nome: 'Ana Souza', principal: { logradouro: 'Rua A', numero: '12' } });
+  expect((tela as any).extras).toEqual([{ id: E1, rotulo: null, cep: '2', logradouro: 'Av. B, 100', numero: '100', complemento: 'sala 1', bairro: 'Lapa', cidade: 'Rio', uf: 'RJ', ponto_referencia: null }]);
+});
+
+test('R30: só funcionário → pede como funcionário com o endereço do cadastro da equipe', async () => {
+  const admin = adminFalso({ nivel: 'entregador', ...SO_EQUIPE });
   const destinos: any[] = [];
   const res = await registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: 'principal' }), async (_o, d) => { destinos.push(d); return 3; });
   expect(destinos[0]).toMatchObject({ logradouro: 'Rua do Entregador', numero: '7', bairro: 'Tijuca' });
@@ -161,37 +187,88 @@ test('funcionário (entregador) pede para si com o endereço do cadastro da equi
   expect(row).toMatchObject({ cliente_id: null, cliente_nome: 'Bruno Lima', cliente_telefone: '21977776666', cliente_logradouro: 'Rua do Entregador', taxa_entrega: 9 });
   expect(res).toEqual({ ok: true, total: 29, taxa_entrega: 9 });
   // Funcionário não tem endereços extras: um id de cliente_enderecos é recusado.
-  await expect(registrarPedidoCliente(adminFalso({ nivel: 'equipe' }), USUARIO, pedido({ enderecoId: E1 }), tresKm)).rejects.toThrow('Você não tem permissão para isso.');
+  await expect(registrarPedidoCliente(adminFalso({ nivel: 'equipe', ...SO_EQUIPE }), USUARIO, pedido({ enderecoId: E1 }), tresKm)).rejects.toThrow('Você não tem permissão para isso.');
+  expect(await meuSolicitantePedido(adminFalso({ nivel: 'equipe', ...SO_EQUIPE }), USUARIO, LOJA))
+    .toMatchObject({ ok: true, tipo: 'funcionario', nome: 'Bruno Lima', principal: { logradouro: 'Rua do Entregador' }, extras: [] });
 });
 
-test('funcionário com endereço novo: a taxa sai do servidor sobre o endereço informado', async () => {
-  const admin = adminFalso({ nivel: 'equipe' });
-  await registrarPedidoCliente(admin, USUARIO, pedido({ endereco: { logradouro: 'Rua Nova', numero: '5', bairro: 'X', cidade: 'Rio', uf: 'RJ' } }), async () => 4.5);
-  expect(admin.inseridos.find((i) => i.table === 'pedidos_app')?.row).toMatchObject({ cliente_logradouro: 'Rua Nova', taxa_entrega: 9, cliente_id: null });
-});
-
-test('entregador cuja loja ativa só tem cadastro de cliente pede como cliente', async () => {
-  // nivel_usuario devolve "cliente" nessa loja (o cargo de entregador é de outra loja).
-  const admin = adminFalso({ nivel: 'cliente' });
+test('R30: cliente sem permissão de app mas funcionário ativo → pede como funcionário', async () => {
+  const admin = adminFalso({ nivel: 'equipe', tabelas: { clientes: [{ id: 'cli-1', deposito_id: LOJA, ativo: true, portal_usuario_id: USUARIO, nome: 'Ana', logradouro: 'Rua A', pode_pedir_app: false }] } });
   await registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: 'principal' }), tresKm);
-  expect(admin.inseridos.find((i) => i.table === 'pedidos_app')?.row).toMatchObject({ cliente_id: 'cli-1', cliente_logradouro: 'Rua A' });
+  expect(admin.inseridos.find((i) => i.table === 'pedidos_app')?.row).toMatchObject({ cliente_id: null, cliente_nome: 'Bruno Lima' });
 });
 
-test('sem nível na loja ativa: "Você não tem permissão para isso."', async () => {
+test('funcionário com endereço novo: a taxa sai do servidor sobre o endereço informado, nada é salvo na lista', async () => {
+  const admin = adminFalso({ nivel: 'equipe', ...SO_EQUIPE });
+  await registrarPedidoCliente(admin, USUARIO, pedido({ endereco: { logradouro: 'Rua Nova', numero: '5', bairro: 'X', cidade: 'Rio', uf: 'RJ' }, salvarEndereco: { rotulo: 'Casa' } }), async () => 4.5);
+  expect(admin.inseridos.find((i) => i.table === 'pedidos_app')?.row).toMatchObject({ cliente_logradouro: 'Rua Nova', taxa_entrega: 9, cliente_id: null });
+  expect(admin.inseridos.find((i) => i.table === 'cliente_enderecos')).toBeUndefined();
+});
+
+test('cliente com endereço novo: salvo na lista dele só depois do pedido gravado (não na recusa da taxa)', async () => {
+  const novo = { logradouro: 'Rua Nova', numero: '5', bairro: 'X', cidade: 'Rio', uf: 'RJ', cep: '20000009', ponto_referencia: 'esquina' };
+  const recusado = adminFalso();
+  await registrarPedidoCliente(recusado, USUARIO, pedido({ endereco: novo, salvarEndereco: { rotulo: 'Casa' }, taxaEsperada: 4 }), async () => 4.5);
+  expect(recusado.inseridos).toEqual([]);
+  const admin = adminFalso();
+  await registrarPedidoCliente(admin, USUARIO, pedido({ endereco: novo, salvarEndereco: { rotulo: 'Casa' } }), async () => 4.5);
+  expect(admin.inseridos.find((i) => i.table === 'cliente_enderecos')?.row).toEqual({
+    cliente_id: 'cli-1', deposito_id: LOJA, rotulo: 'Casa', cep: '20000009', logradouro: 'Rua Nova', numero: '5', complemento: null,
+    bairro: 'X', cidade: 'Rio', uf: 'RJ', ponto_referencia: 'esquina',
+  });
+});
+
+test('sem nível na loja do pedido: "Você não tem permissão para isso."; nenhum cadastro: idem', async () => {
   const admin = adminFalso({ nivel: null });
   await expect(registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: 'principal' }), tresKm)).rejects.toThrow('Você não tem permissão para isso.');
   expect(admin.inseridos).toEqual([]);
+  expect(admin.atualizados).toEqual([]);
+  const semNada = adminFalso({ nivel: 'cliente', tabelas: { clientes: [], funcionarios: [] } });
+  await expect(registrarPedidoCliente(semNada, USUARIO, pedido({ enderecoId: 'principal' }), tresKm)).rejects.toThrow('Você não tem permissão para isso.');
+  expect(await meuSolicitantePedido(adminFalso({ nivel: null }), USUARIO, LOJA)).toEqual({ ok: false, mensagem: 'Você não tem permissão para isso.' });
 });
 
-test('o pedido é sempre da loja ativa: outra loja na tela é recusada, sem gravar', async () => {
-  const admin = adminFalso({ ativa: OUTRA });
-  await expect(registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: 'principal' }), tresKm)).rejects.toThrow('estabelecimento ativo');
-  expect(admin.inseridos).toEqual([]);
-  expect(admin.rpcs.find((r) => r.fn === 'nivel_usuario')).toBeUndefined();
+test('cadastro de cliente inativo (e sem equipe): mensagem própria, na tela e no envio', async () => {
+  const inativo = { tabelas: { clientes: [{ id: 'cli-1', deposito_id: LOJA, ativo: false, portal_usuario_id: USUARIO, nome: 'Ana', logradouro: 'Rua A', pode_pedir_app: true }], funcionarios: [] } };
+  await expect(registrarPedidoCliente(adminFalso(inativo), USUARIO, pedido({ enderecoId: 'principal' }), tresKm))
+    .rejects.toThrow('Seu cadastro nesta loja está inativo. Fale com a loja.');
+  expect(await meuSolicitantePedido(adminFalso(inativo), USUARIO, LOJA)).toEqual({ ok: false, mensagem: 'Seu cadastro nesta loja está inativo. Fale com a loja.' });
 });
 
-test('meuCadastroDeEquipe: o próprio cadastro da equipe na loja ativa; cliente não recebe nada', async () => {
-  expect(await meuCadastroDeEquipe(adminFalso({ nivel: 'entregador' }), USUARIO)).toMatchObject({ id: 'func-1', nome: 'Bruno Lima', logradouro: 'Rua do Entregador' });
-  expect(await meuCadastroDeEquipe(adminFalso({ nivel: 'cliente' }), USUARIO)).toBeNull();
-  expect(await meuCadastroDeEquipe(adminFalso({ nivel: 'equipe', ativa: null }), USUARIO)).toBeNull();
+test('R31: pedido para a loja do carrinho com outra loja ativa: autorizado pelo nível nela, e ela vira a loja ativa', async () => {
+  const admin = adminFalso();
+  const res = await registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: 'principal' }), tresKm);
+  expect(res.ok).toBe(true);
+  expect(admin.rpcs.find((r) => r.fn === 'nivel_usuario')?.args).toEqual({ _user_id: USUARIO, _deposito_id: LOJA });
+  expect(admin.rpcs.find((r) => r.fn === 'deposito_ativo')).toBeUndefined();
+  expect(admin.atualizados).toEqual([{ table: 'profiles', row: { deposito_ativo_id: LOJA }, filtros: { id: USUARIO } }]);
+  // Recusa da taxa (nada gravado): a loja ativa não muda.
+  const recusa = adminFalso();
+  await registrarPedidoCliente(recusa, USUARIO, pedido({ enderecoId: 'principal', taxaEsperada: 1 }), tresKm);
+  expect(recusa.atualizados).toEqual([]);
+  // Sem vínculo com a loja: o pedido vale, mas a loja ativa não é trocada para ela.
+  const semVinculo = adminFalso({ tabelas: { usuario_depositos: [] } });
+  expect((await registrarPedidoCliente(semVinculo, USUARIO, pedido({ enderecoId: 'principal' }), tresKm)).ok).toBe(true);
+  expect(semVinculo.atualizados).toEqual([]);
+});
+
+test('falha de leitura do banco vira "Não foi possível conferir o pedido. Tente de novo." (não "fechado" ou "indisponível")', async () => {
+  for (const falha of ['entregas_disponiveis', 'produtos', 'categorias']) {
+    const admin = adminFalso({ falhas: [falha] });
+    await expect(registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: 'principal' }), tresKm))
+      .rejects.toThrow('Não foi possível conferir o pedido. Tente de novo.');
+    expect(admin.inseridos).toEqual([]);
+  }
+});
+
+test('meuCadastroDeEquipe: o próprio cadastro da equipe na loja, sem e-mail nem cargo_id; cliente não recebe nada', async () => {
+  const admin = adminFalso({ nivel: 'entregador' });
+  const f = await meuCadastroDeEquipe(admin, USUARIO, LOJA);
+  expect(f).toMatchObject({ id: 'func-1', nome: 'Bruno Lima', logradouro: 'Rua do Entregador' });
+  const colunas = admin.selects.find((x) => x.table === 'funcionarios')!.cols.split(',').map((c) => c.trim());
+  expect(colunas).not.toContain('email');
+  expect(colunas).not.toContain('cargo_id');
+  expect(colunas).toContain('cargos(nome)');
+  expect(await meuCadastroDeEquipe(adminFalso({ nivel: 'cliente' }), USUARIO, LOJA)).toBeNull();
+  expect(await meuCadastroDeEquipe(adminFalso({ nivel: null }), USUARIO, LOJA)).toBeNull();
 });

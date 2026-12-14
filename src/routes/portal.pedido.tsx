@@ -5,9 +5,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
-import { buscarFuncionarioDoUsuario } from "@/lib/meu-funcionario";
-import { buscarClienteDoUsuario } from "@/lib/meu-cliente";
-import { limparDepositoSelecionado, getDepositoSelecionado, subscribeDeposito } from "@/hooks/depositoStore";
+import { limparDepositoSelecionado, getDepositoSelecionado, setDepositoSelecionado, subscribeDeposito } from "@/hooks/depositoStore";
 import { useAuth } from "@/hooks/useAuth";
 import { listarPortalPedidoDados } from "@/lib/portal-publico.functions";
 import { filtrarProdutosDaTag, decisaoDeAberturaDaTag } from "@/lib/produtos-tags";
@@ -20,7 +18,9 @@ import { entrarComCandidato, resolverLoginIdentificador, type CandidatoLogin } f
 import { emailDeIdentificador } from "@/lib/auth-login.shared";
 import { erroSenhaCadastro } from "@/lib/cadastro-senha";
 import { cadastrarClientePublico } from "@/lib/cadastro-publico.functions";
-import { identificarCelularPedido, enviarPedidoConvidado, enviarPedidoCliente } from "@/lib/pedido-convidado.functions";
+import { identificarCelularPedido, enviarPedidoConvidado } from "@/lib/pedido-convidado.functions";
+import { enviarPedidoCliente, meuSolicitantePedidoFn } from "@/lib/pedido.functions";
+import type { SolicitanteDaTela } from "@/lib/pedido.shared";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,6 +82,8 @@ interface EnderecoEntrega {
   id?: string; // undefined = endereço principal do cadastro
   /** Usuário logado: o endereço principal do cadastro (cliente ou equipe), lido no servidor. */
   principal?: boolean;
+  /** Usuário logado (cliente), endereço novo: o servidor salva na lista dele depois do pedido. */
+  salvar?: boolean;
   /** Pedido pelo link: endereço salvo, completado no servidor (o navegador só tem o resumo). */
   enderecoId?: string;
   rotulo?: string | null;
@@ -180,6 +182,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   const identificarCelular = useServerFn(identificarCelularPedido);
   const enviarConvidado = useServerFn(enviarPedidoConvidado);
   const enviarCliente = useServerFn(enviarPedidoCliente);
+  const carregarSolicitante = useServerFn(meuSolicitantePedidoFn);
   // Pedido pelo link do estabelecimento sem login: cliente identificado só pelo celular.
   // O servidor devolve só o primeiro nome e os endereços resumidos (rua · bairro).
   const [convidado, setConvidado] = useState<Convidado | null>(null);
@@ -211,7 +214,6 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     ...emptyEndereco, ponto_referencia: "", rotulo: "",
   });
   const [novoCepLoading, setNovoCepLoading] = useState(false);
-  const [salvandoEndereco, setSalvandoEndereco] = useState(false);
 
   // 1) Dados públicos para catálogo (funciona logado ou não)
   const { data: dadosPublicos, isLoading: loadingPub } = useQuery({
@@ -335,37 +337,15 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
 
 
 
-  // 2) Info do cliente autenticado (se houver)
+  // 2) Quem pede (usuário logado) e os endereços dele nesta loja, pela mesma regra do envio
+  //    (R30): cliente ligado à conta com permissão de app; senão, o cadastro da equipe.
   const qc = useQueryClient();
-  const { data: clienteInfo } = useQuery({
-    queryKey: ["portal-cliente-info", user?.id, depositoAtual?.id],
+  const { data: solicitante } = useQuery({
+    queryKey: ["portal-solicitante", user?.id, depositoAtual?.id],
     enabled: !!user?.id && !!depositoAtual?.id,
-    queryFn: async () => {
-      if (!user || !depositoAtual?.id) return null;
-      const cliente = await buscarClienteDoUsuario(user.id, user.email, "*", depositoAtual.id);
-      if (cliente?.id) return cliente;
-      // Quem não é cliente (ex.: entregador) usa o endereço do cadastro da equipe.
-      const funcionario = await buscarFuncionarioDoUsuario();
-      if (funcionario?.id) return { ...(funcionario as any), id: undefined, cpf: null, pode_pedir_app: true };
-      return cliente;
-    },
+    queryFn: () => carregarSolicitante({ data: { depositoId: depositoAtual!.id } }),
   });
-
-  // 3) Endereços adicionais do cliente
-  const clienteId = (clienteInfo as any)?.id as string | undefined;
-  const { data: enderecosExtrasLogado = [], refetch: refetchEnderecos } = useQuery({
-    queryKey: ["portal-enderecos", clienteId],
-    enabled: !!clienteId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("cliente_enderecos" as any)
-        .select("*")
-        .eq("cliente_id", clienteId!)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as any[];
-    },
-  });
+  const solicitanteOk = solicitante?.ok ? (solicitante as Extract<SolicitanteDaTela, { ok: true }>) : null;
 
   const enderecosDisponiveis: EnderecoEntrega[] = useMemo(() => {
     const list: EnderecoEntrega[] = [];
@@ -381,8 +361,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       }
       return list;
     }
-    const ci: any = clienteInfo;
-    const enderecosExtras: any[] = enderecosExtrasLogado;
+    const ci = solicitanteOk?.principal ?? null;
     if (ci?.logradouro) {
       list.push({
         rotulo: "Endereço principal", principal: true,
@@ -391,7 +370,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
         uf: ci.uf ?? null, ponto_referencia: ci.ponto_referencia ?? null,
       });
     }
-    for (const e of enderecosExtras) {
+    for (const e of solicitanteOk?.extras ?? []) {
       list.push({
         id: e.id, rotulo: e.rotulo ?? null,
         cep: e.cep, logradouro: e.logradouro, numero: e.numero,
@@ -400,7 +379,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       });
     }
     return list;
-  }, [clienteInfo, enderecosExtrasLogado, convidado, user, enderecoDeposito]);
+  }, [solicitanteOk, convidado, user, enderecoDeposito]);
 
   // Calcula antes de abrir o carrinho; mudanças de endereço/faixas não reutilizam taxas antigas.
   const { data: avaliacoesCalculadas = {}, isFetching: calculandoTaxa } = useQuery({
@@ -593,6 +572,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
         complemento: endereco.complemento, bairro: endereco.bairro, cidade: endereco.cidade,
         uf: endereco.uf, ponto_referencia: endereco.ponto_referencia,
       } }),
+      ...(!endereco.principal && !endereco.id && endereco.salvar ? { salvarEndereco: { rotulo: endereco.rotulo ?? null } } : {}),
       itens: itensParaPedido(cart),
       formaPagamento: formaPagto as "dinheiro" | "pix" | "debito" | "credito",
       trocoPara: troco,
@@ -623,6 +603,9 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     },
     onSuccess: (resumo) => {
       setPedidoEnviadoResumo(resumo ?? null);
+      // R31: o servidor tornou a loja do pedido a loja ativa; a tela acompanha.
+      if (user && depositoAtual?.id) setDepositoSelecionado(depositoAtual.id);
+      void qc.invalidateQueries({ queryKey: ["portal-solicitante"] });
       void qc.invalidateQueries({ queryKey: ["meus-pedidos-app"] });
       void qc.invalidateQueries({ queryKey: ["meus-pedidos"] });
       toast.success("Pedido enviado!");
@@ -712,45 +695,14 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
       toast.error("Preencha todos os campos do endereço, incluindo o ponto de referência.");
       return;
     }
-    // Quem não é cliente (ex.: entregador) envia o pedido com o endereço informado,
-    // sem salvar na lista de endereços do cliente.
-    if (!clienteId || !user) {
-      enviarMut.mutate({ endereco: {
-        rotulo: novoEnd.rotulo || null,
-        cep: onlyDigits(novoEnd.cep), logradouro: novoEnd.logradouro, numero: novoEnd.numero,
-        complemento: novoEnd.complemento || null, bairro: novoEnd.bairro,
-        cidade: novoEnd.cidade, uf: novoEnd.uf, ponto_referencia: novoEnd.ponto_referencia,
-      } });
-      return;
-    }
-    setSalvandoEndereco(true);
-    try {
-      const { data, error } = await supabase.from("cliente_enderecos" as any).insert({
-        cliente_id: clienteId,
-        rotulo: novoEnd.rotulo || null,
-        cep: onlyDigits(novoEnd.cep),
-        logradouro: novoEnd.logradouro,
-        numero: novoEnd.numero,
-        complemento: novoEnd.complemento || null,
-        bairro: novoEnd.bairro,
-        cidade: novoEnd.cidade,
-        uf: novoEnd.uf,
-        ponto_referencia: novoEnd.ponto_referencia,
-      }).select().single();
-      if (error) throw new Error(error.message);
-      await refetchEnderecos();
-      const salvo = data as any;
-      enviarMut.mutate({ endereco: {
-        id: salvo.id, rotulo: salvo.rotulo,
-        cep: salvo.cep, logradouro: salvo.logradouro, numero: salvo.numero,
-        complemento: salvo.complemento, bairro: salvo.bairro, cidade: salvo.cidade,
-        uf: salvo.uf, ponto_referencia: salvo.ponto_referencia,
-      } });
-    } catch (err: any) {
-      toast.error(err?.message ?? "Não foi possível salvar o endereço.");
-    } finally {
-      setSalvandoEndereco(false);
-    }
+    // Endereço novo vai completo. Cliente logado: o servidor o salva na lista dele depois do
+    // pedido (na loja do pedido). Quem não é cliente (ex.: entregador) só envia, sem salvar.
+    enviarMut.mutate({ endereco: {
+      rotulo: novoEnd.rotulo || null, salvar: !!user && solicitanteOk?.tipo === "cliente",
+      cep: onlyDigits(novoEnd.cep), logradouro: novoEnd.logradouro, numero: novoEnd.numero,
+      complemento: novoEnd.complemento || null, bairro: novoEnd.bairro,
+      cidade: novoEnd.cidade, uf: novoEnd.uf, ponto_referencia: novoEnd.ponto_referencia,
+    } });
   }
 
   // Pedido pelo link: o telefone é informado ao abrir o carrinho, antes da forma de pagamento.
@@ -938,12 +890,12 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     // se cliente autenticado sem permissão, informar (fluxo original)
   }, []);
 
-  if (!authLoading && user && clienteInfo && (clienteInfo as any).pode_pedir_app === false) {
+  if (!authLoading && user && solicitante && !solicitante.ok) {
     return (
       <div className="max-w-2xl mx-auto p-4 space-y-3">
         <Link to="/portal"><Button variant="outline" className="w-full"><ArrowLeft className="h-4 w-4 mr-2" /> Voltar</Button></Link>
         <Card><CardContent className="p-6 text-center text-sm text-muted-foreground">
-          A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o estabelecimento para liberar.
+          {(solicitante as Extract<SolicitanteDaTela, { ok: false }>).mensagem}
         </CardContent></Card>
       </div>
     );
@@ -1539,7 +1491,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
 
 
       {/* Confirmação de endereço de entrega */}
-      <Dialog open={addrOpen} onOpenChange={(v) => !enviarMut.isPending && !salvandoEndereco && setAddrOpen(v)}>
+      <Dialog open={addrOpen} onOpenChange={(v) => !enviarMut.isPending && setAddrOpen(v)}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           {addrStep === "select" && (
             <>
@@ -1686,12 +1638,12 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setAddrStep("select")}
-                  disabled={enviarMut.isPending || salvandoEndereco}>
+                  disabled={enviarMut.isPending}>
                   Voltar
                 </Button>
                 <Button onClick={salvarNovoEnderecoEEnviar}
-                  disabled={enviarMut.isPending || salvandoEndereco}>
-                  {(enviarMut.isPending || salvandoEndereco) ? "Enviando..." : "Salvar endereço e enviar pedido"}
+                  disabled={enviarMut.isPending}>
+                  {enviarMut.isPending ? "Enviando..." : "Salvar endereço e enviar pedido"}
                 </Button>
               </DialogFooter>
             </>

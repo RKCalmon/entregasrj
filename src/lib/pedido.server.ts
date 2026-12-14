@@ -1,6 +1,7 @@
 import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, nivelDe } from './acesso.shared';
 import { calcularDistanciaKmServidor } from './distancia-entrega.server';
 import type { Endereco } from './distancia-entrega';
+import type { EnderecoCompleto, SolicitanteDaTela } from './pedido.shared';
 import { avaliarTaxaDoEndereco, type ConfigTaxaEndereco } from './taxa-entrega-endereco';
 
 /**
@@ -14,7 +15,7 @@ import { avaliarTaxaDoEndereco, type ConfigTaxaEndereco } from './taxa-entrega-e
 export const ID_ENDERECO_PRINCIPAL = 'principal';
 
 const CAMPOS_ENDERECO = ['cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'ponto_referencia'] as const;
-export type EnderecoCompleto = Record<(typeof CAMPOS_ENDERECO)[number], string | null>;
+export type { EnderecoCompleto, SolicitanteDaTela } from './pedido.shared';
 /** Endereço de entrega do pedido, já completo (o salvo é lido no servidor). */
 export type EnderecoPedido = Partial<EnderecoCompleto>;
 export type ItemPedido = { produto_id: string; quantidade: number; preco: number; sem_gelo?: boolean; produto_principal_id?: string };
@@ -27,6 +28,10 @@ export type ResultadoPedido =
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MSG_FALHA_CONFERENCIA = 'Não foi possível conferir o seu acesso. Tente novamente.';
+/** Falha de leitura do banco ao conferir o pedido: nunca vira "indisponível" ou "fechado". */
+export const MSG_FALHA_PEDIDO = 'Não foi possível conferir o pedido. Tente de novo.';
+export const MSG_CADASTRO_INATIVO = 'Seu cadastro nesta loja está inativo. Fale com a loja.';
+export const MSG_SEM_APP = 'A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o estabelecimento.';
 
 function enderecoDe(row: any): EnderecoCompleto {
   return Object.fromEntries(CAMPOS_ENDERECO.map((c) => [c, row?.[c] ?? null])) as EnderecoCompleto;
@@ -137,7 +142,7 @@ export async function gravarPedidoValidado(admin: any, entrada: {
   trocoPara: number | null;
   /** R27: taxa que o cliente viu (nula quando o navegador não conseguiu estimar). */
   taxaEsperada: number | null | undefined;
-}, calcular: CalculoDistancia = calcularDistanciaKmServidor): Promise<ResultadoPedido & { pedidoId?: string }> {
+}, calcular: CalculoDistancia = calcularDistanciaKmServidor): Promise<ResultadoPedido> {
   const depositoId = entrada.depositoId;
   const { data: loja, error: lojaError } = await admin.from('depositos').select('id').eq('id', depositoId).eq('ativo', true).maybeSingle();
   if (lojaError) throw new Error('Não foi possível conferir o estabelecimento. Tente novamente.');
@@ -157,22 +162,25 @@ export async function gravarPedidoValidado(admin: any, entrada: {
     if (error) throw new Error(MSG_FALHA_CONFERENCIA);
     if (!c) throw new Error(MSG_SEM_PERMISSAO);
     if (c.pode_pedir_app === false) {
-      throw new Error('A opção de fazer pedido pelo app não está habilitada para o seu cadastro. Fale com o estabelecimento.');
+      throw new Error(MSG_SEM_APP);
     }
     solicitante = { clienteId: c.id, nome: c.nome ?? 'Cliente', telefone: c.telefone ?? c.whatsapp ?? null };
   }
 
-  const { data: disponivel } = await admin.rpc('entregas_disponiveis', { _deposito_id: depositoId });
+  const { data: disponivel, error: dispError } = await admin.rpc('entregas_disponiveis', { _deposito_id: depositoId });
+  if (dispError) throw new Error(MSG_FALHA_PEDIDO);
   if (disponivel !== true) throw new Error('No momento o estabelecimento não está recebendo pedidos de entrega.');
 
   // Só os produtos à venda no app desta loja; categoria oculta no app conta como indisponível.
-  const { data: prods } = await admin
+  const { data: prods, error: prodsError } = await admin
     .from('produtos')
     .select('id, descricao, unidade, preco_venda, preco_loja, categoria_id, subcategoria_id')
     .eq('deposito_id', depositoId).eq('ativo', true).eq('mostrar_app', true).eq('vendas_pausada', false).or('pausar_sem_estoque.eq.false,estoque_atual.gt.0')
     .in('id', entrada.itens.map((i) => i.produto_id));
-  const { data: catsOcultas } = await admin
+  if (prodsError) throw new Error(MSG_FALHA_PEDIDO);
+  const { data: catsOcultas, error: catsError } = await admin
     .from('categorias').select('id').eq('deposito_id', depositoId).eq('mostrar_app', false);
+  if (catsError) throw new Error(MSG_FALHA_PEDIDO);
   const ocultas = new Set((catsOcultas ?? []).map((c: any) => c.id));
   if ((prods ?? []).some((p: any) => p.categoria_id && ocultas.has(p.categoria_id))) {
     throw new Error('Um produto do carrinho não está mais disponível. Revise o carrinho.');
@@ -199,9 +207,7 @@ export async function gravarPedidoValidado(admin: any, entrada: {
     };
   }
   const troco = entrada.formaPagamento === 'dinheiro' ? Number(entrada.trocoPara ?? 0) : 0;
-  const pedidoId = crypto.randomUUID();
   const { error } = await admin.from('pedidos_app').insert({
-    id: pedidoId,
     deposito_id: depositoId,
     cliente_id: solicitante.clienteId, cliente_nome: solicitante.nome, cliente_telefone: solicitante.telefone,
     cliente_cep: e.cep ?? null, cliente_logradouro: e.logradouro ?? null, cliente_numero: e.numero ?? null,
@@ -222,14 +228,7 @@ export async function gravarPedidoValidado(admin: any, entrada: {
     titulo: entrada.solicitante.tipo === 'visitante' ? 'Novo pedido pelo link' : 'Novo pedido pelo App',
     mensagem: `${solicitante.nome} enviou um pedido de ${fmt(total)} (${entrada.formaPagamento.toUpperCase()}${trocoMsg}).`,
   });
-  return { ok: true, total, taxa_entrega: taxa, pedidoId };
-}
-
-/** Loja ativa do usuário (deposito_ativo), pelo cliente de serviço. */
-async function lojaAtivaDe(admin: any, userId: string): Promise<string | null> {
-  const { data, error } = await admin.rpc('deposito_ativo', { _user_id: userId });
-  if (error) throw new Error(MSG_FALHA_CONFERENCIA);
-  return typeof data === 'string' ? data : null;
+  return { ok: true, total, taxa_entrega: taxa };
 }
 
 async function nivelNaLoja(admin: any, userId: string, depositoId: string) {
@@ -238,76 +237,125 @@ async function nivelNaLoja(admin: any, userId: string, depositoId: string) {
   return nivelDe(data);
 }
 
-const CAMPOS_FUNCIONARIO = 'id, nome, telefone, whatsapp, cpf, email, cargo_id, cargos(nome), cep, logradouro, numero, complemento, bairro, cidade, uf';
+const CAMPOS_FUNCIONARIO = 'id, nome, telefone, whatsapp, cpf, cargos(nome), cep, logradouro, numero, complemento, bairro, cidade, uf';
 /** O próprio cadastro de equipe, como o portal mostra. */
 export type CadastroDeEquipe = {
-  id: string; nome: string; telefone: string | null; whatsapp: string | null; cpf: string | null; email: string | null;
-  cargo_id: string | null; cargos: { nome: string } | null;
+  id: string; nome: string; telefone: string | null; whatsapp: string | null; cpf: string | null;
+  cargos: { nome: string } | null;
   cep: string | null; logradouro: string | null; numero: string | null; complemento: string | null;
   bairro: string | null; cidade: string | null; uf: string | null;
 };
 
 /** O cadastro ativo de funcionário do usuário nesta loja (ligado pela conta), ou nulo. */
-async function funcionarioDaConta(admin: any, userId: string, depositoId: string): Promise<any | null> {
+async function funcionarioDaConta(admin: any, userId: string, depositoId: string): Promise<CadastroDeEquipe | null> {
   const { data, error } = await admin.from('funcionarios').select(CAMPOS_FUNCIONARIO)
     .eq('user_id', userId).eq('deposito_id', depositoId).eq('ativo', true).order('created_at').limit(1);
   if (error) throw new Error(MSG_FALHA_CONFERENCIA);
-  return ((data ?? []) as any[])[0] ?? null;
+  return ((data ?? []) as CadastroDeEquipe[])[0] ?? null;
 }
 
 /**
- * O próprio cadastro de equipe na loja ativa, para o portal de quem não é cliente (ex.: o
- * entregador). Desde 0051 só gerente lê funcionarios; a equipe e o entregador leem o próprio
- * cadastro por aqui. Quem não é da equipe nessa loja recebe nulo.
+ * O próprio cadastro de equipe na loja informada, para o portal de quem não é cliente (ex.: o
+ * entregador em "Meus dados"). Desde 0051 só gerente lê funcionarios; a equipe e o entregador
+ * leem o próprio cadastro por aqui. Quem não é da equipe nessa loja recebe nulo.
  */
-export async function meuCadastroDeEquipe(admin: any, userId: string): Promise<CadastroDeEquipe | null> {
-  const depositoId = await lojaAtivaDe(admin, userId);
-  if (!depositoId) return null;
+export async function meuCadastroDeEquipe(admin: any, userId: string, depositoId: string): Promise<CadastroDeEquipe | null> {
   const nivel = await nivelNaLoja(admin, userId, depositoId);
   if (!ehNivelDeEquipe(nivel)) return null;
   return funcionarioDaConta(admin, userId, depositoId);
 }
 
+const CAMPOS_CLIENTE = 'id, deposito_id, nome, ativo, pode_pedir_app, cep, logradouro, numero, complemento, bairro, cidade, uf, ponto_referencia, created_at';
+
+export type SolicitanteDaConta =
+  | { tipo: 'cliente'; cliente: any }
+  | { tipo: 'funcionario'; funcionario: CadastroDeEquipe };
+
 /**
- * Pedido do usuário logado (enviarPedidoCliente). A loja é a ativa; o depositoId da tela só
- * confirma que o carrinho é dela. Quem pede sai do nível na loja ativa (nivel_usuario):
- * - cliente → o cadastro de cliente ligado à conta, com o endereço salvo dele (principal ou
- *   cliente_enderecos) completado aqui, ou um endereço novo completo;
- * - funcionário ativo (equipe, gerente, admin ou entregador) → o cadastro da equipe, com o
- *   endereço dele ("principal") ou um endereço novo completo;
- * - sem nível → "Você não tem permissão para isso."
+ * R30: quem pede, pela conta, NA LOJA DO PEDIDO (a mesma regra para a tela e para o envio):
+ * 1. o cadastro de cliente ligado à conta (portal_usuario_id, sem busca por CPF ou celular),
+ *    ativo e com permissão de pedir pelo app;
+ * 2. senão, o funcionário ativo ligado à conta;
+ * 3. senão, recusa: cadastro de cliente inativo, sem permissão de app, ou sem nível na loja.
+ * R31: autoriza por nivel_usuario(conta, loja), não pela loja ativa.
+ */
+export async function solicitanteNaLoja(admin: any, userId: string, depositoId: string): Promise<SolicitanteDaConta> {
+  const nivel = await nivelNaLoja(admin, userId, depositoId);
+  if (!nivel) throw new Error(MSG_SEM_PERMISSAO);
+  const { data: linhas, error } = await admin.from('clientes').select(CAMPOS_CLIENTE)
+    .eq('portal_usuario_id', userId).eq('deposito_id', depositoId).order('created_at');
+  if (error) throw new Error(MSG_FALHA_CONFERENCIA);
+  const clientes = (linhas ?? []) as any[];
+  const ativos = clientes.filter((c) => c.ativo !== false);
+  const cliente = ativos.find((c) => c.pode_pedir_app !== false);
+  if (cliente) return { tipo: 'cliente', cliente };
+  const funcionario = await funcionarioDaConta(admin, userId, depositoId);
+  if (funcionario) return { tipo: 'funcionario', funcionario };
+  if (ativos.length) throw new Error(MSG_SEM_APP);
+  if (clientes.length) throw new Error(MSG_CADASTRO_INATIVO);
+  throw new Error(MSG_SEM_PERMISSAO);
+}
+
+
+/**
+ * O que a tela do pedido mostra do usuário logado, pela mesma regra do envio (R30): o tipo,
+ * o nome, o endereço principal (do cadastro de cliente ou da equipe) e, para cliente, os
+ * endereços extras dele nesta loja. Recusa vira { ok:false, mensagem } para a tela explicar.
+ */
+export async function meuSolicitantePedido(admin: any, userId: string, depositoId: string): Promise<SolicitanteDaTela> {
+  let s: SolicitanteDaConta;
+  try {
+    s = await solicitanteNaLoja(admin, userId, depositoId);
+  } catch (e) {
+    const mensagem = e instanceof Error ? e.message : '';
+    if ([MSG_SEM_PERMISSAO, MSG_CADASTRO_INATIVO, MSG_SEM_APP].includes(mensagem)) return { ok: false, mensagem };
+    throw e;
+  }
+  if (s.tipo === 'funcionario') {
+    const f = s.funcionario;
+    return { ok: true, tipo: 'funcionario', nome: f.nome, principal: f.logradouro ? enderecoDe(f) : null, extras: [] };
+  }
+  const c = s.cliente;
+  const { data: extras, error } = await admin.from('cliente_enderecos')
+    .select('id, rotulo, cep, logradouro, numero, complemento, bairro, cidade, uf, ponto_referencia, created_at')
+    .eq('cliente_id', c.id).eq('deposito_id', depositoId).order('created_at', { ascending: false });
+  if (error) throw new Error(MSG_FALHA_CONFERENCIA);
+  return {
+    ok: true, tipo: 'cliente', nome: c.nome ?? '', principal: c.logradouro ? enderecoDe(c) : null,
+    extras: ((extras ?? []) as any[]).map((e) => ({ id: String(e.id), rotulo: e.rotulo ?? null, ...enderecoDe(e) })),
+  };
+}
+
+/**
+ * Pedido do usuário logado (enviarPedidoCliente) na loja do carrinho (R31): autorizado por
+ * nivel_usuario(conta, loja) e com quem pede pela regra R30 (solicitanteNaLoja):
+ * - cliente → endereço salvo dele (principal ou cliente_enderecos) completado aqui, ou um
+ *   endereço novo completo (salvo na lista dele depois do pedido, se pedido);
+ * - funcionário → o endereço do cadastro da equipe ("principal") ou um endereço novo completo.
+ * Gravado o pedido, a loja dele vira a loja ativa da conta (se a conta é vinculada a ela), para
+ * "Meus pedidos" mostrar o pedido.
  */
 export async function registrarPedidoCliente(admin: any, userId: string, data: {
   depositoId: string;
   enderecoId?: string;
   endereco?: EnderecoPedido;
+  /** Cliente com endereço novo: salvar na lista dele (com este rótulo) depois do pedido. */
+  salvarEndereco?: { rotulo: string | null } | null;
   itens: ItemPedido[];
   formaPagamento: FormaPagamento;
   trocoPara: number | null;
   taxaEsperada?: number | null;
 }, calcular: CalculoDistancia = calcularDistanciaKmServidor): Promise<ResultadoPedido> {
-  const depositoId = await lojaAtivaDe(admin, userId);
-  if (!depositoId) throw new Error('Selecione um estabelecimento antes de continuar.');
-  if (depositoId !== data.depositoId) {
-    throw new Error('Este pedido não é do estabelecimento ativo. Atualize a página e tente novamente.');
-  }
-  const nivel = await nivelNaLoja(admin, userId, depositoId);
-  if (!nivel) throw new Error(MSG_SEM_PERMISSAO);
+  const depositoId = data.depositoId;
+  const quem = await solicitanteNaLoja(admin, userId, depositoId);
 
   let solicitante: SolicitantePedido;
   let endereco: EnderecoPedido;
-  if (nivel === 'cliente') {
-    const { data: linhas, error } = await admin.from('clientes')
-      .select('id, deposito_id, cep, logradouro, numero, complemento, bairro, cidade, uf, ponto_referencia')
-      .eq('portal_usuario_id', userId).eq('deposito_id', depositoId).eq('ativo', true).order('created_at').limit(1);
-    if (error) throw new Error(MSG_FALHA_CONFERENCIA);
-    const cliente = ((linhas ?? []) as any[])[0];
-    if (!cliente) throw new Error(MSG_SEM_PERMISSAO);
-    endereco = data.enderecoId ? await enderecoSalvoDoCliente(admin, depositoId, cliente, data.enderecoId) : (data.endereco ?? {});
-    solicitante = { tipo: 'cliente', clienteId: cliente.id };
+  if (quem.tipo === 'cliente') {
+    endereco = data.enderecoId ? await enderecoSalvoDoCliente(admin, depositoId, quem.cliente, data.enderecoId) : (data.endereco ?? {});
+    solicitante = { tipo: 'cliente', clienteId: quem.cliente.id };
   } else {
-    const funcionario = await funcionarioDaConta(admin, userId, depositoId);
-    if (!funcionario) throw new Error(MSG_SEM_PERMISSAO);
+    const funcionario = quem.funcionario;
     if (data.enderecoId) {
       // O funcionário só tem o endereço do próprio cadastro da equipe.
       if (data.enderecoId !== ID_ENDERECO_PRINCIPAL || !funcionario.logradouro) throw new Error(MSG_SEM_PERMISSAO);
@@ -323,5 +371,16 @@ export async function registrarPedidoCliente(admin: any, userId: string, data: {
     formaPagamento: data.formaPagamento, trocoPara: data.trocoPara, taxaEsperada: data.taxaEsperada,
   }, calcular);
   if (!res.ok) return res;
-  return { ok: true, total: res.total, taxa_entrega: res.taxa_entrega };
+
+  // O pedido já está gravado: as duas atualizações abaixo são conveniência e não o desfazem.
+  if (quem.tipo === 'cliente' && !data.enderecoId && data.salvarEndereco && endereco.logradouro) {
+    await admin.from('cliente_enderecos').insert({
+      cliente_id: quem.cliente.id, deposito_id: depositoId, rotulo: data.salvarEndereco.rotulo ?? null,
+      ...enderecoDe(endereco),
+    });
+  }
+  const { data: vinculo } = await admin.from('usuario_depositos').select('deposito_id')
+    .eq('user_id', userId).eq('deposito_id', depositoId).maybeSingle();
+  if (vinculo) await admin.from('profiles').update({ deposito_ativo_id: depositoId }).eq('id', userId);
+  return res;
 }
