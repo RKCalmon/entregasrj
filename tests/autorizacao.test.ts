@@ -24,6 +24,10 @@ describe("Autorização do gerente", () => {
     expect(r.success).toBe(true);
     expect(r.success && r.data.valores).toEqual({ desconto: 6, taxa_entrega: 2 });
   });
+  test("aceita o saldo devedor do fiado autorizado", () => {
+    const r = autorizacaoOperacaoSchema.safeParse({ kind: "venda", id, action: "finalizar", motivos: ["fiado_acima_limite"], valores: { fiado: 53 } });
+    expect(r.success && r.data.valores).toEqual({ fiado: 53 });
+  });
   test("recusa valor autorizado negativo ou chave desconhecida", () => {
     expect(autorizacaoOperacaoSchema.safeParse({ kind: "venda", id, action: "finalizar", motivos: ["desconto_acima_limite"], valores: { desconto: -1 } }).success).toBe(false);
     expect(autorizacaoOperacaoSchema.safeParse({ kind: "venda", id, action: "finalizar", motivos: ["desconto_acima_limite"], valores: { outro: 1 } }).success).toBe(false);

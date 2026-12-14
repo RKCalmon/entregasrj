@@ -20,12 +20,13 @@ export const ROTULO_MOTIVO: Record<MotivoAutorizacao, string> = {
 };
 
 /**
- * Valores que o gerente autoriza junto com os motivos: finalizar_venda recusa um desconto maior
- * ou uma taxa de entrega menor que estes (0059).
+ * Valores que o gerente autoriza junto com os motivos: finalizar_venda recusa um desconto maior,
+ * uma taxa de entrega menor ou um saldo devedor do fiado (depois da venda) maior que estes (0059).
  */
 export const valoresAutorizadosSchema = z.object({
   desconto: z.number().finite().min(0).optional(),
   taxa_entrega: z.number().finite().min(0).optional(),
+  fiado: z.number().finite().min(0).optional(),
 }).strict();
 export type ValoresAutorizados = z.infer<typeof valoresAutorizadosSchema>;
 
