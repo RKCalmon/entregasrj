@@ -30,3 +30,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Banco local (Supabase no Docker): migrações copiadas pelo reset.sh
+scripts/db-local/supabase/migrations/
+scripts/db-local/supabase/.temp/
