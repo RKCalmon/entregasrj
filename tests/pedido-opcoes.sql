@@ -447,6 +447,300 @@ select pg_temp.esperar(pg_temp.erro($$insert into public.produto_embalagens (dep
 delete from public.opcao_grupos where id in ('00000000-0000-0000-0000-b30000000f01', '00000000-0000-0000-0000-b30000000f02',
                                              '00000000-0000-0000-0000-b30000000f03');
 
+-- ===================== PREÇO =====================
+-- item_preco_calcular (Task 3): preço, conferências e retrato decididos no banco. Como postgres.
+select pg_temp.como('postgres');
+
+-- UUID dos dados do Bloco 3 pelo sufixo ('b30000001005' = Penne).
+create function pg_temp.b3(s text) returns uuid language sql immutable as $$
+  select ('00000000-0000-0000-0000-' || s)::uuid
+$$;
+-- Escolhas com quantidade 1, na ordem dada.
+create function pg_temp.esc(variadic s text[]) returns jsonb language sql immutable as $$
+  select coalesce(jsonb_agg(jsonb_build_object('opcao_id', pg_temp.b3(x), 'quantidade', 1) order by i), '[]'::jsonb)
+    from unnest(s) with ordinality u(x, i)
+$$;
+-- Chama item_preco_calcular na L1.
+create function pg_temp.preco(produto text, escolhas jsonb, modo text default 'deposito', embalagem text default null)
+returns jsonb language plpgsql as $$
+begin
+  return public.item_preco_calcular('00000000-0000-0000-0000-0000000000a1', pg_temp.b3(produto), modo, escolhas,
+                                    case when embalagem is null then null else pg_temp.b3(embalagem) end);
+end $$;
+-- A mensagem do erro de item_preco_calcular, ou NULL se passou.
+create function pg_temp.preco_erro(produto text, escolhas jsonb, modo text default 'deposito', embalagem text default null)
+returns text language plpgsql as $$
+begin
+  perform pg_temp.preco(produto, escolhas, modo, embalagem);
+  return null;
+exception when others then
+  return sqlerrm;
+end $$;
+
+-- Exemplo 1: Monte sua massa (Penne; Alho, Bacon, Milho, Tomate, Camarão, Frango desfiado; Sugo; Parmesão Sim).
+select pg_temp.preco('b30000000001', pg_temp.esc('b30000001005', 'b30000001101', 'b30000001104', 'b30000001109',
+                     'b30000001114', 'b30000001115', 'b30000001117', 'b30000001204', 'b30000001301')) as massa \gset
+select pg_temp.esperar((:'massa'::jsonb->>'preco_unitario')::numeric = 39.90, 'preço: massa do exemplo 1 custa 39,90');
+select pg_temp.esperar((:'massa'::jsonb->>'unidades_estoque')::numeric = 1, 'preço: massa tira 1 unidade');
+select pg_temp.esperar(exists (select 1 from jsonb_array_elements(:'massa'::jsonb->'escolhas'->'grupos') g
+                                where g->>'nome' = 'Acompanhamentos' and (g->>'valor')::numeric = 10.00),
+                       'preço: retrato da massa tem Acompanhamentos com valor 10,00');
+select pg_temp.esperar((:'massa'::jsonb->'escolhas'->>'acrescimo')::numeric = 10.00
+                       and (:'massa'::jsonb->'escolhas'->>'preco_base')::numeric = 29.90
+                       and (:'massa'::jsonb->'escolhas'->>'v')::int = 1
+                       and :'massa'::jsonb->'escolhas'->'embalagem' = 'null'::jsonb
+                       and :'massa'::jsonb->'escolhas'->'regra_sabores' = 'null'::jsonb,
+                       'preço: retrato v1 da massa com acréscimo 10,00, base 29,90, sem embalagem e sem regra de sabores');
+select pg_temp.esperar((select array_agg(g->>'nome' order by i) from jsonb_array_elements(:'massa'::jsonb->'escolhas'->'grupos')
+                         with ordinality x(g, i)) = array['Massa', 'Acompanhamentos', 'Molho', 'Parmesão'],
+                       'preço: grupos do retrato na ordem do produto');
+select pg_temp.esperar((select array_agg(o->>'nome' order by i)
+                          from jsonb_array_elements(:'massa'::jsonb->'escolhas'->'grupos') g,
+                               jsonb_array_elements(g->'opcoes') with ordinality x(o, i)
+                         where g->>'nome' = 'Acompanhamentos')
+                       = array['Alho', 'Bacon', 'Milho', 'Tomate', 'Camarão', 'Frango desfiado'],
+                       'preço: opções do retrato na ordem do grupo');
+select pg_temp.esperar((select (o->>'acrescimo')::numeric = 7.00 and (o->>'quantidade')::int = 1
+                          from jsonb_array_elements(:'massa'::jsonb->'escolhas'->'grupos') g, jsonb_array_elements(g->'opcoes') o
+                         where o->>'nome' = 'Camarão'),
+                       'preço: Camarão no retrato com acréscimo 7,00 e quantidade 1');
+select pg_temp.esperar(pg_temp.preco('b30000000001', pg_temp.esc('b30000001301', 'b30000001204', 'b30000001117', 'b30000001115',
+                         'b30000001114', 'b30000001109', 'b30000001104', 'b30000001101', 'b30000001005'))
+                       = :'massa'::jsonb,
+                       'preço: a mesma escolha em outra ordem dá o mesmo retrato');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000001', pg_temp.esc('b30000001005', 'b30000001101', 'b30000001104',
+                         'b30000001106', 'b30000001109', 'b30000001114', 'b30000001115', 'b30000001117', 'b30000001204',
+                         'b30000001301')) = 'Acompanhamentos: escolha até 6.',
+                       'preço: 7 acompanhamentos são recusados');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000001',
+                         pg_temp.esc('b30000001005', 'b30000001204', 'b30000001301')
+                         || jsonb_build_array(jsonb_build_object('opcao_id', pg_temp.b3('b30000001115'), 'quantidade', 2)))
+                       = 'Acompanhamentos: não pode repetir Camarão.',
+                       'preço: Camarão com quantidade 2 é recusado');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000001', pg_temp.esc('b30000001005', 'b30000001115', 'b30000001204',
+                         'b30000001301', 'b30000001115')) = 'Acompanhamentos: não pode repetir Camarão.',
+                       'preço: Camarão duas vezes na lista é recusado');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000001', pg_temp.esc('b30000001101', 'b30000001204', 'b30000001301'))
+                       = 'Massa: escolha 1.', 'preço: massa sem massa é recusada');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000001', null) = 'Massa: escolha 1.',
+                       'preço: escolhas nulas num produto com grupo obrigatório são recusadas');
+
+-- Exemplo 2: Pizza meio a meio.
+select pg_temp.esperar((pg_temp.preco('b30000000002', pg_temp.esc('b30000002003', 'b30000002101', 'b30000002102', 'b30000002201'))
+                        ->>'preco_unitario')::numeric = 77.80,
+                       'preço: pizza grande meio a meio com borda, regra maior, 77,80');
+select pg_temp.esperar((pg_temp.preco('b30000000002', pg_temp.esc('b30000002002', 'b30000002102'))->>'preco_unitario')::numeric = 40.90,
+                       'preço: pizza média inteira de Presunto, regra maior, 40,90');
+select pg_temp.esperar(pg_temp.preco('b30000000002', pg_temp.esc('b30000002003', 'b30000002101', 'b30000002102'))
+                         ->'escolhas'->>'regra_sabores' = 'maior',
+                       'preço: o retrato da pizza guarda a regra de sabores');
+update public.empresa_config set regra_sabores = 'media' where deposito_id = '00000000-0000-0000-0000-0000000000a1';
+select pg_temp.esperar((pg_temp.preco('b30000000002', pg_temp.esc('b30000002003', 'b30000002101', 'b30000002102', 'b30000002201'))
+                        ->>'preco_unitario')::numeric = 69.80,
+                       'preço: pizza grande meio a meio com borda, regra media, 69,80');
+select pg_temp.esperar((pg_temp.preco('b30000000002', pg_temp.esc('b30000002002', 'b30000002102'))->>'preco_unitario')::numeric = 40.90,
+                       'preço: pizza média inteira de Presunto, regra media, 40,90');
+select pg_temp.esperar((pg_temp.preco('b30000000002', pg_temp.esc('b30000002003', 'b30000002103', 'b30000002104'))
+                        ->>'preco_unitario')::numeric = 37.43,
+                       'preço: média 37,425 arredonda para 37,43');
+select pg_temp.esperar(pg_temp.preco('b30000000002', pg_temp.esc('b30000002003', 'b30000002103', 'b30000002104'))
+                         ->'escolhas'->>'regra_sabores' = 'media',
+                       'preço: o retrato guarda a regra media');
+update public.empresa_config set regra_sabores = 'maior' where deposito_id = '00000000-0000-0000-0000-0000000000a1';
+select pg_temp.esperar(pg_temp.preco_erro('b30000000002', pg_temp.esc('b30000002003', 'b30000002102', 'b30000002102'))
+                       = 'Sabores: não pode repetir Presunto.', 'preço: o mesmo sabor duas vezes é recusado');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000002', pg_temp.esc('b30000002003'))
+                       = 'Sabores: escolha pelo menos 1.', 'preço: pizza sem sabor é recusada');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000002', pg_temp.esc('b30000002003', 'b30000002101', 'b30000002102', 'b30000002103'))
+                       = 'Sabores: escolha até 2.', 'preço: três sabores são recusados');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000002', null) = 'Tamanho: escolha 1.',
+                       'preço: pizza sem nenhuma escolha pede o tamanho');
+
+-- Exemplo 3: Combo.
+select pg_temp.preco('b30000000003', pg_temp.esc('b30000003001', 'b30000003101')) as combo \gset
+select pg_temp.esperar((:'combo'::jsonb->>'preco_unitario')::numeric = 40.90, 'preço: hambúrguer com trio e Coca, 40,90');
+select pg_temp.esperar((select o->>'produto_id' from jsonb_array_elements(:'combo'::jsonb->'escolhas'->'grupos') g,
+                                                   jsonb_array_elements(g->'opcoes') o where o->>'nome' = 'Coca-Cola lata')
+                       = '00000000-0000-0000-0000-b30000000004',
+                       'preço: a Coca do retrato aponta para o produto Coca lata');
+select pg_temp.esperar((pg_temp.preco('b30000000003', null)->>'preco_unitario')::numeric = 27.90
+                       and pg_temp.preco('b30000000003', null)->'escolhas' = 'null'::jsonb,
+                       'preço: hambúrguer sem trio, 27,90, sem retrato (o mínimo do refri desligado não conta)');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000003', pg_temp.esc('b30000003101'))
+                       = 'Sabor do refri não vale para esta escolha.', 'preço: refri sem trio é recusado');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000003', pg_temp.esc('b30000003001'))
+                       = 'Sabor do refri: escolha 1.', 'preço: trio sem refri é recusado');
+
+-- Exemplo 4: Engradado.
+select pg_temp.preco('b30000000005', null, 'deposito', 'b30000000006') as engr \gset
+select pg_temp.esperar((:'engr'::jsonb->>'preco_unitario')::numeric = 179.90
+                       and (:'engr'::jsonb->>'unidades_estoque')::numeric = 24,
+                       'preço: engradado 24 a 179,90 tira 24 unidades');
+select pg_temp.esperar(:'engr'::jsonb->'escolhas'->'embalagem'
+                       = jsonb_build_object('id', pg_temp.b3('b30000000006'), 'nome', 'Engradado 24', 'unidades', 24)
+                       and jsonb_array_length(:'engr'::jsonb->'escolhas'->'grupos') = 0,
+                       'preço: o retrato do engradado guarda a embalagem');
+insert into public.produto_embalagens (id, deposito_id, produto_id, nome, unidades, preco)
+values (pg_temp.b3('b30000000f20'), '00000000-0000-0000-0000-0000000000a1', pg_temp.b3('b30000000004'), 'Fardo 12', 12, 60);
+select pg_temp.esperar(pg_temp.preco_erro('b30000000005', null, 'deposito', 'b30000000f20')
+                       = 'Embalagem não encontrada para este produto.', 'preço: embalagem de outro produto é recusada');
+update public.produto_embalagens set preco_loja = 65 where id = pg_temp.b3('b30000000f20');
+select pg_temp.esperar((pg_temp.preco('b30000000004', null, 'loja', 'b30000000f20')->>'preco_unitario')::numeric = 65
+                       and (pg_temp.preco('b30000000004', null, 'deposito', 'b30000000f20')->>'preco_unitario')::numeric = 60,
+                       'preço: embalagem usa preco_loja no modo loja');
+update public.produto_embalagens set ativo = false where id = pg_temp.b3('b30000000006');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000005', null, 'deposito', 'b30000000006')
+                       = 'Embalagem não encontrada para este produto.', 'preço: embalagem inativa é recusada');
+update public.produto_embalagens set ativo = true where id = pg_temp.b3('b30000000006');
+delete from public.produto_embalagens where id = pg_temp.b3('b30000000f20');
+
+-- Isolamento e opções indisponíveis.
+update public.opcoes set ativo = false where id = pg_temp.b3('b30000001115');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000001', pg_temp.esc('b30000001005', 'b30000001115', 'b30000001204', 'b30000001301'))
+                       = 'Camarão não está disponível.', 'preço: opção pausada é recusada');
+-- Catálogo (com o Camarão pausado).
+select public.catalogo_opcoes('00000000-0000-0000-0000-0000000000a1') as cat \gset
+select pg_temp.esperar((select count(*) from jsonb_array_elements(:'cat'::jsonb->'vinculos') v
+                         where v->>'produto_id' = '00000000-0000-0000-0000-b30000000001') = 4,
+                       'catálogo: 4 grupos ligados à massa');
+select pg_temp.esperar(not exists (select 1 from jsonb_array_elements(:'cat'::jsonb->'grupos') g, jsonb_array_elements(g->'opcoes') o
+                                    where o->>'id' = '00000000-0000-0000-0000-b30000001115')
+                       and exists (select 1 from jsonb_array_elements(:'cat'::jsonb->'grupos') g, jsonb_array_elements(g->'opcoes') o
+                                    where o->>'id' = '00000000-0000-0000-0000-b30000001117'),
+                       'catálogo: a opção pausada não aparece');
+select pg_temp.esperar(:'cat'::jsonb->>'regra_sabores' = 'maior'
+                       and exists (select 1 from jsonb_array_elements(:'cat'::jsonb->'embalagens') e
+                                    where e->>'id' = '00000000-0000-0000-0000-b30000000006' and (e->>'unidades')::int = 24)
+                       and exists (select 1 from jsonb_array_elements(:'cat'::jsonb->'vinculos') v
+                                    where v->>'grupo_id' = '00000000-0000-0000-0000-b30000000122'
+                                      and v->>'depende_opcao_id' = '00000000-0000-0000-0000-b30000003001')
+                       and (select jsonb_array_length(o->'precos') from jsonb_array_elements(:'cat'::jsonb->'grupos') g,
+                              jsonb_array_elements(g->'opcoes') o where o->>'id' = '00000000-0000-0000-0000-b30000002201') = 3,
+                       'catálogo: regra, embalagem, condição e preços por tamanho');
+update public.opcoes set ativo = true where id = pg_temp.b3('b30000001115');
+insert into public.opcao_grupos (id, deposito_id, nome, minimo, maximo)
+values (pg_temp.b3('b30000000f21'), '00000000-0000-0000-0000-0000000000a2', 'Grupo da L2', 0, 1);
+insert into public.opcoes (id, deposito_id, grupo_id, nome, acrescimo)
+values (pg_temp.b3('b30000000f22'), '00000000-0000-0000-0000-0000000000a2', pg_temp.b3('b30000000f21'), 'Cebola da L2', 1);
+select pg_temp.esperar(pg_temp.preco_erro('b30000000003', pg_temp.esc('b30000000f22')) = 'Cebola da L2 não está disponível.',
+                       'preço: opção da L2 é recusada');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000003', pg_temp.esc('b30000001005')) = 'Penne não está disponível.',
+                       'preço: opção de grupo não ligado ao produto é recusada');
+select pg_temp.esperar(not exists (select 1 from jsonb_array_elements(
+                                     public.catalogo_opcoes('00000000-0000-0000-0000-0000000000a1')->'grupos') g
+                                    where g->>'id' = '00000000-0000-0000-0000-b30000000f21'),
+                       'catálogo: grupo da L2 não aparece no catálogo da L1');
+select pg_temp.esperar(pg_temp.erro($$select public.item_preco_calcular('00000000-0000-0000-0000-0000000000a2',
+                                       '00000000-0000-0000-0000-b30000000003', 'deposito', null, null)$$)
+                       = 'Produto não encontrado neste estabelecimento.', 'preço: produto de outra loja é recusado');
+update public.produtos set ativo = false where id = pg_temp.b3('b30000000004');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000004', null) = 'Produto não encontrado neste estabelecimento.',
+                       'preço: produto inativo é recusado');
+update public.produtos set ativo = true where id = pg_temp.b3('b30000000004');
+
+-- Forma das escolhas.
+select pg_temp.esperar(pg_temp.preco_erro('b30000000003', '{"opcao_id": "x"}') = 'Escolhas inválidas.'
+                       and pg_temp.preco_erro('b30000000003', '[{"opcao_id": "nao-e-uuid"}]') = 'Escolhas inválidas.'
+                       and pg_temp.preco_erro('b30000000003', jsonb_build_array(jsonb_build_object(
+                             'opcao_id', pg_temp.b3('b30000003001'), 'quantidade', 0))) = 'Escolhas inválidas.'
+                       and pg_temp.preco_erro('b30000000003', jsonb_build_array(jsonb_build_object(
+                             'opcao_id', pg_temp.b3('b30000003001'), 'quantidade', 1.5))) = 'Escolhas inválidas.'
+                       and pg_temp.preco_erro('b30000000003', '[1]') = 'Escolhas inválidas.',
+                       'preço: escolhas fora do formato são recusadas');
+select pg_temp.esperar((pg_temp.preco('b30000000003', '[{"opcao_id": "00000000-0000-0000-0000-b30000003001"},
+                                                        {"opcao_id": "00000000-0000-0000-0000-b30000003101"}]')
+                        ->>'preco_unitario')::numeric = 40.90,
+                       'preço: quantidade ausente vale 1');
+
+-- Preço zero.
+insert into public.produtos (id, deposito_id, codigo, descricao, categoria_id, categoria, preco_custo, preco_venda, estoque_atual)
+values (pg_temp.b3('b30000000f23'), '00000000-0000-0000-0000-0000000000a1', 'B3F23', 'Prato zero',
+        pg_temp.b3('b30000000011'), 'Massas', 0, 0, 0);
+insert into public.produto_opcao_grupos (produto_id, grupo_id, ordem, deposito_id)
+values (pg_temp.b3('b30000000f23'), pg_temp.b3('b30000000113'), 1, '00000000-0000-0000-0000-0000000000a1');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000f23', null) = 'Preço do item inválido.',
+                       'preço: grupos opcionais com acréscimo 0 num produto de preço 0 são recusados');
+
+-- Sem opções.
+update public.produtos set preco_loja = 5.50 where id = pg_temp.b3('b30000000004');
+select pg_temp.esperar((pg_temp.preco('b30000000004', null)->>'preco_unitario')::numeric = 6.00
+                       and pg_temp.preco('b30000000004', null)->'escolhas' = 'null'::jsonb
+                       and pg_temp.preco('b30000000004', '[]')->'escolhas' = 'null'::jsonb
+                       and (pg_temp.preco('b30000000004', null)->>'unidades_estoque')::numeric = 1,
+                       'preço: produto comum custa preco_venda, sem retrato e 1 unidade');
+select pg_temp.esperar((pg_temp.preco('b30000000004', null, 'loja')->>'preco_unitario')::numeric = 5.50,
+                       'preço: produto comum no modo loja custa preco_loja');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000004', null, 'outro') = 'Modo de preço inválido.',
+                       'preço: modo de preço desconhecido é recusado');
+
+-- O máximo conta as quantidades (grupo que permite repetir).
+insert into public.opcao_grupos (id, deposito_id, nome, minimo, maximo, permite_repetir)
+values (pg_temp.b3('b30000000f24'), '00000000-0000-0000-0000-0000000000a1', 'Extras', 0, 3, true);
+insert into public.opcoes (id, deposito_id, grupo_id, nome, acrescimo)
+values (pg_temp.b3('b30000000f25'), '00000000-0000-0000-0000-0000000000a1', pg_temp.b3('b30000000f24'), 'Queijo extra', 2.50);
+insert into public.produto_opcao_grupos (produto_id, grupo_id, ordem, deposito_id)
+values (pg_temp.b3('b30000000003'), pg_temp.b3('b30000000f24'), 3, '00000000-0000-0000-0000-0000000000a1');
+select pg_temp.preco('b30000000003', jsonb_build_array(
+         jsonb_build_object('opcao_id', pg_temp.b3('b30000000f25'), 'quantidade', 1),
+         jsonb_build_object('opcao_id', pg_temp.b3('b30000000f25'), 'quantidade', 2))) as extras \gset
+select pg_temp.esperar((:'extras'::jsonb->>'preco_unitario')::numeric = 35.40
+                       and (select (o->>'quantidade')::int from jsonb_array_elements(:'extras'::jsonb->'escolhas'->'grupos') g,
+                              jsonb_array_elements(g->'opcoes') o) = 3,
+                       'preço: 3 queijos extras somam 7,50 e o retrato junta a quantidade');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000003', jsonb_build_array(
+                         jsonb_build_object('opcao_id', pg_temp.b3('b30000000f25'), 'quantidade', 2),
+                         jsonb_build_object('opcao_id', pg_temp.b3('b30000000f25'), 'quantidade', 2)))
+                       = 'Extras: escolha até 3.', 'preço: o máximo conta as quantidades');
+delete from public.produto_opcao_grupos where grupo_id = pg_temp.b3('b30000000f24');
+
+-- Condição que não pode ser cumprida: o grupo nunca vale (nem erro, nem vale sempre).
+--   a) o grupo da condição ("Transformar em trio?") foi desligado do hambúrguer;
+delete from public.produto_opcao_grupos
+ where produto_id = pg_temp.b3('b30000000003') and grupo_id = pg_temp.b3('b30000000121');
+select pg_temp.esperar((pg_temp.preco('b30000000003', null)->>'preco_unitario')::numeric = 27.90,
+                       'condição: grupo da condição desligado, o refri não é pedido');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000003', pg_temp.esc('b30000003101'))
+                       = 'Sabor do refri não vale para esta escolha.',
+                       'condição: grupo da condição desligado, o refri não vale');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000003', pg_temp.esc('b30000003001')) = 'Sim não está disponível.',
+                       'condição: grupo da condição desligado, o trio não está disponível');
+insert into public.produto_opcao_grupos (produto_id, grupo_id, ordem, deposito_id)
+values (pg_temp.b3('b30000000003'), pg_temp.b3('b30000000121'), 1, '00000000-0000-0000-0000-0000000000a1');
+--   b) a opção da condição foi movida para o próprio grupo condicional;
+update public.opcoes set grupo_id = pg_temp.b3('b30000000122') where id = pg_temp.b3('b30000003001');
+select pg_temp.esperar((pg_temp.preco('b30000000003', null)->>'preco_unitario')::numeric = 27.90,
+                       'condição: opção da condição movida, o refri não é pedido');
+select pg_temp.esperar(pg_temp.preco_erro('b30000000003', pg_temp.esc('b30000003001', 'b30000003101'))
+                       = 'Sabor do refri não vale para esta escolha.',
+                       'condição: opção da condição movida para o próprio grupo, o grupo nunca vale');
+--   c) a opção da condição foi movida para um grupo que não está ligado ao produto.
+update public.opcoes set grupo_id = pg_temp.b3('b30000000f24') where id = pg_temp.b3('b30000003001');
+select pg_temp.esperar((pg_temp.preco('b30000000003', null)->>'preco_unitario')::numeric = 27.90
+                       and pg_temp.preco_erro('b30000000003', pg_temp.esc('b30000003101'))
+                           = 'Sabor do refri não vale para esta escolha.',
+                       'condição: opção da condição num grupo desligado, o grupo nunca vale');
+update public.opcoes set grupo_id = pg_temp.b3('b30000000121') where id = pg_temp.b3('b30000003001');
+select pg_temp.esperar((pg_temp.preco('b30000000003', pg_temp.esc('b30000003001', 'b30000003101'))->>'preco_unitario')::numeric = 40.90,
+                       'condição: de volta ao lugar, o combo vale de novo');
+delete from public.produtos where id = pg_temp.b3('b30000000f23');
+delete from public.opcao_grupos where id in (pg_temp.b3('b30000000f21'), pg_temp.b3('b30000000f24'));
+
+-- Grants: funções internas; só o servidor (service_role) e as funções do banco chamam.
+select pg_temp.esperar(not has_function_privilege('authenticated', 'public.item_preco_calcular(uuid,uuid,text,jsonb,uuid)', 'EXECUTE')
+                       and not has_function_privilege('anon', 'public.item_preco_calcular(uuid,uuid,text,jsonb,uuid)', 'EXECUTE'),
+                       'preço: item_preco_calcular fechada para authenticated e anon');
+select pg_temp.esperar(not has_function_privilege('authenticated', 'public.catalogo_opcoes(uuid)', 'EXECUTE')
+                       and not has_function_privilege('anon', 'public.catalogo_opcoes(uuid)', 'EXECUTE'),
+                       'preço: catalogo_opcoes fechada para authenticated e anon');
+select pg_temp.esperar(has_function_privilege('service_role', 'public.item_preco_calcular(uuid,uuid,text,jsonb,uuid)', 'EXECUTE')
+                       and has_function_privilege('service_role', 'public.catalogo_opcoes(uuid)', 'EXECUTE'),
+                       'preço: service_role executa as duas');
+select pg_temp.esperar((select not prosecdef and provolatile = 's' from pg_proc
+                         where oid = 'public.item_preco_calcular(uuid,uuid,text,jsonb,uuid)'::regprocedure)
+                       and (select not prosecdef and provolatile = 's' from pg_proc
+                             where oid = 'public.catalogo_opcoes(uuid)'::regprocedure),
+                       'preço: as duas são SECURITY INVOKER e STABLE');
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');

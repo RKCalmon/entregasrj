@@ -463,6 +463,13 @@
       "when": 1797192600000,
       "tag": "0066_opcoes_estrutura",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797192700000,
+      "tag": "0067_opcoes_preco",
+      "breakpoints": true
     }
   ]
 }
