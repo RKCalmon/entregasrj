@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import type { CatalogoOpcoes } from "./opcoes.shared";
 
 /**
  * Dados públicos usados na tela "Fazer pedido" quando o cliente ainda
@@ -71,10 +72,15 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         distanciaMaximaKm: 0,
         faixasEntrega: [],
         enderecoDeposito: null,
+        opcoes: { regra_sabores: "maior", grupos: [], vinculos: [], embalagens: [] } as CatalogoOpcoes,
       };
     }
 
-    const [prod, cat, sub, emp, tagsRes, vinculosRes] = await Promise.all([
+    // Grupos, opções e embalagens da loja (Bloco 3), pela função interna catalogo_opcoes. Uma
+    // falha sobe: sem elas, um produto com escolhas obrigatórias não teria a folha de escolhas.
+    const { catalogoOpcoesDaLoja } = await import("./pedido.server");
+
+    const [prod, cat, sub, emp, tagsRes, vinculosRes, opcoes] = await Promise.all([
       supabaseAdmin
         .from("produtos")
         .select("id, descricao, unidade, preco_loja, preco_venda, categoria_id, subcategoria_id, mostrar_detalhes, detalhes, imagem_url")
@@ -109,6 +115,7 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         .from("produto_tags")
         .select("produto_id, tag_id")
         .eq("deposito_id", deposito.id),
+      catalogoOpcoesDaLoja(supabaseAdmin, deposito.id),
     ]);
 
     const vinculos = (vinculosRes.data ?? []) as Array<{ produto_id: string; tag_id: string }>;
@@ -162,5 +169,6 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         cidade: empData.cidade ?? null,
         uf: empData.uf ?? null,
       },
+      opcoes,
     };
   });

@@ -1,6 +1,7 @@
 import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, nivelDe } from './acesso.shared';
 import { calcularDistanciaKmServidor } from './distancia-entrega.server';
 import type { Endereco } from './distancia-entrega';
+import type { CatalogoOpcoes, EscolhaEnviada, RetratoEscolhas } from './opcoes.shared';
 import { cadastroParaMeusDados, type EnderecoCompleto, type SolicitanteDaTela } from './pedido.shared';
 import { avaliarTaxaDoEndereco, type ConfigTaxaEndereco } from './taxa-entrega-endereco';
 import { MSG_FORA_DA_AREA } from './taxa-mudou.shared';
@@ -19,7 +20,19 @@ const CAMPOS_ENDERECO = ['cep', 'logradouro', 'numero', 'complemento', 'bairro',
 export type { EnderecoCompleto, SolicitanteDaTela } from './pedido.shared';
 /** Endereço de entrega do pedido, já completo (o salvo é lido no servidor). */
 export type EnderecoPedido = Partial<EnderecoCompleto>;
-export type ItemPedido = { produto_id: string; quantidade: number; preco: number; sem_gelo?: boolean; produto_principal_id?: string };
+export type ModoPrecoPedido = 'deposito' | 'loja';
+/** Item como o navegador manda (itensPedidoSchema): `preco` é a prévia que a tela mostrou. */
+export type ItemPedido = {
+  produto_id: string; quantidade: number; preco: number; sem_gelo?: boolean; produto_principal_id?: string;
+  modo_preco?: ModoPrecoPedido; embalagem_id?: string | null; escolhas?: EscolhaEnviada[]; observacao?: string;
+};
+/** Item como fica gravado em pedidos_app.itens: preço, unidades e retrato do banco. */
+export type ItemGravado = {
+  produto_id: string; descricao: string; unidade: string; quantidade: number; preco: number;
+  modo_preco: ModoPrecoPedido; embalagem_id: string | null; unidades_estoque: number;
+  escolhas: RetratoEscolhas | null; observacao: string | null;
+  sem_gelo?: true; produto_principal_id?: string; produto_principal_descricao?: string;
+};
 export type FormaPagamento = 'dinheiro' | 'pix' | 'debito' | 'credito';
 export type CalculoDistancia = (origem: Endereco, destino: Endereco) => Promise<number | null>;
 
@@ -91,36 +104,97 @@ export async function taxaDoPedidoConvidado(config: ConfigTaxaEndereco, endereco
   return Math.max(0, ...faixas.map((f) => f.taxa));
 }
 
-type ProdutoDoPedido = {
+export type ProdutoDoPedido = {
   id: string; descricao: string; unidade: string; preco_venda: number | string | null; preco_loja: number | string | null;
   categoria_id: string | null; subcategoria_id: string | null;
 };
 
+/** O que item_preco_calcular (0067) devolve, em reais. */
+type PrecoDoBanco = { preco_unitario: number | string; unidades_estoque: number | string; escolhas: RetratoEscolhas | null };
+type RespostaRpc<T> = { data: T | null; error: { message?: string; code?: string } | null };
+
+// TODO(tipos do Lovable): item_preco_calcular e catalogo_opcoes (0067) entram nos tipos gerados
+// na regeneração. São internas (SECURITY INVOKER, sem grant): só o servidor, com supabaseAdmin.
+/** Preço, conferências e retrato do item, decididos no banco, na loja que o servidor conferiu. */
+function precoDoItemNoBanco(admin: any, depositoId: string, item: ItemPedido, modo: ModoPrecoPedido): Promise<RespostaRpc<PrecoDoBanco>> {
+  return admin.rpc('item_preco_calcular', {
+    _deposito: depositoId, _produto: item.produto_id, _modo_preco: modo,
+    _escolhas: item.escolhas?.length ? item.escolhas.map((e) => ({ opcao_id: e.opcao_id, quantidade: e.quantidade })) : null,
+    _embalagem: item.embalagem_id ?? null,
+  });
+}
+
+const CATALOGO_VAZIO: CatalogoOpcoes = { regra_sabores: 'maior', grupos: [], vinculos: [], embalagens: [] };
+
+/** Grupos, opções e embalagens ativos da loja (catalogo_opcoes), para o app e o link. */
+export async function catalogoOpcoesDaLoja(admin: any, depositoId: string): Promise<CatalogoOpcoes> {
+  const { data, error } = (await admin.rpc('catalogo_opcoes', { _deposito: depositoId })) as RespostaRpc<CatalogoOpcoes>;
+  if (error) throw new Error('Não foi possível carregar as opções do cardápio. Tente novamente.');
+  return data ?? CATALOGO_VAZIO;
+}
+
 /**
- * Conferência pura dos itens contra os produtos da loja (só os disponíveis no app): o preço
- * de cada item precisa ser um dos dois preços do produto (estabelecimento ou loja; a tag
- * gelada com o preço natural continua aceita, o spec deixa isso para o Bloco 3) e o adicional
- * precisa ser de uma subcategoria da mesma categoria do produto principal. Devolve os itens
- * como ficam gravados no pedido.
+ * Recusa do banco: uma regra (RAISE EXCEPTION, P0001) volta com a mensagem dele, já em
+ * português; qualquer outra falha (conexão, permissão) é "não foi possível conferir".
  */
-export function conferirItensPedido(itens: ItemPedido[], produtos: ProdutoDoPedido[]) {
-  return itens.map((i) => {
+function erroDoBanco(error: { message?: string; code?: string }): Error {
+  return new Error(error.code === 'P0001' && error.message ? error.message : MSG_FALHA_PEDIDO);
+}
+
+const mesmoPreco = (a: number, b: number) => Math.abs(a - b) <= 0.005;
+
+/**
+ * Conferências puras dos itens contra os produtos da loja (só os disponíveis no app; o adicional
+ * precisa ser de uma subcategoria da mesma categoria do principal) e o preço de cada item pelo
+ * banco (item_preco_calcular). O preço gravado é o do banco; o que o navegador mostrou só serve
+ * para recusar quando mudou. Sem modo_preco (carrinho antigo), tenta "deposito" e depois "loja"
+ * e fica com o que bater com o preço mostrado. Erro de regra: a mensagem do banco.
+ */
+export async function precificarItensPedido(admin: any, depositoId: string, itens: ItemPedido[], produtos: ProdutoDoPedido[]): Promise<ItemGravado[]> {
+  const gravados: ItemGravado[] = [];
+  for (const i of itens) {
     const p = produtos.find((x) => x.id === i.produto_id);
     if (!p) throw new Error('Um produto do carrinho não está mais disponível. Revise o carrinho.');
-    // I1: só preços de verdade (> 0). preco_loja é NOT NULL DEFAULT 0: sem preço de loja, ele é 0
-    // e um carrinho forjado com preço 0 passaria.
-    const ok = [Number(p.preco_venda), Number(p.preco_loja)].some((v) => Number.isFinite(v) && v > 0 && Math.abs(v - i.preco) < 0.005);
-    if (!ok) throw new Error(`${p.descricao}: o preço mudou, revise o carrinho.`);
     const principal = i.produto_principal_id ? produtos.find((x) => x.id === i.produto_principal_id) ?? null : null;
     if (i.produto_principal_id && (!principal || principal.subcategoria_id || !p.subcategoria_id || p.categoria_id !== principal.categoria_id)) {
       throw new Error('Um adicional não pertence ao produto principal. Revise o carrinho.');
     }
-    return {
-      produto_id: p.id, descricao: p.descricao, unidade: p.unidade, quantidade: i.quantidade, preco: i.preco,
-      ...(i.sem_gelo ? { sem_gelo: true } : {}),
+    const observacao = (i.observacao ?? '').trim();
+    if (observacao.length > 140) throw new Error('Observação muito longa (máximo 140 letras).');
+
+    const modos: ModoPrecoPedido[] = i.modo_preco ? [i.modo_preco] : ['deposito', 'loja'];
+    let achado: { modo: ModoPrecoPedido; preco: PrecoDoBanco } | null = null;
+    let precificou = false;
+    let primeiroErro: Error | null = null;
+    for (const modo of modos) {
+      const { data, error } = await precoDoItemNoBanco(admin, depositoId, i, modo);
+      if (error || !data) {
+        const erro = error ? erroDoBanco(error) : new Error(MSG_FALHA_PEDIDO);
+        // Falha de conexão nunca vira "preço mudou" nem tenta o outro modo.
+        if (erro.message === MSG_FALHA_PEDIDO) throw erro;
+        primeiroErro ??= erro;
+        continue;
+      }
+      precificou = true;
+      if (mesmoPreco(Number(data.preco_unitario), i.preco)) { achado = { modo, preco: data }; break; }
+    }
+    if (!achado) {
+      // Algum modo deu preço, mas não o mostrado: o preço mudou. Nenhum deu: a regra do banco.
+      if (precificou || !primeiroErro) throw new Error(`${p.descricao}: o preço mudou, revise o carrinho.`);
+      throw primeiroErro;
+    }
+    gravados.push({
+      produto_id: p.id, descricao: p.descricao, unidade: p.unidade, quantidade: i.quantidade,
+      preco: Math.round(Number(achado.preco.preco_unitario) * 100) / 100,
+      modo_preco: achado.modo, embalagem_id: i.embalagem_id ?? null,
+      unidades_estoque: Number(achado.preco.unidades_estoque ?? 1),
+      escolhas: achado.preco.escolhas ?? null,
+      observacao: observacao || null,
+      ...(i.sem_gelo ? { sem_gelo: true as const } : {}),
       ...(principal ? { produto_principal_id: principal.id, produto_principal_descricao: principal.descricao } : {}),
-    };
-  });
+    });
+  }
+  return gravados;
 }
 
 export type SolicitantePedido =
@@ -188,7 +262,8 @@ export async function gravarPedidoValidado(admin: any, entrada: {
   if ((prods ?? []).some((p: any) => p.categoria_id && ocultas.has(p.categoria_id))) {
     throw new Error('Um produto do carrinho não está mais disponível. Revise o carrinho.');
   }
-  const itens = conferirItensPedido(entrada.itens, (prods ?? []) as ProdutoDoPedido[]);
+  // Preço e retrato de cada item pelo banco, na loja do pedido (nunca o preço do navegador).
+  const itens = await precificarItensPedido(admin, depositoId, entrada.itens, (prods ?? []) as ProdutoDoPedido[]);
 
   const { data: cfg, error: cfgError } = await admin
     .from('empresa_config')
@@ -198,8 +273,9 @@ export async function gravarPedidoValidado(admin: any, entrada: {
   const e = entrada.endereco;
   const taxa = Math.round((await taxaDoPedidoConvidado(cfg ?? {}, e, calcular)) * 100) / 100;
 
-  const subtotal = itens.reduce((s, i) => s + i.preco * i.quantidade, 0);
-  const total = Math.round((subtotal + taxa) * 100) / 100;
+  // Em centavos: o subtotal sai dos preços do banco.
+  const subtotalCentavos = itens.reduce((s, i) => s + Math.round(i.preco * 100) * i.quantidade, 0);
+  const total = (subtotalCentavos + Math.round(taxa * 100)) / 100;
   // R27: nunca cobra uma taxa que o cliente não viu. Diferente (ou não vista): recusa e devolve
   // a taxa e o total para a tela mostrar; o cliente confere e envia de novo.
   const esperada = entrada.taxaEsperada;

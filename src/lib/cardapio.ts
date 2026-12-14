@@ -1,3 +1,4 @@
+import type { CatalogoOpcoes } from './opcoes.shared';
 export type PrecosCardapio = 'loja' | 'estoque' | 'ambos';
 export function normalizarNomeCardapio(nome: string) {
   return nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
@@ -22,6 +23,8 @@ export interface ProdutoCardapio {
 export interface CardapioPublico {
   nome: string; slug: string; pedidoSlug: string; logo: string | null; slogan: string | null; precos: PrecosCardapio;
   produtos: ProdutoCardapio[];
+  /** Grupos, opções e embalagens ativos da loja (catalogo_opcoes, 0069). */
+  opcoes: CatalogoOpcoes;
 }
 export function produtosPrincipaisCardapio(produtos: ProdutoCardapio[]) {
   return produtos.filter(produto => !produto.subcategoriaId);

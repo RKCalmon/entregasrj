@@ -491,8 +491,9 @@ select pg_temp.esperar((select status = 'convertido' and venda_id = :'va_ent'::u
     and (select count(*) from public.venda_itens where venda_id = :'va_ent') = 1
     and (select venda_id from public.entregas where id = :'va_entrega') = :'va_ent'::uuid,
   'venda aberta: vincular_pedido_app continua convertendo o pedido');
-select pg_temp.esperar((select taxa_calculada_em is not null and taxa_entrega_calculada is null from public.vendas where id = :'va_ent'),
-  'venda aberta: pedido do app fica com taxa_calculada_em e sem taxa calculada (não conta como desconto)');
+select pg_temp.esperar((select v.taxa_calculada_em is not null and v.taxa_entrega_calculada = p.taxa_entrega
+                          from public.vendas v join public.pedidos_app p on p.venda_id = v.id where v.id = :'va_ent'),
+  'venda aberta: pedido do app fica com taxa_calculada_em e a taxa confirmada pelo cliente como calculada (0069)');
 
 -- Taxa calculada: só o servidor grava.
 select pg_temp.esperar(pg_temp.erro(format('select public.venda_gravar_taxa_calculada(%L, 8)', :'va_ent'))

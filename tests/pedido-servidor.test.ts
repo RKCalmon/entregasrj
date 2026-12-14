@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { conferirItensPedido, meuCadastroDeEquipe, meuSolicitantePedido, registrarPedidoCliente } from '../src/lib/pedido.server';
+import { meuCadastroDeEquipe, meuSolicitantePedido, precificarItensPedido, registrarPedidoCliente } from '../src/lib/pedido.server';
+import { itensPedidoSchema } from '../src/lib/pedido.shared';
 
 /**
  * Task 8: pedido do cliente logado pelo servidor. As conferências do pedido pelo link
@@ -21,28 +22,118 @@ const PRODUTOS = [
   { id: COPO, descricao: 'Copo', unidade: 'un', preco_venda: 1, preco_loja: 1, categoria_id: 'cat', subcategoria_id: 'sub' },
 ];
 
-// ---- conferirItensPedido (conferência pura) ----
-test('preço diferente dos dois preços do produto: erro "preço mudou, revise o carrinho"', () => {
-  expect(() => conferirItensPedido([{ produto_id: AGUA, quantidade: 1, preco: 11 }], PRODUTOS))
-    .toThrow('preço mudou, revise o carrinho');
+// ---- precificarItensPedido: conferências puras e o preço do banco (item_preco_calcular) ----
+/**
+ * Emula item_preco_calcular (0067) para produto sem escolhas e sem embalagem: o preço do modo
+ * (deposito = preco_venda, loja = preco_loja); preço <= 0 → "Preço do item inválido." (P0001).
+ */
+function precoDoBancoFalso(produtos: any[], args: any) {
+  const p = produtos.find((x) => x.id === args._produto && (x.deposito_id ?? args._deposito) === args._deposito);
+  if (!p) return { data: null, error: { code: 'P0001', message: 'Produto não encontrado neste estabelecimento.' } };
+  const preco = Number(args._modo_preco === 'loja' ? p.preco_loja : p.preco_venda);
+  if (!(preco > 0)) return { data: null, error: { code: 'P0001', message: 'Preço do item inválido.' } };
+  return { data: { preco_unitario: preco, unidades_estoque: 1, escolhas: null }, error: null };
+}
+function adminDePreco(produtos: any[] = PRODUTOS, override?: (args: any) => any) {
+  const rpcs: Array<{ fn: string; args: any }> = [];
+  return {
+    rpcs,
+    rpc: async (fn: string, args: any) => {
+      rpcs.push({ fn, args });
+      if (fn !== 'item_preco_calcular') return { data: null, error: null };
+      return override?.(args) ?? precoDoBancoFalso(produtos, args);
+    },
+  };
+}
+const precificar = (itens: any[], produtos: any[] = PRODUTOS, override?: (args: any) => any) =>
+  precificarItensPedido(adminDePreco(produtos, override), LOJA, itens, produtos);
+
+test('preço diferente dos dois preços do produto: erro "preço mudou, revise o carrinho"', async () => {
+  await expect(precificar([{ produto_id: AGUA, quantidade: 1, preco: 11 }])).rejects.toThrow('Água: o preço mudou, revise o carrinho.');
 });
 
-test('item gelado com o preço natural continua aceito (o spec deixa para o Bloco 3)', () => {
+test('item gelado com o preço natural continua aceito (o spec deixa para o Bloco 3)', async () => {
   // Gelada é a tag de preço "loja" (12); o carrinho veio com o preço natural (10).
-  const itens = conferirItensPedido([{ produto_id: AGUA, quantidade: 2, preco: 10 }], PRODUTOS);
-  expect(itens).toEqual([{ produto_id: AGUA, descricao: 'Água', unidade: 'un', quantidade: 2, preco: 10 }]);
+  const itens = await precificar([{ produto_id: AGUA, quantidade: 2, preco: 10 }]);
+  expect(itens).toEqual([{ produto_id: AGUA, descricao: 'Água', unidade: 'un', quantidade: 2, preco: 10,
+    modo_preco: 'deposito', embalagem_id: null, unidades_estoque: 1, escolhas: null, observacao: null }]);
   // E o sem gelo com o preço da loja, idem.
-  expect(conferirItensPedido([{ produto_id: AGUA, quantidade: 1, preco: 12, sem_gelo: true }], PRODUTOS)[0])
-    .toMatchObject({ preco: 12, sem_gelo: true });
+  expect((await precificar([{ produto_id: AGUA, quantidade: 1, preco: 12, sem_gelo: true }]))[0])
+    .toMatchObject({ preco: 12, modo_preco: 'loja', sem_gelo: true });
 });
 
-test('produto fora da lista da loja e adicional sem principal válido: recusados', () => {
-  expect(() => conferirItensPedido([{ produto_id: E_OUTRO, quantidade: 1, preco: 1 }], PRODUTOS))
-    .toThrow('não está mais disponível');
-  expect(() => conferirItensPedido([{ produto_id: COPO, quantidade: 1, preco: 1, produto_principal_id: COPO }], PRODUTOS))
-    .toThrow('adicional não pertence');
-  expect(conferirItensPedido([{ produto_id: COPO, quantidade: 1, preco: 1, produto_principal_id: AGUA }], PRODUTOS)[0])
+test('produto fora da lista da loja e adicional sem principal válido: recusados', async () => {
+  await expect(precificar([{ produto_id: E_OUTRO, quantidade: 1, preco: 1 }])).rejects.toThrow('não está mais disponível');
+  await expect(precificar([{ produto_id: COPO, quantidade: 1, preco: 1, produto_principal_id: COPO }])).rejects.toThrow('adicional não pertence');
+  expect((await precificar([{ produto_id: COPO, quantidade: 1, preco: 1, produto_principal_id: AGUA }]))[0])
     .toMatchObject({ produto_principal_id: AGUA, produto_principal_descricao: 'Água' });
+});
+
+// ---- app: preço forjado (Review Focus 1) ----
+const MASSA = '66666666-6666-4666-8666-666666666666';
+const PENNE = '77777777-7777-4777-8777-777777777701';
+const CAMARAO = '77777777-7777-4777-8777-777777777702';
+const ACOMP = Array.from({ length: 7 }, (_, i) => `88888888-8888-4888-8888-88888888880${i}`);
+const PRODUTOS_MASSA = [...PRODUTOS,
+  { id: MASSA, descricao: 'Monte sua massa', unidade: 'un', preco_venda: 29.9, preco_loja: 0, categoria_id: 'massas', subcategoria_id: null }];
+// O retrato que o banco monta (resumido): é ele que vai para o pedido, nunca o do navegador.
+const RETRATO_DB = {
+  v: 1, preco_base: 29.9, embalagem: null, regra_sabores: null, acrescimo: 10,
+  grupos: [{ grupo_id: 'g-acomp', nome: 'Acompanhamentos', tipo: 'comum', valor: 10,
+    opcoes: [{ opcao_id: CAMARAO, nome: 'Camarão', quantidade: 1, acrescimo: 7, produto_id: null }] }],
+};
+/** item_preco_calcular da massa: 39,90 com Camarão; mais de 6 acompanhamentos → a mensagem do banco. */
+function bancoDaMassa(args: any) {
+  if (args._produto !== MASSA) return undefined;
+  const esc = (args._escolhas ?? []) as Array<{ opcao_id: string }>;
+  if (esc.filter((e) => ACOMP.includes(e.opcao_id)).length > 6) {
+    return { data: null, error: { code: 'P0001', message: 'Acompanhamentos: escolha até 6.' } };
+  }
+  return { data: { preco_unitario: 39.9, unidades_estoque: 1, escolhas: RETRATO_DB }, error: null };
+}
+const itemMassa = (extra: Record<string, unknown> = {}) => ({
+  produto_id: MASSA, quantidade: 1, preco: 39.9, modo_preco: 'deposito' as const,
+  escolhas: [{ opcao_id: PENNE, quantidade: 1 }, { opcao_id: CAMARAO, quantidade: 1 }], ...extra,
+});
+
+test('app: preço forjado: massa com Camarão mandada a 29,90 é recusada', async () => {
+  await expect(precificar([itemMassa({ preco: 29.9 })], PRODUTOS_MASSA, bancoDaMassa))
+    .rejects.toThrow('Monte sua massa: o preço mudou, revise o carrinho.');
+});
+
+test('app: preço forjado: a mesma a 39,90 grava o preço e o retrato do banco, não os do navegador', async () => {
+  const admin = adminDePreco(PRODUTOS_MASSA, bancoDaMassa);
+  const [item] = await precificarItensPedido(admin, LOJA, [itemMassa({ observacao: '  sem cebola  ' })], PRODUTOS_MASSA);
+  expect(item).toEqual({ produto_id: MASSA, descricao: 'Monte sua massa', unidade: 'un', quantidade: 1, preco: 39.9,
+    modo_preco: 'deposito', embalagem_id: null, unidades_estoque: 1, escolhas: RETRATO_DB, observacao: 'sem cebola' });
+  // O banco recebeu a loja do servidor, o modo e só ids e quantidades.
+  expect(admin.rpcs).toEqual([{ fn: 'item_preco_calcular', args: {
+    _deposito: LOJA, _produto: MASSA, _modo_preco: 'deposito',
+    _escolhas: [{ opcao_id: PENNE, quantidade: 1 }, { opcao_id: CAMARAO, quantidade: 1 }], _embalagem: null } }]);
+});
+
+test('app: preço forjado: 7 acompanhamentos → a mensagem do banco', async () => {
+  const escolhas = [{ opcao_id: PENNE, quantidade: 1 }, ...ACOMP.map((opcao_id) => ({ opcao_id, quantidade: 1 }))];
+  await expect(precificar([itemMassa({ escolhas })], PRODUTOS_MASSA, bancoDaMassa)).rejects.toThrow('Acompanhamentos: escolha até 6.');
+});
+
+test('app: preço forjado: falha de conexão do banco não vira mensagem de regra', async () => {
+  await expect(precificar([itemMassa()], PRODUTOS_MASSA, () => ({ data: null, error: { message: 'fetch failed' } })))
+    .rejects.toThrow('Não foi possível conferir o pedido. Tente de novo.');
+});
+
+test('app: pedido antigo: sem modo_preco a preco_loja é aceito, e o sem_gelo continua', async () => {
+  const [item] = await precificar([{ produto_id: AGUA, quantidade: 3, preco: 12 }]);
+  expect(item).toMatchObject({ preco: 12, modo_preco: 'loja', escolhas: null, embalagem_id: null, unidades_estoque: 1 });
+  expect(item).not.toHaveProperty('sem_gelo');
+  const [gelo] = await precificar([{ produto_id: AGUA, quantidade: 1, preco: 10, sem_gelo: true }]);
+  expect(gelo).toMatchObject({ preco: 10, modo_preco: 'deposito', sem_gelo: true });
+});
+
+test('app: com modo_preco, só aquele modo vale (o outro preço é "preço mudou")', async () => {
+  await expect(precificar([{ produto_id: AGUA, quantidade: 1, preco: 10, modo_preco: 'loja' }]))
+    .rejects.toThrow('Água: o preço mudou, revise o carrinho.');
+  expect((await precificar([{ produto_id: AGUA, quantidade: 1, preco: 12, modo_preco: 'loja' }]))[0]).toMatchObject({ preco: 12 });
 });
 
 // ---- registrarPedidoCliente (enviarPedidoCliente) ----
@@ -52,7 +143,7 @@ const CONFIG = {
   cep: '20000001', logradouro: 'Rua da Loja', numero: '1', bairro: 'Centro', cidade: 'Rio', uf: 'RJ',
 };
 
-function adminFalso(opcoes: { nivel?: string | null; niveis?: Record<string, string | null>; tabelas?: Record<string, any[]>; falhas?: string[] } = {}) {
+function adminFalso(opcoes: { nivel?: string | null; niveis?: Record<string, string | null>; tabelas?: Record<string, any[]>; falhas?: string[]; precoItem?: (args: any) => any } = {}) {
   const inseridos: Array<{ table: string; row: any }> = [];
   const atualizados: Array<{ table: string; row: any; filtros: Record<string, unknown> }> = [];
   const falhas = new Set(opcoes.falhas ?? []);
@@ -88,6 +179,7 @@ function adminFalso(opcoes: { nivel?: string | null; niveis?: Record<string, str
       rpcs.push({ fn, args });
       if (falhas.has(fn)) return { data: null, error: { message: 'falha' } };
       if (fn === 'entregas_disponiveis') return { data: true, error: null };
+      if (fn === 'item_preco_calcular') return opcoes.precoItem?.(args) ?? precoDoBancoFalso(t.produtos, args);
       if (fn === 'nivel_usuario') {
         if (opcoes.niveis && args._deposito_id in opcoes.niveis) return { data: opcoes.niveis[args._deposito_id], error: null };
         return { data: opcoes.nivel === undefined ? 'cliente' : opcoes.nivel, error: null };
@@ -284,13 +376,13 @@ const PRODUTOS_SEM_LOJA = [
   { id: SEM_LOJA, descricao: 'Gás', unidade: 'un', preco_venda: 110, preco_loja: 0, categoria_id: 'cat', subcategoria_id: null },
 ];
 
-test('I1: preço 0 é recusado quando o produto não tem preço de loja (preco_loja = 0)', () => {
-  expect(() => conferirItensPedido([{ produto_id: SEM_LOJA, quantidade: 1, preco: 0 }], PRODUTOS_SEM_LOJA))
-    .toThrow('preço mudou, revise o carrinho');
+test('I1: preço 0 é recusado quando o produto não tem preço de loja (preco_loja = 0)', async () => {
+  await expect(precificar([{ produto_id: SEM_LOJA, quantidade: 1, preco: 0 }], PRODUTOS_SEM_LOJA))
+    .rejects.toThrow('preço mudou, revise o carrinho');
   // O preço real (do estabelecimento) continua aceito.
-  expect(conferirItensPedido([{ produto_id: SEM_LOJA, quantidade: 1, preco: 110 }], PRODUTOS_SEM_LOJA)[0]).toMatchObject({ preco: 110 });
+  expect((await precificar([{ produto_id: SEM_LOJA, quantidade: 1, preco: 110 }], PRODUTOS_SEM_LOJA))[0]).toMatchObject({ preco: 110 });
   // E um preço de loja de verdade também.
-  expect(conferirItensPedido([{ produto_id: AGUA, quantidade: 1, preco: 12 }], PRODUTOS_SEM_LOJA)[0]).toMatchObject({ preco: 12 });
+  expect((await precificar([{ produto_id: AGUA, quantidade: 1, preco: 12 }], PRODUTOS_SEM_LOJA))[0]).toMatchObject({ preco: 12 });
 });
 
 test('I1: cliente logado com preço 0 num produto sem preço de loja: recusado no servidor, nada gravado', async () => {
@@ -320,4 +412,37 @@ test('R31: com a loja ativa onde é só cliente (ou sem nível), o pedido troca 
     expect((await registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: 'principal' }), tresKm)).ok).toBe(true);
     expect(admin.atualizados).toEqual([{ table: 'profiles', row: { deposito_ativo_id: LOJA }, filtros: { id: USUARIO } }]);
   }
+});
+
+// ---- app: o pedido gravado leva o preço, o retrato e a observação do banco ----
+test('app: pedido do cliente logado com escolhas grava o item precificado pelo banco e o subtotal dele', async () => {
+  const admin = adminFalso({
+    tabelas: { produtos: PRODUTOS_MASSA.map((p) => ({ ...p, deposito_id: LOJA, ativo: true, mostrar_app: true, vendas_pausada: false })) },
+    precoItem: bancoDaMassa,
+  });
+  const res = await registrarPedidoCliente(admin, USUARIO, pedido({ enderecoId: E1, itens: [itemMassa({ quantidade: 2, observacao: 'sem cebola' })] }), tresKm);
+  expect(res).toEqual({ ok: true, total: 88.8, taxa_entrega: 9 });
+  const row = admin.inseridos.find((i) => i.table === 'pedidos_app')?.row;
+  expect(row.itens).toEqual([{ produto_id: MASSA, descricao: 'Monte sua massa', unidade: 'un', quantidade: 2, preco: 39.9,
+    modo_preco: 'deposito', embalagem_id: null, unidades_estoque: 1, escolhas: RETRATO_DB, observacao: 'sem cebola' }]);
+  expect(admin.rpcs.find((r) => r.fn === 'item_preco_calcular')?.args._deposito).toBe(LOJA);
+  // Preço forjado pelo mesmo caminho: nada gravado.
+  const forjado = adminFalso({
+    tabelas: { produtos: PRODUTOS_MASSA.map((p) => ({ ...p, deposito_id: LOJA, ativo: true, mostrar_app: true, vendas_pausada: false })) },
+    precoItem: bancoDaMassa,
+  });
+  await expect(registrarPedidoCliente(forjado, USUARIO, pedido({ enderecoId: E1, itens: [itemMassa({ preco: 29.9 })] }), tresKm))
+    .rejects.toThrow('Monte sua massa: o preço mudou, revise o carrinho.');
+  expect(forjado.inseridos).toEqual([]);
+});
+
+test('app: o esquema do item aceita modo, embalagem, até 30 escolhas e observação de até 140 letras', () => {
+  const base = { produto_id: MASSA, quantidade: 1, preco: 39.9 };
+  const escolha = { opcao_id: PENNE, quantidade: 1 };
+  expect(itensPedidoSchema.safeParse([{ ...base, modo_preco: 'loja', embalagem_id: null, escolhas: [escolha], observacao: 'x'.repeat(140) }]).success).toBe(true);
+  expect(itensPedidoSchema.safeParse([base]).success).toBe(true);
+  expect(itensPedidoSchema.safeParse([{ ...base, escolhas: Array(31).fill(escolha) }]).success).toBe(false);
+  expect(itensPedidoSchema.safeParse([{ ...base, observacao: 'x'.repeat(141) }]).success).toBe(false);
+  expect(itensPedidoSchema.safeParse([{ ...base, modo_preco: 'outro' }]).success).toBe(false);
+  expect(itensPedidoSchema.safeParse([{ ...base, escolhas: [{ opcao_id: 'nao-e-uuid', quantidade: 1 }] }]).success).toBe(false);
 });

@@ -1090,6 +1090,80 @@ select pg_temp.esperar(pg_temp.estoque_inicial(), 'ciclo: retrato e estoque: o e
 select pg_temp.esperar(pg_temp.pix_caixa(:'op_caixa') = :'pix0'::numeric,
                        'ciclo: depois de cancelar, o pix do caixa volta ao de antes do ciclo');
 
+-- ===================== APP =====================
+-- Pedido do app com escolhas (Task 6): o servidor grava em pedidos_app.itens o preço e o retrato do
+-- banco; vincular_pedido_app leva o retrato, a embalagem, as unidades e a observação para a venda.
+select pg_temp.como('postgres');
+select pg_temp.preco('b30000000001', pg_temp.esc('b30000001005', 'b30000001115', 'b30000001204', 'b30000001301')) as app_massa \gset
+select pg_temp.preco('b30000000005', null, 'deposito', 'b30000000006') as app_eng \gset
+insert into public.pedidos_app (deposito_id, cliente_nome, cliente_telefone, cliente_logradouro, itens, total, taxa_entrega,
+                                status, forma_pagamento)
+values ('00000000-0000-0000-0000-0000000000a1', 'Cliente App', '21999990000', 'Rua do App',
+        jsonb_build_array(
+          jsonb_build_object('produto_id', pg_temp.b3('b30000000001'), 'descricao', 'Monte sua massa', 'unidade', 'un',
+                             'quantidade', 1, 'preco', (:'app_massa'::jsonb->>'preco_unitario')::numeric,
+                             'modo_preco', 'deposito', 'embalagem_id', null, 'unidades_estoque', 1,
+                             'escolhas', :'app_massa'::jsonb->'escolhas', 'observacao', 'sem cebola'),
+          jsonb_build_object('produto_id', pg_temp.b3('b30000000005'), 'descricao', 'Brahma 600 ml', 'unidade', 'un',
+                             'quantidade', 1, 'preco', (:'app_eng'::jsonb->>'preco_unitario')::numeric,
+                             'modo_preco', 'deposito', 'embalagem_id', pg_temp.b3('b30000000006'),
+                             'unidades_estoque', (:'app_eng'::jsonb->>'unidades_estoque')::numeric,
+                             'escolhas', :'app_eng'::jsonb->'escolhas', 'observacao', null),
+          jsonb_build_object('produto_id', pg_temp.b3('b30000000004'), 'descricao', 'Coca lata', 'unidade', 'un',
+                             'quantidade', 2, 'preco', 6, 'sem_gelo', true)),
+        36.90 + 179.90 + 12 + 7, 7, 'pendente', 'pix')
+returning id as app_ped \gset
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('entrega') as app_venda \gset
+select public.vincular_pedido_app(:'app_ped', :'app_venda', '{}') as app_entrega \gset
+select pg_temp.como('postgres');
+select pg_temp.esperar((select count(*) from public.venda_itens where venda_id = :'app_venda') = 3,
+                       'app: o pedido com 3 itens vira 3 itens da venda');
+select pg_temp.esperar((select escolhas = :'app_massa'::jsonb->'escolhas' and preco_unitario = 36.90
+                               and observacoes = 'sem cebola' and unidades_estoque = 1 and embalagem_id is null
+                          from public.venda_itens where venda_id = :'app_venda' and produto_id = pg_temp.b3('b30000000001')),
+                       'app: o 1º item leva o retrato do pedido, o preço do pedido e a observação');
+select pg_temp.esperar((select unidades_estoque = 24 and embalagem_id = pg_temp.b3('b30000000006') and preco_unitario = 179.90
+                               and escolhas = :'app_eng'::jsonb->'escolhas' and observacoes is null
+                          from public.venda_itens where venda_id = :'app_venda' and produto_id = pg_temp.b3('b30000000005')),
+                       'app: o 2º item (engradado) leva unidades_estoque 24 e a embalagem');
+select pg_temp.esperar((select observacoes = '(sem gelo)' and escolhas is null and unidades_estoque = 1 and embalagem_id is null
+                               and quantidade = 2 and preco_unitario = 6
+                          from public.venda_itens where venda_id = :'app_venda' and produto_id = pg_temp.b3('b30000000004')),
+                       'app: o 3º item (pedido antigo, sem_gelo) continua com "(sem gelo)"');
+select pg_temp.esperar((select taxa_entrega = 7 and taxa_entrega_calculada = 7 and taxa_calculada_em is not null
+                          from public.vendas where id = :'app_venda'),
+                       'app: a taxa que o cliente confirmou fica como a taxa calculada (manter é livre, baixar pede o gerente)');
+select pg_temp.esperar((select status = 'convertido' and venda_id = :'app_venda'::uuid from public.pedidos_app where id = :'app_ped'),
+                       'app: o pedido fica convertido');
+-- O flag da taxa calculada não vaza depois da função: um update direto continua recusado.
+select pg_temp.esperar(pg_temp.erro(format('update public.vendas set taxa_entrega_calculada = 1 where id = %L', :'app_venda'))
+                         = 'Você não tem permissão para isso.',
+                       'app: depois do vincular, gravar a taxa calculada direto continua recusado');
+-- Um item com observação longa demais é recusado (o servidor já limita a 140).
+select pg_temp.como('postgres');
+insert into public.pedidos_app (deposito_id, cliente_nome, itens, total, taxa_entrega, status, forma_pagamento)
+values ('00000000-0000-0000-0000-0000000000a1', 'Cliente App', jsonb_build_array(jsonb_build_object(
+          'produto_id', pg_temp.b3('b30000000004'), 'quantidade', 1, 'preco', 6, 'observacao', repeat('x', 141))),
+        6, 0, 'pendente', 'pix')
+returning id as app_ped2 \gset
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('entrega') as app_venda2 \gset
+select pg_temp.esperar(pg_temp.erro(format($q$select public.vincular_pedido_app(%L, %L, '{}')$q$, :'app_ped2', :'app_venda2'))
+                         = 'Observação muito longa (máximo 140 letras).',
+                       'app: observação de 141 letras no pedido é recusada');
+
+-- Cardápio público: ganha as opções da loja (catalogo_opcoes) e continua aberto ao visitante.
+select pg_temp.como('anon');
+select pg_temp.esperar(jsonb_array_length(public.cardapio_publico('loja-um')->'opcoes'->'grupos') > 0,
+                       'app: cardapio_publico(loja-um)->opcoes->grupos não está vazio (visitante)');
+select pg_temp.esperar(public.cardapio_publico('loja-um')->'opcoes' ? 'embalagens'
+                       and jsonb_array_length(public.cardapio_publico('loja-um')->'produtos') > 0,
+                       'app: cardapio_publico traz as embalagens e continua trazendo os produtos');
+select pg_temp.como('postgres');
+do $$ begin raise notice 'app: tamanho de cardapio_publico(loja-um) = % caracteres',
+  length(public.cardapio_publico('loja-um')::text); end $$;
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');

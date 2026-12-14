@@ -67,8 +67,9 @@ export type ResultadoPedidoConvidado = ResultadoPedido;
 
 /**
  * Registra o pedido pelo link (sem login): cliente achado pelo celular na loja do link,
- * endereço salvo completado aqui (enderecoId) ou endereço novo completo, preços conferidos e
- * taxa calculada no servidor (R24). Devolve o total e a taxa cobrados, ou (R27) a recusa com a
+ * endereço salvo completado aqui (enderecoId) ou endereço novo completo, cada item (com escolhas,
+ * embalagem e observação) precificado pelo banco em precificarItensPedido, o mesmo caminho do
+ * pedido logado, e taxa calculada no servidor (R24). Devolve o total e a taxa cobrados, ou (R27) a recusa com a
  * taxa e o total do servidor quando a taxa que o cliente viu não é a calculada.
  */
 export async function registrarPedidoConvidado(admin: any, data: {

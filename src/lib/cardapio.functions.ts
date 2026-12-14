@@ -21,7 +21,10 @@ export const carregarCardapio = createServerFn({ method: 'GET' })
     });
     const { data: menu, error } = await client.rpc('cardapio_publico', { _slug: data.slug.toLowerCase() });
     if (error) throw new Error('Não foi possível carregar o cardápio. Tente novamente.');
-    return menu as CardapioPublico | null;
+    // Desde a 0069 o JSON traz `opcoes` (catalogo_opcoes); um banco antigo não traz: catálogo vazio.
+    const cardapio = menu as unknown as (Omit<CardapioPublico, 'opcoes'> & { opcoes?: CardapioPublico['opcoes'] | null }) | null;
+    if (!cardapio) return null;
+    return { ...cardapio, opcoes: cardapio.opcoes ?? { regra_sabores: 'maior', grupos: [], vinculos: [], embalagens: [] } } as CardapioPublico;
   });
 
 export const carregarConfigCardapio = createServerFn({ method: 'GET' })
