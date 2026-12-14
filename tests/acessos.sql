@@ -2,9 +2,20 @@
 --   bash scripts/db-local/test.sh tests/acessos.sql
 -- O test.sh envolve este arquivo em BEGIN ... ROLLBACK.
 --
--- Estrutura: helpers no topo (definidos uma vez) e depois uma seção por
--- assunto. As próximas tasks acrescentam seções no final: "níveis", "perfil",
--- "tabelas", "funções", "limite". Cada seção termina voltando para o postgres.
+-- Como acrescentar uma seção (tasks seguintes: "níveis", "perfil", "tabelas",
+-- "funções", "limite"):
+--   1. Escreva o bloco novo ANTES do bloco "FIM" (o último do arquivo), com um
+--      cabeçalho `-- ===== SEÇÃO: nome =====`.
+--   2. Use os helpers abaixo: pg_temp.como(persona[, loja]) para assumir a
+--      pessoa; pg_temp.esperar(condição, rótulo) para afirmar. Uma asserção
+--      que falha NÃO interrompe o arquivo: o rótulo é registrado em _falhas.
+--   3. Comandos que devem dar erro (insert proibido etc.) entram em
+--      pg_temp.afeta('...') = -1 (o erro é capturado dentro de um savepoint);
+--      leituras negadas, em pg_temp.conta(...) <= 0.
+--   4. Termine a seção com `select pg_temp.como('postgres');`.
+--   O bloco FIM lança UMA exceção listando todas as asserções falhas, então o
+--   arquivo sai com código != 0 se qualquer uma falhou. Erros de SQL de verdade
+--   (fora de afeta/conta) continuam parando o psql na hora (ON_ERROR_STOP).
 
 -- ===================== HELPERS =====================
 
@@ -40,14 +51,20 @@ begin
   end if;
 end $$;
 
--- Falha o teste (e, com ON_ERROR_STOP, o psql) quando a condição não vale.
+-- Falhas registradas pelas asserções; o bloco FIM no final do arquivo as lista.
+create temp table _falhas (rotulo text);
+
+-- Registra a falha (sem interromper o arquivo) quando a condição não vale.
+-- SECURITY DEFINER: roda como o dono da tabela temporária mesmo com a persona ativa.
 create function pg_temp.esperar(ok boolean, rotulo text) returns void
-language plpgsql as $$
+language plpgsql security definer as $$
 begin
   if ok is not true then
-    raise exception 'FALHOU: %', rotulo;
+    insert into _falhas values (rotulo);
+    raise warning 'FALHOU: %', rotulo;
+  else
+    raise notice 'ok: %', rotulo;
   end if;
-  raise notice 'ok: %', rotulo;
 end $$;
 
 -- Linhas visíveis na tabela como o papel atual; -1 se o acesso for negado.
@@ -204,4 +221,15 @@ select pg_temp.esperar(pg_temp.conta('vendas') <= 0,              'anon não vê
 select pg_temp.esperar(pg_temp.conta('funcionarios') <= 0,        'anon não vê funcionários');
 select pg_temp.esperar(pg_temp.conta('pagamentos') <= 0,          'anon não vê contas a pagar');
 
+
+-- ===================== FIM =====================
+-- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');
+do $$
+declare n int; lista text;
+begin
+  select count(*), string_agg(rotulo, E'\n  - ') into n, lista from _falhas;
+  if n > 0 then
+    raise exception E'% asserção(ões) falharam:\n  - %', n, lista;
+  end if;
+end $$;
