@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { gpsSchema, trackingTokenSchema, type TrackingView } from "./tracking.shared";
+import { aceitePendenteEntregador, gpsSchema, trackingTokenSchema, type TrackingView } from "./tracking.shared";
 import { STATUS_ENTREGAS_ATIVAS } from "./entregador.shared";
 import { exigirNivel, vinculosDeEntregador } from "./acesso.server";
 import { entregasConcluidasDaEquipe, entregasEmRotaDaEquipe, exigirEquipeDaLoja } from "./entregas-equipe.server";
@@ -164,12 +164,11 @@ export const listarAceitesPendentesEntregador = createServerFn({ method: "POST" 
       : [{ data: [] }, { data: [] }];
     return {
       funcionarios: funcs.map(f => ({ id: f.id, depositoId: f.deposito_id })),
-      pendentes: (data ?? []).map(e => {
-        const cfg = (cfgs ?? []).find(c => c.deposito_id === e.deposito_id);
-        const dep = (deps ?? []).find(d => d.id === e.deposito_id);
-        const venda = Array.isArray(e.venda) ? e.venda[0] : e.venda;
-        return { ...e, numero: venda?.numero ?? null, depositoNome: cfg?.nome_fantasia?.trim() || dep?.nome || "Estabelecimento", depositoLogo: cfg?.logo_url ?? null };
-      }),
+      pendentes: (data ?? []).map(e => aceitePendenteEntregador(
+        e,
+        (cfgs ?? []).find(c => c.deposito_id === e.deposito_id),
+        (deps ?? []).find(d => d.id === e.deposito_id),
+      )),
     };
   });
 

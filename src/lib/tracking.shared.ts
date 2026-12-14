@@ -62,3 +62,20 @@ export function rastreioWhatsAppUrl(link: string, telefone?: string | null) {
   if (num.length === 10 || num.length === 11) num = `55${num}`;
   return /^55\d{10,11}$/.test(num) ? `https://wa.me/${num}?text=${texto}` : `https://wa.me/?text=${texto}`;
 }
+type VendaDoAceite = { numero: number | null } | { numero: number | null }[] | null | undefined;
+/** Aviso de nova entrega ao entregador: `numero` continua sendo o número do endereço e o
+ * número do pedido vem em `pedidoNumero`, com o nome e a logomarca da loja que enviou. */
+export function aceitePendenteEntregador<T extends { venda?: VendaDoAceite }>(
+  entrega: T,
+  cfg: { nome_fantasia?: string | null; logo_url?: string | null } | null | undefined,
+  dep: { nome?: string | null } | null | undefined,
+) {
+  const { venda, ...resto } = entrega;
+  const v = Array.isArray(venda) ? venda[0] : venda;
+  return {
+    ...resto,
+    pedidoNumero: v?.numero ?? null,
+    depositoNome: cfg?.nome_fantasia?.trim() || dep?.nome || "Estabelecimento",
+    depositoLogo: cfg?.logo_url ?? null,
+  };
+}
