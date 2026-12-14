@@ -20,9 +20,13 @@ $$;
 REVOKE ALL ON FUNCTION public.venda_estorno_na_rua(uuid) FROM PUBLIC, anon, authenticated;
 
 -- 2) Interna: estorna os lançamentos ainda ativos da venda (já travada por quem chama) em
---    _sessao_destino (aberta). Uma parte em dinheiro que sai da gaveta não passa do esperado.
+--    _sessao_destino (aberta). Com _conferir_gaveta, uma parte em dinheiro que sai da gaveta não
+--    passa do esperado; a correção "editar" desliga e confere só o resultado final (>= 0), porque
+--    relança a venda logo depois. Parte sem o lançamento original para compensar é recusada.
+DROP FUNCTION IF EXISTS public.venda_estornar(uuid, uuid, uuid, text, text);
 CREATE OR REPLACE FUNCTION public.venda_estornar(_venda uuid, _sessao_destino uuid, _operador uuid,
-                                                 _motivo_estoque text, _descricao text)
+                                                 _motivo_estoque text, _descricao text,
+                                                 _conferir_gaveta boolean DEFAULT true)
 RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$
@@ -55,11 +59,11 @@ BEGIN
          AND NOT EXISTS (SELECT 1 FROM public.cliente_lancamentos c WHERE c.estorno_de = l.id)
        ORDER BY (l.created_at = p.created_at) DESC, (l.valor = p.valor) DESC, l.created_at DESC, l.id DESC
        LIMIT 1;
-      IF COALESCE(d.cliente_id, v.cliente_id) IS NULL THEN
-        RAISE EXCEPTION 'Venda no fiado sem cliente.';
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'O débito do fiado da venda #% não foi encontrado para estornar.', v.numero;
       END IF;
       INSERT INTO public.cliente_lancamentos (cliente_id, tipo, valor, descricao, venda_id, forma_pagamento, estorno_de, created_by, deposito_id)
-      VALUES (COALESCE(d.cliente_id, v.cliente_id), 'credito', p.valor, _descricao, v.id, 'fiado', d.id, _operador, v.deposito_id);
+      VALUES (d.cliente_id, 'credito', p.valor, _descricao, v.id, 'fiado', d.id, _operador, v.deposito_id);
     ELSE
       -- O movimento desta parte (ou o movimento antigo, sem ligação, de antes da 0059).
       SELECT m.* INTO o FROM public.caixa_movimentos m
@@ -69,20 +73,21 @@ BEGIN
        ORDER BY (m.venda_pagamento_id IS NOT NULL) DESC, m.created_at DESC, m.id DESC
        LIMIT 1
        FOR UPDATE;
-      IF FOUND THEN
-        v_na_rua := public.venda_estorno_na_rua(o.id);
-        IF COALESCE(o.forma, p.forma) = 'dinheiro' AND NOT v_na_rua THEN
-          v_esperado := (public.caixa_calcular(_sessao_destino)->>'esperado_gaveta')::numeric;
-          IF o.valor > v_esperado THEN
-            RAISE EXCEPTION 'O caixa não tem dinheiro suficiente para devolver R$ %.',
-              replace(to_char(o.valor, 'FM999999999990.00'), '.', ',');
-          END IF;
-        END IF;
-        INSERT INTO public.caixa_movimentos (sessao_id, tipo, forma, valor, descricao, venda_id, venda_pagamento_id,
-                                             estorno_de, na_rua, created_by, deposito_id)
-        VALUES (_sessao_destino, 'estorno', COALESCE(o.forma, p.forma), o.valor, _descricao, v.id, p.id,
-                o.id, v_na_rua, _operador, v.deposito_id);
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'O movimento de caixa da venda #% não foi encontrado para estornar.', v.numero;
       END IF;
+      v_na_rua := public.venda_estorno_na_rua(o.id);
+      IF _conferir_gaveta AND COALESCE(o.forma, p.forma) = 'dinheiro' AND NOT v_na_rua THEN
+        v_esperado := (public.caixa_calcular(_sessao_destino)->>'esperado_gaveta')::numeric;
+        IF o.valor > v_esperado THEN
+          RAISE EXCEPTION 'O caixa não tem dinheiro suficiente para devolver R$ %.',
+            replace(to_char(o.valor, 'FM999999999990.00'), '.', ',');
+        END IF;
+      END IF;
+      INSERT INTO public.caixa_movimentos (sessao_id, tipo, forma, valor, descricao, venda_id, venda_pagamento_id,
+                                           estorno_de, na_rua, created_by, deposito_id)
+      VALUES (_sessao_destino, 'estorno', COALESCE(o.forma, p.forma), o.valor, _descricao, v.id, p.id,
+              o.id, v_na_rua, _operador, v.deposito_id);
     END IF;
   END LOOP;
 
@@ -93,7 +98,7 @@ BEGIN
   END LOOP;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.venda_estornar(uuid, uuid, uuid, text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.venda_estornar(uuid, uuid, uuid, text, text, boolean) FROM PUBLIC, anon, authenticated;
 
 -- 3) venda_lancar (mesma assinatura): igual à 0059, mas recusa a venda de entrega cuja entrega
 --    já foi cancelada. O dinheiro dela nunca viria para a gaveta (a entrega cancelada não está
@@ -158,10 +163,14 @@ BEGIN
   IF auth.uid() IS NULL OR NOT public.sou_equipe() THEN
     RAISE EXCEPTION 'Você não tem permissão para isso.' USING ERRCODE = '42501';
   END IF;
-  -- 1) Trava a venda: o segundo cancelamento espera o primeiro e não grava nada.
-  SELECT * INTO v FROM public.vendas WHERE id = _venda_id FOR UPDATE;
+  -- 1) Trava a venda: o segundo cancelamento espera o primeiro e não grava nada. FOR NO KEY
+  --    UPDATE: o gatilho da entrega concluída (que grava entrega_recebida com FK para a venda,
+  --    FOR KEY SHARE) não fica preso nesta trava. Depois a entrega, e só então o caixa: a mesma
+  --    ordem do gatilho (entrega → caixa), sem deadlock com o entregador.
+  SELECT * INTO v FROM public.vendas WHERE id = _venda_id FOR NO KEY UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Venda não encontrada neste estabelecimento.'; END IF;
   PERFORM public.exigir_deposito_ativo(v.deposito_id);
+  PERFORM 1 FROM public.entregas WHERE venda_id = v.id ORDER BY id FOR UPDATE;
   IF v.status = 'cancelada' THEN RETURN v.id; END IF;
 
   IF v.status = 'aberta' THEN
@@ -231,15 +240,25 @@ BEGIN
  END IF;
  deposito := public.deposito_ativo(user_id);
  IF deposito IS NULL THEN RAISE EXCEPTION 'Selecione um depósito antes de continuar.'; END IF;
- SELECT * INTO v FROM public.vendas WHERE id=_venda AND deposito_id=deposito FOR UPDATE;
+ -- Travas: venda (FOR NO KEY UPDATE), entrega, caixa — a ordem de cancelar_venda.
+ SELECT * INTO v FROM public.vendas WHERE id=_venda AND deposito_id=deposito FOR NO KEY UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'Venda não encontrada neste depósito.'; END IF;
+ PERFORM 1 FROM public.entregas WHERE venda_id=v.id ORDER BY id FOR UPDATE;
  IF v.status<>'finalizada' THEN RAISE EXCEPTION 'A venda já está aberta ou cancelada.'; END IF;
  IF EXISTS(SELECT 1 FROM public.nfce_notas WHERE venda_id=v.id AND status NOT IN ('cancelada','cancelado','erro','rejeitada','erro_autorizacao')) THEN RAISE EXCEPTION 'A venda possui NFC-e em processamento ou autorizada. Cancele a nota fiscal antes de voltar para a venda.'; END IF;
  IF EXISTS(SELECT 1 FROM public.entregas WHERE venda_id=v.id AND deposito_id=deposito AND status IN ('entregue','cancelada')) THEN RAISE EXCEPTION 'A entrega desta venda já foi concluída ou cancelada. Não é possível voltar para a venda.'; END IF;
  SELECT * INTO s FROM public.caixa_sessoes WHERE id=v.sessao_caixa_id AND deposito_id=deposito FOR UPDATE;
  IF s.id IS NULL OR s.status<>'aberta' THEN RAISE EXCEPTION 'Este caixa já foi fechado. Não é possível voltar a venda para a tela de venda.'; END IF;
  oldjson := to_jsonb(v)||jsonb_build_object('itens',(SELECT jsonb_agg(to_jsonb(i)) FROM public.venda_itens i WHERE venda_id=v.id));
- PERFORM public.venda_estornar(v.id, s.id, user_id, 'reabertura', 'Reabertura da venda #' || v.numero || ' (botão Voltar)');
+ BEGIN
+   PERFORM public.venda_estornar(v.id, s.id, user_id, 'reabertura', 'Reabertura da venda #' || v.numero || ' (botão Voltar)');
+ EXCEPTION WHEN raise_exception THEN
+   -- Sem dinheiro na gaveta para devolver: o caminho é a correção autorizada pelo gerente.
+   IF SQLERRM LIKE 'O caixa não tem dinheiro suficiente%' THEN
+     RAISE EXCEPTION '% Para voltar esta venda, peça ao gerente uma correção autorizada (Editar venda).', SQLERRM;
+   END IF;
+   RAISE;
+ END;
  UPDATE public.vendas SET status='aberta',subtotal=0,total=0,taxa_servico=0,finalizada_em=NULL,valor_recebido=NULL,updated_at=now() WHERE id=v.id;
  SELECT to_jsonb(vs)||jsonb_build_object('itens',(SELECT jsonb_agg(to_jsonb(i)) FROM public.venda_itens i WHERE venda_id=vs.id)) INTO newjson FROM public.vendas vs WHERE vs.id=v.id;
  INSERT INTO public.caixa_auditoria(deposito_id,operador_id,responsavel_id,registro_id,tipo,acao,motivo,antes,depois) VALUES(deposito,user_id,user_id,v.id,'venda','reabrir','Voltar no cupom: reabertura da venda para edição',oldjson,newjson);
@@ -268,14 +287,18 @@ DECLARE a public.caixa_autorizacoes%rowtype; v public.vendas%rowtype; m public.c
  s public.caixa_sessoes%rowtype; l public.cliente_lancamentos%rowtype; j jsonb; oldjson jsonb; newjson jsonb;
  v_tipo text; v_registro uuid; v_sessao uuid; cliente uuid; c jsonb; v_total numeric(12,2); v_pago numeric(12,2);
  v_formas text[]; v_recebido numeric; v_descricao text; v_forma text; v_novo_lanc uuid; v_novo_mov uuid;
+ v_esperado numeric(12,2);
 BEGIN
  -- 1) Qual registro o código cobre (sem travar o código ainda).
  SELECT tipo, registro_id INTO v_tipo, v_registro FROM public.caixa_autorizacoes WHERE token_hash=_token_hash;
  IF NOT FOUND THEN RAISE EXCEPTION 'Autorização inválida ou expirada. Solicite uma nova autorização.'; END IF;
  -- 2) Trava o registro e o caixa dele.
  IF v_tipo='venda' THEN
-  SELECT * INTO v FROM public.vendas WHERE id=v_registro AND deposito_id=_deposito_id FOR UPDATE;
+  -- Venda (FOR NO KEY UPDATE), entrega e caixa: a ordem de cancelar_venda (sem deadlock com o
+  -- gatilho da entrega concluída, que trava entrega → caixa → FOR KEY SHARE da venda).
+  SELECT * INTO v FROM public.vendas WHERE id=v_registro AND deposito_id=_deposito_id FOR NO KEY UPDATE;
   IF FOUND THEN
+   PERFORM 1 FROM public.entregas WHERE venda_id=v.id ORDER BY id FOR UPDATE;
    SELECT * INTO s FROM public.caixa_sessoes WHERE id=v.sessao_caixa_id AND deposito_id=_deposito_id FOR UPDATE;
   END IF;
  ELSIF v_tipo='movimento' THEN
@@ -313,7 +336,8 @@ BEGIN
     IF cliente IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.clientes WHERE id=cliente AND deposito_id=_deposito_id) THEN RAISE EXCEPTION 'Cliente de outro depósito ou não encontrado.'; END IF;
     IF cliente IS NULL AND EXISTS(SELECT 1 FROM jsonb_array_elements(_dados->'pagamentos') x WHERE x->>'forma'='fiado') THEN RAISE EXCEPTION 'Selecione o cliente para a venda no fiado.'; END IF;
     -- Desfaz o lançado, troca os itens e lança de novo.
-    PERFORM public.venda_estornar(v.id, s.id, _operador_id, 'correcao', 'Correção autorizada da venda #'||v.numero||': '||_motivo);
+    -- Sem a conferência por parte: a venda é relançada logo abaixo e só o resultado final conta.
+    PERFORM public.venda_estornar(v.id, s.id, _operador_id, 'correcao', 'Correção autorizada da venda #'||v.numero||': '||_motivo, false);
     DELETE FROM public.venda_itens WHERE venda_id=v.id AND deposito_id=_deposito_id;
     INSERT INTO public.venda_itens(venda_id,produto_id,quantidade,preco_unitario,deposito_id)
       SELECT v.id,(x->>'produto_id')::uuid,(x->>'quantidade')::numeric,round((x->>'preco_unitario')::numeric,2),_deposito_id FROM jsonb_array_elements(_dados->'itens') x;
@@ -335,6 +359,10 @@ BEGIN
            total=v_total, valor_recebido=v_recebido, updated_at=now()
      WHERE id=v.id;
     PERFORM public.venda_lancar(v.id, _operador_id, s.id, _dados->'pagamentos');
+    IF (public.caixa_calcular(s.id)->>'esperado_gaveta')::numeric < 0 THEN
+      RAISE EXCEPTION 'O caixa não tem dinheiro suficiente para esta correção (a gaveta ficaria com R$ %).',
+        replace(to_char((public.caixa_calcular(s.id)->>'esperado_gaveta')::numeric, 'FM999999999990.00'), '.', ',');
+    END IF;
   ELSIF a.acao='excluir' THEN
     PERFORM public.venda_estornar(v.id, s.id, _operador_id, 'correcao', 'Exclusão autorizada da venda #'||v.numero||': '||_motivo);
     UPDATE public.vendas SET status='cancelada',cancelada_em=now(),cancelada_sessao_id=s.id,updated_at=now() WHERE id=v.id;
@@ -377,6 +405,16 @@ BEGIN
   IF a.acao='excluir' THEN
     newjson:='null'::jsonb;
   ELSE
+    -- Saída de dinheiro nova (sangria ou saída): como em caixa_movimentar, não passa do esperado
+    -- na gaveta, já contando o que o estorno acima devolveu (efeito líquido).
+    IF (_dados->>'tipo') IN ('sangria','saida') AND v_forma='dinheiro' THEN
+      v_esperado:=(public.caixa_calcular(s.id)->>'esperado_gaveta')::numeric;
+      IF round((_dados->>'valor')::numeric,2) > v_esperado THEN
+        RAISE EXCEPTION '% passa do dinheiro esperado na gaveta (R$ %).',
+          CASE WHEN _dados->>'tipo'='sangria' THEN 'A sangria' ELSE 'A saída' END,
+          replace(to_char(v_esperado, 'FM999999999990.00'), '.', ',');
+      END IF;
+    END IF;
     IF l.id IS NOT NULL THEN
       INSERT INTO public.cliente_lancamentos(cliente_id,tipo,valor,descricao,forma_pagamento,created_by,deposito_id)
       VALUES(l.cliente_id,'credito',round((_dados->>'valor')::numeric,2),COALESCE(NULLIF(btrim(_dados->>'descricao'),''),l.descricao),l.forma_pagamento,_operador_id,_deposito_id)

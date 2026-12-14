@@ -309,9 +309,70 @@ SQL
   limpar_sessoes_caixa1
 }
 
+# O entregador conclui a entrega (o gatilho trava entrega → caixa → FK da venda e grava o
+# entrega_recebida) enquanto o gerente cancela a venda (venda FOR NO KEY UPDATE → entrega → caixa).
+# Sem deadlock: o cancelamento espera a entrega, vê o dinheiro já recebido e o estorno sai da gaveta.
+VENDA_ENT="00000000-0000-0000-0000-00000000ca01"
+PROD_ENT="00000000-0000-0000-0000-00000000ca02"
+limpar_entregue_cancelar() {
+  psql_db <<SQL
+delete from public.estoque_movimentos where venda_id = '$VENDA_ENT' or produto_id = '$PROD_ENT';
+delete from public.caixa_movimentos where venda_id = '$VENDA_ENT';
+delete from public.caixa_auditoria where registro_id = '$VENDA_ENT';
+delete from public.entregas where venda_id = '$VENDA_ENT';
+delete from public.vendas where id = '$VENDA_ENT';
+delete from public.produtos where id = '$PROD_ENT';
+SQL
+}
+
+caso_entregue_cancelar() {
+  echo "== caso entregue_cancelar"
+  limpar_entregue_cancelar
+  limpar_sessoes_caixa1
+  psql_db <<SQL
+insert into public.produtos (id, codigo, descricao, preco_venda, preco_custo, estoque_atual, deposito_id)
+  values ('$PROD_ENT', 'CONCENT', 'Cerveja', 8, 4, 50, '$L1');
+insert into public.vendas (id, tipo, status, sessao_caixa_id, deposito_id)
+  values ('$VENDA_ENT', 'entrega', 'aberta', '$SESSAO_SEED', '$L1');
+insert into public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id)
+  values ('$VENDA_ENT', '$PROD_ENT', 1, 8, '$L1');
+insert into public.entregas (venda_id, destinatario, status, deposito_id)
+  values ('$VENDA_ENT', 'Fulano', 'em_rota', '$L1');
+select public.venda_gravar_taxa_calculada('$VENDA_ENT', 0);
+SQL
+  ativar_loja "$CAIXA1" "$L1"
+  ativar_loja "$GERENTE1" "$L1"
+  { echo "begin;"; como "$CAIXA1";
+    echo "select public.finalizar_venda('$VENDA_ENT', '[{\"forma\":\"dinheiro\",\"valor\":8}]'::jsonb);";
+    echo "commit;"; } | psql_db >/dev/null
+  SAIDA_A="$(mktemp)"; SAIDA_B="$(mktemp)"
+  { echo "begin;";
+    echo "update public.entregas set status = 'entregue', entregue_em = now() where venda_id = '$VENDA_ENT';";
+    echo "select pg_sleep(2);"; echo "commit;"; } | psql_db >"$SAIDA_A" 2>&1 &
+  local pid=$!
+  sleep 0.5
+  sessao_b "$(como "$GERENTE1")" "public.cancelar_venda('$VENDA_ENT', 'cliente devolveu')" >"$SAIDA_B" 2>&1
+  wait "$pid"
+  echo "sessão A (entregador): $(tr '\n' ' ' <"$SAIDA_A")"
+  echo "sessão B (gerente): $(tr '\n' ' ' <"$SAIDA_B")"
+  conferir "sem deadlock nem erro nas duas sessões" "0" \
+    "select $(cat "$SAIDA_A" "$SAIDA_B" | grep -c -E 'ERROR|deadlock');"
+  conferir "a venda ficou cancelada" "cancelada" \
+    "select status from public.vendas where id = '$VENDA_ENT';"
+  conferir "a entrega ficou cancelada" "cancelada" \
+    "select status from public.entregas where venda_id = '$VENDA_ENT';"
+  conferir "um entrega_recebida" "1" \
+    "select count(*) from public.caixa_movimentos where venda_id = '$VENDA_ENT' and tipo = 'entrega_recebida';"
+  conferir "um estorno fora da rua (sai da gaveta)" "1" \
+    "select count(*) from public.caixa_movimentos where venda_id = '$VENDA_ENT' and tipo = 'estorno' and not na_rua;"
+  rm -f "$SAIDA_A" "$SAIDA_B"
+  limpar_entregue_cancelar
+  limpar_sessoes_caixa1
+}
+
 CASOS=("$@")
 if [ "${#CASOS[@]}" -eq 0 ]; then
-  CASOS=(abrir finalizar fechar fiado cancelar)
+  CASOS=(abrir finalizar fechar fiado cancelar entregue_cancelar)
 fi
 
 for c in "${CASOS[@]}"; do

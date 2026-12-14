@@ -1767,7 +1767,7 @@ update public.clientes set pode_comprar_fiado = true where id = :'cliA';
 select pg_temp.esperar(has_function_privilege('authenticated', 'public.cancelar_venda(uuid, text, text)', 'EXECUTE')
     and not has_function_privilege('anon', 'public.cancelar_venda(uuid, text, text)', 'EXECUTE')
     and to_regprocedure('public.cancelar_venda(uuid)') is null
-    and not has_function_privilege('authenticated', 'public.venda_estornar(uuid, uuid, uuid, text, text)', 'EXECUTE')
+    and not has_function_privilege('authenticated', 'public.venda_estornar(uuid, uuid, uuid, text, text, boolean)', 'EXECUTE')
     and not has_function_privilege('authenticated', 'public.venda_estorno_na_rua(uuid)', 'EXECUTE'),
   'cancelar: só authenticated executa cancelar_venda nova; venda_estornar e venda_estorno_na_rua são internas');
 
@@ -1894,6 +1894,130 @@ select pg_temp.esperar((select status from public.vendas where id = :'co_r') = '
     and (select count(*) from public.caixa_movimentos where venda_id = :'co_r' and tipo = 'estorno') = 1
     and not exists (select 1 from public.venda_pagamentos where venda_id = :'co_r' and estornado_em is null),
   'correção: reabrir lança o estorno e estorna os pagamentos');
+
+-- ---- Task 9, rodada de correções ----
+select pg_temp.como('caixa1', 'L1');
+select public.caixa_movimentar('suprimento', 200, 'troco');
+-- Itens de 57: 2 Cerveja + 1 Porção + 1 Refri.
+create function pg_temp.itens57_json() returns text language sql as $$
+  select '[{"produto_id":"00000000-0000-0000-0000-0000000000d3","quantidade":2,"preco_unitario":8},'
+      || '{"produto_id":"00000000-0000-0000-0000-0000000000d5","quantidade":1,"preco_unitario":35},'
+      || '{"produto_id":"00000000-0000-0000-0000-0000000000d4","quantidade":1,"preco_unitario":6}]'
+$$;
+create function pg_temp.itens51_json() returns text language sql as $$
+  select '[{"produto_id":"00000000-0000-0000-0000-0000000000d3","quantidade":2,"preco_unitario":8},'
+      || '{"produto_id":"00000000-0000-0000-0000-0000000000d5","quantidade":1,"preco_unitario":35}]'
+$$;
+
+-- Editar depois de uma sangria: só a diferença (+6) conta, não o valor bruto da venda.
+select pg_temp.venda('balcao', pg_temp.itens51()) as r1_v \gset
+select public.finalizar_venda(:'r1_v', '[{"forma":"dinheiro","valor":51}]');
+select pg_temp.esperado(:'cv_s2') - 10 as r1_sang \gset
+select public.caixa_movimentar('sangria', :'r1_sang', 'banco');
+select pg_temp.esperar(pg_temp.esperado(:'cv_s2') = 10, 'correção: (fixture) a gaveta fica com 10');
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'r1_v', 'editar', '{}') as r1_t \gset
+select ('{"itens":' || pg_temp.itens57_json() || ',"cliente_id":null,"pagamentos":[{"forma":"dinheiro","valor":57}],"desconto":0,"taxa_entrega":0,"servico":false,"observacoes":""}') as r1_d \gset
+select pg_temp.esperar(pg_temp.erro(format('select pg_temp.corrigir(%L, %L, %L)', :'r1_t', :'r1_d', 'faltou o refri')) is null,
+  'correção: editar depois de uma sangria é aceito (só a diferença sai ou entra)');
+select pg_temp.corrigir(:'r1_t', :'r1_d'::jsonb, 'faltou o refri');
+select pg_temp.esperar(pg_temp.esperado(:'cv_s2') = 16, 'correção: editar depois da sangria deixa a gaveta com 16 (10 + 6)');
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'r1_v', 'editar', '{}') as r1_t2 \gset
+select pg_temp.esperar(pg_temp.erro(format('select pg_temp.corrigir(%L, %L, %L)', :'r1_t2',
+    '{"itens":' || pg_temp.itens57_json() || ',"cliente_id":null,"pagamentos":[{"forma":"pix","valor":57}],"desconto":0,"taxa_entrega":0,"servico":false,"observacoes":""}',
+    'era pix')) = 'O caixa não tem dinheiro suficiente para esta correção (a gaveta ficaria com R$ -41,00).',
+  'correção: editar que deixaria a gaveta negativa é recusado (conferência única no fim)');
+select public.caixa_movimentar('suprimento', 200, 'troco');
+
+-- Editar um movimento para uma sangria: o efeito líquido não passa do esperado na gaveta.
+select public.caixa_movimentar('sangria', 5, 'troco') as r1_sg \gset
+select pg_temp.esperado(:'cv_s2') as r1_esp \gset
+select pg_temp.autorizar('caixa1', 'gerente1', 'movimento', :'r1_sg', 'editar', '{}') as r1_t3 \gset
+select pg_temp.esperar(pg_temp.erro(format('select pg_temp.corrigir(%L, %L, %L)', :'r1_t3',
+    format('{"tipo":"sangria","valor":%s,"descricao":"banco"}', :'r1_esp'::numeric + 5.01), 'valor errado'))
+    = format('A sangria passa do dinheiro esperado na gaveta (R$ %s).', replace(to_char(:'r1_esp'::numeric + 5, 'FM999999999990.00'), '.', ',')),
+  'correção: editar movimento para sangria acima do esperado (já com o estorno) é recusado');
+select pg_temp.corrigir(:'r1_t3', '{"tipo":"sangria","valor":8,"descricao":"banco"}', 'valor errado');
+select pg_temp.esperar(pg_temp.esperado(:'cv_s2') = :'r1_esp'::numeric - 3,
+  'correção: sangria de 5 corrigida para 8 tira 3 a mais da gaveta');
+
+-- Cancelar venda paga em dinheiro + fiado.
+select pg_temp.venda('balcao', pg_temp.itens51(), :'cliA') as r1_mf \gset
+select public.finalizar_venda(:'r1_mf', '[{"forma":"dinheiro","valor":31},{"forma":"fiado","valor":20}]');
+select pg_temp.esperado(:'cv_s2') as r1_esp2 \gset
+select pg_temp.como('postgres');
+select public.cliente_saldo_fiado(:'cliA') as r1_saldo \gset
+select pg_temp.como('gerente1', 'L1');
+select public.cancelar_venda(:'r1_mf', 'cliente desistiu');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select count(*) from public.caixa_movimentos where venda_id = :'r1_mf' and tipo = 'estorno' and forma = 'dinheiro' and valor = 31) = 1
+    and (select count(*) from public.cliente_lancamentos c join public.cliente_lancamentos d on d.id = c.estorno_de
+          where c.venda_id = :'r1_mf' and c.tipo = 'credito' and c.valor = 20 and d.tipo = 'debito' and d.valor = 20) = 1
+    and public.cliente_saldo_fiado(:'cliA') = :'r1_saldo'::numeric - 20
+    and pg_temp.esperado(:'cv_s2') = :'r1_esp2'::numeric - 31,
+  'cancelar: dinheiro + fiado: estorno de 31 na gaveta e crédito de 20 compensando o débito');
+
+-- Editar entrega ainda na rua; o entrega_recebida chega depois com o valor novo.
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.entrega17() as r1_e \gset
+select pg_temp.esperado(:'cv_s2') as r1_esp3 \gset
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'r1_e', 'editar', '{}') as r1_t4 \gset
+select pg_temp.corrigir(:'r1_t4',
+  format('{"itens":[{"produto_id":"%s","quantidade":3,"preco_unitario":6}],"cliente_id":null,"pagamentos":[{"forma":"dinheiro","valor":23}],"desconto":0,"taxa_entrega":5,"servico":false,"observacoes":""}', :'refr')::jsonb,
+  'mais um refri');
+select pg_temp.esperar((select na_rua from public.caixa_movimentos where venda_id = :'r1_e' and tipo = 'estorno')
+    and (select count(*) = 1 and bool_and(na_rua and valor = 23) from public.caixa_movimentos m
+          where m.venda_id = :'r1_e' and m.tipo = 'venda' and not exists (select 1 from public.caixa_movimentos e where e.estorno_de = m.id))
+    and pg_temp.esperado(:'cv_s2') = :'r1_esp3'::numeric,
+  'correção: editar entrega na rua: estorno e movimento novo na rua, gaveta igual');
+select pg_temp.esperar(exists (select 1 from jsonb_array_elements(public.caixa_resumo(:'cv_s2')->'na_rua'->'entregas') x
+                                where x->>'venda_id' = :'r1_e' and x->>'valor' = '23.00'),
+  'correção: editar entrega na rua: na_rua mostra o valor novo (23)');
+update public.entregas set status = 'entregue', entregue_em = now() where venda_id = :'r1_e';
+select pg_temp.esperar((select count(*) = 1 and bool_and(valor = 23) from public.caixa_movimentos where venda_id = :'r1_e' and tipo = 'entrega_recebida')
+    and pg_temp.esperado(:'cv_s2') = :'r1_esp3'::numeric + 23,
+  'correção: a entrega concluída depois grava um entrega_recebida de 23 (o valor novo)');
+
+-- Editar para fiado e voltar do fiado.
+select pg_temp.venda('balcao', pg_temp.itens51()) as r1_fz \gset
+select public.finalizar_venda(:'r1_fz', '[{"forma":"pix","valor":51}]');
+select pg_temp.como('postgres');
+select public.cliente_saldo_fiado(:'cliA') as r1_saldo2 \gset
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'r1_fz', 'editar', '{}') as r1_t5 \gset
+select pg_temp.corrigir(:'r1_t5', ('{"itens":' || pg_temp.itens51_json() || format(',"cliente_id":"%s","pagamentos":[{"forma":"fiado","valor":51}],"desconto":0,"taxa_entrega":0,"servico":false,"observacoes":""}', :'cliA'))::jsonb, 'era fiado');
+select pg_temp.esperar(public.cliente_saldo_fiado(:'cliA') = :'r1_saldo2'::numeric + 51
+    and (select forma_pagamento = 'fiado' and cliente_id = :'cliA'::uuid from public.vendas where id = :'r1_fz')
+    and (select count(*) = 1 and bool_and(forma = 'fiado') from public.venda_pagamentos where venda_id = :'r1_fz' and estornado_em is null)
+    and (select count(*) from public.caixa_movimentos where venda_id = :'r1_fz' and tipo = 'estorno' and forma = 'pix') = 1,
+  'correção: editar para fiado: débito de 51, pix estornado');
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'r1_fz', 'editar', '{}') as r1_t6 \gset
+select pg_temp.corrigir(:'r1_t6', ('{"itens":' || pg_temp.itens51_json() || format(',"cliente_id":"%s","pagamentos":[{"forma":"pix","valor":51}],"desconto":0,"taxa_entrega":0,"servico":false,"observacoes":""}', :'cliA'))::jsonb, 'era pix mesmo');
+select pg_temp.esperar(public.cliente_saldo_fiado(:'cliA') = :'r1_saldo2'::numeric
+    and (select count(*) from public.cliente_lancamentos c join public.cliente_lancamentos d on d.id = c.estorno_de
+          where c.venda_id = :'r1_fz' and c.tipo = 'credito' and c.valor = 51 and d.valor = 51) = 1
+    and (select count(*) = 1 and bool_and(forma = 'pix') from public.venda_pagamentos where venda_id = :'r1_fz' and estornado_em is null),
+  'correção: voltar do fiado: crédito com estorno_de compensa o débito e o saldo volta');
+
+-- Voltar numa venda de entrega ainda na rua: estorno na rua, gaveta igual.
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.entrega17() as r1_dv \gset
+select pg_temp.esperado(:'cv_s2') as r1_esp4 \gset
+select public.venda_reabrir_direto(:'r1_dv');
+select pg_temp.esperar((select status from public.vendas where id = :'r1_dv') = 'aberta'
+    and (select na_rua from public.caixa_movimentos where venda_id = :'r1_dv' and tipo = 'estorno')
+    and pg_temp.esperado(:'cv_s2') = :'r1_esp4'::numeric
+    and (select status from public.entregas where venda_id = :'r1_dv') = 'em_rota',
+  'reabrir: Voltar em entrega na rua: estorno na rua, gaveta igual, entrega continua');
+select public.cancelar_venda(:'r1_dv');
+
+-- Voltar sem dinheiro na gaveta: a mensagem aponta a correção autorizada.
+select pg_temp.venda('balcao', pg_temp.itens51()) as r1_vb \gset
+select public.finalizar_venda(:'r1_vb', '[{"forma":"dinheiro","valor":51}]');
+select pg_temp.esperado(:'cv_s2') - 10 as r1_sang2 \gset
+select public.caixa_movimentar('sangria', :'r1_sang2', 'banco');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_reabrir_direto(%L)', :'r1_vb'))
+    = 'O caixa não tem dinheiro suficiente para devolver R$ 51,00. Para voltar esta venda, peça ao gerente uma correção autorizada (Editar venda).',
+  'reabrir: Voltar sem dinheiro na gaveta aponta a correção autorizada do gerente');
+
 select pg_temp.como('postgres');
 update public.caixa_sessoes set status = 'fechada', fechado_em = now() where id = :'cv_s2';
 
