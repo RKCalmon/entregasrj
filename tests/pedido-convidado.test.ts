@@ -105,7 +105,7 @@ test('enviarPedidoConvidado com enderecoId grava a taxa do servidor (endereço c
   const destinos: any[] = [];
   // 3 km pelo endereço completo salvo: faixa 2 (R$ 9); o navegador mandou 0.
   const calcular = async (_origem: any, destino: any) => { destinos.push(destino); return 3; };
-  const res = await registrarPedidoConvidado(admin, pedido({ enderecoId: E1 }), calcular);
+  const res = await registrarPedidoConvidado(admin, pedido({ enderecoId: E1, taxa_esperada: 9 }), calcular);
   expect(destinos[0]).toMatchObject({ logradouro: 'Av. B, 100', numero: '100', cep: '2', cidade: 'Rio' });
   const [{ row }] = admin.inseridos.filter((i) => i.table === 'pedidos_app');
   expect(row.taxa_entrega).toBe(9);
@@ -116,13 +116,13 @@ test('enviarPedidoConvidado com enderecoId grava a taxa do servidor (endereço c
 
 test('endereço novo: a taxa também sai do servidor', async () => {
   const admin = adminDoEnvio();
-  await registrarPedidoConvidado(admin, pedido({ taxa_entrega: 4, endereco: { logradouro: 'Rua Longe', numero: '5', bairro: 'X', cidade: 'Rio', uf: 'RJ' } }), async () => 4.5);
+  await registrarPedidoConvidado(admin, pedido({ taxa_entrega: 4, taxa_esperada: 9, endereco: { logradouro: 'Rua Longe', numero: '5', bairro: 'X', cidade: 'Rio', uf: 'RJ' } }), async () => 4.5);
   expect(admin.inseridos.find((i) => i.table === 'pedidos_app')?.row.taxa_entrega).toBe(9);
 });
 
 test('fora da área: recusado, sem pedido', async () => {
   const admin = adminDoEnvio();
-  await expect(registrarPedidoConvidado(admin, pedido({ enderecoId: E1 }), async () => 50)).rejects.toThrow('fora da área');
+  await expect(registrarPedidoConvidado(admin, pedido({ enderecoId: E1, taxa_esperada: 9 }), async () => 50)).rejects.toThrow('fora da área');
   expect(admin.inseridos).toEqual([]);
 });
 
@@ -146,4 +146,27 @@ test('verificarTelefoneCadastro (minor 5): limite de 10/min por IP e 5/min por t
   for (let i = 0; i < 5; i++) expect(await verificarTelefonePublico(admin, h, 'loja-slug', '21988875050')).toEqual({ cadastrado: true });
   await expect(verificarTelefonePublico(admin, h, 'loja-slug', '21988875050')).rejects.toThrow('Muitas tentativas. Aguarde um minuto e tente de novo.');
   expect(chaves.slice(0, 2)).toEqual(['ip:203.0.113.7:telefone', 'cel:21988875050:telefone']);
+});
+
+// ---- R27: a taxa mostrada ao cliente precisa ser a cobrada ----
+test('R27: taxa esperada diferente da calculada: recusa com a taxa e o total do servidor, sem gravar nada', async () => {
+  const admin = adminDoEnvio();
+  const res = await registrarPedidoConvidado(admin, pedido({ enderecoId: E1, taxa_esperada: 4 }), async () => 3);
+  expect(res).toMatchObject({ ok: false, taxaMudou: true, taxa_entrega: 9, total: 29 });
+  expect((res as any).mensagem).toMatch(/^A taxa de entrega para este endereço é R\$\s9,00\. Confira o total e envie de novo\.$/);
+  expect(admin.inseridos).toEqual([]);
+});
+
+test('R27: sem taxa esperada (o navegador não conseguiu estimar): o servidor devolve a taxa para o cliente confirmar', async () => {
+  const admin = adminDoEnvio();
+  const res = await registrarPedidoConvidado(admin, pedido({ enderecoId: E1, taxa_esperada: null }), async () => 3);
+  expect(res).toMatchObject({ ok: false, taxaMudou: true, taxa_entrega: 9, total: 29 });
+  expect(admin.inseridos).toEqual([]);
+});
+
+test('R27: taxa esperada igual (até 0,005): pedido gravado com a taxa e o total', async () => {
+  const admin = adminDoEnvio();
+  expect(await registrarPedidoConvidado(admin, pedido({ enderecoId: E1, taxa_esperada: 9.004 }), async () => 3))
+    .toEqual({ ok: true, total: 29, taxa_entrega: 9 });
+  expect(admin.inseridos.filter((i) => i.table === 'pedidos_app').length).toBe(1);
 });

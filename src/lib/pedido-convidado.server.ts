@@ -1,5 +1,6 @@
 import { MSG_SEM_PERMISSAO, primeiroNome, resumirEndereco } from './acesso.shared';
-import { calcularDistanciaKm } from './distancia-entrega';
+import { calcularDistanciaKmServidor } from './distancia-entrega.server';
+import type { Endereco } from './distancia-entrega';
 import { exigirLimiteDaBusca } from './limite-consulta.server';
 import { avaliarTaxaDoEndereco, type ConfigTaxaEndereco } from './taxa-entrega-endereco';
 
@@ -95,9 +96,17 @@ export async function depositoDoSlug(admin: any, slug: string): Promise<{ id: st
  * houver faixas, a maior faixa (nunca zero, a não ser que a loja não cobre entrega).
  */
 export async function taxaDoPedidoConvidado(config: ConfigTaxaEndereco, endereco: Partial<EnderecoCompleto>,
-  calcular: typeof calcularDistanciaKm = calcularDistanciaKm): Promise<number> {
+  calcular: CalculoDistancia = calcularDistanciaKmServidor, tetoMs = TETO_TAXA_MS): Promise<number> {
   if (!endereco.logradouro) throw new Error('Confirme o endereço de entrega.');
-  const aval = await avaliarTaxaDoEndereco(config, endereco, calcular);
+  // Teto total da etapa: estourado, conta como "sem geocodificação" (taxa padrão).
+  const comTeto: CalculoDistancia = (origem, destino) => {
+    let cronometro: ReturnType<typeof setTimeout> | undefined;
+    return Promise.race([
+      calcular(origem, destino).catch(() => null),
+      new Promise<null>((resolver) => { cronometro = setTimeout(() => resolver(null), tetoMs); }),
+    ]).finally(() => { if (cronometro) clearTimeout(cronometro); });
+  };
+  const aval = await avaliarTaxaDoEndereco(config, endereco, comTeto);
   if (aval.status === 'disponivel') return aval.taxa;
   if (aval.status === 'fora') throw new Error('Seu endereço está fora da área de entrega.');
   const padrao = Number(config.taxa_entrega_padrao ?? 0);
@@ -108,17 +117,28 @@ export async function taxaDoPedidoConvidado(config: ConfigTaxaEndereco, endereco
   return Math.max(0, ...faixas.map((f) => f.taxa));
 }
 
+type CalculoDistancia = (origem: Endereco, destino: Endereco) => Promise<number | null>;
+/** Teto total da etapa da taxa no servidor. */
+export const TETO_TAXA_MS = 6000;
+
+export type ResultadoPedidoConvidado =
+  | { ok: true; total: number; taxa_entrega: number }
+  | { ok: false; taxaMudou: true; taxa_entrega: number; total: number; mensagem: string };
+
 type ItemPedido = { produto_id: string; quantidade: number; preco: number; sem_gelo?: boolean; produto_principal_id?: string };
 
 /**
  * Registra o pedido pelo link (sem login): cliente achado pelo celular na loja do link,
  * endereço salvo completado aqui (enderecoId) ou endereço novo completo, preços conferidos e
- * taxa calculada no servidor (R24). Devolve o total e a taxa cobrados.
+ * taxa calculada no servidor (R24). Devolve o total e a taxa cobrados, ou (R27) a recusa com a
+ * taxa e o total do servidor quando a taxa que o cliente viu não é a calculada.
  */
 export async function registrarPedidoConvidado(admin: any, data: {
   slug: string; celular: string; enderecoId?: string; endereco?: Partial<EnderecoCompleto>;
   itens: ItemPedido[]; forma_pagamento: 'dinheiro' | 'pix' | 'debito' | 'credito'; troco_para: number;
-}, calcular: typeof calcularDistanciaKm = calcularDistanciaKm): Promise<{ ok: true; total: number; taxa_entrega: number }> {
+  /** R27: taxa que o cliente viu (nula quando o navegador não conseguiu estimar). */
+  taxa_esperada?: number | null;
+}, calcular: CalculoDistancia = calcularDistanciaKmServidor): Promise<ResultadoPedidoConvidado> {
   const dep = await depositoDoSlug(admin, data.slug);
   const cliente = await clienteDoCelular(admin, dep.id, data.celular);
   if (!cliente) throw new Error('Cadastro não encontrado para este celular.');
@@ -172,6 +192,16 @@ export async function registrarPedidoConvidado(admin: any, data: {
 
   const subtotal = itens.reduce((s, i) => s + i.preco * i.quantidade, 0);
   const total = Math.round((subtotal + taxa) * 100) / 100;
+  const fmt = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  // R27: nunca cobra uma taxa que o cliente não viu. Diferente (ou não vista): recusa e devolve
+  // a taxa e o total para a tela mostrar; o cliente confere e envia de novo.
+  const esperada = data.taxa_esperada;
+  if (esperada === null || esperada === undefined || !Number.isFinite(esperada) || Math.abs(esperada - taxa) > 0.005) {
+    return {
+      ok: false, taxaMudou: true, taxa_entrega: taxa, total,
+      mensagem: `A taxa de entrega para este endereço é ${fmt(taxa)}. Confira o total e envie de novo.`,
+    };
+  }
   const troco = data.forma_pagamento === 'dinheiro' ? data.troco_para : 0;
   const { error } = await admin.from('pedidos_app').insert({
     deposito_id: dep.id,
@@ -184,7 +214,6 @@ export async function registrarPedidoConvidado(admin: any, data: {
   });
   if (error) throw new Error('Não foi possível enviar o pedido. Tente novamente.');
 
-  const fmt = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const trocoMsg = data.forma_pagamento === 'dinheiro' ? (troco > 0 ? ` — Troco para ${fmt(troco)}` : ' — Sem troco') : '';
   await admin.from('notificacoes').insert({
     deposito_id: dep.id, tipo: 'novo_pedido_app', titulo: 'Novo pedido pelo link',

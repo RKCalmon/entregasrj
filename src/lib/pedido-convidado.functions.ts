@@ -55,6 +55,8 @@ export const enviarPedidoConvidado = createServerFn({ method: "POST" })
       })).min(1).max(100),
       // Ignorada (R24): a taxa é calculada no servidor. Aceita para não quebrar telas abertas.
       taxa_entrega: z.number().min(0).max(1000).optional(),
+      // R27: a taxa mostrada ao cliente; diferente da calculada, o pedido volta com a taxa certa.
+      taxa_esperada: z.number().min(0).max(1000).nullable().optional(),
       forma_pagamento: z.enum(["dinheiro", "pix", "debito", "credito"]),
       troco_para: z.number().min(0).max(100000),
     }).refine((d) => (d.enderecoId ? 1 : 0) + (d.endereco ? 1 : 0) === 1, { message: "Confirme o endereço de entrega." }),

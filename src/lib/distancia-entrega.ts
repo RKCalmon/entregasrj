@@ -11,7 +11,7 @@ export interface Endereco {
   uf?: string | null;
 }
 
-function formatarEndereco(e: Endereco): string {
+export function formatarEndereco(e: Endereco): string {
   const partes = [
     [e.logradouro, e.numero].filter(Boolean).join(", "),
     e.bairro,
@@ -114,7 +114,7 @@ export function haversineKm(a: Coord, b: Coord): number {
 const cacheCoord = new Map<string, Coord | null>();
 let filaGeocode: Promise<unknown> = Promise.resolve();
 
-function chaveEndereco(e: Endereco): string {
+export function chaveEndereco(e: Endereco): string {
   return formatarEndereco(e).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
