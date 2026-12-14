@@ -24,11 +24,13 @@
 - Decide the customer app's catalog landing screen with the shared `decisaoDeAberturaDaTag` helper: a tag whose visible products sit in a single category skips the category buttons and opens its subcategories or products directly, and "Voltar" then returns to the tag list.
 
 - Realtime uses unique channels for existing published operational tables. Shared hooks invalidate on events/rejoins and poll only while disconnected. Mount useRealtimeSync once in the authenticated layout; use useRealtimeRefresh publicly. Publish added operational tables in their migration; exclude GPS/private tables.
-- Send alerts via `/push-sw.js`; resolve missing customer links from current identifiers after delivery RLS, then verify customer role and depot membership so legacy customers receive push safely.
+- Send alerts via `/push-sw.js`; resolve missing customer links from current identifiers after delivery RLS, then verify customer level (`nivel_usuario`) and depot membership so legacy customers receive push safely.
 - GPS uses RLS/RPCs, tokens and data-free Realtime. One portal provider survives navigation/resumes on foreground; background GPS is not guaranteed. Retain active positions marked stale; revoke at completion/cancellation. Maps/Waze open externally; customers and staff open the live map in-tab via router navigation so the session survives. No credential transfer; Maps uses safe origins/referrers.
 - Recheck push on entry/navigation/foreground; hide activation only after persistence, request permission by gesture, use ready registration and renew local subscriptions on owner conflicts without weakening RLS.
 - Couriers use /portal and /portal/entregas, never staff screens; alerts link there. Share the profile query. Separate read-only completed history from active actions; list both across all depots via the `entregador_minhas_entregas` RPC; couriers pick a depot only to order.
 - Customer history includes open sales; totals without writes; scoped reads; surface errors.
 - Subdirectories have their own AGENTS.md; read it before changing files there.
 - Courier acceptance: assigning a courier sets `aceite` pendente (trigger); couriers answer via `entregador_responder_entrega`; staff ack via `aceite_visto`. Online = Realtime Presence per depot, no DB heartbeats (audit floods).
+- Authorize by per-depot level from `nivel_usuario`: active `funcionarios` → `cargos.nivel`, else a linked `clientes` row → cliente; Master is `super_admins`, never a CPF, cargo name or `user_roles`. New operational tables use level policies (`(select public.sou_equipe())`/`sou_gerente()` plus `deposito_ativo`) and own-row customer policies, never a depot-only policy.
+- Every new function gets `REVOKE ALL ... FROM PUBLIC, anon` plus an explicit `GRANT EXECUTE` and joins the `_anon_ok`/`_auth_ok` allowlists in `tests/acessos.sql`; never re-run 0052's revoke-all loop alone (it strips later grants).
 
