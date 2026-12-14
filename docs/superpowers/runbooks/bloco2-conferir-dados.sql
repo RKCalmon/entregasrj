@@ -57,7 +57,10 @@ sem_lancamento AS (
 ),
 abertas_com_item AS (
   SELECT v.id, v.numero, v.deposito_id, v.tipo, v.mesa_numero, v.created_at FROM public.vendas v
-   WHERE v.status = 'aberta' AND EXISTS (SELECT 1 FROM public.venda_itens i WHERE i.venda_id = v.id)
+   WHERE v.status = 'aberta'
+     AND (EXISTS (SELECT 1 FROM public.venda_itens i WHERE i.venda_id = v.id)
+          OR EXISTS (SELECT 1 FROM public.caixa_movimentos m WHERE m.venda_id = v.id)
+          OR EXISTS (SELECT 1 FROM public.cliente_lancamentos l WHERE l.venda_id = v.id))
 ),
 -- Fiado com taxa de serviço: a 0059 grava o pagamento fiado com o total novo (com a taxa), e o
 -- débito antigo do cliente fica como está. Se uma dessas vendas for cancelada depois, o crédito
@@ -127,7 +130,7 @@ linhas(ordem, item, resultado, pare_se, parar, detalhe) AS (
          (SELECT string_agg(l.nome || ' #' || s.numero || ' (' || coalesce(s.forma, 'sem forma') || ')', '; ' ORDER BY l.nome, s.numero)
             FROM (SELECT * FROM sem_lancamento ORDER BY numero DESC LIMIT 20) s JOIN lojas l ON l.id = s.deposito_id)
   UNION ALL
-  SELECT 7, 'Vendas abertas com item (comandas, mesas, entregas em aberto)',
+  SELECT 7, 'Vendas abertas com item ou com lançamento (comandas, mesas, entregas, vendas reabertas)',
          (SELECT count(*) FROM abertas_com_item)::text, 'maior que 0',
          EXISTS (SELECT 1 FROM abertas_com_item),
          (SELECT string_agg(l.nome || ' #' || a.numero || ' (' || a.tipo
