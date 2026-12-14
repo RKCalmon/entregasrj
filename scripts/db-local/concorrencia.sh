@@ -370,9 +370,89 @@ SQL
   limpar_sessoes_caixa1
 }
 
+# Entrega de OUTRA venda da mesma loja: o gatilho da fila de avisos (0036) toma a trava global
+# 87321451 em todo UPDATE de entregas.status, antes do caixa. O entregador conclui a venda X
+# (entrega X → aviso → caixa) enquanto o gerente cancela a venda Y (venda Y → entrega Y → aviso
+# → caixa). Roda nas duas ordens (o entregador segurando a transação, depois o gerente).
+VENDA_X="00000000-0000-0000-0000-00000000ca11"
+VENDA_Y="00000000-0000-0000-0000-00000000ca12"
+PROD_XY="00000000-0000-0000-0000-00000000ca13"
+limpar_entregue_outra() {
+  psql_db <<SQL
+delete from public.estoque_movimentos where venda_id in ('$VENDA_X', '$VENDA_Y') or produto_id = '$PROD_XY';
+delete from public.caixa_movimentos where venda_id in ('$VENDA_X', '$VENDA_Y');
+delete from public.caixa_auditoria where registro_id in ('$VENDA_X', '$VENDA_Y');
+delete from public.entregas where venda_id in ('$VENDA_X', '$VENDA_Y');
+delete from public.vendas where id in ('$VENDA_X', '$VENDA_Y');
+delete from public.produtos where id = '$PROD_XY';
+SQL
+}
+preparar_entregue_outra() {
+  limpar_entregue_outra
+  limpar_sessoes_caixa1
+  psql_db <<SQL
+insert into public.produtos (id, codigo, descricao, preco_venda, preco_custo, estoque_atual, deposito_id)
+  values ('$PROD_XY', 'CONCXY', 'Cerveja', 8, 4, 50, '$L1');
+insert into public.vendas (id, tipo, status, sessao_caixa_id, deposito_id) values
+  ('$VENDA_X', 'entrega', 'aberta', '$SESSAO_SEED', '$L1'),
+  ('$VENDA_Y', 'entrega', 'aberta', '$SESSAO_SEED', '$L1');
+insert into public.venda_itens (venda_id, produto_id, quantidade, preco_unitario, deposito_id) values
+  ('$VENDA_X', '$PROD_XY', 1, 8, '$L1'), ('$VENDA_Y', '$PROD_XY', 1, 8, '$L1');
+insert into public.entregas (venda_id, destinatario, status, deposito_id) values
+  ('$VENDA_X', 'Fulano', 'em_rota', '$L1'), ('$VENDA_Y', 'Beltrano', 'em_rota', '$L1');
+select public.venda_gravar_taxa_calculada('$VENDA_X', 0);
+select public.venda_gravar_taxa_calculada('$VENDA_Y', 0);
+SQL
+  ativar_loja "$CAIXA1" "$L1"
+  ativar_loja "$GERENTE1" "$L1"
+  { echo "begin;"; como "$CAIXA1";
+    echo "select public.finalizar_venda('$VENDA_X', '[{\"forma\":\"dinheiro\",\"valor\":8}]'::jsonb);";
+    echo "select public.finalizar_venda('$VENDA_Y', '[{\"forma\":\"dinheiro\",\"valor\":8}]'::jsonb);";
+    echo "commit;"; } | psql_db >/dev/null
+}
+conferir_entregue_outra() { # conferir_entregue_outra <ordem>
+  echo "sessão A: $(tr '\n' ' ' <"$SAIDA_A")"
+  echo "sessão B: $(tr '\n' ' ' <"$SAIDA_B")"
+  conferir "$1: sem deadlock nem erro nas duas sessões" "0" \
+    "select $(cat "$SAIDA_A" "$SAIDA_B" | grep -c -E 'ERROR|deadlock');"
+  conferir "$1: X entregue com um entrega_recebida" "entregue 1" \
+    "select (select status from public.entregas where venda_id = '$VENDA_X') || ' ' || (select count(*) from public.caixa_movimentos where venda_id = '$VENDA_X' and tipo = 'entrega_recebida');"
+  conferir "$1: Y cancelada, entrega cancelada, um estorno na rua" "cancelada cancelada 1" \
+    "select (select status from public.vendas where id = '$VENDA_Y') || ' ' || (select status from public.entregas where venda_id = '$VENDA_Y') || ' ' || (select count(*) from public.caixa_movimentos where venda_id = '$VENDA_Y' and tipo = 'estorno' and na_rua);"
+  rm -f "$SAIDA_A" "$SAIDA_B"
+}
+caso_entregue_outra() {
+  echo "== caso entregue_outra"
+  local pid
+  # 1) O entregador primeiro (segura 2 s); o gerente cancela a outra venda no meio.
+  preparar_entregue_outra
+  SAIDA_A="$(mktemp)"; SAIDA_B="$(mktemp)"
+  { echo "begin;";
+    echo "update public.entregas set status = 'entregue', entregue_em = now() where venda_id = '$VENDA_X';";
+    echo "select pg_sleep(2);"; echo "commit;"; } | psql_db >"$SAIDA_A" 2>&1 &
+  pid=$!
+  sleep 0.5
+  sessao_b "$(como "$GERENTE1")" "public.cancelar_venda('$VENDA_Y', 'cliente desistiu')" >"$SAIDA_B" 2>&1
+  wait "$pid"
+  conferir_entregue_outra "entregador primeiro"
+  # 2) O gerente primeiro (segura 2 s); o entregador conclui a outra venda no meio.
+  preparar_entregue_outra
+  SAIDA_A="$(mktemp)"; SAIDA_B="$(mktemp)"
+  sessao_a "$(como "$GERENTE1")" "public.cancelar_venda('$VENDA_Y', 'cliente desistiu')" >"$SAIDA_A" 2>&1 &
+  pid=$!
+  sleep 0.5
+  { echo "begin;";
+    echo "update public.entregas set status = 'entregue', entregue_em = now() where venda_id = '$VENDA_X';";
+    echo "commit;"; } | psql_db >"$SAIDA_B" 2>&1
+  wait "$pid"
+  conferir_entregue_outra "gerente primeiro"
+  limpar_entregue_outra
+  limpar_sessoes_caixa1
+}
+
 CASOS=("$@")
 if [ "${#CASOS[@]}" -eq 0 ]; then
-  CASOS=(abrir finalizar fechar fiado cancelar entregue_cancelar)
+  CASOS=(abrir finalizar fechar fiado cancelar entregue_cancelar entregue_outra)
 fi
 
 for c in "${CASOS[@]}"; do

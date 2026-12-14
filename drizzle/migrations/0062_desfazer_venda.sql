@@ -171,6 +171,10 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'Venda não encontrada neste estabelecimento.'; END IF;
   PERFORM public.exigir_deposito_ativo(v.deposito_id);
   PERFORM 1 FROM public.entregas WHERE venda_id = v.id ORDER BY id FOR UPDATE;
+  -- Com entrega, a trava global da fila de avisos (0036, tomada por todo UPDATE de
+  -- entregas.status) vem antes do caixa: o entregador de outra venda da loja trava
+  -- entrega → aviso → caixa, e o cancelamento não pode segurar o caixa esperando o aviso.
+  IF FOUND THEN PERFORM pg_advisory_xact_lock(87321451); END IF;
   IF v.status = 'cancelada' THEN RETURN v.id; END IF;
 
   IF v.status = 'aberta' THEN
@@ -299,6 +303,9 @@ BEGIN
   SELECT * INTO v FROM public.vendas WHERE id=v_registro AND deposito_id=_deposito_id FOR NO KEY UPDATE;
   IF FOUND THEN
    PERFORM 1 FROM public.entregas WHERE venda_id=v.id ORDER BY id FOR UPDATE;
+   -- A exclusão cancela a entrega: a trava global da fila de avisos (0036) antes do caixa,
+   -- na ordem do entregador (entrega → aviso → caixa).
+   IF FOUND THEN PERFORM pg_advisory_xact_lock(87321451); END IF;
    SELECT * INTO s FROM public.caixa_sessoes WHERE id=v.sessao_caixa_id AND deposito_id=_deposito_id FOR UPDATE;
   END IF;
  ELSIF v_tipo='movimento' THEN
@@ -424,6 +431,11 @@ BEGIN
     VALUES(s.id,_dados->>'tipo',v_forma,round((_dados->>'valor')::numeric,2),_dados->>'descricao',v_novo_lanc,_operador_id,_deposito_id)
     RETURNING id INTO v_novo_mov;
     SELECT to_jsonb(cm) INTO newjson FROM public.caixa_movimentos cm WHERE cm.id=v_novo_mov;
+  END IF;
+  -- Excluir uma entrada/suprimento em dinheiro, ou baixar o valor dela, não deixa a gaveta negativa.
+  IF v_forma='dinheiro' AND (public.caixa_calcular(s.id)->>'esperado_gaveta')::numeric < 0 THEN
+    RAISE EXCEPTION 'O caixa não tem dinheiro suficiente para esta correção (a gaveta ficaria com R$ %).',
+      replace(to_char((public.caixa_calcular(s.id)->>'esperado_gaveta')::numeric, 'FM999999999990.00'), '.', ',');
   END IF;
  END IF;
  UPDATE public.caixa_autorizacoes SET usado_em=now() WHERE id=a.id;

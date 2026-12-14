@@ -1940,6 +1940,23 @@ select pg_temp.corrigir(:'r1_t3', '{"tipo":"sangria","valor":8,"descricao":"banc
 select pg_temp.esperar(pg_temp.esperado(:'cv_s2') = :'r1_esp'::numeric - 3,
   'correção: sangria de 5 corrigida para 8 tira 3 a mais da gaveta');
 
+-- Excluir um suprimento já gasto (ou baixar o valor dele) não deixa a gaveta negativa.
+select public.caixa_movimentar('suprimento', 30, 'troco') as r2_sup \gset
+select pg_temp.esperado(:'cv_s2') - 10 as r2_sang \gset
+select public.caixa_movimentar('sangria', :'r2_sang', 'banco');
+select pg_temp.autorizar('caixa1', 'gerente1', 'movimento', :'r2_sup', 'excluir', '{}') as r2_t1 \gset
+select pg_temp.esperar(pg_temp.erro(format('select pg_temp.corrigir(%L, null, %L)', :'r2_t1', 'lançado errado'))
+    = 'O caixa não tem dinheiro suficiente para esta correção (a gaveta ficaria com R$ -20,00).',
+  'correção: excluir suprimento em dinheiro que deixaria a gaveta negativa é recusado');
+select pg_temp.autorizar('caixa1', 'gerente1', 'movimento', :'r2_sup', 'editar', '{}') as r2_t2 \gset
+select pg_temp.esperar(pg_temp.erro(format('select pg_temp.corrigir(%L, %L, %L)', :'r2_t2',
+    '{"tipo":"suprimento","valor":5,"descricao":"troco"}', 'valor errado'))
+    = 'O caixa não tem dinheiro suficiente para esta correção (a gaveta ficaria com R$ -15,00).',
+  'correção: baixar o suprimento abaixo do que já saiu é recusado');
+select pg_temp.corrigir(:'r2_t2', '{"tipo":"suprimento","valor":25,"descricao":"troco"}', 'valor errado');
+select pg_temp.esperar(pg_temp.esperado(:'cv_s2') = 5, 'correção: baixar o suprimento para 25 deixa 5 na gaveta');
+select public.caixa_movimentar('suprimento', 200, 'troco');
+
 -- Cancelar venda paga em dinheiro + fiado.
 select pg_temp.venda('balcao', pg_temp.itens51(), :'cliA') as r1_mf \gset
 select public.finalizar_venda(:'r1_mf', '[{"forma":"dinheiro","valor":31},{"forma":"fiado","valor":20}]');
