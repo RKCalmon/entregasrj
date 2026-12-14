@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Contador } from '@/components/loja/Contador'
@@ -9,6 +9,8 @@ import { formatarDinheiro } from '@/lib/loja-visual'
  * Carrinho em folha de baixo (cardápio). Só apresentação: os itens, o subtotal e as ações vêm por
  * props, e o rodapé traz os botões da rota. A folha não tem campo de digitar (teclado do iOS).
  * O fechar padrão do Sheet (16px) fica escondido; no lugar, um fechar de 44px.
+ * O "Desfazer" fica dentro da folha (`removido`/`onDesfazer`): a folha é modal, então um aviso do
+ * sonner fora dela não recebe toque nem foco. `onCloseAutoFocus` diz para onde o foco volta.
  */
 export function FolhaCarrinho({
   aberta,
@@ -20,6 +22,9 @@ export function FolhaCarrinho({
   onQuantidade,
   onRemoverAdicional,
   rodape,
+  removido,
+  onDesfazer,
+  onCloseAutoFocus,
 }: {
   aberta: boolean
   onFechar: () => void
@@ -30,11 +35,22 @@ export function FolhaCarrinho({
   onQuantidade: (id: string, qtd: number) => void
   onRemoverAdicional: (produtoId: string, adicionalId: string) => void
   rodape: ReactNode
+  removido?: string | null
+  onDesfazer?: () => void
+  onCloseAutoFocus?: (evento: Event) => void
 }) {
+  const desfazer = useRef<HTMLButtonElement>(null)
+  const conteudo = useRef<HTMLDivElement>(null)
+  // O botão "Menos" some junto com o item: o foco passa para o "Desfazer" que aparece no lugar.
+  useEffect(() => {
+    if (removido) desfazer.current?.focus({ preventScroll: true })
+  }, [removido])
   return (
     <Sheet open={aberta} onOpenChange={aberto => { if (!aberto) onFechar() }}>
       <SheetContent
+        ref={conteudo}
         side="bottom"
+        onCloseAutoFocus={onCloseAutoFocus}
         className="loja-folha mx-auto flex max-h-[94dvh] max-w-[680px] flex-col gap-0 rounded-t-[22px] border-0 bg-[var(--loja-papel)] p-0 pb-[env(safe-area-inset-bottom)] text-[var(--loja-tinta)] [animation-timing-function:cubic-bezier(.16,1,.3,1)] [&>button:first-child]:hidden"
       >
         <div aria-hidden className="mx-auto mt-2 h-[5px] w-10 shrink-0 rounded-[5px] bg-[#D2C6B2]" />
@@ -85,6 +101,24 @@ export function FolhaCarrinho({
             </div>
           ) : (
             <p className="py-8 text-center text-[15px] text-[var(--loja-apagado)]">Seu carrinho está vazio.</p>
+          )}
+        </div>
+        <div aria-live="polite" className="shrink-0">
+          {removido && onDesfazer && (
+            <div className="flex items-center gap-3 border-t border-[var(--loja-linha)] bg-[var(--loja-poco)] py-1 pl-[18px] pr-2">
+              <p className="m-0 min-w-0 flex-1 break-words text-[15px]"><b className="[font-weight:650]">{removido}</b> saiu do carrinho</p>
+              <button
+                ref={desfazer}
+                type="button"
+                onClick={() => {
+                  onDesfazer()
+                  conteudo.current?.focus({ preventScroll: true })
+                }}
+                className="min-h-11 shrink-0 rounded-xl px-3 text-[15px] font-bold text-[var(--loja-destaque-texto)] underline underline-offset-2"
+              >
+                Desfazer
+              </button>
+            </div>
           )}
         </div>
         <div className="shrink-0 border-t border-[var(--loja-linha)] bg-[var(--loja-papel)] px-[18px] pb-3.5 pt-3">{rodape}</div>

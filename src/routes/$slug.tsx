@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { carregarCardapio } from '@/lib/cardapio.functions';
 import { listarPortalPedidoDados } from '@/lib/portal-publico.functions';
-import { chaveCarrinhoPedido, definirQuantidadeCarrinho, incluirItemCarrinho, lerCarrinhoPedido, quantidadeItemCarrinho, removerAdicionalCarrinho, valorItemCarrinho, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido';
+import { chaveCarrinhoPedido, definirQuantidadeCarrinho, desfazerRemocaoCarrinho, incluirItemCarrinho, lerCarrinhoPedido, quantidadeItemCarrinho, removerAdicionalCarrinho, valorItemCarrinho, type ItemCarrinhoPedido } from '@/lib/carrinho-pedido';
 import { ehTagSemGelo } from '@/lib/sem-gelo';
 import { useCatalogoRefresh } from '@/hooks/useRealtimeRefresh';
 import { useDisponibilidadeEntregas } from '@/hooks/useDisponibilidadeEntregas';
@@ -51,6 +51,9 @@ function CardapioPage() {
   const adicionando = useRef(false);
   const [carrinhoAberto, setCarrinhoAberto] = useState(false);
   const [carrinho, setCarrinho] = useState<Record<string, ItemCarrinhoPedido>>({});
+  // Último item que saiu pela folha: só o "Desfazer" de dentro dela o devolve, e some ao fechar ou sair da página.
+  const [removido, setRemovido] = useState<{ chave: string; item: ItemCarrinhoPedido } | null>(null);
+  const barraRef = useRef<HTMLButtonElement>(null);
   const [produtoComAdicionais, setProdutoComAdicionais] = useState<ProdutoCardapio | null>(null);
   const [adicionaisSelecionados, setAdicionaisSelecionados] = useState<string[]>([]);
   const [salvandoProduto, setSalvandoProduto] = useState(false);
@@ -168,7 +171,24 @@ function CardapioPage() {
     if (atualizado === anterior) return;
     gravarCarrinho(chave, atualizado);
     const saiu = anterior[id];
-    if (saiu && !atualizado[id]) toast(`${saiu.descricao} saiu do carrinho`, { action: { label: 'Desfazer', onClick: () => gravarCarrinho(chave, anterior) } });
+    if (saiu && !atualizado[id]) setRemovido({ chave, item: saiu });
+  }
+  function desfazerRemocao() {
+    const depositoId = catalogo?.deposito?.id;
+    const alvo = removido;
+    setRemovido(null);
+    if (!alvo || !depositoId || alvo.chave !== chaveCarrinhoPedido(depositoId)) return;
+    // Lê o carrinho de agora: devolve só o item que saiu, sem desfazer o que mudou depois.
+    gravarCarrinho(alvo.chave, desfazerRemocaoCarrinho(lerCarrinhoPedido(window.localStorage.getItem(alvo.chave)), alvo.item));
+  }
+  function fecharCarrinho() {
+    setCarrinhoAberto(false);
+    setRemovido(null);
+  }
+  function focoAoFecharCarrinho(evento: Event) {
+    evento.preventDefault();
+    if (quantidadeTotal > 0) barraRef.current?.focus();
+    else document.querySelector<HTMLInputElement>('.loja input[type="search"]')?.focus();
   }
   function removerAdicional(produtoId: string, adicionalId: string) {
     const depositoId = catalogo?.deposito?.id;
@@ -205,10 +225,10 @@ function CardapioPage() {
         {buscando ? <><p className="m-0">Nada encontrado para <b className="text-[var(--loja-tinta)]">"{busca.trim()}"</b>.</p><button type="button" onClick={() => setBusca('')} className="mt-3 min-h-11 rounded-xl bg-[var(--loja-tinta)] px-4 font-semibold text-[var(--loja-papel)]">Limpar busca</button></> : <p className="m-0">Nenhum produto disponível no cardápio.</p>}
       </div>}
     </div>
-    <BarraCarrinho estilo="cardapio" quantidade={quantidadeTotal} valor={subtotal} visivel={quantidadeTotal > 0 && !carrinhoAberto && !campoEmFoco} onAbrir={() => setCarrinhoAberto(true)} />
-    <FolhaCarrinho aberta={carrinhoAberto} onFechar={() => setCarrinhoAberto(false)} titulo="Seu pedido" descricao={menu.nome} itens={itensCarrinho} subtotal={subtotal} onQuantidade={mudarQuantidade} onRemoverAdicional={removerAdicional} rodape={<div className="flex gap-2.5">
-      <Button variant="outline" className="h-[52px] flex-1 whitespace-normal rounded-[14px] border-[1.5px] border-[var(--loja-linha)] px-3 text-[15px] font-semibold leading-tight" onClick={() => setCarrinhoAberto(false)}>Continuar comprando</Button>
-      {itensCarrinho.length ? <Button asChild className="h-[52px] flex-[1.3] whitespace-normal rounded-[14px] px-3 text-base leading-tight [font-weight:750]"><Link to="/pedidos/$slug" params={{ slug: menu.slug }} search={{ carrinho: true }}>Finalizar pedido</Link></Button> : <Button disabled className="h-[52px] flex-[1.3] rounded-[14px] text-base [font-weight:750]">Finalizar pedido</Button>}
+    <BarraCarrinho ref={barraRef} estilo="cardapio" quantidade={quantidadeTotal} valor={subtotal} visivel={quantidadeTotal > 0 && !carrinhoAberto && !campoEmFoco} onAbrir={() => setCarrinhoAberto(true)} />
+    <FolhaCarrinho aberta={carrinhoAberto} onFechar={fecharCarrinho} onCloseAutoFocus={focoAoFecharCarrinho} removido={removido?.item.descricao ?? null} onDesfazer={desfazerRemocao} titulo="Seu pedido" descricao={menu.nome} itens={itensCarrinho} subtotal={subtotal} onQuantidade={mudarQuantidade} onRemoverAdicional={removerAdicional} rodape={<div className="flex gap-2.5">
+      <Button variant="outline" className="h-[52px] flex-1 whitespace-normal rounded-[14px] border-[1.5px] border-[var(--loja-linha)] px-3 text-[15px] font-semibold leading-tight" onClick={fecharCarrinho}>Continuar comprando</Button>
+      {itensCarrinho.length ? <Button asChild className="h-[52px] flex-[1.3] whitespace-normal rounded-[14px] px-3 text-base leading-tight [font-weight:750]"><Link to="/pedidos/$slug" params={{ slug: menu.slug }} search={{ carrinho: true }} onClick={() => setRemovido(null)}>Finalizar pedido</Link></Button> : <Button disabled className="h-[52px] flex-[1.3] rounded-[14px] text-base [font-weight:750]">Finalizar pedido</Button>}
     </div>} />
     <Dialog open={!!produtoComAdicionais} onOpenChange={aberto => { if (!aberto && !salvandoProduto) setProdutoComAdicionais(null); }}>
       <DialogContent className="max-h-[90dvh] gap-0 overflow-y-auto rounded-[22px] border-0 bg-[var(--loja-papel)] p-[18px] text-[var(--loja-tinta)] [&>button:last-child]:grid [&>button:last-child]:h-11 [&>button:last-child]:w-11 [&>button:last-child]:place-items-center [&>button:last-child]:right-2.5 [&>button:last-child]:top-2.5 [&>button:last-child]:rounded-full [&>button:last-child]:opacity-100">
@@ -222,7 +242,7 @@ function CardapioPage() {
             return <div key={adicional.id} className="flex min-h-[54px] items-center border-t border-[var(--loja-linha)] pl-3.5 first:border-t-0"><Checkbox id={id} checked={selecionado} onCheckedChange={() => setAdicionaisSelecionados(atual => selecionado ? atual.filter(item => item !== adicional.id) : [...atual, adicional.id])} className="h-[22px] w-[22px] rounded-md border-2 border-[#BDAF98] shadow-none data-[state=checked]:border-[var(--loja-destaque)] data-[state=checked]:bg-[var(--loja-destaque)] data-[state=checked]:text-[var(--loja-sobre-destaque)]" /><Label htmlFor={id} className="flex min-h-[54px] min-w-0 flex-1 cursor-pointer items-center gap-3 self-stretch whitespace-normal py-2 pl-3 pr-3.5 text-[15px] font-normal leading-snug"><span className="min-w-0 flex-1 break-words">{adicional.descricao}</span><span className="num shrink-0 text-sm text-[var(--loja-apagado)]">+ {dinheiro(adicional[modo])}</span></Label></div>;
           })}</div>
         </section>)}
-        <Button disabled={salvandoProduto} className="mt-[18px] h-[52px] w-full justify-between rounded-[14px] px-4 text-base [font-weight:750]" onClick={() => { if (produtoComAdicionais) void adicionarProduto(produtoComAdicionais, adicionaisAbertos.filter(item => adicionaisSelecionados.includes(item.id))); }}><span>{salvandoProduto ? 'Adicionando...' : 'Adicionar ao carrinho'}</span><span className="num" aria-label="Total com adicionais">{dinheiro(Number(produtoComAdicionais?.[modo] ?? 0) + adicionaisAbertos.filter(item => adicionaisSelecionados.includes(item.id)).reduce((total, item) => total + Number(item[modo] ?? 0), 0))}</span></Button>
+        <Button disabled={salvandoProduto} className="mt-[18px] h-[52px] w-full justify-between rounded-[14px] px-4 text-base [font-weight:750]" onClick={() => { if (produtoComAdicionais) void adicionarProduto(produtoComAdicionais, adicionaisAbertos.filter(item => adicionaisSelecionados.includes(item.id))); }}><span>{salvandoProduto ? 'Adicionando...' : 'Adicionar ao carrinho'}</span><span className="num"><span className="sr-only">Total com adicionais: </span>{dinheiro(Number(produtoComAdicionais?.[modo] ?? 0) + adicionaisAbertos.filter(item => adicionaisSelecionados.includes(item.id)).reduce((total, item) => total + Number(item[modo] ?? 0), 0))}</span></Button>
       </DialogContent>
     </Dialog>
   </main></TemaLoja>;

@@ -82,6 +82,15 @@ export function definirQuantidadeCarrinho(
   return { ...carrinho, [id]: { ...item, qtd: inteira } };
 }
 
+/** "Desfazer" no carrinho: devolve só o item que saiu, sobre o carrinho lido agora, e só se ele não voltou. */
+export function desfazerRemocaoCarrinho(
+  atual: Record<string, ItemCarrinhoPedido>,
+  removido: ItemCarrinhoPedido,
+): Record<string, ItemCarrinhoPedido> {
+  if (atual[removido.id]) return atual;
+  return { ...atual, [removido.id]: removido };
+}
+
 export function removerAdicionalCarrinho(
   carrinho: Record<string, ItemCarrinhoPedido>,
   produtoId: string,

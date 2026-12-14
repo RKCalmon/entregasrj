@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { chaveCarrinhoPedido, definirQuantidadeCarrinho, incluirItemCarrinho, itensParaPedido, lerCarrinhoPedido, quantidadeItemCarrinho, removerAdicionalCarrinho, removerItemCarrinho, valorItemCarrinho } from '../src/lib/carrinho-pedido';
+import { chaveCarrinhoPedido, definirQuantidadeCarrinho, desfazerRemocaoCarrinho, incluirItemCarrinho, itensParaPedido, lerCarrinhoPedido, quantidadeItemCarrinho, removerAdicionalCarrinho, removerItemCarrinho, valorItemCarrinho } from '../src/lib/carrinho-pedido';
 
 const produto = { id: 'produto-1', descricao: 'Água', unidade: 'UN', preco: 5 };
 describe('Produtos do cardápio no carrinho do delivery', () => {
@@ -76,5 +76,23 @@ describe('Quantidade digitada ou no contador do carrinho', () => {
   });
   test('id ausente devolve o mesmo objeto', () => {
     expect(definirQuantidadeCarrinho(comAdicional, 'outro', 4)).toBe(comAdicional);
+  });
+});
+
+describe('Desfazer a saída de um item do carrinho', () => {
+  const agua = { ...produto, qtd: 2, adicionais: [{ id: 'gelo', descricao: 'Gelo', unidade: 'UN', preco: 1, qtd: 1 }] };
+  test('devolve só o item que saiu e mantém o que entrou depois', () => {
+    const atual = { 'produto-2': { ...produto, id: 'produto-2', qtd: 1 } };
+    const desfeito = desfazerRemocaoCarrinho(atual, agua);
+    expect(desfeito).toEqual({ 'produto-2': atual['produto-2'], 'produto-1': agua });
+    expect(atual['produto-1']).toBeUndefined();
+  });
+  test('não traz de volta outros itens tirados depois', () => {
+    const desfeito = desfazerRemocaoCarrinho({}, agua);
+    expect(Object.keys(desfeito)).toEqual(['produto-1']);
+  });
+  test('se o item já voltou ao carrinho, nada muda', () => {
+    const atual = { 'produto-1': { ...produto, qtd: 5 } };
+    expect(desfazerRemocaoCarrinho(atual, agua)).toBe(atual);
   });
 });
