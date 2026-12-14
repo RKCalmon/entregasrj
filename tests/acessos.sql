@@ -1046,6 +1046,8 @@ insert into _auth_ok values
   ('venda_conferir_finalizacao'),
   -- Bloco 2: caixa (0060; abrir_caixa e fechar_caixa já estão acima)
   ('caixa_resumo'), ('caixa_movimentar'), ('relatorio_vendas_periodo'),
+  -- Bloco 2: caixa na tela (0061)
+  ('caixa_na_rua_anteriores'),
   -- públicas
   ('cardapio_publico'), ('rastreio_publico'), ('entregas_disponiveis'), ('empresa_config_publica');
 

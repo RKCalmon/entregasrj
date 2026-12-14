@@ -1,24 +1,20 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { AlertTriangle, Truck } from "lucide-react";
+import { AlertTriangle, ShieldCheck, Truck } from "lucide-react";
+import type { EntregaNaRua } from "@/lib/caixa-resumo";
 
 const fmt = (n: number) =>
   n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-interface EntregaPendente {
-  id: string;
-  venda_id: string | null;
-  status: string;
-  destinatario?: string | null;
-  numero?: number | null;
-  total?: number | null;
-}
-
 interface Props {
   open: boolean;
   onClose: () => void;
-  entregas: EntregaPendente[];
+  /** Entregas com dinheiro ainda na rua (na_rua.entregas do resumo do banco). */
+  entregas: EntregaNaRua[];
+  total: number;
   onSelect: (vendaId: string) => void;
+  /** Emergência: segue o fechamento pedindo o código do gerente. */
+  onFecharComAutorizacao: () => void;
 }
 
 const statusLabel: Record<string, string> = {
@@ -27,45 +23,53 @@ const statusLabel: Record<string, string> = {
   preparando: "Preparando",
 };
 
-export function EntregasPendentesDialog({ open, onClose, entregas, onSelect }: Props) {
+/**
+ * O caixa só fecha quando o entregador volta com o dinheiro. Em emergência, o gerente autoriza:
+ * o valor fica como "na rua com o entregador" e não entra no esperado na gaveta.
+ */
+export function EntregasPendentesDialog({ open, onClose, entregas, total, onSelect, onFecharComAutorizacao }: Props) {
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-amber-600">
-            <AlertTriangle className="h-5 w-5" /> Entregas pendentes
+            <AlertTriangle className="h-5 w-5" /> Dinheiro de entrega na rua
           </DialogTitle>
           <DialogDescription>
-            Existem entregas pendentes de finalização. Atualize o status para "Entregue" ou "Cancelada" nas entregas abaixo antes de fechar o caixa.
+            Estas entregas foram pagas em dinheiro e o entregador ainda não voltou. Espere ele voltar e marque a entrega
+            como "Entregue" antes de fechar o caixa. Numa emergência, o gerente pode autorizar o fechamento: o valor fica
+            na rua com o entregador e não entra no esperado na gaveta.
           </DialogDescription>
         </DialogHeader>
 
         <div className="max-h-80 overflow-auto space-y-2">
           {entregas.map((e) => (
             <button
-              key={e.id}
-              onClick={() => e.venda_id && onSelect(e.venda_id)}
-              disabled={!e.venda_id}
-              className="w-full flex items-center justify-between gap-2 rounded-md border p-3 text-left hover:bg-muted/50 transition disabled:opacity-50"
+              key={e.venda_id}
+              onClick={() => onSelect(e.venda_id)}
+              className="w-full flex items-center justify-between gap-2 rounded-md border p-3 text-left hover:bg-muted/50 transition"
             >
               <div className="flex items-center gap-3">
                 <Truck className="h-4 w-4 text-muted-foreground" />
                 <div>
-                  <p className="font-medium text-sm">
-                    {e.numero != null ? `#${e.numero} — ` : ""}{e.destinatario ?? "Entrega"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Status: {statusLabel[e.status] ?? e.status}
-                  </p>
+                  <p className="font-medium text-sm">#{e.numero} — {e.entregador ?? "Sem entregador"}</p>
+                  <p className="text-xs text-muted-foreground">Status: {statusLabel[e.status] ?? e.status}</p>
                 </div>
               </div>
-              <span className="text-sm font-semibold">{fmt(Number(e.total ?? 0))}</span>
+              <span className="text-sm font-semibold">{fmt(e.valor)}</span>
             </button>
           ))}
         </div>
+        <div className="flex items-center justify-between text-sm border-t pt-2">
+          <span className="text-muted-foreground">na rua com o entregador</span>
+          <strong>{fmt(total)}</strong>
+        </div>
 
-        <div className="flex justify-end pt-2">
-          <Button variant="outline" onClick={onClose}>Fechar</Button>
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <Button variant="outline" onClick={onClose}>Voltar</Button>
+          <Button variant="destructive" onClick={onFecharComAutorizacao}>
+            <ShieldCheck className="h-4 w-4 mr-2" /> Fechar com autorização do gerente
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

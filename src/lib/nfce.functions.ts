@@ -2,14 +2,8 @@ import { EMPRESA_COLUNAS } from "@/lib/empresa-colunas";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { exigirNivel } from "./acesso.server";
+import { formasPagamentoNfce, type ParteNfce } from "./nfce-pagamentos";
 
-const FORMAS: Record<string, string> = {
-  dinheiro: "01",
-  credito: "03",
-  debito: "04",
-  fiado: "05",
-  pix: "17",
-};
 
 function host(ambiente: string) {
   return ambiente === "producao" ? "https://api.focusnfe.com.br" : "https://homologacao.focusnfe.com.br";
@@ -79,6 +73,16 @@ export const emitirNfce = createServerFn({ method: "POST" })
       };
     });
 
+    // Venda dividida: um detPag por parte não estornada (venda_pagamentos, 0059).
+    let partes: ParteNfce[] = [];
+    if (venda.forma_pagamento === "misto") {
+      const { data: pags, error: errPags } = await sb.from("venda_pagamentos")
+        .select("forma, valor, estornado_em, created_at").eq("venda_id", venda.id).eq("deposito_id", depositoId)
+        .order("created_at");
+      if (errPags) return { ok: false, mensagem: "Não foi possível ler os pagamentos da venda." };
+      partes = pags ?? [];
+    }
+
     const payload = {
       cnpj_emitente: digits(cfg.cnpj),
       data_emissao: new Date().toISOString(),
@@ -88,7 +92,7 @@ export const emitirNfce = createServerFn({ method: "POST" })
       local_destino: 1,
       valor_frete: Number(venda.taxa_entrega ?? 0) || undefined,
       items,
-      formas_pagamento: [{ forma_pagamento: FORMAS[venda.forma_pagamento] ?? "99", valor_pagamento: total }],
+      formas_pagamento: formasPagamentoNfce(venda.forma_pagamento, total, partes),
     };
 
     const ref = `${venda.id.slice(0, 8)}-${Date.now()}`;

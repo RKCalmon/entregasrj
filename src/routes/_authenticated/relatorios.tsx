@@ -15,6 +15,8 @@ import { ReciboDialog } from "@/components/ReciboDialog";
 import { ReportActions } from "@/components/ReportActions";
 import { calcularTotaisEstoque } from "@/lib/estoque-report";
 import { buscarEquipeResumoParaNomes, nomesPorFuncionario } from "@/lib/equipe-resumo";
+import { hojeSaoPaulo, inicioDoMesSaoPaulo, periodoSaoPaulo } from "@/lib/data-sp";
+import { buscarCaixasFechados, relatorioVendasPeriodo } from "@/lib/caixa-rpc";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
   head: () => ({ meta: [
@@ -30,56 +32,56 @@ export const Route = createFileRoute("/_authenticated/relatorios")({
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-function startOfMonth() {
-  const d = new Date();
-  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
-}
-function today() {
-  return new Date().toISOString().slice(0, 10);
-}
+/** `YYYY-MM-DD` → `DD/MM/YYYY`, sem passar por Date (que leria a data em UTC). */
+const dataBR = (d: string) => d.split("-").reverse().join("/");
 
 function RelatoriosPage() {
-  const [de, setDe] = useState(startOfMonth());
-  const [ate, setAte] = useState(today());
+  // Datas de São Paulo, inclusive o "hoje" padrão.
+  const [de, setDe] = useState(inicioDoMesSaoPaulo);
+  const [ate, setAte] = useState(hojeSaoPaulo);
   const [verCaixaId, setVerCaixaId] = useState<string | null>(null);
   const [reciboId, setReciboId] = useState<string | null>(null);
 
+  // Limites do período em São Paulo para as listas de detalhe: >= ini e < fim (meia-noite do dia seguinte).
+  const periodoValido = !!de && !!ate && de <= ate;
   const periodo = useMemo(() => {
-    const ini = new Date(de + "T00:00:00").toISOString();
-    const fim = new Date(ate + "T23:59:59").toISOString();
-    return { ini, fim };
-  }, [de, ate]);
+    if (!periodoValido) return { ini: "", fim: "" };
+    const p = periodoSaoPaulo(de, ate);
+    return { ini: p.ini, fim: p.fimExclusivo };
+  }, [de, ate, periodoValido]);
 
   // Vendas no período (entregas só contam quando status=entregue)
   const { data: vendas = [], isLoading: lVendas } = useQuery({
     queryKey: ["rel-vendas", periodo.ini, periodo.fim],
+    enabled: periodoValido,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("vendas")
         .select("id, numero, tipo, total, taxa_servico, forma_pagamento, finalizada_em, cliente_id, clientes(nome), entrega:entregas(status)")
         .eq("status", "finalizada")
         .gte("finalizada_em", periodo.ini)
-        .lte("finalizada_em", periodo.fim)
+        .lt("finalizada_em", periodo.fim)
         .order("finalizada_em", { ascending: false });
       if (error) throw error;
       return (data ?? []).filter((v: any) => v.tipo !== "entrega" || v.entrega?.[0]?.status === "entregue");
     },
   });
 
+  // Totais do período calculados no banco (relatorio_vendas_periodo), com as formas pelas partes
+  // do pagamento: a venda dividida entra em cada forma que usou.
+  const { data: relVendas, error: erroRelVendas } = useQuery({
+    queryKey: ["rel-vendas-totais", de, ate],
+    enabled: periodoValido,
+    queryFn: () => relatorioVendasPeriodo(de, ate),
+  });
   const totaisVendas = useMemo(() => {
-    const total = vendas.reduce((acc: number, v: any) => acc + Number(v.total ?? 0), 0);
-    const ticket = vendas.length ? total / vendas.length : 0;
-    const porTipo: Record<string, number> = {};
     const porPag: Record<string, number> = {};
-    let taxaServico = 0;
-    for (const v of vendas as any[]) {
-      porTipo[v.tipo] = (porTipo[v.tipo] ?? 0) + Number(v.total);
-      const fp = v.forma_pagamento ?? "—";
-      porPag[fp] = (porPag[fp] ?? 0) + Number(v.total);
-      taxaServico += Number(v.taxa_servico ?? 0);
-    }
-    return { total, ticket, qtd: vendas.length, porTipo, porPag, taxaServico };
-  }, [vendas]);
+    for (const [forma, valor] of Object.entries(relVendas?.por_forma ?? {})) if (valor !== 0) porPag[forma] = valor;
+    return {
+      total: relVendas?.total ?? 0, ticket: relVendas?.ticket ?? 0, qtd: relVendas?.qtd ?? 0,
+      porTipo: relVendas?.por_tipo ?? { balcao: 0, mesa: 0, entrega: 0 }, porPag, taxaServico: relVendas?.taxa_servico ?? 0,
+    };
+  }, [relVendas]);
 
   // Estoque
   const { data: produtos = [], isLoading: lEstoque } = useQuery({
@@ -114,24 +116,17 @@ function RelatoriosPage() {
   }, [vendas]);
 
   // Caixas fechados no período (por data de fechamento)
+  // Esperado (só dinheiro), contado e a diferença congelada no resumo do fechamento (0060).
   const { data: caixas = [], isLoading: lCaixas } = useQuery({
     queryKey: ["rel-caixas", periodo.ini, periodo.fim],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("caixa_sessoes")
-        .select("id, numero_dia, aberto_em, fechado_em, valor_abertura, valor_fechamento, valor_esperado, status")
-        .eq("status", "fechada")
-        .gte("fechado_em", periodo.ini)
-        .lte("fechado_em", periodo.fim)
-        .order("fechado_em", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
-    },
+    enabled: periodoValido,
+    queryFn: () => buscarCaixasFechados(periodo.ini, periodo.fim),
   });
 
   // Comandas (vendas tipo=mesa) fechadas no período
   const { data: comandas = [], isLoading: lComandas } = useQuery({
     queryKey: ["rel-comandas", periodo.ini, periodo.fim],
+    enabled: periodoValido,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("vendas")
@@ -139,7 +134,7 @@ function RelatoriosPage() {
         .eq("tipo", "mesa")
         .eq("status", "finalizada")
         .gte("finalizada_em", periodo.ini)
-        .lte("finalizada_em", periodo.fim)
+        .lt("finalizada_em", periodo.fim)
         .order("finalizada_em", { ascending: false });
       if (error) throw error;
       return data ?? [];
@@ -149,13 +144,14 @@ function RelatoriosPage() {
   // Entregas concluídas (status=entregue) no período
   const { data: entregasRel = [], isLoading: lEntregas } = useQuery({
     queryKey: ["rel-entregas", periodo.ini, periodo.fim],
+    enabled: periodoValido,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("entregas")
         .select("id, status, entregue_em, created_at, destinatario, entregador_id, venda:vendas!inner(id, numero, total, forma_pagamento, finalizada_em, cliente:clientes(nome))")
         .eq("status", "entregue")
         .gte("entregue_em", periodo.ini)
-        .lte("entregue_em", periodo.fim)
+        .lt("entregue_em", periodo.fim)
         .order("entregue_em", { ascending: false });
       if (error) throw error;
       // A equipe não lê funcionarios (0051): o nome do entregador vem de equipe_resumo.
@@ -182,8 +178,10 @@ function RelatoriosPage() {
             <Input type="date" value={ate} onChange={(e) => setAte(e.target.value)} />
           </div>
           <div className="text-sm text-muted-foreground ml-auto">
-            Período aplicado às abas <strong>Vendas</strong> e <strong>Clientes</strong>.
+            Datas no horário de Brasília. Período aplicado às abas <strong>Vendas</strong>, <strong>Caixas</strong>, <strong>Comandas</strong>, <strong>Entregas</strong> e <strong>Clientes</strong>.
           </div>
+          {!periodoValido && <p className="w-full text-sm text-destructive">Período inválido: a data final é anterior à inicial.</p>}
+          {periodoValido && erroRelVendas && <p className="w-full text-sm text-destructive">{erroRelVendas instanceof Error ? erroRelVendas.message : "Não foi possível calcular as vendas do período."}</p>}
         </CardContent>
       </Card>
 
@@ -201,7 +199,7 @@ function RelatoriosPage() {
           <div className="flex justify-end">
             <ReportActions buildSpec={() => ({
               title: "Relatório de Vendas",
-              subtitle: `Período ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`,
+              subtitle: `Período ${dataBR(de)} a ${dataBR(ate)}`,
               columns: [
                 { header: "#", accessor: (v: any) => `#${v.numero}`, width: 6 },
                 { header: "Data", accessor: (v: any) => v.finalizada_em ? new Date(v.finalizada_em).toLocaleString("pt-BR") : "-", width: 18 },
@@ -216,6 +214,10 @@ function RelatoriosPage() {
                 { label: "Faturamento", value: brl(totaisVendas.total) },
                 { label: "Ticket médio", value: brl(totaisVendas.ticket) },
                 ...(totaisVendas.taxaServico > 0 ? [{ label: "Taxa de serviço (10%)", value: brl(totaisVendas.taxaServico) }] : []),
+                { label: "Balcão", value: brl(totaisVendas.porTipo.balcao) },
+                { label: "Mesa", value: brl(totaisVendas.porTipo.mesa) },
+                { label: "Entrega", value: brl(totaisVendas.porTipo.entrega) },
+                ...Object.entries(totaisVendas.porPag).map(([k, v]) => ({ label: k, value: brl(v) })),
               ],
             })} />
           </div>
@@ -286,7 +288,7 @@ function RelatoriosPage() {
           <div className="flex justify-end">
             <ReportActions buildSpec={() => ({
               title: "Relatório de Caixas",
-              subtitle: `Período ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`,
+              subtitle: `Período ${dataBR(de)} a ${dataBR(ate)}`,
               columns: [
                 { header: "Nº", accessor: (c: any) => c.numero_dia ?? "-", width: 4 },
                 { header: "Abertura", accessor: (c: any) => c.aberto_em ? new Date(c.aberto_em).toLocaleString("pt-BR") : "-", width: 18 },
@@ -294,6 +296,7 @@ function RelatoriosPage() {
                 { header: "Troco", accessor: (c: any) => brl(Number(c.valor_abertura ?? 0)), align: "right", width: 10 },
                 { header: "Esperado", accessor: (c: any) => brl(Number(c.valor_esperado ?? 0)), align: "right", width: 12 },
                 { header: "Contado", accessor: (c: any) => brl(Number(c.valor_fechamento ?? 0)), align: "right", width: 12 },
+                { header: "Diferença", accessor: (c: any) => (c.diferenca == null ? "-" : brl(c.diferenca)), align: "right", width: 12 },
               ],
               rows: caixas,
             })} />
@@ -317,8 +320,8 @@ function RelatoriosPage() {
                 <TableBody>
                   {lCaixas && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
                   {!lCaixas && caixas.length === 0 && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">Nenhum caixa fechado no período.</TableCell></TableRow>}
-                  {(caixas as any[]).map((c) => {
-                    const dif = Number(c.valor_fechamento ?? 0) - Number(c.valor_esperado ?? 0);
+                  {caixas.map((c) => {
+                    const dif = c.diferenca;
                     return (
                       <TableRow key={c.id}>
                         <TableCell className="text-xs">{c.fechado_em ? new Date(c.fechado_em).toLocaleDateString("pt-BR") : "-"}</TableCell>
@@ -328,7 +331,7 @@ function RelatoriosPage() {
                         <TableCell className="text-right">{brl(Number(c.valor_abertura ?? 0))}</TableCell>
                         <TableCell className="text-right">{brl(Number(c.valor_esperado ?? 0))}</TableCell>
                         <TableCell className="text-right">{brl(Number(c.valor_fechamento ?? 0))}</TableCell>
-                        <TableCell className={`text-right font-semibold ${dif < 0 ? "text-destructive" : dif > 0 ? "text-success" : ""}`}>{brl(dif)}</TableCell>
+                        <TableCell className={`text-right font-semibold ${dif != null && dif < 0 ? "text-destructive" : dif != null && dif > 0 ? "text-success" : ""}`}>{dif == null ? "-" : brl(dif)}</TableCell>
                         <TableCell>
                           <Button size="sm" variant="outline" onClick={() => setVerCaixaId(c.id)}>
                             <Eye className="h-3 w-3 mr-1" /> Ver
@@ -347,7 +350,7 @@ function RelatoriosPage() {
           <div className="flex justify-end">
             <ReportActions buildSpec={() => ({
               title: "Relatório de Comandas",
-              subtitle: `Período ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`,
+              subtitle: `Período ${dataBR(de)} a ${dataBR(ate)}`,
               columns: [
                 { header: "#", accessor: (c: any) => `#${c.numero}`, width: 6 },
                 { header: "Data", accessor: (c: any) => c.finalizada_em ? new Date(c.finalizada_em).toLocaleString("pt-BR") : "-", width: 18 },
@@ -392,7 +395,7 @@ function RelatoriosPage() {
           <div className="flex justify-end">
             <ReportActions buildSpec={() => ({
               title: "Relatório de Entregas",
-              subtitle: `Período ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`,
+              subtitle: `Período ${dataBR(de)} a ${dataBR(ate)}`,
               columns: [
                 { header: "#", accessor: (e: any) => `#${e.venda?.numero ?? "-"}`, width: 6 },
                 { header: "Data", accessor: (e: any) => e.entregue_em ? new Date(e.entregue_em).toLocaleString("pt-BR") : "-", width: 18 },
@@ -533,7 +536,7 @@ function RelatoriosPage() {
           <div className="flex justify-end">
             <ReportActions buildSpec={() => ({
               title: "Melhores Clientes",
-              subtitle: `Período ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`,
+              subtitle: `Período ${dataBR(de)} a ${dataBR(ate)}`,
               columns: [
                 { header: "#", accessor: (_r: any, ) => "", width: 4 },
                 { header: "Cliente", accessor: (r: any) => r.nome },

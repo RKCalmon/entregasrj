@@ -26,7 +26,11 @@ import { DoorOpen, DoorClosed, ArrowDownCircle, ArrowUpCircle, Wallet, Printer, 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { format } from "date-fns";
 import { useEmpresa } from "@/hooks/useEmpresa";
-import { printThermal, row, center, sep, dotted, money, COLS } from "@/lib/thermalPrint";
+import { printThermal } from "@/lib/thermalPrint";
+import { buildCaixaReportLines } from "@/lib/caixaReport";
+import { buscarCaixaResumo, buscarNaRuaAnteriores, totaisPorForma } from "@/lib/caixa-resumo";
+import { abrirCaixa as abrirCaixaRpc, fecharCaixa as fecharCaixaRpc, movimentarCaixa } from "@/lib/caixa-rpc";
+import { AutorizacaoGerenteDialog } from "@/components/AutorizacaoGerenteDialog";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { ptBR } from "date-fns/locale";
 
@@ -52,7 +56,8 @@ function CaixaPage() {
   const { data: empresa } = useEmpresa();
   const [abrirValor, setAbrirValor] = useState("0");
   const [abrirObs, setAbrirObs] = useState("");
-  const [fechValor, setFechValor] = useState("");
+  // Valor contado: obrigatório (null = ainda não informado).
+  const [fechValor, setFechValor] = useState<number | null>(null);
   const [fechObs, setFechObs] = useState("");
   const [movTipo, setMovTipo] = useState<"sangria" | "suprimento">("sangria");
   const [movValor, setMovValor] = useState("");
@@ -65,6 +70,7 @@ function CaixaPage() {
   const [mostrarEntregasPendentes, setMostrarEntregasPendentes] = useState(false);
   const [comandaEditandoId, setComandaEditandoId] = useState<string | null>(null);
   const [correctionTarget, setCorrectionTarget] = useState<CorrectionTarget | null>(null);
+  const [pedirAutorizacao, setPedirAutorizacao] = useState(false);
 
   const { data: movimentos = [] } = useQuery({
     queryKey: ["caixa_movimentos", caixa?.id],
@@ -80,6 +86,7 @@ function CaixaPage() {
     },
   });
 
+  // Só para a lista "Últimos movimentos": os números do caixa vêm do resumo do banco.
   const { data: vendasSessao = [] } = useQuery({
     queryKey: ["caixa_vendas_sessao", caixa?.id],
     enabled: !!caixa?.id,
@@ -87,52 +94,28 @@ function CaixaPage() {
       if (!caixa) return [];
       const { data } = await supabase
         .from("vendas")
-        .select("id, numero, total, forma_pagamento, status, taxa_servico, taxa_entrega, tipo, finalizada_em, created_at, cliente_id, clientes(nome), entregas(status)")
+        .select("id, numero, total, forma_pagamento, status, tipo, finalizada_em, created_at, cliente_id, clientes(nome)")
         .eq("sessao_caixa_id", caixa.id)
         .eq("status", "finalizada");
-      // Entregas só contam quando status = 'entregue'
-      return (data ?? []).filter((v: any) => {
-        if (v.tipo !== "entrega") return true;
-        const ent = Array.isArray(v.entregas) ? v.entregas[0] : v.entregas;
-        return ent?.status === "entregue";
-      });
+      return data ?? [];
     },
   });
 
-  const { data: comandasAbertas = [] } = useQuery({
-    queryKey: ["comandas_abertas_caixa_check"],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("vendas")
-        .select("id, numero, mesa_numero, total, subtotal, cliente:clientes(nome), itens:venda_itens(quantidade, preco_unitario)")
-        .eq("tipo", "mesa")
-        .eq("status", "aberta")
-        .order("mesa_numero", { ascending: true });
-      return (data ?? []).filter((v: any) => {
-        const subtotal = (v.itens ?? []).reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
-        return subtotal > 0 || Number(v.total ?? 0) > 0;
-      });
-    },
+  // O resumo do caixa calculado no banco (caixa_resumo): tela, impresso e fechamento usam o mesmo.
+  // O tempo real (useRealtimeSync) invalida esta consulta a cada mudança nas tabelas do caixa.
+  const { data: resumo, error: erroResumo } = useQuery({
+    queryKey: ["caixa_resumo", caixa?.id],
+    enabled: !!caixa?.id,
+    queryFn: () => buscarCaixaResumo(caixa!.id),
   });
 
-  const { data: entregasPendentes = [] } = useQuery({
-    queryKey: ["entregas_pendentes_caixa_check"],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("entregas")
-        .select("id, venda_id, status, destinatario, venda:vendas(numero, total)")
-        .not("status", "in", "(entregue,cancelada)")
-        .order("created_at", { ascending: false });
-      return (data ?? []).map((e: any) => ({
-        id: e.id,
-        venda_id: e.venda_id,
-        status: e.status,
-        destinatario: e.destinatario,
-        numero: e.venda?.numero ?? null,
-        total: e.venda?.total ?? 0,
-      }));
-    },
+  // Dinheiro de entrega que ficou na rua de caixas já fechados (emergência): só informação.
+  const { data: naRuaAnteriores } = useQuery({
+    queryKey: ["caixa_na_rua_anteriores", depositoId],
+    enabled: !!caixa?.id && !!depositoId,
+    queryFn: buscarNaRuaAnteriores,
   });
+
   const { data: abertoPor } = useQuery({
     queryKey: ["profile_nome", caixa?.aberto_por],
     enabled: !!caixa?.aberto_por,
@@ -140,161 +123,76 @@ function CaixaPage() {
     queryFn: () => (caixa ? nomeDoOperador(caixa.aberto_por) : null),
   });
 
+  const naRua = resumo?.na_rua.total ?? 0;
+  const comandasAbertas = resumo?.comandas_abertas ?? [];
+  const totalVendas = resumo ? totaisPorForma(resumo).total : 0;
 
-  const allowedVendaIds = new Set((vendasSessao as any[]).map((v) => v.id));
-
-  const resumo = (() => {
-    let vendas = 0, entradas = 0, saidas = 0;
-    for (const m of movimentos as any[]) {
-      if (m.tipo === "venda") {
-        if (m.venda_id && !allowedVendaIds.has(m.venda_id)) continue;
-        vendas += Number(m.valor);
-      }
-      else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
-      else if (m.tipo === "saida" || m.tipo === "sangria") saidas += Number(m.valor);
-    }
-    let taxaServico = 0, taxaEntrega = 0, vendasFiado = 0, vendasDinheiro = 0;
-    let taxaServicoCount = 0, taxaEntregaCount = 0;
-
-    for (const v of vendasSessao as any[]) {
-      const taxa = Number(v.taxa_servico || 0);
-      const totalVenda = Number(v.total || 0) + taxa;
-      if (v.forma_pagamento === "fiado") {
-        vendasFiado += totalVenda;
-      } else {
-        if (taxa > 0) taxaServicoCount += 1;
-        if (Number(v.taxa_entrega || 0) > 0) taxaEntregaCount += 1;
-        taxaServico += taxa;
-        taxaEntrega += Number(v.taxa_entrega || 0);
-        if (v.forma_pagamento === "dinheiro") vendasDinheiro += totalVenda;
-      }
-
-    }
-    const faturamentoTotal = vendas + vendasFiado;
-    // Saldo esperado em caixa considera SOMENTE vendas em dinheiro
-    // (cartão de crédito, débito e pix não entram no valor contado em caixa).
-    const esperado = Number(caixa?.valor_abertura ?? 0) + vendasDinheiro + entradas - saidas;
-    return { vendas, entradas, saidas, esperado, taxaServico, taxaEntrega, taxaServicoCount, taxaEntregaCount, vendasFiado, vendasDinheiro, faturamentoTotal };
-  })();
+  function atualizarCaixa() {
+    qc.invalidateQueries({ queryKey: ["caixa_resumo"] });
+    qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
+    qc.invalidateQueries({ queryKey: ["caixa_vendas_sessao"] });
+    qc.invalidateQueries({ queryKey: ["caixa_na_rua_anteriores"] });
+  }
 
   async function abrirCaixa() {
     setLoading(true);
-    const { error } = await supabase.rpc("abrir_caixa", {
-      _valor_abertura: Number(abrirValor) || 0,
-      _observacoes: abrirObs || undefined,
-      _deposito_id: depositoId ?? undefined,
-    });
-    setLoading(false);
-    if (error) return toast.error(error.message);
-    toast.success("Caixa aberto");
-    setAbrirObs(""); setAbrirValor("0");
-    qc.invalidateQueries({ queryKey: ["caixa_aberto"] });
+    try {
+      await abrirCaixaRpc({ valorAbertura: Number(abrirValor) || 0, observacoes: abrirObs, depositoId });
+      toast.success("Caixa aberto");
+      setAbrirObs(""); setAbrirValor("0");
+      qc.invalidateQueries({ queryKey: ["caixa_aberto"] });
+      atualizarCaixa();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível abrir o caixa.");
+    } finally {
+      setLoading(false);
+    }
   }
 
-  async function fecharCaixa() {
-    if (!caixa) return;
+  async function fecharCaixa(autorizacao?: string) {
+    if (!caixa || fechValor == null) return;
     const sessaoId = caixa.id;
     setLoading(true);
-    const { error } = await supabase.rpc("fechar_caixa", {
-      _sessao_id: sessaoId,
-      _valor_fechamento: fechValor === "" ? resumo.esperado : Number(fechValor),
-      _observacoes: fechObs || undefined,
-    });
-    setLoading(false);
-    if (error) return toast.error(error.message);
-    toast.success("Caixa fechado");
-    setFechValor(""); setFechObs("");
-    qc.invalidateQueries({ queryKey: ["caixa_aberto"] });
-    qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
-    setRelatorioSessaoId(sessaoId);
+    try {
+      await fecharCaixaRpc({ sessaoId, valorContado: fechValor, observacoes: fechObs, autorizacao });
+      toast.success("Caixa fechado");
+      setFechValor(null); setFechObs("");
+      qc.invalidateQueries({ queryKey: ["caixa_aberto"] });
+      atualizarCaixa();
+      setRelatorioSessaoId(sessaoId);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível fechar o caixa.");
+      atualizarCaixa();
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  /** Comandas abertas bloqueiam; dinheiro na rua pede o gerente; depois a totalização. */
+  function iniciarFechamento() {
+    if (comandasAbertas.length > 0) setMostrarPendentes(true);
+    else if (naRua > 0) setMostrarEntregasPendentes(true);
+    else setMostrarTotalizacao(true);
   }
 
   async function registrarMov() {
-    if (!caixa || !movValor) return;
+    if (!caixa || !movValor || movDesc.trim().length < 3) return;
     setLoading(true);
-    const { error } = await supabase.from("caixa_movimentos").insert({
-      sessao_id: caixa.id,
-      tipo: movTipo,
-      valor: Number(movValor),
-      descricao: movDesc || null,
-    } as any);
-    setLoading(false);
-    if (error) return toast.error(error.message);
-    toast.success("Movimento registrado");
-    setMovValor(""); setMovDesc("");
-    qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
+    try {
+      await movimentarCaixa(movTipo, Number(movValor), movDesc.trim());
+      toast.success("Movimento registrado");
+      setMovValor(""); setMovDesc("");
+      atualizarCaixa();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível registrar o movimento.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   function imprimirResumo() {
-    if (!caixa) return;
-    const porForma = new Map<string, { count: number; total: number }>();
-    for (const v of vendasSessao as any[]) {
-      const fp = (v.forma_pagamento || "—").toString();
-      const cur = porForma.get(fp) ?? { count: 0, total: 0 };
-      cur.count += 1;
-      cur.total += Number(v.total || 0) + Number(v.taxa_servico || 0);
-      porForma.set(fp, cur);
-    }
-    const totalDinheiroVendas = porForma.get("dinheiro")?.total ?? 0;
-    const abertura = Number(caixa.valor_abertura || 0);
-    const totalEmDinheiro = abertura + totalDinheiroVendas;
-    const empresaNome = empresa?.nome_fantasia || empresa?.razao_social || "Empresa";
-
-    const lines: string[] = [];
-    lines.push(center(empresaNome.toUpperCase()));
-    if (empresa?.cnpj) lines.push(center(`CNPJ ${empresa.cnpj}`));
-    lines.push(sep("="));
-    lines.push(center("RESUMO DE CAIXA"));
-    lines.push(sep("="));
-    lines.push(row("Abertura:", format(new Date(caixa.aberto_em), "dd/MM/yyyy HH:mm")));
-    lines.push(row("Aberto por:", abertoPor || "—"));
-    lines.push(row("Impresso em:", format(new Date(), "dd/MM/yyyy HH:mm")));
-    lines.push(sep("-"));
-    lines.push(row("Valor de abertura (troco):", money(abertura)));
-    lines.push("");
-    lines.push("VENDAS POR FORMA DE PAGAMENTO");
-    lines.push(sep("-"));
-    if (porForma.size === 0) {
-      lines.push(row("Nenhuma venda finalizada", ""));
-    } else {
-      let totalVendas = 0;
-      for (const [fp, info] of porForma) {
-        const label = `${fp.toUpperCase()} (${info.count} venda${info.count > 1 ? "s" : ""})`;
-        lines.push(row(label, money(info.total)));
-        totalVendas += info.total;
-      }
-      if (resumo.taxaServico > 0) lines.push(row("(inclui Taxa de Serviço 10%)", money(resumo.taxaServico)));
-      lines.push(sep("-"));
-      lines.push(row("TOTAL DE VENDAS:", money(totalVendas)));
-    }
-    lines.push(dotted());
-    lines.push(center("TAXAS"));
-    lines.push(dotted());
-    lines.push(row(`Taxa de Serviço recebida (${resumo.taxaServicoCount}):`, money(resumo.taxaServico)));
-    lines.push(row(`Taxa de Entrega recebida (${resumo.taxaEntregaCount}):`, money(resumo.taxaEntrega)));
-
-    lines.push("");
-    lines.push("MOVIMENTOS DE CAIXA");
-    lines.push(sep("-"));
-    lines.push(row("Suprimentos / Entradas:", money(resumo.entradas)));
-    lines.push(row("Sangrias / Saídas:", "-" + money(resumo.saidas)));
-    lines.push("");
-    lines.push("VALOR EM DINHEIRO NO CAIXA");
-    lines.push(sep("-"));
-    lines.push(row("Vendas em dinheiro:", money(totalDinheiroVendas)));
-    lines.push(row("Abertura (troco):", money(abertura)));
-    lines.push(row("Suprimentos:", money(resumo.entradas)));
-    lines.push(row("Sangrias:", "-" + money(resumo.saidas)));
-    lines.push(sep("-"));
-    lines.push(row("TOTAL EM DINHEIRO:", money(totalEmDinheiro + resumo.entradas - resumo.saidas)));
-    lines.push("");
-    lines.push(sep("="));
-    lines.push(row("SALDO ESPERADO EM CAIXA:", money(resumo.esperado)));
-    lines.push(sep("="));
-    lines.push("");
-    lines.push(center("*** Fim do resumo ***"));
-
-    printThermal(lines, "Resumo de Caixa", empresa);
+    if (!resumo) return;
+    printThermal(buildCaixaReportLines(resumo, { empresa: empresa ?? null, abertoPorNome: abertoPor }), "Resumo de Caixa", empresa);
   }
 
   if (isLoading) return <div className="p-6 text-muted-foreground">Carregando...</div>;
@@ -328,28 +226,53 @@ function CaixaPage() {
                 <CardTitle className="flex items-center gap-2"><Wallet className="h-5 w-5" /> Sessão aberta</CardTitle>
                 <div className="flex items-center gap-2">
                   <Badge>Aberta desde {format(new Date(caixa.aberto_em), "dd/MM HH:mm", { locale: ptBR })}</Badge>
-                  <Button size="sm" variant="outline" onClick={imprimirResumo}>
+                  <Button size="sm" variant="outline" onClick={imprimirResumo} disabled={!resumo}>
                     <Printer className="h-4 w-4 mr-2" /> Imprimir
                   </Button>
                 </div>
               </div>
             </CardHeader>
             <CardContent>
+              {erroResumo && <p className="text-sm text-destructive mb-2">{erroResumo instanceof Error ? erroResumo.message : "Não foi possível carregar o resumo do caixa."}</p>}
               <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2 text-sm">
-                <Stat label="Abertura" value={fmt(Number(caixa.valor_abertura))} />
-                <Stat label="Vendas" value={fmt(resumo.vendas)} accent="text-emerald-600" />
-                <Stat label="Taxa de Serviço" value={fmt(resumo.taxaServico)} accent="text-indigo-600" />
-                <Stat label="Taxa de Entrega" value={fmt(resumo.taxaEntrega)} accent="text-cyan-600" />
-                <Stat label="Vendas Fiado" value={fmt(resumo.vendasFiado)} accent="text-amber-600" />
-                <Stat label="Faturamento Total" value={fmt(resumo.faturamentoTotal)} accent="text-blue-600" />
-                <Stat label="Suprimentos/Entradas" value={fmt(resumo.entradas)} />
-                <Stat label="Sangrias/Saídas" value={fmt(resumo.saidas)} accent="text-rose-600" />
+                <Stat label="Abertura" value={fmt(resumo?.abertura ?? Number(caixa.valor_abertura))} />
+                <Stat label="Vendas" value={fmt(totalVendas)} accent="text-emerald-600" />
+                <Stat label="Vendas em dinheiro" value={fmt(resumo?.dinheiro.vendas ?? 0)} accent="text-emerald-600" />
+                <Stat label="Taxa de Serviço" value={fmt(resumo?.taxa_servico ?? 0)} accent="text-indigo-600" />
+                <Stat label="Taxa de Entrega" value={fmt(resumo?.taxa_entrega ?? 0)} accent="text-cyan-600" />
+                <Stat label="Vendas Fiado" value={fmt(resumo?.por_forma.fiado ?? 0)} accent="text-amber-600" />
+                <Stat label="Suprimentos" value={fmt(resumo?.dinheiro.suprimentos ?? 0)} />
+                <Stat label="Sangrias" value={fmt(resumo?.dinheiro.sangrias ?? 0)} accent="text-rose-600" />
               </div>
               <Separator className="my-4" />
               <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">Saldo esperado em caixa</span>
-                <span className="text-2xl font-bold">{fmt(resumo.esperado)}</span>
+                <span className="text-sm text-muted-foreground">Saldo esperado em caixa (só dinheiro)</span>
+                <span className="text-2xl font-bold">{resumo ? fmt(resumo.esperado_gaveta) : "—"}</span>
               </div>
+              {resumo && (
+                <div className="mt-2 space-y-1 text-sm">
+                  {resumo.dinheiro.fiado_recebido > 0 && <Linha label="Fiado recebido em dinheiro" value={fmt(resumo.dinheiro.fiado_recebido)} />}
+                  {resumo.dinheiro.entregas_caixa_anterior > 0 && <Linha label="dinheiro de entrega de caixa anterior" value={fmt(resumo.dinheiro.entregas_caixa_anterior)} />}
+                  {resumo.dinheiro.estornos !== 0 && <Linha label="Estornos em dinheiro" value={"-" + fmt(resumo.dinheiro.estornos)} />}
+                  {resumo.estornos.de_outros_caixas !== 0 && <Linha label="estornos de vendas de outros caixas" value={"-" + fmt(resumo.estornos.de_outros_caixas)} />}
+                  {naRua > 0 && <Linha label="na rua com o entregador (fora do esperado)" value={fmt(naRua)} accent="text-amber-600" />}
+                </div>
+              )}
+              {(naRuaAnteriores?.total ?? 0) > 0 && (
+                <div className="mt-3 rounded-md border border-dashed p-3 text-sm">
+                  <div className="flex items-center justify-between font-medium">
+                    <span>Na rua de caixas anteriores</span>
+                    <span>{fmt(naRuaAnteriores!.total)}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mb-1">Entra neste caixa quando a entrega for marcada como entregue. Não impede o fechamento.</p>
+                  {naRuaAnteriores!.entregas.map((e) => (
+                    <div key={e.venda_id} className="flex items-center justify-between text-xs">
+                      <span>#{e.numero} — {e.entregador ?? "Sem entregador"}</span>
+                      <span>{fmt(e.valor)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <Separator className="my-4" />
               <h4 className="font-semibold mb-2">Últimos movimentos</h4>
@@ -358,7 +281,8 @@ function CaixaPage() {
                   const items: Array<{ key: string; when: string; tipo: string; descricao: string; valor: number; sign: "+" | "-"; vendaId?: string; movimentoId?: string; accent: string; }> = [];
                   // Todas as vendas finalizadas da sessão (PDV, Comandas, Entregas, qualquer forma de pagamento)
                   for (const v of vendasSessao as any[]) {
-                    const total = Number(v.total || 0) + Number(v.taxa_servico || 0);
+                    // vendas.total já inclui a taxa de serviço (0059).
+                    const total = Number(v.total || 0);
                     const tipoLabel = (v.tipo || "venda").toString();
                     const fp = (v.forma_pagamento || "—").toString();
                     const cliente = v.clientes?.nome ? ` — ${v.clientes.nome}` : "";
@@ -376,7 +300,9 @@ function CaixaPage() {
                   // Movimentos que não são vendas (sangria, suprimento, entrada de fiado etc.)
                   for (const m of movimentos as any[]) {
                     if (m.tipo === "venda") continue;
-                    const isOut = m.tipo === "saida" || m.tipo === "sangria";
+                    const original = m.estorno_de ? (movimentos as any[]).find((o) => o.id === m.estorno_de) : null;
+                    const isOut = m.tipo === "saida" || m.tipo === "sangria"
+                      || (m.tipo === "estorno" && !(original && (original.tipo === "saida" || original.tipo === "sangria")));
                     items.push({
                       key: `m-${m.id}`,
                       movimentoId: m.id,
@@ -427,25 +353,44 @@ function CaixaPage() {
                   <Button size="sm" variant={movTipo === "suprimento" ? "default" : "outline"} onClick={() => setMovTipo("suprimento")} className="flex-1">Suprimento</Button>
                 </div>
                 <CurrencyInput value={movValor} onChange={(n) => setMovValor(String(n))} />
-                <Input placeholder="Descrição" value={movDesc} onChange={(e) => setMovDesc(e.target.value)} />
-                <Button onClick={registrarMov} disabled={loading || !movValor} className="w-full">Registrar</Button>
+                <Input placeholder="Motivo (obrigatório)" value={movDesc} onChange={(e) => setMovDesc(e.target.value)} />
+                <Button onClick={registrarMov} disabled={loading || !Number(movValor) || movDesc.trim().length < 3} className="w-full">Registrar</Button>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader><CardTitle className="text-base flex items-center gap-2"><DoorClosed className="h-4 w-4" /> Fechar caixa</CardTitle></CardHeader>
               <CardContent className="space-y-3">
+                {comandasAbertas.length > 0 && (
+                  <div className="rounded-md border border-amber-500/50 p-2 text-xs space-y-1">
+                    <p className="font-medium text-amber-600">Comandas abertas (finalize ou cancele antes de fechar)</p>
+                    {comandasAbertas.map((c) => (
+                      <button key={c.venda_id} type="button" onClick={() => setComandaEditandoId(c.venda_id)} className="w-full flex justify-between hover:underline">
+                        <span>#{c.numero}{c.mesa_numero != null ? ` — Mesa ${c.mesa_numero}` : ""}</span><span>{fmt(c.total)}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {naRua > 0 && (
+                  <div className="rounded-md border border-amber-500/50 p-2 text-xs space-y-1">
+                    <p className="font-medium text-amber-600">na rua com o entregador: {fmt(naRua)}</p>
+                    {resumo!.na_rua.entregas.map((e) => (
+                      <button key={e.venda_id} type="button" onClick={() => setComandaEditandoId(e.venda_id)} className="w-full flex justify-between hover:underline">
+                        <span>#{e.numero} — {e.entregador ?? "Sem entregador"}</span><span>{fmt(e.valor)}</span>
+                      </button>
+                    ))}
+                    <p className="text-muted-foreground">Espere o entregador voltar. Numa emergência, o gerente autoriza o fechamento.</p>
+                  </div>
+                )}
                 <div>
-                  <Label className="text-xs">Valor contado em caixa</Label>
-                  <CurrencyInput value={fechValor} onChange={(n) => setFechValor(String(n))} placeholder={fmt(resumo.esperado)} />
+                  <Label className="text-xs" htmlFor="caixa-valor-contado">Valor contado em caixa (obrigatório)</Label>
+                  <CurrencyInput id="caixa-valor-contado" value={fechValor ?? ""} onChange={(n) => setFechValor(n)} />
+                  {fechValor == null && <p className="text-xs text-muted-foreground mt-1">Conte o dinheiro da gaveta e digite o valor.</p>}
                 </div>
                 <Textarea placeholder="Observações" value={fechObs} onChange={(e) => setFechObs(e.target.value)} />
-                <p className="text-xs text-muted-foreground">Se deixar em branco, será considerado o saldo esperado ({fmt(resumo.esperado)}).</p>
-                <Button variant="destructive" onClick={() => {
-                  if ((comandasAbertas as any[]).length > 0) setMostrarPendentes(true);
-                  else if ((entregasPendentes as any[]).length > 0) setMostrarEntregasPendentes(true);
-                  else setMostrarTotalizacao(true);
-                }} disabled={loading} className="w-full">Fechar caixa</Button>
+                <Button variant="destructive" onClick={iniciarFechamento} disabled={loading || fechValor == null || !resumo} className="w-full">
+                  {naRua > 0 ? "Fechar com autorização do gerente" : "Fechar caixa"}
+                </Button>
               </CardContent>
             </Card>
           </div>
@@ -467,14 +412,23 @@ function CaixaPage() {
       <TotalizacaoVendasDialog
         open={mostrarTotalizacao}
         onClose={() => setMostrarTotalizacao(false)}
-        onConfirm={fecharCaixa}
-        vendasSessao={vendasSessao as any[]}
+        onConfirm={() => { if (naRua > 0) setPedirAutorizacao(true); else void fecharCaixa(); }}
+        resumo={resumo}
       />
+
+      {pedirAutorizacao && caixa && (
+        <AutorizacaoGerenteDialog
+          alvo={{ kind: "sessao", id: caixa.id, action: "fechar" }}
+          motivos={["fechamento_entrega_na_rua"]}
+          onAutorizado={(token) => { setPedirAutorizacao(false); void fecharCaixa(token); }}
+          onClose={() => setPedirAutorizacao(false)}
+        />
+      )}
 
       <ComandasPendentesDialog
         open={mostrarPendentes}
         onClose={() => setMostrarPendentes(false)}
-        comandas={comandasAbertas as any[]}
+        comandas={comandasAbertas.map((c) => ({ id: c.venda_id, numero: c.numero, mesa_numero: c.mesa_numero, total: c.total }))}
         onSelect={(id) => {
           setMostrarPendentes(false);
           setComandaEditandoId(id);
@@ -484,10 +438,15 @@ function CaixaPage() {
       <EntregasPendentesDialog
         open={mostrarEntregasPendentes}
         onClose={() => setMostrarEntregasPendentes(false)}
-        entregas={entregasPendentes as any[]}
+        entregas={resumo?.na_rua.entregas ?? []}
+        total={naRua}
         onSelect={(vendaId) => {
           setMostrarEntregasPendentes(false);
           setComandaEditandoId(vendaId);
+        }}
+        onFecharComAutorizacao={() => {
+          setMostrarEntregasPendentes(false);
+          setMostrarTotalizacao(true);
         }}
       />
 
@@ -497,16 +456,18 @@ function CaixaPage() {
         open={!!comandaEditandoId}
         onClose={() => {
           setComandaEditandoId(null);
-          qc.invalidateQueries({ queryKey: ["comandas_abertas_caixa_check"] });
-          qc.invalidateQueries({ queryKey: ["entregas_pendentes_caixa_check"] });
-          qc.invalidateQueries({ queryKey: ["caixa_vendas_sessao"] });
-          qc.invalidateQueries({ queryKey: ["caixa_movimentos"] });
+          atualizarCaixa();
         }}
-        onFinalized={() => {
-          qc.invalidateQueries({ queryKey: ["comandas_abertas_caixa_check"] });
-          qc.invalidateQueries({ queryKey: ["entregas_pendentes_caixa_check"] });
-        }}
+        onFinalized={atualizarCaixa}
       />
+    </div>
+  );
+}
+
+function Linha({ label, value, accent }: { label: string; value: string; accent?: string }) {
+  return (
+    <div className={`flex items-center justify-between ${accent ?? "text-muted-foreground"}`}>
+      <span>{label}</span><span className="font-medium">{value}</span>
     </div>
   );
 }

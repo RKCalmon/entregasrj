@@ -1273,6 +1273,55 @@ select pg_temp.como('postgres');
 update public.entregas set status = 'cancelada' where venda_id = :'en_v4';
 
 
+
+-- ===================== NA RUA DE CAIXAS ANTERIORES (Task 7) =====================
+-- Um caixa fechado em emergência deixa dinheiro de entrega na rua: o caixa aberto depois o
+-- mostra como informação (caixa_na_rua_anteriores), sem bloquear o fechamento.
+select pg_temp.como('caixa1', 'L1');
+select public.abrir_caixa(0) as nr_s1 \gset
+select pg_temp.entrega17() as nr_v \gset
+select pg_temp.como('gerente1', 'L1');
+select public.fechar_caixa(:'nr_s1', 0);
+select pg_temp.como('caixa1', 'L1');
+select public.abrir_caixa(0) as nr_s2 \gset
+select public.caixa_na_rua_anteriores() as nr_r0 \gset
+select pg_temp.esperar(:'nr_r0'::jsonb->>'total' = '17.00' and jsonb_array_length(:'nr_r0'::jsonb->'entregas') = 1,
+  'na rua anteriores: o caixa novo vê os 17,00 que ficaram na rua do caixa fechado');
+select pg_temp.esperar((select x->>'entregador' = 'Entregador Um' and x->>'valor' = '17.00' and x->>'venda_id' = :'nr_v'
+                               and x->>'sessao_id' = :'nr_s1' and x->>'status' = 'em_rota'
+                               and (x->>'numero')::int = (select numero from public.vendas where id = :'nr_v')
+                          from jsonb_array_elements(:'nr_r0'::jsonb->'entregas') x),
+  'na rua anteriores: a lista traz a venda, o número, o entregador, o valor e o caixa de origem');
+select pg_temp.esperar(public.caixa_resumo(:'nr_s2')->'na_rua'->>'total' = '0.00',
+  'na rua anteriores: não entram no na_rua do caixa aberto');
+select pg_temp.esperar(pg_temp.erro(format('select public.fechar_caixa(%L, 0)', :'nr_s2')) is null,
+  'na rua anteriores: não bloqueiam o fechamento do caixa novo');
+-- Outra loja e quem não é da equipe não veem.
+select pg_temp.como('caixa2', 'L2');
+select pg_temp.esperar(not exists (select 1 from jsonb_array_elements(public.caixa_na_rua_anteriores()->'entregas') x where x->>'venda_id' = :'nr_v'),
+  'na rua anteriores: a outra loja não vê a entrega da L1');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.erro('select public.caixa_na_rua_anteriores()') = 'Você não tem permissão para isso.',
+  'na rua anteriores: cliente não consulta');
+select pg_temp.como('entregador1', 'L1');
+select pg_temp.esperar(pg_temp.erro('select public.caixa_na_rua_anteriores()') = 'Você não tem permissão para isso.',
+  'na rua anteriores: entregador não consulta');
+select pg_temp.como('anon');
+select pg_temp.esperar(pg_temp.erro('select public.caixa_na_rua_anteriores()') like 'permission denied%',
+  'na rua anteriores: anon não executa');
+-- Entregue: o dinheiro entra no caixa aberto e sai da lista.
+select pg_temp.como('caixa1', 'L1');
+update public.entregas set status = 'entregue', entregue_em = now() where venda_id = :'nr_v';
+select pg_temp.esperar((public.caixa_na_rua_anteriores()->>'total') = '0.00'
+    and jsonb_array_length(public.caixa_na_rua_anteriores()->'entregas') = 0,
+  'na rua anteriores: entregue sai da lista');
+select pg_temp.esperar(public.caixa_resumo(:'nr_s2')->'dinheiro'->>'entregas_caixa_anterior' = '17.00',
+  'na rua anteriores: entregue entra no caixa aberto como entrega de caixa anterior');
+select public.fechar_caixa(:'nr_s2', 17);
+select pg_temp.esperar(not has_function_privilege('anon', 'public.caixa_na_rua_anteriores()', 'EXECUTE')
+    and has_function_privilege('authenticated', 'public.caixa_na_rua_anteriores()', 'EXECUTE'),
+  'na rua anteriores: só authenticated executa');
+
 -- ===================== BACKFILL DO CAIXA (Task 6) =====================
 select pg_temp.como('postgres');
 \set bf_s '00000000-0000-0000-0000-00000000bf01'

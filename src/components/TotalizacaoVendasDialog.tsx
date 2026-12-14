@@ -1,68 +1,32 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { ROTULO_FORMA, totaisPorForma, type CaixaResumo } from "@/lib/caixa-resumo";
 
 const fmt = (n: number) =>
   n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-type Venda = any;
+const COR: Record<string, string> = {
+  dinheiro: "text-emerald-600", pix: "text-cyan-600", credito: "text-blue-600", debito: "text-indigo-600", fiado: "text-amber-600",
+};
 
 interface Props {
   open: boolean;
   onClose: () => void;
   onConfirm: () => void;
-  vendasSessao: Venda[];
+  /** O resumo do caixa calculado no banco (caixa_resumo). */
+  resumo: CaixaResumo | null | undefined;
 }
 
-export function TotalizacaoVendasDialog({
-  open,
-  onClose,
-  onConfirm,
-  vendasSessao,
-}: Props) {
-  const totais = (() => {
-    let dinheiro = 0;
-    let pix = 0;
-    let credito = 0;
-    let debito = 0;
-    let fiado = 0;
-    let taxaServico = 0;
-
-    for (const v of vendasSessao) {
-      const taxa = Number(v.taxa_servico || 0);
-      // vendas.total já inclui a taxa de serviço (0059).
-      const totalVenda = Number(v.total || 0);
-      const fp = (v.forma_pagamento || "").toString().toLowerCase();
-
-      if (fp === "fiado") {
-        fiado += totalVenda;
-      } else {
-        taxaServico += taxa;
-        if (fp === "dinheiro") dinheiro += totalVenda;
-        else if (fp === "pix") pix += totalVenda;
-        else if (fp === "cartão de crédito" || fp === "cartao de credito" || fp === "credito" || fp === "crédito") credito += totalVenda;
-        else if (fp === "cartão de débito" || fp === "cartao de debito" || fp === "debito" || fp === "débito") debito += totalVenda;
-        else if (fp === "cartao" || fp === "cartão") {
-          // fallback genérico — tentar inferir do label original
-          const original = (v.forma_pagamento || "").toString().toLowerCase();
-          if (original.includes("crédito") || original.includes("credito")) credito += totalVenda;
-          else if (original.includes("débito") || original.includes("debito")) debito += totalVenda;
-          else credito += totalVenda;
-        }
-      }
-    }
-
-    const totalVendas = dinheiro + pix + credito + debito + fiado;
-    return { dinheiro, pix, credito, debito, fiado, taxaServico, totalVendas };
-  })();
-
+/**
+ * Totalização antes de fechar: as vendas da sessão por forma, pelas partes do pagamento (a venda
+ * dividida entra em cada forma que usou), já sem as estornadas. O total é a soma das formas.
+ */
+export function TotalizacaoVendasDialog({ open, onClose, onConfirm, resumo }: Props) {
+  const totais = resumo ? totaisPorForma(resumo) : null;
   const cards = [
-    { label: "Dinheiro", value: totais.dinheiro, accent: "text-emerald-600" },
-    { label: "PIX", value: totais.pix, accent: "text-cyan-600" },
-    { label: "Crédito", value: totais.credito, accent: "text-blue-600" },
-    { label: "Débito", value: totais.debito, accent: "text-indigo-600" },
-    { label: "Fiado", value: totais.fiado, accent: "text-amber-600" },
-    { label: "Serviço (10%)", value: totais.taxaServico, accent: "text-purple-600" },
+    ...(totais?.formas ?? []).map((f) => ({ label: ROTULO_FORMA[f.forma], value: f.valor, accent: COR[f.forma] })),
+    { label: "Serviço (10%, incluso)", value: resumo?.taxa_servico ?? 0, accent: "text-purple-600" },
   ];
 
   return (
@@ -86,12 +50,12 @@ export function TotalizacaoVendasDialog({
         <div className="border-t pt-4 mt-2 flex items-center justify-between">
           <span className="text-sm font-medium">TOTAL DE VENDAS</span>
           <span className="text-xl font-bold text-foreground">
-            {fmt(totais.totalVendas)}
+            {fmt(totais?.total ?? 0)}
           </span>
         </div>
 
         <div className="flex justify-end pt-2">
-          <Button onClick={() => { onConfirm(); onClose(); }} className="w-full md:w-auto">
+          <Button onClick={() => { onConfirm(); onClose(); }} disabled={!resumo} className="w-full md:w-auto">
             Ok
           </Button>
         </div>
