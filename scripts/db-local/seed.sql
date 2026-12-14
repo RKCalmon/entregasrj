@@ -133,5 +133,13 @@ insert into public.pagamentos (descricao, valor, vencimento, deposito_id) values
   ('Conta L1', 100, current_date, '00000000-0000-0000-0000-0000000000a1'),
   ('Conta L2', 100, current_date, '00000000-0000-0000-0000-0000000000a2');
 
+-- Endereços de clientes (clienteA e clienteB, L1) e inscrições de aviso (clienteA e caixa1).
+insert into public.cliente_enderecos (cliente_id, logradouro, numero, bairro, cidade, uf, deposito_id) values
+  ('00000000-0000-0000-0000-0000000000e1','Rua A','1','Centro','Cidade','SP','00000000-0000-0000-0000-0000000000a1'),
+  ('00000000-0000-0000-0000-0000000000e2','Rua B','2','Centro','Cidade','SP','00000000-0000-0000-0000-0000000000a1');
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values
+  ('00000000-0000-0000-0000-0000000000c1','https://push.teste/clienteA','p256dh-a','auth-a'),
+  ('00000000-0000-0000-0000-0000000000b3','https://push.teste/caixa1','p256dh-c','auth-c');
+
 -- Auditoria gerada pelo próprio seed não interessa aos testes.
 delete from public.auditoria;

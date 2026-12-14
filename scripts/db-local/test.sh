@@ -6,8 +6,9 @@
 #
 # Cada arquivo roda com `psql -v ON_ERROR_STOP=1` dentro de BEGIN ... ROLLBACK,
 # então nada fica gravado no banco. O psql roda dentro do contêiner do banco
-# (o host não precisa ter psql); o arquivo entra por stdin. Sai com código != 0
-# na primeira asserção que falhar.
+# (o host não precisa ter psql); o arquivo entra por stdin. As asserções
+# acumulam falhas e o arquivo as lista no fim; sai com código != 0 se houver
+# qualquer falha, erro de SQL ou arquivo inexistente.
 set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -18,6 +19,10 @@ if [ "$#" -eq 0 ]; then
 fi
 
 for arquivo in "$@"; do
+  if [ ! -f "$arquivo" ]; then
+    echo "Arquivo de teste não encontrado: $arquivo" >&2
+    exit 1
+  fi
   echo "== $arquivo"
   if ! { echo "begin;"; cat "$arquivo"; echo; echo "rollback;"; } \
       | docker exec -i "$CONTAINER" psql -U postgres -d postgres \

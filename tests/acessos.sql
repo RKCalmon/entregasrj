@@ -38,6 +38,9 @@ begin
   if loja is not null then
     v_loja := ('00000000-0000-0000-0000-0000000000a' || right(loja, 1))::uuid;
     update public.profiles set deposito_ativo_id = v_loja where id = pg_temp.pessoa(p);
+    if not found then
+      raise exception 'como(%, %): perfil não encontrado para trocar a loja ativa', p, loja;
+    end if;
   end if;
   if p = 'postgres' then
     perform set_config('request.jwt.claims', '', true);
@@ -67,28 +70,39 @@ begin
   end if;
 end $$;
 
--- Linhas visíveis na tabela como o papel atual; -1 se o acesso for negado.
+-- Linhas visíveis na tabela como o papel atual; -1 se o acesso for NEGADO
+-- (SQLSTATE 42501: permissão ou RLS). Qualquer outro erro (tabela/coluna
+-- errada, sintaxe...) NÃO é tratado como negado: sobe e para o arquivo.
 create function pg_temp.conta(tabela text, filtro text default 'true') returns int
 language plpgsql as $$
 declare n int;
 begin
   execute format('select count(*) from public.%I where %s', tabela, filtro) into n;
   return n;
-exception when others then
+exception when insufficient_privilege then
   return -1;
 end $$;
 
--- Linhas afetadas por um comando DML; -1 se o comando falhar (RLS, permissão...).
--- O bloco de exceção é um savepoint: o erro não derruba a transação do teste.
+-- Linhas afetadas por um comando DML; -1 se for NEGADO (42501: permissão ou
+-- RLS). Outros erros (NOT NULL, check, coluna errada...) sobem e param o
+-- arquivo, para um erro de digitação nunca passar por "negado".
+-- O efeito NUNCA persiste: o comando roda num bloco que é desfeito por uma
+-- exceção sentinela (SQLSTATE T0001), então sondas não vazam entre seções.
 create function pg_temp.afeta(comando text) returns int
 language plpgsql as $$
 declare n int;
 begin
-  execute comando;
-  get diagnostics n = row_count;
-  return n;
-exception when others then
-  return -1;
+  begin
+    execute comando;
+    get diagnostics n = row_count;
+    raise exception using errcode = 'T0001', message = n::text;
+  exception
+    when sqlstate 'T0001' then
+      get stacked diagnostics n = message_text;
+      return n;
+    when insufficient_privilege then
+      return -1;
+  end;
 end $$;
 
 -- ===================== SEÇÃO: matriz =====================
@@ -221,6 +235,133 @@ select pg_temp.esperar(pg_temp.conta('vendas') <= 0,              'anon não vê
 select pg_temp.esperar(pg_temp.conta('funcionarios') <= 0,        'anon não vê funcionários');
 select pg_temp.esperar(pg_temp.conta('pagamentos') <= 0,          'anon não vê contas a pagar');
 
+
+-- ===================== SEÇÃO: escrita, controles positivos e demais tabelas =====================
+-- Controles positivos: a mesma lista de colunas que o cliente não pode inserir
+-- TEM que funcionar para a equipe (prova que o -1 acima é negação, não erro).
+-- Toda sonda de afeta() é desfeita, então nada vaza entre as seções.
+
+-- Uma linha de auditoria da L1 para provar quem lê e quem não lê.
+select pg_temp.como('postgres');
+insert into public.auditoria (deposito_id, acao, entidade, descricao)
+values ('00000000-0000-0000-0000-0000000000a1', 'teste', 'teste', 'linha do teste');
+
+-- ---- equipe (caixa1): controles positivos de insert e delete ----
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.caixa_movimentos (sessao_id, tipo, valor, deposito_id)
+  values ('00000000-0000-0000-0000-0000000000f1', 'entrada', 1, '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'caixa1 insere em caixa_movimentos (controle positivo)');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.pedidos_app (cliente_id, cliente_nome, itens, total, deposito_id)
+  values ('00000000-0000-0000-0000-0000000000e1', 'Cliente A', '[]'::jsonb, 1, '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'caixa1 insere pedidos_app (controle positivo)');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.notificacoes (tipo, titulo, mensagem, deposito_id)
+  values ('teste', 't', 'm', '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'caixa1 insere notificacoes (controle positivo)');
+select pg_temp.esperar(pg_temp.conta('auditoria') <= 0,           'caixa1 não lê auditoria');
+select pg_temp.esperar(pg_temp.conta('depositos') = 1,            'caixa1 lê só a própria loja');
+select pg_temp.esperar(pg_temp.afeta('update public.depositos set nome = nome') <= 0,
+                       'caixa1 não altera depositos');
+select pg_temp.esperar(pg_temp.afeta('delete from public.depositos') <= 0,
+                       'caixa1 não apaga depositos');
+select pg_temp.esperar(pg_temp.afeta('delete from public.cliente_lancamentos') = 2,
+                       'caixa1 apaga fiado da loja (controle positivo de delete)');
+
+-- ---- contas a pagar: gerente/admin gravam, caixa não ----
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.pagamentos (descricao, valor, vencimento, deposito_id)
+  values ('Nova conta', 5, current_date, '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'gerente1 insere pagamentos');
+select pg_temp.esperar(pg_temp.afeta('update public.pagamentos set valor = valor + 1') = 1,
+                       'gerente1 altera pagamentos');
+select pg_temp.esperar(pg_temp.afeta('delete from public.pagamentos') = 1,
+                       'gerente1 apaga pagamentos');
+select pg_temp.esperar(pg_temp.conta('auditoria') >= 1,           'gerente1 lê auditoria');
+select pg_temp.como('admin1', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.pagamentos (descricao, valor, vencimento, deposito_id)
+  values ('Nova conta', 5, current_date, '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'admin1 insere pagamentos');
+select pg_temp.esperar(pg_temp.afeta('update public.pagamentos set valor = valor + 1') = 1,
+                       'admin1 altera pagamentos');
+select pg_temp.esperar(pg_temp.afeta('delete from public.pagamentos') = 1,
+                       'admin1 apaga pagamentos');
+select pg_temp.esperar(pg_temp.conta('auditoria') >= 1,           'admin1 lê auditoria');
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.pagamentos (descricao, valor, vencimento, deposito_id)
+  values ('Nova conta', 5, current_date, '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'caixa1 não insere pagamentos');
+select pg_temp.esperar(pg_temp.afeta('update public.pagamentos set valor = valor + 1') <= 0,
+                       'caixa1 não altera pagamentos');
+select pg_temp.esperar(pg_temp.afeta('delete from public.pagamentos') <= 0,
+                       'caixa1 não apaga pagamentos');
+
+-- ---- cliente: escrita negada em tudo que é só leitura ----
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.afeta('delete from public.vendas') <= 0,              'clienteA não apaga vendas');
+select pg_temp.esperar(pg_temp.afeta('delete from public.cliente_lancamentos') <= 0, 'clienteA não apaga fiado');
+select pg_temp.esperar(pg_temp.afeta('delete from public.pedidos_app') <= 0,         'clienteA não apaga pedidos_app');
+select pg_temp.esperar(pg_temp.afeta('delete from public.clientes') <= 0,            'clienteA não apaga o cadastro direto');
+select pg_temp.esperar(pg_temp.afeta('update public.clientes set limite_fiado = 9999') <= 0,
+                       'clienteA não altera o cadastro direto');
+select pg_temp.esperar(pg_temp.afeta('update public.vendas set total = 1') <= 0,     'clienteA não altera vendas');
+select pg_temp.esperar(pg_temp.conta('depositos') = 1,                               'clienteA lê só a própria loja');
+select pg_temp.esperar(pg_temp.afeta('update public.depositos set nome = nome') <= 0,'clienteA não altera depositos');
+select pg_temp.esperar(pg_temp.afeta('delete from public.depositos') <= 0,           'clienteA não apaga depositos');
+select pg_temp.esperar(pg_temp.conta('auditoria') <= 0,                              'clienteA não lê auditoria (com linha existente)');
+
+-- ---- cliente_enderecos: cliente grava os próprios, equipe grava todos ----
+select pg_temp.esperar(pg_temp.conta('cliente_enderecos') = 1,    'clienteA vê só o próprio endereço');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.cliente_enderecos (cliente_id, logradouro, numero, bairro, cidade, uf, deposito_id)
+  values ('00000000-0000-0000-0000-0000000000e1', 'Rua Nova', '9', 'Centro', 'Cidade', 'SP', '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'clienteA insere endereço próprio');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.cliente_enderecos (cliente_id, logradouro, numero, bairro, cidade, uf, deposito_id)
+  values ('00000000-0000-0000-0000-0000000000e2', 'Rua Nova', '9', 'Centro', 'Cidade', 'SP', '00000000-0000-0000-0000-0000000000a1')$q$) = -1,
+                       'clienteA não insere endereço de outro cliente');
+select pg_temp.esperar(pg_temp.afeta($q$update public.cliente_enderecos set numero = '10'$q$) = 1,
+                       'clienteA altera só o próprio endereço');
+select pg_temp.esperar(pg_temp.afeta('delete from public.cliente_enderecos') = 1,
+                       'clienteA apaga só o próprio endereço');
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.conta('cliente_enderecos') = 2,    'caixa1 vê os endereços da loja');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.cliente_enderecos (cliente_id, logradouro, numero, bairro, cidade, uf, deposito_id)
+  values ('00000000-0000-0000-0000-0000000000e2', 'Rua Nova', '9', 'Centro', 'Cidade', 'SP', '00000000-0000-0000-0000-0000000000a1')$q$) = 1,
+                       'caixa1 insere endereço de cliente');
+select pg_temp.esperar(pg_temp.afeta($q$update public.cliente_enderecos set numero = '10'$q$) = 2,
+                       'caixa1 altera endereços da loja');
+select pg_temp.esperar(pg_temp.afeta('delete from public.cliente_enderecos') = 2,
+                       'caixa1 apaga endereços da loja');
+select pg_temp.como('caixa2', 'L2');
+select pg_temp.esperar(pg_temp.conta('cliente_enderecos') = 0,    'caixa2 não vê endereços da L1');
+
+-- ---- push_subscriptions: cada um só as próprias ----
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.conta('push_subscriptions') = 1,   'clienteA vê só a própria inscrição de aviso');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
+  values ('00000000-0000-0000-0000-0000000000c1', 'https://push.teste/novo', 'p', 'a')$q$) = 1,
+                       'clienteA insere a própria inscrição');
+select pg_temp.esperar(pg_temp.afeta($q$insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
+  values ('00000000-0000-0000-0000-0000000000b3', 'https://push.teste/outro', 'p', 'a')$q$) = -1,
+                       'clienteA não insere inscrição de outra pessoa');
+select pg_temp.esperar(pg_temp.afeta('delete from public.push_subscriptions') = 1,
+                       'clienteA apaga só a própria inscrição');
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.conta('push_subscriptions') = 1,   'caixa1 vê só a própria inscrição de aviso');
+select pg_temp.como('admin1', 'L1');
+select pg_temp.esperar(pg_temp.conta('push_subscriptions') = 0,   'admin1 não vê inscrições dos outros');
+select pg_temp.como('anon');
+select pg_temp.esperar(pg_temp.conta('push_subscriptions') <= 0,  'anon não vê inscrições de aviso');
+
+-- ---- depositos: quem lê quais lojas ----
+select pg_temp.como('master', 'L1');
+select pg_temp.esperar(pg_temp.conta('depositos') = 2,            'master lê todas as lojas');
+select pg_temp.como('entregador1', 'L1');
+select pg_temp.esperar(pg_temp.conta('depositos') = 2,            'entregador1 lê as suas lojas');
+select pg_temp.como('clienteAmbas', 'L1');
+select pg_temp.esperar(pg_temp.conta('depositos') = 2,            'clienteAmbas lê as suas lojas');
+select pg_temp.como('admin1', 'L1');
+select pg_temp.esperar(pg_temp.conta('depositos') = 1,            'admin1 lê só a própria loja');
+-- (o que o anon vê de depositos é decidido com o cardápio público; fica para a seção "funções")
+
+select pg_temp.como('postgres');
 
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
