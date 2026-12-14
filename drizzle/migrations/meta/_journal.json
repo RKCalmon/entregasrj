@@ -421,6 +421,13 @@
       "when": 1797191200000,
       "tag": "0059_pagamento_dividido",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797191300000,
+      "tag": "0060_caixa_fechamento",
+      "breakpoints": true
     }
   ]
 }

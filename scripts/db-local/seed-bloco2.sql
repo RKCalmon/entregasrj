@@ -10,3 +10,11 @@ BEGIN
     PERFORM public.bloco2_migrar_pagamentos();
   END IF;
 END $$;
+
+-- Task 6: resumo e esperado dos caixas fechados antes da 0060.
+DO $$
+BEGIN
+  IF to_regproc('public.bloco2_migrar_caixas') IS NOT NULL THEN
+    PERFORM public.bloco2_migrar_caixas();
+  END IF;
+END $$;

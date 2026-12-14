@@ -1044,6 +1044,8 @@ insert into _auth_ok values
   ('venda_atualizar'), ('venda_descartar_rascunho'),
   -- Bloco 2: pagamento dividido (0059; finalizar_venda já está acima)
   ('venda_conferir_finalizacao'),
+  -- Bloco 2: caixa (0060; abrir_caixa e fechar_caixa já estão acima)
+  ('caixa_resumo'), ('caixa_movimentar'), ('relatorio_vendas_periodo'),
   -- públicas
   ('cardapio_publico'), ('rastreio_publico'), ('entregas_disponiveis'), ('empresa_config_publica');
 

@@ -70,14 +70,44 @@ conferir() { # conferir <rótulo> <esperado> <sql>
 
 FALHAS=0
 
-limpar_abrir() {
+# Apaga as sessões de caixa que os casos criaram (abertas pelo caixa1 na L1) com tudo o que
+# aponta para elas: movimentos (inclusive entrega_recebida), vendas e cortesias ligadas. Depois
+# a sessão do seed volta a ser a única aberta da L1.
+limpar_sessoes_caixa1() {
   psql_db <<SQL
-delete from public.caixa_sessoes where deposito_id = '$L1' and aberto_por = '$CAIXA1';
-update public.caixa_sessoes set status = 'aberta', fechado_em = null where id = '$SESSAO_SEED';
+create temp table _sessoes_caso as
+  select id from public.caixa_sessoes where deposito_id = '$L1' and aberto_por = '$CAIXA1';
+delete from public.caixa_movimentos where sessao_id in (select id from _sessoes_caso);
+update public.vendas set sessao_caixa_id = null where sessao_caixa_id in (select id from _sessoes_caso);
+update public.vendas set cancelada_sessao_id = null where cancelada_sessao_id in (select id from _sessoes_caso);
+update public.cortesias set sessao_caixa_id = null where sessao_caixa_id in (select id from _sessoes_caso);
+delete from public.caixa_autorizacoes where registro_id in (select id from _sessoes_caso);
+delete from public.caixa_sessoes where id in (select id from _sessoes_caso);
+update public.caixa_sessoes set status = 'aberta', fechado_em = null, fechado_por = null,
+       valor_fechamento = null, valor_esperado = null, numero_dia = null, resumo = null
+ where id = '$SESSAO_SEED';
 SQL
 }
+limpar_abrir() { limpar_sessoes_caixa1; }
 
-# Dois "Abrir caixa" ao mesmo tempo (clique duplo, duas abas): só uma sessão aberta.
+# Quantas sessões (A e B) tiveram sucesso e quantas receberam a mensagem; confere 1 e 1.
+# <sucesso> e <mensagem> são padrões de grep da saída.
+conferir_um_e_outro() { # conferir_um_e_outro <rótulo> <sucesso> <mensagem>
+  local ok=0 msg=0 f
+  for f in "$SAIDA_A" "$SAIDA_B"; do
+    if grep -q -- "$2" "$f"; then ok=$((ok + 1)); fi
+    if grep -q -- "$3" "$f"; then msg=$((msg + 1)); fi
+  done
+  if [ "$ok" = 1 ] && [ "$msg" = 1 ]; then
+    echo "ok: $1 (uma sessão passou, a outra recebeu a mensagem)"
+  else
+    echo "FALHOU: $1 (sucessos: $ok, mensagens: $msg; esperado 1 e 1)" >&2
+    FALHAS=$((FALHAS + 1))
+  fi
+}
+
+# Dois "Abrir caixa" ao mesmo tempo (clique duplo, duas abas): só uma sessão aberta, e a outra
+# recebe "Já existe caixa aberto neste estabelecimento.".
 caso_abrir() {
   echo "== caso abrir"
   limpar_abrir
@@ -89,13 +119,17 @@ SQL
   rodar_duas "$(como "$CAIXA1")" "public.abrir_caixa(100)"
   conferir "uma sessão aberta na L1" "1" \
     "select count(*) from public.caixa_sessoes where deposito_id = '$L1' and status = 'aberta';"
+  conferir "a sessão aberta é do caixa1" "1" \
+    "select count(*) from public.caixa_sessoes where deposito_id = '$L1' and status = 'aberta' and aberto_por = '$CAIXA1';"
   echo "sessão A: $(tr '\n' ' ' <"$SAIDA_A")"
   echo "sessão B: $(tr '\n' ' ' <"$SAIDA_B")"
+  conferir_um_e_outro "abrir" '^[0-9a-f]\{8\}-' 'Já existe caixa aberto neste estabelecimento.'
   rm -f "$SAIDA_A" "$SAIDA_B"
   limpar_abrir
 }
 
 # Duas finalizações da mesma venda (clique duplo, duas abas): só uma vale; a outra recebe a mensagem.
+# Não importa qual das duas sessões ganha. A sessão do seed volta ao estado de antes.
 VENDA_FIN="00000000-0000-0000-0000-00000000c401"
 PROD_FIN="00000000-0000-0000-0000-00000000c402"
 limpar_finalizar() {
@@ -110,8 +144,8 @@ SQL
 caso_finalizar() {
   echo "== caso finalizar"
   limpar_finalizar
+  limpar_sessoes_caixa1
   psql_db <<SQL
-update public.caixa_sessoes set status = 'aberta', fechado_em = null where id = '$SESSAO_SEED';
 insert into public.produtos (id, codigo, descricao, preco_venda, preco_custo, estoque_atual, deposito_id)
   values ('$PROD_FIN', 'CONCFIN', 'Cerveja', 8, 4, 50, '$L1');
 insert into public.vendas (id, tipo, status, sessao_caixa_id, deposito_id)
@@ -131,17 +165,50 @@ SQL
     "select count(*) from public.estoque_movimentos where venda_id = '$VENDA_FIN';"
   echo "sessão A: $(tr '\n' ' ' <"$SAIDA_A")"
   echo "sessão B: $(tr '\n' ' ' <"$SAIDA_B")"
-  if grep -q '"venda_id"' "$SAIDA_A"; then echo "ok: sessão A finalizou"; else
-    echo "FALHOU: sessão A não finalizou" >&2; FALHAS=$((FALHAS + 1)); fi
-  if grep -q 'Venda já finalizada ou cancelada.' "$SAIDA_B"; then echo "ok: sessão B recebeu a mensagem"; else
-    echo "FALHOU: sessão B não recebeu 'Venda já finalizada ou cancelada.'" >&2; FALHAS=$((FALHAS + 1)); fi
+  conferir_um_e_outro "finalizar" '"venda_id"' 'Venda já finalizada ou cancelada.'
   rm -f "$SAIDA_A" "$SAIDA_B"
   limpar_finalizar
+  limpar_sessoes_caixa1
+  conferir "a sessão do seed voltou a ser a única aberta da L1" "1" \
+    "select count(*) from public.caixa_sessoes where deposito_id = '$L1' and status = 'aberta' and id = '$SESSAO_SEED';"
+}
+
+# Dois "Fechar" do mesmo caixa (clique duplo, duas abas): só um fecha; o outro recebe
+# "Este caixa já está fechado." e o fechado_em é gravado uma vez só.
+SESSAO_FECHAR="00000000-0000-0000-0000-00000000c601"
+caso_fechar() {
+  echo "== caso fechar"
+  limpar_sessoes_caixa1
+  psql_db <<SQL
+update public.caixa_sessoes set status = 'fechada', fechado_em = now() where id = '$SESSAO_SEED';
+insert into public.caixa_sessoes (id, aberto_por, status, valor_abertura, deposito_id)
+  values ('$SESSAO_FECHAR', '$CAIXA1', 'aberta', 100, '$L1');
+SQL
+  ativar_loja "$CAIXA1" "$L1"
+  local inicio
+  inicio="$(echo "select clock_timestamp();" | psql_db)"
+  rodar_duas "$(como "$CAIXA1")" "public.fechar_caixa('$SESSAO_FECHAR', 100)"
+  echo "sessão A: $(tr '\n' ' ' <"$SAIDA_A")"
+  echo "sessão B: $(tr '\n' ' ' <"$SAIDA_B")"
+  conferir_um_e_outro "fechar" '"sessao_id"' 'Este caixa já está fechado.'
+  conferir "o caixa ficou fechado" "fechada" \
+    "select status from public.caixa_sessoes where id = '$SESSAO_FECHAR';"
+  # O fechado_em gravado é o do fechamento que passou (o outro não regravou por cima).
+  local vencedor
+  vencedor="$(grep -h '"sessao_id"' "$SAIDA_A" "$SAIDA_B" | head -1)"
+  conferir "fechado_em gravado uma vez (o do fechamento que passou)" "t" \
+    "select fechado_em = ('$vencedor'::jsonb->>'fechado_em')::timestamptz and resumo = '$vencedor'::jsonb
+       from public.caixa_sessoes where id = '$SESSAO_FECHAR';"
+  conferir "uma mudança de status gravada na auditoria" "1" \
+    "select count(*) from public.auditoria where entidade = 'caixa_sessoes' and registro_id = '$SESSAO_FECHAR'
+        and acao = 'update' and created_at >= '$inicio' and detalhes->'antes'->>'status' = 'aberta' and detalhes->'depois'->>'status' = 'fechada';"
+  rm -f "$SAIDA_A" "$SAIDA_B"
+  limpar_sessoes_caixa1
 }
 
 CASOS=("$@")
 if [ "${#CASOS[@]}" -eq 0 ]; then
-  CASOS=(abrir finalizar)
+  CASOS=(abrir finalizar fechar)
 fi
 
 for c in "${CASOS[@]}"; do

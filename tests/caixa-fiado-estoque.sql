@@ -930,6 +930,376 @@ update public.caixa_sessoes set status = 'fechada', fechado_em = now() where id 
 update public.clientes set limite_fiado = 500, pode_comprar_fiado = true where id in (:'cliA', :'cliB');
 
 
+-- ===================== CAIXA (Task 6) =====================
+-- Um caixa aberto por loja; abrir, sangria/suprimento por função e o que bloqueia o fechamento.
+-- As vendas abertas das seções anteriores saem antes, para não virarem comandas abertas aqui.
+select pg_temp.como('postgres');
+\set L1 '00000000-0000-0000-0000-0000000000a1'
+delete from public.vendas where deposito_id = :'L1' and status = 'aberta';
+select pg_temp.esperar(not exists (select 1 from public.caixa_sessoes where deposito_id = :'L1' and status = 'aberta'),
+  'caixa: (fixture) L1 sem caixa aberto');
+
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.erro('select public.abrir_caixa(-1)') = 'Valor de abertura inválido.',
+  'caixa: abrir com -1 é recusado');
+select pg_temp.esperar(pg_temp.erro('select public.abrir_caixa(null)') = 'Valor de abertura inválido.',
+  'caixa: abrir sem valor é recusado');
+select public.abrir_caixa(100) as cx_s \gset
+select pg_temp.esperar((select status = 'aberta' and valor_abertura = 100 and aberto_por = pg_temp.pessoa('caixa1')
+                          from public.caixa_sessoes where id = :'cx_s'),
+  'caixa: abrir com 100 cria o caixa aberto');
+select pg_temp.esperar(pg_temp.erro('select public.abrir_caixa(100)') = 'Já existe caixa aberto neste estabelecimento.',
+  'caixa: abrir de novo é recusado com a mensagem');
+select pg_temp.como('postgres');
+select pg_temp.esperar(pg_temp.erro($q$insert into public.caixa_sessoes (aberto_por, status, deposito_id)
+    values ('00000000-0000-0000-0000-0000000000b3', 'aberta', '00000000-0000-0000-0000-0000000000a1')$q$)
+    like '%caixa_sessoes_uma_aberta%',
+  'caixa: o banco recusa um segundo caixa aberto na loja (índice único)');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.erro('select public.abrir_caixa(0)') = 'Você não tem permissão para isso.',
+  'caixa: clienteA não abre caixa');
+
+-- Sangria e suprimento.
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.erro($q$select public.caixa_movimentar('sangria', 1000, 'banco')$q$)
+    = 'A sangria passa do dinheiro esperado na gaveta (R$ 100,00).',
+  'caixa: sangria de 1000 passa do esperado (R$ 100,00)');
+select pg_temp.esperar(pg_temp.erro($q$select public.caixa_movimentar('sangria', 50, 'ab')$q$) = 'Informe o motivo.',
+  'caixa: sangria com motivo curto é recusada');
+select pg_temp.esperar(pg_temp.erro($q$select public.caixa_movimentar('saida', 10, 'troco extra')$q$) = 'Movimento inválido.',
+  'caixa: caixa_movimentar só aceita sangria e suprimento');
+select pg_temp.esperar(pg_temp.erro($q$select public.caixa_movimentar('suprimento', 0, 'troco extra')$q$) = 'Valor inválido.',
+  'caixa: suprimento de 0 é recusado');
+select public.caixa_movimentar('suprimento', 10, 'troco extra') as cx_sup \gset
+select pg_temp.esperar((select tipo = 'suprimento' and forma = 'dinheiro' and valor = 10 and descricao = 'troco extra'
+                               and created_by = pg_temp.pessoa('caixa1') and sessao_id = :'cx_s'::uuid
+                          from public.caixa_movimentos where id = :'cx_sup'),
+  'caixa: suprimento de 10 gravado em dinheiro, com o motivo e quem fez');
+select pg_temp.esperar(public.caixa_resumo(:'cx_s')->>'esperado_gaveta' = '110.00',
+  'caixa: o esperado na gaveta passa a 110,00');
+select pg_temp.esperar(pg_temp.erro($q$select public.caixa_movimentar('sangria', 110.01, 'banco')$q$)
+    = 'A sangria passa do dinheiro esperado na gaveta (R$ 110,00).',
+  'caixa: sangria de 110,01 passa do esperado (R$ 110,00)');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.erro($q$select public.caixa_movimentar('suprimento', 10, 'troco extra')$q$)
+    = 'Você não tem permissão para isso.',
+  'caixa: clienteA não registra suprimento');
+select pg_temp.esperar(pg_temp.erro(format('select public.caixa_resumo(%L)', :'cx_s')) = 'Você não tem permissão para isso.',
+  'caixa: clienteA não lê o resumo');
+select pg_temp.como('caixa2', 'L2');
+select pg_temp.esperar(pg_temp.erro(format('select public.caixa_resumo(%L)', :'cx_s')) is not null,
+  'caixa: caixa2 (L2) não lê o resumo do caixa da L1');
+select pg_temp.esperar(pg_temp.erro(format('select public.fechar_caixa(%L, 110)', :'cx_s')) is not null,
+  'caixa: caixa2 (L2) não fecha o caixa da L1');
+
+-- Comanda aberta bloqueia; rascunho sem item some.
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('mesa', null, 5) as cx_mesa \gset
+select public.venda_item_adicionar(:'cx_mesa', :'cerv', 'deposito', 1);
+select numero as cx_mesa_n from public.vendas where id = :'cx_mesa' \gset
+select public.venda_criar('balcao') as cx_rasc \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.fechar_caixa(%L, 110)', :'cx_s'))
+    = format('Há comandas abertas: #%s (mesa 5). Finalize ou cancele antes de fechar.', :'cx_mesa_n'),
+  'caixa: mesa 5 aberta com item bloqueia o fechamento');
+select pg_temp.como('postgres');
+delete from public.vendas where id = :'cx_mesa';
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(pg_temp.erro(format('select public.fechar_caixa(%L, null)', :'cx_s')) = 'Informe o valor contado na gaveta.',
+  'caixa: fechar sem o valor contado é recusado');
+select pg_temp.esperar(pg_temp.erro(format('select public.fechar_caixa(%L, -1)', :'cx_s')) = 'Informe o valor contado na gaveta.',
+  'caixa: fechar com contado negativo é recusado');
+select public.fechar_caixa(:'cx_s', 110) as cx_r \gset
+select pg_temp.esperar(not exists (select 1 from public.vendas where id = :'cx_rasc'),
+  'caixa: o rascunho balcão sem item some ao fechar');
+select pg_temp.esperar((select status = 'fechada' and valor_fechamento = 110 and valor_esperado = 110 and fechado_em is not null
+                               and fechado_por = pg_temp.pessoa('caixa1') and numero_dia >= 1 and resumo = :'cx_r'::jsonb
+                          from public.caixa_sessoes where id = :'cx_s'),
+  'caixa: fechar grava status, contado, esperado, número do dia e o resumo devolvido');
+select pg_temp.esperar(:'cx_r'::jsonb->>'status' = 'fechada' and :'cx_r'::jsonb->>'contado' = '110.00'
+    and :'cx_r'::jsonb->>'diferenca' = '0.00' and :'cx_r'::jsonb->>'fechado_em' is not null,
+  'caixa: o resumo congelado traz status fechada, contado e diferença');
+select pg_temp.esperar(pg_temp.erro(format('select public.fechar_caixa(%L, 110)', :'cx_s')) = 'Este caixa já está fechado.',
+  'caixa: fechar duas vezes dá "Este caixa já está fechado."');
+select pg_temp.esperar(pg_temp.erro($q$select public.caixa_movimentar('suprimento', 10, 'troco extra')$q$)
+    = 'Abra o caixa antes de registrar o movimento.',
+  'caixa: sem caixa aberto não há sangria nem suprimento');
+
+
+-- ===================== RESUMO (Task 6) =====================
+-- O dia da Task 12 em SQL. As vendas finalizadas das seções anteriores vão para o mês passado,
+-- para o relatório de hoje só ver as desta seção.
+select pg_temp.como('postgres');
+update public.vendas set finalizada_em = finalizada_em - interval '40 days'
+ where deposito_id = :'L1' and status = 'finalizada';
+select pg_temp.como('caixa1', 'L1');
+select public.abrir_caixa(100) as rs_s \gset
+-- Balcão: pix 20 + dinheiro 31 (recebido 50).
+select pg_temp.venda('balcao', pg_temp.itens51()) as rs_b \gset
+select public.finalizar_venda(:'rs_b', '[{"forma":"pix","valor":20},{"forma":"dinheiro","valor":31,"recebido":50}]');
+-- Mesa 71,50 dividida: dinheiro 23,83 (recebido 30), pix 23,83 e débito 23,84.
+select pg_temp.venda('mesa', pg_temp.itens65()) as rs_m \gset
+select public.finalizar_venda(:'rs_m', '[{"forma":"dinheiro","valor":23.83,"recebido":30},{"forma":"pix","valor":23.83},{"forma":"debito","valor":23.84}]',
+                              0, 0, true);
+-- Entrega: 2 Refri + taxa 5 = 17,00 em dinheiro, depois entregue.
+select pg_temp.venda('entrega', format('[["%s", 2]]', :'refr')::jsonb) as rs_e \gset
+insert into public.entregas (venda_id, destinatario, logradouro, status, entregador_id, deposito_id)
+  values (:'rs_e', 'Fulano', 'Rua A', 'pendente',
+          (select id from public.funcionarios where user_id = pg_temp.pessoa('entregador1') and deposito_id = :'L1'), :'L1');
+select pg_temp.como('postgres');
+select public.venda_gravar_taxa_calculada(:'rs_e', 5);
+select pg_temp.como('caixa1', 'L1');
+select public.finalizar_venda(:'rs_e', '[{"forma":"dinheiro","valor":17}]', 0, 5);
+select pg_temp.esperar(public.caixa_resumo(:'rs_s')->'na_rua'->>'total' = '17.00',
+  'resumo: (fixture) a entrega pendente fica na rua');
+update public.entregas set status = 'entregue', entregue_em = now() where venda_id = :'rs_e';
+select pg_temp.esperar((select count(*) from public.caixa_movimentos
+                         where venda_id = :'rs_e' and tipo = 'entrega_recebida' and forma = 'dinheiro'
+                           and valor = 17 and sessao_id = :'rs_s'::uuid) = 1,
+  'resumo: entregue com caixa aberto grava o entrega_recebida de 17,00 na hora');
+-- Fiado 43 de clienteA (acima do limite 50, com código).
+select pg_temp.como('postgres');
+update public.clientes set limite_fiado = 50 where id = :'cliA';
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.venda('balcao', format('[["%s", 1], ["%s", 1]]', :'porc', :'cerv')::jsonb, :'cliA') as rs_f \gset
+select pg_temp.autorizar('caixa1', 'gerente1', 'venda', :'rs_f', 'finalizar', '{fiado_acima_limite}') as rs_tokf \gset
+select public.finalizar_venda(:'rs_f', '[{"forma":"fiado","valor":43}]', 0, 0, false, :'rs_tokf');
+-- Pagamento de fiado de 30 em dinheiro (a função é da Task 8).
+select pg_temp.como('postgres');
+with l as (
+  insert into public.cliente_lancamentos (cliente_id, tipo, valor, descricao, forma_pagamento, created_by, deposito_id)
+  values (:'cliA', 'credito', 30, 'Pagamento de fiado', 'dinheiro', pg_temp.pessoa('caixa1'), :'L1') returning id)
+insert into public.caixa_movimentos (sessao_id, tipo, forma, valor, descricao, cliente_lancamento_id, created_by, deposito_id)
+select :'rs_s', 'entrada', 'dinheiro', 30, 'Pagamento de fiado', l.id, pg_temp.pessoa('caixa1'), :'L1' from l;
+-- Sangria de 50.
+select pg_temp.como('caixa1', 'L1');
+select public.caixa_movimentar('sangria', 50, 'banco');
+-- Estorno do balcão (a função é da Task 9): pix 20 e dinheiro 31, ligados aos originais.
+select pg_temp.como('postgres');
+insert into public.caixa_movimentos (sessao_id, tipo, forma, valor, descricao, venda_id, estorno_de, created_by, deposito_id)
+select :'rs_s', 'estorno', m.forma, m.valor, 'Cancelamento da venda', m.venda_id, m.id, pg_temp.pessoa('caixa1'), :'L1'
+  from public.caixa_movimentos m where m.venda_id = :'rs_b' and m.tipo = 'venda';
+update public.venda_pagamentos set estornado_em = now(), estorno_motivo = 'Cancelamento da venda' where venda_id = :'rs_b';
+update public.vendas set status = 'cancelada', cancelada_em = now(), cancelada_sessao_id = :'rs_s' where id = :'rs_b';
+
+select pg_temp.como('caixa1', 'L1');
+select public.caixa_resumo(:'rs_s') as rs_r \gset
+select pg_temp.esperar(:'rs_r'::jsonb->>'esperado_gaveta' = '120.83', 'resumo: esperado na gaveta 120,83');
+select pg_temp.esperar(:'rs_r'::jsonb->'dinheiro'->>'vendas' = '71.83', 'resumo: dinheiro de vendas 71,83 (31 + 23,83 + 17)');
+select pg_temp.esperar(:'rs_r'::jsonb->'dinheiro'->>'estornos' = '31.00', 'resumo: estornos em dinheiro 31,00');
+select pg_temp.esperar(:'rs_r'::jsonb->'dinheiro'->>'fiado_recebido' = '30.00', 'resumo: fiado recebido em dinheiro 30,00');
+select pg_temp.esperar(:'rs_r'::jsonb->'dinheiro'->>'sangrias' = '50.00', 'resumo: sangrias 50,00');
+select pg_temp.esperar(:'rs_r'::jsonb->'dinheiro'->>'entregas_caixa_anterior' = '0.00'
+    and :'rs_r'::jsonb->'dinheiro'->>'suprimentos' = '0.00' and :'rs_r'::jsonb->'dinheiro'->>'saidas' = '0.00'
+    and :'rs_r'::jsonb->'dinheiro'->>'entradas_outras' = '0.00',
+  'resumo: sem entrega de caixa anterior, suprimento, saída ou outras entradas');
+select pg_temp.esperar(:'rs_r'::jsonb->'por_forma'->>'dinheiro' = '40.83', 'resumo: por forma, dinheiro 40,83');
+select pg_temp.esperar(:'rs_r'::jsonb->'por_forma'->>'pix' = '23.83', 'resumo: por forma, pix 23,83');
+select pg_temp.esperar(:'rs_r'::jsonb->'por_forma'->>'debito' = '23.84', 'resumo: por forma, débito 23,84');
+select pg_temp.esperar(:'rs_r'::jsonb->'por_forma'->>'credito' = '0.00', 'resumo: por forma, crédito 0,00');
+select pg_temp.esperar(:'rs_r'::jsonb->'por_forma'->>'fiado' = '43.00', 'resumo: por forma, fiado 43,00');
+select pg_temp.esperar(:'rs_r'::jsonb->'estornos'->>'dinheiro' = '31.00' and :'rs_r'::jsonb->'estornos'->>'pix' = '20.00'
+    and :'rs_r'::jsonb->'estornos'->>'de_outros_caixas' = '0.00',
+  'resumo: estornos por forma (dinheiro 31, pix 20) e nenhum de outro caixa');
+select pg_temp.esperar(:'rs_r'::jsonb->'fiado_recebido'->>'dinheiro' = '30.00' and :'rs_r'::jsonb->'fiado_recebido'->>'pix' = '0.00',
+  'resumo: fiado recebido por forma');
+select pg_temp.esperar(:'rs_r'::jsonb->>'taxa_servico' = '6.50', 'resumo: taxa de serviço 6,50');
+select pg_temp.esperar(:'rs_r'::jsonb->>'taxa_entrega' = '5.00', 'resumo: taxa de entrega 5,00');
+select pg_temp.esperar(:'rs_r'::jsonb->>'qtd_vendas' = '3', 'resumo: 3 vendas');
+select pg_temp.esperar(:'rs_r'::jsonb->>'qtd_cancelamentos' = '1', 'resumo: 1 cancelamento');
+select pg_temp.esperar(:'rs_r'::jsonb->>'qtd_cortesias' = '0', 'resumo: nenhuma cortesia');
+select pg_temp.esperar(:'rs_r'::jsonb->'na_rua'->>'total' = '0.00' and jsonb_array_length(:'rs_r'::jsonb->'na_rua'->'entregas') = 0,
+  'resumo: nada na rua depois de entregue');
+select pg_temp.esperar(:'rs_r'::jsonb->>'abertura' = '100.00' and :'rs_r'::jsonb->>'status' = 'aberta'
+    and :'rs_r'::jsonb->>'sessao_id' = :'rs_s' and :'rs_r'::jsonb->'contado' = 'null'::jsonb
+    and jsonb_array_length(:'rs_r'::jsonb->'comandas_abertas') = 0,
+  'resumo: abertura 100, aberto, sem contado e sem comandas');
+
+-- Relatório do dia (as mesmas vendas): mesa 71,50 + entrega 17 + fiado 43; o balcão cancelado não entra.
+select public.relatorio_vendas_periodo((now() at time zone 'America/Sao_Paulo')::date,
+                                       (now() at time zone 'America/Sao_Paulo')::date) as rs_rel \gset
+select pg_temp.esperar(:'rs_rel'::jsonb->>'total' = '131.50', 'relatório: total do dia 131,50');
+select pg_temp.esperar(:'rs_rel'::jsonb->'por_forma'->>'dinheiro' = '40.83', 'relatório: dinheiro 40,83');
+select pg_temp.esperar(:'rs_rel'::jsonb->>'qtd' = '3' and :'rs_rel'::jsonb->'por_forma'->>'fiado' = '43.00'
+    and :'rs_rel'::jsonb->'por_forma'->>'pix' = '23.83' and :'rs_rel'::jsonb->'por_forma'->>'debito' = '23.84'
+    and :'rs_rel'::jsonb->>'taxa_servico' = '6.50',
+  'relatório: 3 vendas, fiado 43, pix 23,83, débito 23,84, taxa 6,50');
+select pg_temp.esperar(:'rs_rel'::jsonb->'por_tipo'->>'mesa' = '71.50' and :'rs_rel'::jsonb->'por_tipo'->>'entrega' = '17.00'
+    and :'rs_rel'::jsonb->'por_tipo'->>'balcao' = '43.00' and :'rs_rel'::jsonb->>'ticket' = '43.83',
+  'relatório: por tipo (balcão 43, mesa 71,50, entrega 17) e ticket 43,83');
+select pg_temp.esperar((public.relatorio_vendas_periodo((now() at time zone 'America/Sao_Paulo')::date - 1,
+                                                        (now() at time zone 'America/Sao_Paulo')::date - 1)->>'qtd') = '0',
+  'relatório: ontem não tem as vendas de hoje');
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.erro('select public.relatorio_vendas_periodo(current_date, current_date)') = 'Você não tem permissão para isso.',
+  'relatório: clienteA não lê');
+select pg_temp.como('caixa1', 'L1');
+
+-- Fechar: contado 120,00 → diferença -0,83.
+select public.fechar_caixa(:'rs_s', 120.00) as rs_fc \gset
+select pg_temp.esperar(:'rs_fc'::jsonb->>'diferenca' = '-0.83' and :'rs_fc'::jsonb->>'contado' = '120.00'
+    and :'rs_fc'::jsonb->>'esperado_gaveta' = '120.83',
+  'resumo: fechar com 120,00 devolve diferença -0,83');
+select pg_temp.esperar((select valor_esperado from public.caixa_sessoes where id = :'rs_s') = 120.83,
+  'resumo: caixa_sessoes.valor_esperado = 120,83');
+select pg_temp.esperar(public.caixa_resumo(:'rs_s') = :'rs_fc'::jsonb,
+  'resumo: caixa_resumo depois do fechamento é igual ao retorno do fechar_caixa');
+select pg_temp.como('postgres');
+update public.clientes set limite_fiado = 500 where id = :'cliA';
+
+
+-- ===================== ENTREGA (Task 6) =====================
+-- Dinheiro de entrega na rua: bloqueia o fechamento, o gerente libera, e o dinheiro entra no
+-- próximo caixa aberto quando a entrega é concluída.
+-- Cria a venda de entrega de 17,00 (2 Refri + taxa 5), em rota com o entregador1, e finaliza em dinheiro.
+create function pg_temp.entrega17() returns uuid language plpgsql as $$
+declare v uuid;
+begin
+  v := pg_temp.venda('entrega', '[["00000000-0000-0000-0000-0000000000d4", 2]]'::jsonb);
+  insert into public.entregas (venda_id, destinatario, logradouro, status, entregador_id, deposito_id)
+  values (v, 'Fulano', 'Rua A', 'em_rota',
+          (select id from public.funcionarios where user_id = pg_temp.pessoa('entregador1')
+              and deposito_id = '00000000-0000-0000-0000-0000000000a1'),
+          '00000000-0000-0000-0000-0000000000a1');
+  perform public.venda_gravar_taxa_calculada(v, 5);
+  perform public.finalizar_venda(v, '[{"forma":"dinheiro","valor":17}]', 0, 5);
+  return v;
+end $$;
+-- venda_gravar_taxa_calculada é só do service_role: o helper roda como o dono.
+alter function pg_temp.entrega17() security definer;
+
+select pg_temp.como('caixa1', 'L1');
+select public.abrir_caixa(0) as en_s1 \gset
+select pg_temp.entrega17() as en_v \gset
+select public.caixa_resumo(:'en_s1') as en_r0 \gset
+select pg_temp.esperar(:'en_r0'::jsonb->'na_rua'->>'total' = '17.00', 'entrega: em rota com dinheiro, na_rua.total = 17,00');
+select pg_temp.esperar((select x->>'entregador' = 'Entregador Um' and x->>'valor' = '17.00' and x->>'status' = 'em_rota'
+                               and x->>'venda_id' = :'en_v' and (x->>'numero')::int = (select numero from public.vendas where id = :'en_v')
+                          from jsonb_array_elements(:'en_r0'::jsonb->'na_rua'->'entregas') x),
+  'entrega: a lista traz a venda, o número, o entregador1, o valor e o status');
+select pg_temp.esperar(:'en_r0'::jsonb->>'esperado_gaveta' = '0.00' and :'en_r0'::jsonb->'dinheiro'->>'vendas' = '0.00',
+  'entrega: o esperado na gaveta não conta os 17 na rua');
+select pg_temp.esperar(:'en_r0'::jsonb->'por_forma'->>'dinheiro' = '17.00',
+  'entrega: a venda conta em dinheiro por forma');
+select pg_temp.esperar(pg_temp.erro(format('select public.fechar_caixa(%L, 0)', :'en_s1'))
+    = 'Esta operação precisa de autorização do gerente: Fechamento com entrega na rua.',
+  'entrega: fechar sem código é recusado');
+select pg_temp.autorizar('caixa1', 'gerente1', 'sessao', :'en_s1', 'fechar', '{cancelamento}') as en_tok_errado \gset
+select pg_temp.esperar(pg_temp.erro(format('select public.fechar_caixa(%L, 0, null, %L)', :'en_s1', :'en_tok_errado'))
+    = 'Autorização inválida ou expirada. Solicite uma nova autorização.',
+  'entrega: código com outro motivo não fecha');
+select pg_temp.autorizar('caixa1', 'gerente1', 'sessao', :'en_s1', 'fechar', '{fechamento_entrega_na_rua}') as en_tok \gset
+select public.fechar_caixa(:'en_s1', 0, null, :'en_tok') as en_r1 \gset
+select pg_temp.esperar(:'en_r1'::jsonb->'na_rua'->>'total' = '17.00' and :'en_r1'::jsonb->>'status' = 'fechada'
+    and (select resumo->'na_rua'->>'total' = '17.00' and status = 'fechada' from public.caixa_sessoes where id = :'en_s1'),
+  'entrega: com o código do gerente fecha, e o resumo congelado tem na_rua.total = 17,00');
+select pg_temp.como('postgres');
+select pg_temp.esperar((select usado_em is not null from public.caixa_autorizacoes
+                         where token_hash = encode(extensions.digest(:'en_tok', 'sha256'), 'hex')),
+  'entrega: o código do gerente foi usado');
+select pg_temp.como('caixa1', 'L1');
+
+-- entrega: recebida sem caixa aberto entra na abertura.
+select resumo as en_res1 from public.caixa_sessoes where id = :'en_s1' \gset
+update public.entregas set status = 'entregue', entregue_em = now() where venda_id = :'en_v';
+select pg_temp.esperar((select count(*) from public.caixa_movimentos where venda_id = :'en_v' and tipo = 'entrega_recebida') = 0,
+  'entrega: recebida sem caixa aberto não grava entrega_recebida');
+select public.abrir_caixa(0) as en_s2 \gset
+select pg_temp.esperar((select count(*) from public.caixa_movimentos
+                         where venda_id = :'en_v' and tipo = 'entrega_recebida' and forma = 'dinheiro' and valor = 17
+                           and sessao_id = :'en_s2'::uuid) = 1,
+  'entrega: recebida sem caixa aberto entra na abertura (um entrega_recebida de 17,00)');
+select public.caixa_resumo(:'en_s2') as en_r2 \gset
+select pg_temp.esperar(:'en_r2'::jsonb->'dinheiro'->>'entregas_caixa_anterior' = '17.00'
+    and :'en_r2'::jsonb->'dinheiro'->>'vendas' = '0.00' and :'en_r2'::jsonb->>'esperado_gaveta' = '17.00',
+  'entrega: o novo caixa mostra 17,00 de entrega de caixa anterior');
+select pg_temp.esperar((select resumo from public.caixa_sessoes where id = :'en_s1') = :'en_res1'::jsonb
+    and public.caixa_resumo(:'en_s1') = :'en_res1'::jsonb,
+  'entrega: o resumo do caixa fechado não mudou');
+select public.fechar_caixa(:'en_s2', 17);
+select public.abrir_caixa(0) as en_s3 \gset
+select pg_temp.esperar((select count(*) from public.caixa_movimentos where venda_id = :'en_v' and tipo = 'entrega_recebida') = 1,
+  'entrega: abrir e fechar de novo não grava um segundo entrega_recebida');
+
+-- Entregue com caixa aberto: entra na hora; depois a entrega não sai de "entregue".
+select pg_temp.entrega17() as en_v2 \gset
+update public.entregas set status = 'entregue', entregue_em = now() where venda_id = :'en_v2';
+select pg_temp.esperar((select count(*) from public.caixa_movimentos
+                         where venda_id = :'en_v2' and tipo = 'entrega_recebida' and valor = 17 and sessao_id = :'en_s3'::uuid) = 1,
+  'entrega: entregue com caixa aberto grava o entrega_recebida no caixa aberto, na hora');
+select pg_temp.esperar(pg_temp.erro(format($q$update public.entregas set status = 'em_rota' where venda_id = %L$q$, :'en_v2'))
+    = 'A entrega já foi concluída e o dinheiro já entrou no caixa.',
+  'entrega: entregue com dinheiro no caixa não volta para em_rota');
+select pg_temp.esperar(pg_temp.erro(format($q$update public.entregas set status = 'cancelada' where venda_id = %L$q$, :'en_v2'))
+    = 'A entrega já foi concluída e o dinheiro já entrou no caixa.',
+  'entrega: nem vai para cancelada direto, sem o marcador app.venda_desfazendo');
+select pg_temp.esperar(pg_temp.erro(format($q$do $d$ begin
+    perform set_config('app.venda_desfazendo', '1', true);
+    update public.entregas set status = 'cancelada' where venda_id = %L;
+    perform set_config('app.venda_desfazendo', '0', true);
+  end $d$$q$, :'en_v2')) is null,
+  'entrega: com o marcador app.venda_desfazendo, entregue → cancelada passa');
+select pg_temp.esperar(pg_temp.erro(format($q$do $d$ begin
+    perform set_config('app.venda_desfazendo', '1', true);
+    update public.entregas set status = 'em_rota' where venda_id = %L;
+  end $d$$q$, :'en_v2')) = 'A entrega já foi concluída e o dinheiro já entrou no caixa.',
+  'entrega: o marcador só libera entregue → cancelada');
+
+-- Entrega cancelada não está na rua e não bloqueia o fechamento.
+select pg_temp.entrega17() as en_v3 \gset
+select pg_temp.esperar(public.caixa_resumo(:'en_s3')->'na_rua'->>'total' = '17.00',
+  'entrega: (fixture) a entrega em rota bloqueia');
+update public.entregas set status = 'cancelada' where venda_id = :'en_v3';
+select pg_temp.como('postgres');
+select pg_temp.esperar(not public.venda_dinheiro_na_rua(:'en_v3'), 'entrega: venda_dinheiro_na_rua é falso com a entrega cancelada');
+select pg_temp.esperar((select na_rua from public.caixa_movimentos where venda_id = :'en_v3' and tipo = 'venda'),
+  'entrega: (fixture) o movimento gravado no finalizar continua com na_rua = true');
+select pg_temp.como('caixa1', 'L1');
+select pg_temp.esperar(public.caixa_resumo(:'en_s3')->'na_rua'->>'total' = '0.00',
+  'entrega: cancelada sai de na_rua');
+select pg_temp.esperar(pg_temp.erro(format('select public.fechar_caixa(%L, 17)', :'en_s3')) is null,
+  'entrega: entrega cancelada não bloqueia o fechamento');
+select public.fechar_caixa(:'en_s3', 17) as en_r3 \gset
+select pg_temp.esperar(:'en_r3'::jsonb->>'diferenca' = '0.00' and :'en_r3'::jsonb->'na_rua'->>'total' = '0.00',
+  'entrega: fechado sem código, com diferença 0');
+
+-- O gerente fecha com dinheiro na rua sem código (ele mesmo autoriza).
+select public.abrir_caixa(0) as en_s4 \gset
+select pg_temp.entrega17() as en_v4 \gset
+select pg_temp.como('gerente1', 'L1');
+select public.fechar_caixa(:'en_s4', 0) as en_r4 \gset
+select pg_temp.esperar(:'en_r4'::jsonb->'na_rua'->>'total' = '17.00' and :'en_r4'::jsonb->>'status' = 'fechada',
+  'entrega: gerente1 fecha com entrega na rua sem código');
+select pg_temp.como('postgres');
+update public.entregas set status = 'cancelada' where venda_id = :'en_v4';
+
+
+-- ===================== BACKFILL DO CAIXA (Task 6) =====================
+select pg_temp.como('postgres');
+\set bf_s '00000000-0000-0000-0000-00000000bf01'
+insert into public.caixa_sessoes (id, aberto_por, status, valor_abertura, valor_fechamento, valor_esperado, fechado_em, deposito_id)
+  values (:'bf_s', pg_temp.pessoa('admin1'), 'fechada', 50, 60, 999, now(), :'L1');
+insert into public.caixa_movimentos (sessao_id, tipo, forma, valor, descricao, deposito_id)
+  values (:'bf_s', 'suprimento', 'dinheiro', 5, 'antigo', :'L1');
+select public.bloco2_migrar_caixas() as bf_r1 \gset
+select pg_temp.esperar((:'bf_r1'::jsonb->>'caixa_sessoes_resumo')::int >= 1, 'backfill: bloco2_migrar_caixas conta as sessões migradas');
+select pg_temp.esperar((select valor_esperado = 55 and resumo->>'esperado_gaveta' = '55.00' and resumo->>'contado' = '60.00'
+                               and resumo->>'diferenca' = '5.00' and resumo->>'status' = 'fechada'
+                          from public.caixa_sessoes where id = :'bf_s'),
+  'backfill: sessão fechada sem resumo ganha resumo e valor_esperado 55');
+select pg_temp.esperar((select valor from public._bloco2_antes
+                         where tabela = 'caixa_sessoes' and id = :'bf_s'::uuid and coluna = 'valor_esperado') = 999,
+  'backfill: o valor_esperado antigo (999) fica em _bloco2_antes');
+select resumo as bf_res from public.caixa_sessoes where id = :'bf_s' \gset
+select public.bloco2_migrar_caixas() as bf_r2 \gset
+select pg_temp.esperar((:'bf_r2'::jsonb->>'caixa_sessoes_resumo')::int = 0
+    and (select resumo = :'bf_res'::jsonb and valor_esperado = 55 from public.caixa_sessoes where id = :'bf_s'),
+  'backfill: rodar de novo não muda nada');
+select pg_temp.esperar(not has_function_privilege('authenticated', 'public.bloco2_migrar_caixas()', 'EXECUTE')
+    and not has_function_privilege('authenticated', 'public.caixa_calcular(uuid)', 'EXECUTE')
+    and not has_function_privilege('authenticated', 'public.caixa_lancar_entregas_recebidas(uuid)', 'EXECUTE'),
+  'backfill: bloco2_migrar_caixas, caixa_calcular e caixa_lancar_entregas_recebidas são internas');
+
+
 -- ===================== FIM =====================
 -- Deve ser o último bloco. Falha o arquivo uma vez, listando todas as falhas.
 select pg_temp.como('postgres');
