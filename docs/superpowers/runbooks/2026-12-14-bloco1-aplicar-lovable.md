@@ -423,7 +423,7 @@ BEGIN
       ('28c65b506b6b67a18faf8d161bbd6e2b3190bb3d3eba74cc939c291228a71476', 1797190000000::bigint),
       ('3f799313985a9eded708deb895e39e6959a51e70b27541fba285fe674abaa0e6', 1797190100000::bigint),
       ('0a14f9a96b029eafe1df7bb98a01a3f7bef38df92752f00ce3cdc3ae145c7fca', 1797190200000::bigint),
-      ('3ba849740fff52d032355ebfbceecdd59da9e14b01a692202c63b5ba4a3a774a', 1797190300000::bigint),
+      ('c469a1efc8a79014cd948c3e2dbb9bab461a8cb7dd952f6fae43d2ff59324524', 1797190300000::bigint),
       ('0a581e8bf52aceafaa6aa0d7176ee7f8881a0eaeeeaacb1edb8fd7f3745fdcc7', 1797190400000::bigint),
       ('f71ca4d8e095435aeda9a5d09361bae45c57ed3cf45414d2c716b7f769d2c1b5', 1797190500000::bigint),
       ('d3595d6cbda8763c72a42cd0ea37c900af884588bc5b7954d55b8342d285473e', 1797190600000::bigint),
@@ -466,7 +466,7 @@ Set-Clipboard -Value $sql
 "Montado: $saida ($((Get-Content $saida).Count) linhas). Já está copiado: cole no SQL editor."
 ```
 
-Esperado: `Montado: ...\bloco1-aplicar.sql (1891 linhas)`. O SQL já fica na área de transferência.
+Esperado: `Montado: ...\bloco1-aplicar.sql (1890 linhas)`. O SQL já fica na área de transferência.
 
 O mesmo comando grava `%TEMP%\bloco1-reaplicar.sql`, que só é usado no passo D1, se for preciso. Não rode esse arquivo agora.
 
@@ -532,17 +532,19 @@ order by ap.motivo, loja, pessoa;
    - **`admin_ou_gerente_sem_cadastro_de_funcionario`:** a pessoa tinha papel global de gestão e não tem cadastro de funcionário na loja.
    - **Como corrigir:** use os comandos do passo A5 no SQL editor, com o `user_id` e o `deposito_id` desta lista, e rode esta consulta de novo. Não use o app para isso agora: até o fim da parte D o app publicado ainda é o código antigo.
 
-3. Confira os celulares das contas (I1). A `0052` (parte 7b) grava uma vez, em `app_metadata.telefones` de cada conta, os telefones e whatsapps dos cadastros de cliente e de funcionário ligados a ela. Daí em diante só o servidor muda essa lista, e é só contra ela (e o celular do login) que o CPF de um cadastro em outra loja é conferido:
+3. Confira os celulares das contas (I1). A `0052` (parte 7b) grava uma vez, em `app_metadata.telefones` de cada conta, os telefones e whatsapps dos cadastros de cliente e de funcionário ligados a ela, ou a lista vazia. Daí em diante só o servidor muda essa lista, e é só contra ela (e o celular do login) que o CPF de um cadastro em outra loja é conferido:
 
 ```sql
-select count(*) filter (where raw_app_meta_data ? 'telefones') as contas_com_celulares,
+select count(*) filter (where raw_app_meta_data ? 'telefones') as contas_com_a_chave,
+       count(*) filter (where jsonb_array_length(coalesce(raw_app_meta_data->'telefones', '[]'::jsonb)) > 0) as contas_com_celulares,
        count(*) filter (where exists (select 1 from public.clientes c where c.portal_usuario_id = u.id)
                            or exists (select 1 from public.funcionarios f where f.user_id = u.id)) as contas_ligadas,
        count(*) as contas
 from auth.users u;
 ```
 
-   - `contas_com_celulares` tem que ser perto de `contas_ligadas`. Fica menor só pelas contas ligadas a cadastros sem celular nenhum.
+   - `contas_com_a_chave` tem que ser igual a `contas`.
+   - `contas_com_celulares` tem que ser perto de `contas_ligadas`. Fica menor só pelas contas ligadas a cadastros sem celular nenhum. Quem ficar sem celular e perder uma loja volta pelo "Adicionar celular ao acesso" (roteiro de uso, "Cliente que deixou de ver uma loja").
    - Se o B2 parou com `permission denied for table users`, o SQL editor não pôde gravar em `auth.users`. Nada foi aplicado (é uma transação só): mande a mensagem ao Claude.
 
 ## Parte C — teste rápido com o app atual (antes do merge)

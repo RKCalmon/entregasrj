@@ -87,23 +87,51 @@ roteiro, estes dados foram criados no banco local e somem no `reset.sh`:
 
 ## Cliente que deixou de ver uma loja (D1)
 
-Com o bloco, o CPF sozinho não prova mais quem é a pessoa. O cadastro de uma loja com o CPF de uma conta só é ligado a ela se ele não tem celular ou se o telefone ou o whatsapp dele é um celular da conta. Os celulares da conta são o do login e os que o servidor gravou em `app_metadata.telefones`: no cadastro pelo app, no "criar acesso" da equipe e, uma vez, na aplicação da `0052` (os dos cadastros já ligados). Editar um cadastro, pelo cliente ou pela equipe, não muda essa lista.
+Com o bloco, o CPF sozinho não prova mais quem é a pessoa. O cadastro de uma loja com o CPF de uma conta só é ligado a ela se ele não tem celular ou se o telefone ou o whatsapp dele é um celular da conta.
 
-O efeito colateral: se a loja cadastrou a pessoa com um celular antigo ou digitado errado, ela deixa de ver essa loja no app, sem aviso nenhum. O app não diz nada porque, do lado dele, aquele cadastro pode ser de um estranho que usou o CPF dela.
+Os celulares da conta são o do login e os que o servidor gravou em `app_metadata.telefones`:
+- no primeiro cadastro pelo app;
+- no "criar acesso" da equipe, quando a conta foi criada ali;
+- uma vez, na aplicação da `0052` (os dos cadastros já ligados);
+- pelo botão "Adicionar celular ao acesso" (abaixo).
 
-**Como a equipe dessa loja resolve** (gerente ou admin, com a loja ativa):
+Editar um cadastro, pelo cliente ou pela equipe, não muda essa lista. **O celular que vale é o do primeiro cadastro, o do login ou um adicionado pelo botão. Não é o celular que aparece hoje no cadastro.** Se a pessoa trocou o número pelo app, os cadastros dela mostram o número novo, mas a conta continua com o antigo.
 
-1. **Corrigir o celular do cadastro.** Em Clientes, edite o cadastro da pessoa e ponha no telefone ou no whatsapp o celular que ela usa no app (o do cadastro dela em outra loja ou o do login). Ao salvar, o cadastro é ligado à conta dela na hora. No próximo acesso, a loja aparece.
-2. **Ou "criar acesso".** Com o celular já certo no cadastro, "criar acesso" liga a conta que já existe, sem trocar a senha dela.
-3. **Se aparecer "Este CPF já tem um acesso com outro celular; confira com a pessoa."**, o celular do cadastro não é nenhum dos celulares da conta. Nada foi ligado. Confirme com a pessoa qual é o celular dela e corrija pelo passo 1. Se ela disser que não tem conta nenhuma, alguém pode ter criado uma com o CPF dela. Não ligue: chame o Ryan.
+O efeito colateral: se a loja cadastrou a pessoa com um celular antigo ou digitado errado, ou se a pessoa trocou de número, ela deixa de ver essa loja no app, sem aviso nenhum. O app não diz nada porque, do lado dele, aquele cadastro pode ser de um estranho que usou o CPF dela.
 
-Conferido no banco local, com o Auth real (contas criadas pelo cadastro público e editadas pelas funções do servidor):
+**Como resolver** (gerente ou admin, com a loja ativa):
+
+1. **A loja digitou o celular errado.** Na loja que a pessoa não vê, em Clientes, edite o cadastro dela. Ponha no telefone ou no whatsapp um celular da conta (o do primeiro cadastro dela ou o do login). Ao salvar, o cadastro é ligado à conta. A loja aparece para ela **no próximo acesso**, ou na hora se ela já tinha essa loja na lista (`usuario_depositos`).
+2. **Ou "criar acesso".** Com esse celular já no cadastro, "criar acesso" liga a conta que já existe, sem trocar a senha dela.
+3. **A pessoa trocou de número: "Adicionar celular ao acesso".**
+   - Quem faz: o gerente ou admin de uma loja onde ela já é cliente (o cadastro dela ali está ligado à conta), ou o Master.
+   - Como: em Clientes (ou em Equipe, para funcionário), edite esse cadastro ligado, confira o número novo com a pessoa, ponha-o no campo Telefone e clique em "Adicionar celular ao acesso".
+   - O número entra nos celulares da conta, e a auditoria registra quem fez, qual conta e só os 4 últimos dígitos.
+   - No próximo acesso dela, os cadastros com o CPF dela e o número novo nas outras lojas são ligados.
+   - O gerente não altera a conta de quem é admin em alguma loja, e só o Master altera a conta do Master.
+4. **Se aparecer "Este CPF já tem um acesso com outro celular; confira com a pessoa."**, o celular posto no cadastro não é nenhum dos celulares da conta. Nada foi ligado.
+   - Confirme com a pessoa qual é o celular dela. Depois corrija pelo passo 1, ou use o passo 3 se ela trocou de número.
+   - Se ela disser que não tem conta nenhuma, alguém pode ter criado uma com o CPF dela. Não ligue: chame o Ryan.
+   - Editar o nome ou o endereço sem mexer no celular não dá essa mensagem: grava só o cadastro da loja.
+
+Conferido no banco local, com o Auth real (contas criadas pelo cadastro público e alteradas pelas funções do servidor):
 - o mesmo CPF com outro celular é recusado no cadastro público, no aviso (push), na sincronização e na edição da equipe;
 - corrigir o celular para o da conta liga o cadastro;
-- a edição da equipe não grava o celular em `app_metadata.telefones`.
+- a edição da equipe não grava o celular em `app_metadata.telefones`;
+- "Adicionar celular ao acesso":
+  - recusado para a equipe (caixa1), para o próprio cliente e para o gerente de uma loja onde a conta não está ligada;
+  - recusado ao gerente para a conta de um admin;
+  - aceito para o gerente1 com um cliente ligado à L1, mesmo ligado também à L2;
+  - não repete um número que já é da conta;
+  - grava a auditoria só com o final do número;
+  - depois dele, o próximo acesso liga o cadastro da L2 com o número novo;
+  - no navegador, o botão aparece no diálogo "Editar cliente" e mostra "Celular adicionado ao acesso da pessoa.".
 
 Testes automáticos:
 - `tests/cadastro-identidade.test.ts`, bloco "I2";
+- `tests/criar-acesso.test.ts`;
+- `tests/celular-acesso.test.ts`;
+- `tests/acesso.test.ts`, bloco "podeAdicionarCelular";
 - `tests/vinculo-cliente.test.ts`, testes "I1";
 - `tests/push-recipient.test.ts`, teste "C1";
 - `tests/acessos.sql`, seção D1.
