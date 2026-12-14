@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { FechamentoCaixaDialog } from "@/components/FechamentoCaixaDialog";
 import { TotalizacaoVendasDialog } from "@/components/TotalizacaoVendasDialog";
 import { ComandasPendentesDialog } from "@/components/ComandasPendentesDialog";
@@ -237,9 +237,20 @@ function CaixaPage() {
             </CardHeader>
             <CardContent>
               {erroResumo && <p className="text-sm text-destructive mb-2">{erroResumo instanceof Error ? erroResumo.message : "Não foi possível carregar o resumo do caixa."}</p>}
-              <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2 text-sm">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2 text-sm">
                 <Stat label="Abertura" value={fmt(resumo?.abertura ?? Number(caixa.valor_abertura))} />
-                <Stat label="Vendas" value={fmt(totalVendas)} accent="text-emerald-600" />
+                <Stat label="Vendas" value={fmt(totalVendas)} accent="text-emerald-600">
+                  {resumo && (
+                    <dl className="mt-1 space-y-0.5 text-[11px] leading-tight text-muted-foreground">
+                      {POR_FORMA.map(([forma, nome]) => (
+                        <div key={forma} className="flex justify-between gap-2">
+                          <dt>{nome}</dt>
+                          <dd className="whitespace-nowrap tabular-nums">{fmt(resumo.por_forma[forma] ?? 0)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                </Stat>
                 <Stat label="Vendas em dinheiro" value={fmt(resumo?.dinheiro.vendas ?? 0)} accent="text-emerald-600" />
                 <Stat label="Taxa de Serviço" value={fmt(resumo?.taxa_servico ?? 0)} accent="text-indigo-600" />
                 <Stat label="Taxa de Entrega" value={fmt(resumo?.taxa_entrega ?? 0)} accent="text-cyan-600" />
@@ -484,11 +495,22 @@ function Linha({ label, value, accent }: { label: string; value: string; accent?
   );
 }
 
-function Stat({ label, value, accent }: { label: string; value: string; accent?: string }) {
+/** Vendas por forma, na ordem do impresso (resumo.por_forma). */
+const POR_FORMA = [
+  ["dinheiro", "Dinheiro"],
+  ["pix", "PIX"],
+  ["debito", "Débito"],
+  ["credito", "Crédito"],
+  ["fiado", "Fiado"],
+] as const;
+
+/** Cartão do resumo: rótulo em até duas linhas no topo e valor sem quebra, alinhado entre cartões. */
+function Stat({ label, value, accent, children }: { label: string; value: string; accent?: string; children?: ReactNode }) {
   return (
-    <div className="rounded-lg border p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={`text-lg font-semibold ${accent ?? ""}`}>{value}</p>
+    <div className="rounded-lg border p-3 min-w-0">
+      <p className="text-xs leading-tight text-muted-foreground line-clamp-2 min-h-[2.5em]" title={label}>{label}</p>
+      <p className={`mt-1 text-lg font-semibold whitespace-nowrap tabular-nums ${accent ?? ""}`}>{value}</p>
+      {children}
     </div>
   );
 }
