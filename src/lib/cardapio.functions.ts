@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { CardapioPublico } from './cardapio';
-import { lerCoresDasLojas } from './cor-loja';
+import { COR_LOJA_REGEX, lerCoresDasLojas, salvarCorLoja } from './cor-loja';
 
 export const carregarCardapio = createServerFn({ method: 'GET' })
   .inputValidator(z.object({ slug: z.string().min(1).max(60) }))
@@ -40,9 +40,10 @@ export const carregarConfigCardapio = createServerFn({ method: 'GET' })
 
 export const salvarConfigCardapio = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ deposito: z.string().uuid(), slug: z.string().min(2).max(60), precos: z.enum(['loja', 'estoque', 'ambos']) }))
+  .inputValidator(z.object({ deposito: z.string().uuid(), slug: z.string().min(2).max(60), precos: z.enum(['loja', 'estoque', 'ambos']), cor: z.string().regex(COR_LOJA_REGEX).nullable().optional() }))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.rpc('cardapio_salvar', { _deposito: data.deposito, _slug: data.slug, _precos: data.precos });
     if (error) throw new Error(error.message);
+    if (data.cor !== undefined) await salvarCorLoja(context.supabase, data.deposito, data.cor);
     return { ok: true };
   });

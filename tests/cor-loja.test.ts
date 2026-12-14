@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { contraste, cssCorDaLoja, lerCoresDasLojas, normalizarCorLoja, paletaDaLoja, salvarCorLoja } from '../src/lib/cor-loja'
+import { contraste, corParaSalvar, cssCorDaLoja, lerCoresDasLojas, normalizarCorLoja, paletaDaLoja, salvarCorLoja } from '../src/lib/cor-loja'
 
 describe('cor da loja', () => {
   test('normaliza hex válido', () => {
@@ -73,5 +73,18 @@ describe('leitura e gravação da cor', () => {
     const b = clienteFalso({ data: [{ deposito_id: 'a' }], error: null })
     await salvarCorLoja(b.cliente, 'a', null)
     expect(b.chamadas.update).toEqual({ cor_destaque: null })
+  })
+})
+
+describe('corParaSalvar', () => {
+  test('sem mudança devolve undefined', () => {
+    expect(corParaSalvar('#B8321F', '#b8321f')).toBeUndefined()
+    expect(corParaSalvar(null, null)).toBeUndefined()
+  })
+  test('voltar ao padrão devolve null', () => {
+    expect(corParaSalvar('#B8321F', null)).toBeNull()
+  })
+  test('nova cor vem normalizada', () => {
+    expect(corParaSalvar(null, '#2d6a3e')).toBe('#2D6A3E')
   })
 })

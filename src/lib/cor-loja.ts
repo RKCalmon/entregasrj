@@ -20,6 +20,13 @@ export function normalizarCorLoja(valor: unknown): string | null {
   return COR_LOJA_REGEX.test(v) ? v : null
 }
 
+/** undefined = nada a gravar (cor não mudou); null = voltar ao padrão. */
+export function corParaSalvar(inicial: string | null, atual: string | null): string | null | undefined {
+  const a = normalizarCorLoja(inicial)
+  const b = normalizarCorLoja(atual)
+  return a === b ? undefined : b
+}
+
 function luminancia(hex: string): number {
   const canal = (i: number) => {
     const c = parseInt(hex.slice(i, i + 2), 16) / 255
