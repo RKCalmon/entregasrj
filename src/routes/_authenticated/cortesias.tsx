@@ -10,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gift, PackageX, Plus, Pencil, Trash2 } from "lucide-react";
 import { CortesiaEditor } from "@/components/CortesiaEditor";
+import { excluirCortesia } from "@/lib/venda-rpc";
 import { format } from "date-fns";
 import { toast } from "sonner";
 
@@ -115,8 +116,8 @@ function CortesiasPage() {
                     <Button size="icon" variant="ghost" onClick={() => setEditando(r)}><Pencil className="h-4 w-4" /></Button>
                     <Button size="icon" variant="ghost" onClick={async () => {
                       if (!confirm("Deseja excluir este registro?")) return;
-                      const { error } = await supabase.from("cortesias").delete().eq("id", r.id);
-                      if (error) return toast.error(error.message);
+                      try { await excluirCortesia(r.id); }
+                      catch (e) { return toast.error((e as Error).message); }
                       toast.success("Registro excluído");
                       qc.invalidateQueries({ queryKey: ["cortesias"] });
                       qc.invalidateQueries({ queryKey: ["produtos_ativos"] });

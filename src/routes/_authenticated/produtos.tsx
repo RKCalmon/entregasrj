@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Pencil, Trash2, Search, AlertTriangle, Upload, ImageIcon } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, AlertTriangle, Upload, ImageIcon, Boxes } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
@@ -22,6 +22,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { FileSpreadsheet, FileUp } from "lucide-react";
 import { gerarFormulario, lerPlanilha } from "@/lib/produtos-planilha";
 import { removerProdutoPreservandoHistorico } from "@/lib/produto-remocao";
+import { AjustarEstoqueDialog } from "@/components/AjustarEstoqueDialog";
 
 export const Route = createFileRoute("/_authenticated/produtos")({
   head: () => ({ meta: [
@@ -81,6 +82,8 @@ function ProdutosPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [importando, setImportando] = useState(false);
   const [removendoId, setRemovendoId] = useState<string | null>(null);
+  // "Ajustar estoque": o estoque só muda por estoque_ajustar (0063), nunca pelo formulário.
+  const [ajustando, setAjustando] = useState<Produto | null>(null);
 
   const { data: produtos = [], isLoading } = useQuery({
     queryKey: ["produtos"],
@@ -228,7 +231,6 @@ function ProdutosPage() {
       mostrar_detalhes: !!form.mostrar_detalhes,
       detalhes: form.mostrar_detalhes ? (form.detalhes.trim() || null) : null,
       imagem_url: form.mostrar_detalhes ? (form.imagem_url || null) : null,
-      estoque_atual: Number(form.estoque_atual) || 0,
       estoque_minimo: Number(form.estoque_minimo) || 0,
       fornecedor_id: form.fornecedor_id || null,
       ativo: form.ativo,
@@ -255,7 +257,9 @@ function ProdutosPage() {
     } else {
       const { data: codigo, error: errCodigo } = await supabase.rpc("gerar_codigo_produto", { _categoria_id: form.categoria_id });
       if (errCodigo) return toast.error(errCodigo.message);
-      const { data: novo, error } = await supabase.from("produtos").insert({ ...payload, codigo }).select("id").single();
+      // Só na criação: o estoque inicial entra com o produto e o banco grava o movimento.
+      const { data: novo, error } = await supabase.from("produtos")
+        .insert({ ...payload, codigo, estoque_atual: Number(form.estoque_atual) || 0 }).select("id").single();
       if (error) return toast.error(error.message);
       produtoId = novo.id;
     }
@@ -413,6 +417,7 @@ function ProdutosPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
+                        <Button size="icon" variant="ghost" aria-label={`Ajustar estoque de ${p.descricao}`} title="Ajustar estoque" onClick={() => setAjustando(p)}><Boxes className="h-4 w-4" /></Button>
                         <Button size="icon" variant="ghost" onClick={() => startEdit(p)}><Pencil className="h-4 w-4" /></Button>
                         <Button size="icon" variant="ghost" aria-label={`Remover produto ${p.codigo ?? p.descricao}`} title="Remover produto" disabled={removendoId !== null} onClick={() => remove(p)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                       </div>
@@ -574,8 +579,25 @@ function ProdutosPage() {
               <Input inputMode="numeric" maxLength={4} value={form.cfop} onChange={(e) => setForm({ ...form, cfop: e.target.value.replace(/\D/g, "") })} />
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">
-              <Label>Estoque atual</Label>
-              <Input type="number" step="0.001" value={form.estoque_atual} onChange={(e) => setForm({ ...form, estoque_atual: e.target.value })} />
+              {editId ? (
+                <>
+                  <Label>Estoque atual</Label>
+                  <div className="flex items-center gap-2">
+                    <span className="flex-1 text-sm font-medium">
+                      {Number(produtos.find((x) => x.id === editId)?.estoque_atual ?? form.estoque_atual)} {form.unidade}
+                    </span>
+                    <Button type="button" size="sm" variant="outline" onClick={() => {
+                      const p = produtos.find((x) => x.id === editId);
+                      if (p) setAjustando(p);
+                    }}>Ajustar estoque</Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Label>Estoque inicial</Label>
+                  <Input type="number" step="0.001" value={form.estoque_atual} onChange={(e) => setForm({ ...form, estoque_atual: e.target.value })} />
+                </>
+              )}
             </div>
             <div className="col-span-6 md:col-span-3 space-y-2">
               <Label>Estoque mínimo</Label>
@@ -623,6 +645,13 @@ function ProdutosPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {ajustando && (
+        <AjustarEstoqueDialog
+          produto={{ id: ajustando.id, descricao: ajustando.descricao, estoque_atual: Number(ajustando.estoque_atual), unidade: ajustando.unidade }}
+          onClose={() => setAjustando(null)}
+        />
+      )}
     </div>
   );
 }

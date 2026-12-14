@@ -260,7 +260,7 @@ function ComandasPage() {
                           {c.finalizada_em ? new Date(c.finalizada_em).toLocaleString("pt-BR") : "-"} · {String(c.forma_pagamento ?? "").toUpperCase()}
                         </div>
                       </div>
-                      <span className="font-semibold">{fmt(Number(c.total ?? 0) + Number(c.taxa_servico ?? 0))}</span>
+                      <span className="font-semibold">{fmt(Number(c.total ?? 0))}</span>
                     </button>
                   );
                 })}

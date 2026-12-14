@@ -15,6 +15,10 @@ import { toast } from "sonner";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { printReportThermal } from "@/lib/reportExport";
 import { CurrencyInput } from "@/components/CurrencyInput";
+import { registrarPagamentoFiado, type FormaPagamentoFiado } from "@/lib/fiado-rpc";
+import { mensagemCredito } from "@/lib/fiado.shared";
+import { hojeSaoPaulo, inicioDoMesSaoPaulo, periodoSaoPaulo } from "@/lib/data-sp";
+import { parseValorBR } from "@/lib/dinheiro-br";
 
 export const Route = createFileRoute("/_authenticated/fiado")({
   head: () => ({ meta: [
@@ -45,11 +49,21 @@ function FiadoPage() {
   const { data: empresa } = useEmpresa();
   const [search, setSearch] = useState("");
   const [openCliente, setOpenCliente] = useState<{ id: string; nome: string } | null>(null);
-  const [pagto, setPagto] = useState({ valor: "", forma: "dinheiro", descricao: "" });
-  const hojeStr = new Date().toISOString().slice(0, 10);
-  const inicioMesStr = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
-  const [de, setDe] = useState(inicioMesStr);
-  const [ate, setAte] = useState(hojeStr);
+  const [pagto, setPagto] = useState<{ valor: string; forma: FormaPagamentoFiado | ""; descricao: string }>(
+    { valor: "", forma: "", descricao: "" },
+  );
+  // Chave do pagamento: gerada quando o formulário abre e trocada só depois de gravar, para o
+  // clique duplo (ou o reenvio após uma falha de rede) cair no mesmo lançamento.
+  const [chave, setChave] = useState(() => crypto.randomUUID());
+  const [enviando, setEnviando] = useState(false);
+  const [de, setDe] = useState(() => inicioDoMesSaoPaulo());
+  const [ate, setAte] = useState(() => hojeSaoPaulo());
+
+  function abrirCliente(c: { id: string; nome: string }) {
+    setPagto({ valor: "", forma: "", descricao: "" });
+    setChave(crypto.randomUUID());
+    setOpenCliente(c);
+  }
 
   const { data: rows = [], isLoading } = useQuery({
     queryKey: ["fiado-clientes"],
@@ -81,7 +95,7 @@ function FiadoPage() {
     return { qtd: devendo.length, total };
   }, [rows]);
 
-  const { data: extrato = [] } = useQuery({
+  const { data: extrato = [], isSuccess: extratoCarregado } = useQuery({
     queryKey: ["fiado-extrato", openCliente?.id],
     queryFn: async () => {
       if (!openCliente) return [];
@@ -106,12 +120,13 @@ function FiadoPage() {
   );
 
   const extratoFiltrado = useMemo(() => {
-    const ini = new Date(de + "T00:00:00").getTime();
-    const fim = new Date(ate + "T23:59:59").getTime();
+    const periodo = periodoSaoPaulo(de, ate);
+    const ini = new Date(periodo.ini).getTime();
+    const fim = new Date(periodo.fimExclusivo).getTime();
     return [...extrato]
       .filter((l) => {
         const t = new Date(l.created_at).getTime();
-        return t >= ini && t <= fim;
+        return t >= ini && t < fim;
       })
       .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
   }, [extrato, de, ate]);
@@ -121,11 +136,11 @@ function FiadoPage() {
     const saldo = extratoFiltrado.reduce((acc, l) => acc + (l.tipo === "debito" ? Number(l.valor) : -Number(l.valor)), 0);
     printReportThermal<Lancamento>({
       title: "Extrato de conta corrente",
-      subtitle: `${openCliente.nome} · Período: ${new Date(de).toLocaleDateString("pt-BR")} a ${new Date(ate).toLocaleDateString("pt-BR")}`,
+      subtitle: `${openCliente.nome} · Período: ${de.split("-").reverse().join("/")} a ${ate.split("-").reverse().join("/")}`,
       empresa,
       rows: extratoFiltrado,
       columns: [
-        { header: "Data", accessor: (l) => new Date(l.created_at).toLocaleDateString("pt-BR") },
+        { header: "Data", accessor: (l) => new Date(l.created_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) },
         { header: "Descrição", accessor: (l) => l.descricao ?? (l.tipo === "debito" ? "Compra" : "Pagamento") },
         { header: "Valor", align: "right", accessor: (l) => `${l.tipo === "debito" ? "+" : "-"}${brl(Number(l.valor))}` },
       ],
@@ -134,20 +149,32 @@ function FiadoPage() {
   }
 
   async function registrarPagamento() {
-    if (!openCliente) return;
-    const valor = Number(pagto.valor.replace(",", "."));
-    if (!valor || valor <= 0) return toast.error("Informe um valor válido");
-    const { error } = await supabase.rpc("registrar_pagamento_fiado", {
-      _cliente_id: openCliente.id,
-      _valor: valor,
-      _forma_pagamento: pagto.forma,
-      _descricao: pagto.descricao || undefined,
-    });
-    if (error) return toast.error(error.message);
-    toast.success("Pagamento registrado");
-    setPagto({ valor: "", forma: "dinheiro", descricao: "" });
-    qc.invalidateQueries({ queryKey: ["fiado-extrato", openCliente.id] });
-    qc.invalidateQueries({ queryKey: ["fiado-clientes"] });
+    if (!openCliente || enviando || !extratoCarregado) return;
+    const valor = parseValorBR(pagto.valor);
+    if (!valor || valor <= 0) return toast.error("Valor inválido.");
+    if (!pagto.forma) return toast.error("Informe a forma de pagamento.");
+    const credito = mensagemCredito(saldoCliente, valor);
+    if (credito && !confirm(`${credito}. Confirmar o pagamento?`)) return;
+    const cliente = openCliente;
+    setEnviando(true);
+    try {
+      const r = await registrarPagamentoFiado({
+        clienteId: cliente.id,
+        valor,
+        forma: pagto.forma,
+        chave,
+        descricao: pagto.descricao,
+      });
+      toast.success(r.repetido ? "Este pagamento já estava registrado." : "Pagamento registrado");
+      setPagto({ valor: "", forma: "", descricao: "" });
+      setChave(crypto.randomUUID());
+      qc.invalidateQueries({ queryKey: ["fiado-extrato", cliente.id] });
+      qc.invalidateQueries({ queryKey: ["fiado-clientes"] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível registrar o pagamento.");
+    } finally {
+      setEnviando(false);
+    }
   }
 
 
@@ -202,7 +229,7 @@ function FiadoPage() {
                     {brl(c.saldo)}
                   </TableCell>
                   <TableCell className="text-right">
-                    <Button size="sm" variant="outline" onClick={() => setOpenCliente({ id: c.id, nome: c.nome })}>
+                    <Button size="sm" variant="outline" onClick={() => abrirCliente({ id: c.id, nome: c.nome })}>
                       <FileText className="h-4 w-4 mr-1" /> Extrato
                     </Button>
                   </TableCell>
@@ -238,8 +265,8 @@ function FiadoPage() {
               </div>
               <div className="space-y-1">
                 <Label>Forma</Label>
-                <Select value={pagto.forma} onValueChange={(v) => setPagto({ ...pagto, forma: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Select value={pagto.forma} onValueChange={(v) => setPagto({ ...pagto, forma: v as FormaPagamentoFiado })}>
+                  <SelectTrigger><SelectValue placeholder="Escolha a forma" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="dinheiro">Dinheiro</SelectItem>
                     <SelectItem value="pix">PIX</SelectItem>
@@ -253,7 +280,9 @@ function FiadoPage() {
               <Label>Descrição (opcional)</Label>
               <Input value={pagto.descricao} onChange={(e) => setPagto({ ...pagto, descricao: e.target.value })} />
             </div>
-            <Button className="w-full" onClick={registrarPagamento}>Registrar pagamento</Button>
+            <Button className="w-full" onClick={registrarPagamento} disabled={enviando || !pagto.forma || !extratoCarregado}>
+              {enviando ? "Registrando..." : "Registrar pagamento"}
+            </Button>
           </div>
 
           <div className="mt-5 flex items-end gap-2 flex-wrap">

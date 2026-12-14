@@ -402,6 +402,62 @@
       "breakpoints": true
     },
     {
+      "idx": 57,
+      "version": "7",
+      "when": 1797191000000,
+      "tag": "0057_autorizacao_gerente",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797191100000,
+      "tag": "0058_venda_aberta",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797191200000,
+      "tag": "0059_pagamento_dividido",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797191300000,
+      "tag": "0060_caixa_fechamento",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797191400000,
+      "tag": "0061_fiado",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797191500000,
+      "tag": "0062_desfazer_venda",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797191600000,
+      "tag": "0063_estoque",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797191700000,
+      "tag": "0064_somente_leitura",
+      "breakpoints": true
+    },
+    {
       "idx": 65,
       "version": "7",
       "when": 1797192500000,

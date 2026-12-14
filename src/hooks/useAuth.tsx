@@ -20,7 +20,7 @@ export interface ProfileInfo {
   must_change_password: boolean;
 }
 
-// TODO(Task 11): meu_nivel, sou_master (0049) e sou_entregador (0054) entram nos tipos gerados.
+// TODO(tipos do Lovable): meu_nivel, sou_master (0049) e sou_entregador (0054) entram nos tipos gerados.
 const rpcAcesso = supabase as unknown as Pick<ServidorDeAcesso, "rpc">;
 
 const servidorDeAcesso: ServidorDeAcesso = {

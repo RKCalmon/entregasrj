@@ -33,7 +33,7 @@ export type EmpresaPublica = {
  * ou não está visível. Erros sobem.
  */
 export async function buscarEmpresaPublica(depositoId: string): Promise<EmpresaPublica | null> {
-  // TODO(Task 11): empresa_config_publica (0051) entra nos tipos gerados na regeneração.
+  // TODO(tipos do Lovable): empresa_config_publica (0051) entra nos tipos gerados na regeneração.
   const rpc = supabase as unknown as {
     rpc: (fn: "empresa_config_publica", args: { _deposito_id: string }) => PromiseLike<{ data: EmpresaPublica | null; error: Error | null }>;
   };

@@ -26,7 +26,7 @@ export interface DepositoInfo {
   nivel?: Nivel | null;
 }
 
-// TODO(Task 11): nivel_usuario (0049) entra nos tipos gerados.
+// TODO(tipos do Lovable): nivel_usuario (0049) entra nos tipos gerados.
 const rpcNivelUsuario = supabase as unknown as {
   rpc: (fn: "nivel_usuario", args: { _user_id: string; _deposito_id: string }) => PromiseLike<{ data: unknown; error: Error | null }>;
 };

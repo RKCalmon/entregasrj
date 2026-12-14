@@ -62,6 +62,10 @@ describe("sincronização imediata", () => {
     expect(REALTIME_TABLES).toContain("pedidos_app");
   });
 
+  it("assina os pagamentos da venda (pagamento dividido, publicados na 0059)", () => {
+    expect(REALTIME_TABLES).toContain("venda_pagamentos");
+  });
+
   it("atualiza no evento de entrega sem esperar polling", () => {
     const s = setup();
     s.status("SUBSCRIBED");

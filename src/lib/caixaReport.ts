@@ -4,155 +4,126 @@ import { center, dotted, money, row, sep, type ThermalEmpresa } from "./thermalP
 import { supabase } from "@/integrations/supabase/client";
 import { buscarEquipeResumo } from "@/lib/equipe-resumo";
 import { nomeDoOperador } from "@/lib/operador-caixa";
+import { buscarCaixaResumo, ROTULO_FORMA, totaisPorForma, type CaixaResumo } from "@/lib/caixa-resumo";
 
-export type CaixaReportData = {
-  sessao: any;
-  movimentos: any[];
-  vendas: any[];
+export type CaixaReportMeta = {
   empresa: ThermalEmpresa | null;
   abertoPorNome?: string | null;
   fechadoPorNome?: string | null;
 };
 
-export type CaixaReportTotais = {
-  vendas: number;
-  entradas: number;
-  saidas: number;
-  esperado: number;
-  totalDinheiroVendas: number;
-  totalEmDinheiro: number;
-  taxaServico: number;
-  taxaEntrega: number;
-  taxaServicoCount: number;
-  taxaEntregaCount: number;
+const menos = (n: number) => "-" + money(n);
+const dataHora = (iso: string | null | undefined) => (iso ? format(new Date(iso), "dd/MM/yyyy HH:mm") : "—");
 
-  vendasFiado: number;
-  faturamentoTotal: number;
-  porForma: Map<string, { count: number; total: number }>;
-};
-
-export function calcTotais(d: CaixaReportData): CaixaReportTotais {
-  let vendasMov = 0, entradas = 0, saidas = 0, taxaServico = 0, taxaEntrega = 0, vendasFiado = 0;
-  let taxaServicoCount = 0, taxaEntregaCount = 0;
-
-  for (const m of d.movimentos) {
-    if (m.tipo === "venda") vendasMov += Number(m.valor);
-    else if (m.tipo === "entrada" || m.tipo === "suprimento") entradas += Number(m.valor);
-    else if (m.tipo === "saida" || m.tipo === "sangria") saidas += Number(m.valor);
-  }
-  const porForma = new Map<string, { count: number; total: number }>();
-  for (const v of d.vendas) {
-    const fp = (v.forma_pagamento || "—").toString();
-    const cur = porForma.get(fp) ?? { count: 0, total: 0 };
-    cur.count += 1;
-    const taxa = Number((v as any).taxa_servico || 0);
-    cur.total += Number(v.total || 0) + taxa;
-    porForma.set(fp, cur);
-    if (fp === "fiado") {
-      vendasFiado += Number(v.total || 0) + taxa;
-    } else {
-      if (taxa > 0) taxaServicoCount += 1;
-      if (Number((v as any).taxa_entrega || 0) > 0) taxaEntregaCount += 1;
-      taxaServico += taxa;
-      taxaEntrega += Number((v as any).taxa_entrega || 0);
-    }
-
-  }
-  const vendas = vendasMov;
-  const faturamentoTotal = vendas + vendasFiado;
-  const abertura = Number(d.sessao?.valor_abertura ?? 0);
-  // Saldo esperado em caixa considera SOMENTE vendas em dinheiro
-  // (cartão de crédito, débito e pix não entram no valor contado em caixa).
-  const totalDinheiroVendasCalc = d.vendas.reduce((acc, v: any) => {
-    if (v.forma_pagamento !== "dinheiro") return acc;
-    return acc + Number(v.total || 0) + Number(v.taxa_servico || 0);
-  }, 0);
-  const esperado = abertura + totalDinheiroVendasCalc + entradas - saidas;
-  const totalDinheiroVendas = porForma.get("dinheiro")?.total ?? 0;
-  const totalEmDinheiro = abertura + totalDinheiroVendas + entradas - saidas;
-  return { vendas, entradas, saidas, esperado, totalDinheiroVendas, totalEmDinheiro, taxaServico, taxaEntrega, taxaServicoCount, taxaEntregaCount, vendasFiado, faturamentoTotal, porForma };
-
-}
-
-export function buildCaixaReportLines(d: CaixaReportData): string[] {
-  const t = calcTotais(d);
-  const abertura = Number(d.sessao?.valor_abertura ?? 0);
-  const empresaNome = d.empresa?.nome_fantasia || d.empresa?.razao_social || "Empresa";
+/**
+ * O impresso do caixa, só com os números do resumo do banco (caixa_resumo). Ordem: vendas por
+ * forma, estornos de outros caixas, taxas, fiado recebido, a gaveta, o esperado, o dinheiro na
+ * rua, contado e diferença, e as quantidades.
+ */
+export function buildCaixaReportLines(r: CaixaResumo, meta: CaixaReportMeta): string[] {
+  const empresaNome = meta.empresa?.nome_fantasia || meta.empresa?.razao_social || "Empresa";
+  const fechado = r.status === "fechada";
   const lines: string[] = [];
   lines.push(center(empresaNome.toUpperCase()));
-  if (d.empresa?.cnpj) lines.push(center(`CNPJ ${d.empresa.cnpj}`));
+  if (meta.empresa?.cnpj) lines.push(center(`CNPJ ${meta.empresa.cnpj}`));
   lines.push(sep("="));
-  lines.push(center("FECHAMENTO DE CAIXA"));
-  if (d.sessao?.numero_dia) lines.push(center(`Caixa Nº ${d.sessao.numero_dia} do dia`));
+  lines.push(center(fechado ? "FECHAMENTO DE CAIXA" : "RESUMO DE CAIXA"));
+  if (fechado && r.numero_dia) lines.push(center(`Caixa Nº ${r.numero_dia} do dia`));
   lines.push(sep("="));
-  lines.push(row("Abertura:", d.sessao?.aberto_em ? format(new Date(d.sessao.aberto_em), "dd/MM/yyyy HH:mm") : "—"));
-  lines.push(row("Fechamento:", d.sessao?.fechado_em ? format(new Date(d.sessao.fechado_em), "dd/MM/yyyy HH:mm") : "—"));
-  lines.push(row("Aberto por:", d.abertoPorNome || "—"));
-  if (d.fechadoPorNome) lines.push(row("Fechado por:", d.fechadoPorNome));
+  lines.push(row("Abertura:", dataHora(r.aberto_em)));
+  if (fechado) lines.push(row("Fechamento:", dataHora(r.fechado_em)));
+  else lines.push(row("Impresso em:", format(new Date(), "dd/MM/yyyy HH:mm")));
+  lines.push(row("Aberto por:", meta.abertoPorNome || "—"));
+  if (meta.fechadoPorNome) lines.push(row("Fechado por:", meta.fechadoPorNome));
   lines.push(sep("-"));
-  lines.push(row("Valor de abertura (troco):", money(abertura)));
+
+  // 1) Vendas por forma (as partes do pagamento: a venda dividida entra em cada forma).
   lines.push("");
   lines.push("VENDAS POR FORMA DE PAGAMENTO");
   lines.push(sep("-"));
-  if (t.porForma.size === 0) {
+  const vendas = totaisPorForma(r);
+  const comValor = vendas.formas.filter((f) => f.valor !== 0);
+  if (comValor.length === 0) {
     lines.push(row("Nenhuma venda finalizada", ""));
   } else {
-    let totalVendas = 0;
-    for (const [fp, info] of t.porForma) {
-      const label = `${fp.toUpperCase()} (${info.count} venda${info.count > 1 ? "s" : ""})`;
-      lines.push(row(label, money(info.total)));
-      totalVendas += info.total;
-    }
-    if (t.taxaServico > 0) lines.push(row("(inclui Taxa de Serviço 10%)", money(t.taxaServico)));
+    for (const f of comValor) lines.push(row(ROTULO_FORMA[f.forma].toUpperCase() + ":", money(f.valor)));
+    if (r.taxa_servico > 0) lines.push(row("(inclui Taxa de Serviço 10%)", money(r.taxa_servico)));
     lines.push(sep("-"));
-    lines.push(row("TOTAL DE VENDAS:", money(totalVendas)));
+    lines.push(row("TOTAL DE VENDAS:", money(vendas.total)));
   }
+
+  // 2) Estornos de vendas de outros caixas (lançados neste).
+  if (r.estornos.de_outros_caixas !== 0) {
+    lines.push(row("estornos de vendas de outros caixas:", menos(r.estornos.de_outros_caixas)));
+  }
+
+  // 3) Taxas.
   lines.push(dotted());
   lines.push(center("TAXAS"));
   lines.push(dotted());
-  lines.push(row(`Taxa de Serviço recebida (${t.taxaServicoCount}):`, money(t.taxaServico)));
-  lines.push(row(`Taxa de Entrega recebida (${t.taxaEntregaCount}):`, money(t.taxaEntrega)));
+  lines.push(row("Taxa de Serviço:", money(r.taxa_servico)));
+  lines.push(row("Taxa de Entrega:", money(r.taxa_entrega)));
 
+  // 4) Fiado recebido por forma.
   lines.push("");
-  lines.push("MOVIMENTOS DE CAIXA");
+  lines.push("FIADO RECEBIDO");
   lines.push(sep("-"));
-  lines.push(row("Suprimentos / Entradas:", money(t.entradas)));
-  lines.push(row("Sangrias / Saídas:", "-" + money(t.saidas)));
+  const fiado = (["dinheiro", "pix", "credito", "debito"] as const).filter((f) => r.fiado_recebido[f] !== 0);
+  if (fiado.length === 0) lines.push(row("Nenhum pagamento de fiado", ""));
+  for (const f of fiado) lines.push(row(ROTULO_FORMA[f] + ":", money(r.fiado_recebido[f])));
+
+  // 5) A gaveta: só dinheiro.
+  const d = r.dinheiro;
   lines.push("");
-  lines.push("VALOR EM DINHEIRO NO CAIXA");
+  lines.push("DINHEIRO NA GAVETA");
   lines.push(sep("-"));
-  lines.push(row("Vendas em dinheiro:", money(t.totalDinheiroVendas)));
-  lines.push(row("Abertura (troco):", money(abertura)));
-  lines.push(row("Suprimentos:", money(t.entradas)));
-  lines.push(row("Sangrias:", "-" + money(t.saidas)));
-  lines.push(sep("-"));
-  lines.push(row("TOTAL EM DINHEIRO:", money(t.totalEmDinheiro)));
-  lines.push("");
+  lines.push(row("Abertura (troco):", money(r.abertura)));
+  lines.push(row("Vendas em dinheiro:", money(d.vendas)));
+  if (d.entregas_caixa_anterior !== 0) lines.push(row("dinheiro de entrega de caixa anterior:", money(d.entregas_caixa_anterior)));
+  lines.push(row("Suprimentos:", money(d.suprimentos)));
+  if (d.entradas_outras !== 0) lines.push(row("Outras entradas:", money(d.entradas_outras)));
+  lines.push(row("Fiado recebido em dinheiro:", money(d.fiado_recebido)));
+  lines.push(row("Sangrias:", menos(d.sangrias)));
+  lines.push(row("Saídas:", menos(d.saidas)));
+  lines.push(row("Estornos em dinheiro:", menos(d.estornos)));
   lines.push(sep("="));
-  lines.push(row("SALDO ESPERADO EM CAIXA:", money(t.esperado)));
-  if (d.sessao?.valor_fechamento != null) {
-    lines.push(row("Valor contado:", money(Number(d.sessao.valor_fechamento))));
-    const dif = Number(d.sessao.valor_fechamento) - t.esperado;
-    lines.push(row("Diferença:", (dif >= 0 ? "" : "-") + money(Math.abs(dif))));
+  lines.push(row("SALDO ESPERADO EM CAIXA:", money(r.esperado_gaveta)));
+
+  // 6) Dinheiro de entrega na rua: fora do esperado.
+  if (r.na_rua.total !== 0) {
+    lines.push(row("na rua com o entregador:", money(r.na_rua.total)));
+    for (const e of r.na_rua.entregas) {
+      lines.push(row(`  #${e.numero} ${e.entregador ?? "sem entregador"}`, money(e.valor)));
+    }
+  }
+
+  // 7) Contado e diferença (só fechado).
+  if (r.contado != null) {
+    lines.push(row("Valor contado:", money(r.contado)));
+    const dif = r.diferenca ?? 0;
+    lines.push(row("Diferença:", (dif < 0 ? "-" : "") + money(Math.abs(dif))));
   }
   lines.push(sep("="));
+
+  // 8) Quantidades.
+  lines.push(row("Vendas:", String(r.qtd_vendas)));
+  lines.push(row("Cancelamentos:", String(r.qtd_cancelamentos)));
+  lines.push(row("Cortesias:", String(r.qtd_cortesias)));
   lines.push("");
-  lines.push(center("*** Fim do relatório ***"));
+  lines.push(center(fechado ? "*** Fim do relatório ***" : "*** Fim do resumo ***"));
   return lines;
 }
 
-export async function fetchCaixaReport(sessaoId: string): Promise<CaixaReportData> {
-  const { data: sessao } = await supabase.from("caixa_sessoes").select("*").eq("id", sessaoId).maybeSingle();
-  const { data: movimentos } = await supabase
-    .from("caixa_movimentos").select("*").eq("sessao_id", sessaoId).order("created_at", { ascending: true });
-  const { data: vendas } = await supabase
-    .from("vendas").select("id, total, forma_pagamento, status, taxa_servico, taxa_entrega")
-    .eq("sessao_caixa_id", sessaoId).eq("status", "finalizada");
+/** O resumo do banco e o cabeçalho (empresa e nomes dos operadores) de uma sessão. */
+export async function fetchCaixaReport(sessaoId: string): Promise<{ resumo: CaixaResumo; meta: CaixaReportMeta }> {
+  const resumo = await buscarCaixaResumo(sessaoId);
+  const { data: sessao } = await supabase.from("caixa_sessoes").select("aberto_por, fechado_por, deposito_id")
+    .eq("id", sessaoId).maybeSingle();
   const { data: empresa } = await supabase.from("empresa_config").select(EMPRESA_COLUNAS).eq("deposito_id", sessao?.deposito_id ?? "").maybeSingle();
   // A equipe só lê o próprio perfil (0051): o nome de outro operador vem da visão resumida
   // da equipe da loja ativa (equipe_resumo); sem nome visível, "Master" ou "Ex-funcionário".
   const equipe = sessao?.aberto_por || sessao?.fechado_por ? await buscarEquipeResumo() : [];
   const abertoPorNome = sessao?.aberto_por ? await nomeDoOperador(sessao.aberto_por, equipe) : null;
   const fechadoPorNome = sessao?.fechado_por ? await nomeDoOperador(sessao.fechado_por, equipe) : null;
-  return { sessao, movimentos: movimentos ?? [], vendas: vendas ?? [], empresa, abertoPorNome, fechadoPorNome };
+  return { resumo, meta: { empresa: (empresa as ThermalEmpresa | null) ?? null, abertoPorNome, fechadoPorNome } };
 }

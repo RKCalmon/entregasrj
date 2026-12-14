@@ -17,9 +17,11 @@ const sale=await ok(await c.from('vendas').insert({tipo:'balcao',status:'finaliz
 await ok(await c.from('produtos').update({estoque_atual:8}).eq('id',f.productId));
 await ok(await c.from('venda_itens').insert({venda_id:sale.id,produto_id:f.productId,quantidade:2,preco_unitario:10,deposito_id:f.depotId}));
 await ok(await c.from('cliente_lancamentos').insert({cliente_id:customer,venda_id:sale.id,tipo:'debito',valor:20,deposito_id:f.depotId}));
+// Since 0059 each finalized sale has its payment parts; 0062 reverses them (venda_estornar).
+await ok(await c.from('venda_pagamentos').insert({venda_id:sale.id,deposito_id:f.depotId,forma:'fiado',valor:20}));
 async function token(id:string,kind:string,action:string){const hash=crypto.randomUUID();const version=await ok(await c.rpc('caixa_registro_versao',{_tipo:kind,_id:id,_deposito_id:f.depotId}));await ok(await c.from('caixa_autorizacoes').insert({token_hash:hash,operador_id:f.userId,responsavel_id:f.userId,deposito_id:f.depotId,registro_id:id,tipo:kind,acao:action,versao:version}));return hash;}
 async function apply(t:string,data:any){return c.rpc('caixa_corrigir_autorizado',{_token_hash:t,_operador_id:f.userId,_deposito_id:f.depotId,_dados:data,_motivo:'Teste integrado temporário'});}
-const patch={itens:[{produto_id:f.productId,quantidade:3,preco_unitario:12}],cliente_id:customer,forma_pagamento:'fiado',desconto:1,taxa_entrega:0,servico:false,valor_recebido:null,observacoes:''};
+const patch={itens:[{produto_id:f.productId,quantidade:3,preco_unitario:12}],cliente_id:customer,pagamentos:[{forma:'fiado',valor:35}],desconto:1,taxa_entrega:0,servico:false,observacoes:''};
 const t=await token(sale.id,'venda','editar');await ok(await apply(t,patch));
 assert.ok((await apply(t,patch)).error,'used token must fail');
 assert.equal(Number((await ok(await c.from('produtos').select('estoque_atual').eq('id',f.productId).single())).estoque_atual),7);
@@ -31,6 +33,11 @@ assert.equal(Number((await ok(await c.from('produtos').select('estoque_atual').e
 const ledger=await ok(await c.from('cliente_lancamentos').insert({cliente_id:customer,tipo:'credito',valor:10,deposito_id:f.depotId}).select('id').single());
 const mov=await ok(await c.from('caixa_movimentos').insert({sessao_id:session,tipo:'entrada',valor:10,deposito_id:f.depotId,cliente_lancamento_id:ledger.id}).select('id').single());
 await ok(await apply(await token(mov.id,'movimento','editar'),{tipo:'entrada',valor:15,descricao:'Recebimento corrigido'}));
-assert.equal(Number((await ok(await c.from('cliente_lancamentos').select('valor').eq('id',ledger.id).single())).valor),15);
-await ok(await apply(await token(mov.id,'movimento','excluir'),null));assert.equal((await ok(await c.from('cliente_lancamentos').select('id').eq('id',ledger.id))).length,0);
+// 0062: corrections only add compensating entries; the original credit keeps its value.
+assert.equal(Number((await ok(await c.from('cliente_lancamentos').select('valor').eq('id',ledger.id).single())).valor),10);
+assert.equal((await ok(await c.from('cliente_lancamentos').select('id').eq('estorno_de',ledger.id).eq('tipo','debito'))).length,1);
+const novo=await ok(await c.from('caixa_movimentos').select('id,cliente_lancamento_id').eq('sessao_id',session).eq('tipo','entrada').eq('valor',15).order('created_at',{ascending:false}).limit(1).single());
+await ok(await apply(await token(novo.id,'movimento','excluir'),null));
+assert.equal((await ok(await c.from('cliente_lancamentos').select('id').eq('id',ledger.id))).length,1);
+assert.equal((await ok(await c.from('cliente_lancamentos').select('id').eq('estorno_de',novo.cliente_lancamento_id).eq('tipo','debito'))).length,1);
 console.log('PASS: credit reversal, receipt correction/deletion, inventory delta, token replay rejection, depot isolation');

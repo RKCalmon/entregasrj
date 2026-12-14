@@ -21,6 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
+import { parseValorBR } from "@/lib/dinheiro-br";
 
 export const Route = createFileRoute("/_authenticated/pagamentos")({
   head: () => ({ meta: [{ title: "Gestão financeira — Entregas.net.br" }] }),
@@ -29,7 +30,7 @@ export const Route = createFileRoute("/_authenticated/pagamentos")({
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dataBR = (d: string) => d.split("-").reverse().join("/");
-const parseValor = (s: string) => Number(s.replace(/[^\d,.-]/g, "").replace(/\./g, "").replace(",", "."));
+const parseValor = parseValorBR;
 
 type Pagamento = { id: string; descricao: string; valor: number; vencimento: string; pago: boolean; observacoes: string | null; boleto_path: string | null; recibo_path: string | null; recorrente_id: string | null };
 type Recorrente = { id: string; nome: string; boleto_path: string | null };

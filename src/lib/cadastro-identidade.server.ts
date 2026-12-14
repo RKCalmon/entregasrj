@@ -278,22 +278,36 @@ export async function excluirCadastroDaLoja(admin: any, p: {
     if (count) throw new Error('Este membro tem aberturas de caixa registradas. A exclusão foi bloqueada para não apagar o histórico financeiro.');
   }
   let mensagem: string | null = null;
+  const historico = async (t: string) => {
+    const { count, error } = await admin.from(t).select('id', { count: 'exact', head: true }).eq('cliente_id', id).eq('deposito_id', depId);
+    if (error) throw new Error('Não foi possível conferir o histórico do cliente. Tente novamente.');
+    return (count ?? 0) > 0;
+  };
   if (tabela === 'clientes') {
-    const historico = async (t: string) => {
-      const { count, error } = await admin.from(t).select('id', { count: 'exact', head: true }).eq('cliente_id', id).eq('deposito_id', depId);
-      if (error) throw new Error('Não foi possível conferir o histórico do cliente. Tente novamente.');
-      return (count ?? 0) > 0;
-    };
     if (await historico('cliente_lancamentos')) mensagem = MSG_CLIENTE_DESATIVADO_FIADO;
     else if (await historico('vendas')) mensagem = MSG_CLIENTE_DESATIVADO_COMPRAS;
   }
-  if (mensagem) {
+  const desativar = async () => {
     const { data: desativados, error } = await admin.from('clientes')
       .update({ ativo: false, pode_comprar_fiado: false, pode_pedir_app: false, portal_usuario_id: null })
       .eq('id', id).eq('deposito_id', depId).select('id');
     if (error || !desativados?.length) throw new Error('Não foi possível desativar o cliente. Tente novamente.');
+  };
+  if (mensagem) {
+    await desativar();
   } else {
-    await conferir(await admin.from(tabela).delete().eq('id', id).eq('deposito_id', depId));
+    const apagado = await admin.from(tabela).delete().eq('id', id).eq('deposito_id', depId);
+    // 0064: cliente_lancamentos -> clientes é RESTRICT (e vendas -> clientes, NO ACTION). Histórico
+    // gravado entre a conferência e o delete dá 23503: o cadastro é desativado, como acima.
+    // Só as FKs de dinheiro viram desativação; qualquer outro 23503 sobe como erro.
+    const fkDeDinheiro = tabela === 'clientes' && apagado.error?.code === '23503'
+      && /cliente_lancamentos_cliente_id_fkey|vendas_cliente_id_fkey/.test(`${apagado.error.message ?? ''} ${apagado.error.details ?? ''}`);
+    if (fkDeDinheiro) {
+      mensagem = await historico('cliente_lancamentos') ? MSG_CLIENTE_DESATIVADO_FIADO : MSG_CLIENTE_DESATIVADO_COMPRAS;
+      await desativar();
+    } else {
+      await conferir(apagado);
+    }
   }
   const resultado = { desativado: !!mensagem, mensagem };
   if (!userId) return resultado;

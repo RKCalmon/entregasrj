@@ -18,7 +18,7 @@ export type MembroEquipe = {
  * operador do caixa por aqui. Fora da equipe volta vazio. Erros sobem.
  */
 export async function buscarEquipeResumo(): Promise<MembroEquipe[]> {
-  // TODO(Task 11): equipe_resumo (0051) entra nos tipos gerados na regeneração.
+  // TODO(tipos do Lovable): equipe_resumo (0051) entra nos tipos gerados na regeneração.
   const rpc = supabase as unknown as {
     rpc: (fn: "equipe_resumo") => PromiseLike<{ data: MembroEquipe[] | null; error: Error | null }>;
   };

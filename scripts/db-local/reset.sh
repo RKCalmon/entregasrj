@@ -47,4 +47,12 @@ npx supabase@2 db reset --workdir "$LOCAL" --no-seed
 docker exec -i "$CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q \
   < "$LOCAL/seed.sql"
 
+# 6) Seed do Bloco 2: só se as funções do bloco já existem (as migrações dele foram aplicadas).
+if [ "$(docker exec -i "$CONTAINER" psql -U postgres -d postgres -tA \
+        -c "select to_regproc('public.bloco2_migrar_pagamentos') is not null")" = "t" ]; then
+  docker exec -i "$CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q \
+    < "$LOCAL/seed-bloco2.sql"
+  echo "Seed do Bloco 2 aplicado."
+fi
+
 echo "Banco local pronto (seed aplicado)."
