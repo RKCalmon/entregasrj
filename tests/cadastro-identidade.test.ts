@@ -71,11 +71,16 @@ test('edição não toca a conta quando quem chama não pode alterá-la (R11)', 
 
 function adminDePerfil(cpfAtual: string | null, atualizadas = 1) {
   const updates: any[] = [];
-  return { updates, from: () => {
+  const filtros: Array<[string, string, unknown]> = [];
+  return { updates, filtros, from: () => {
+    let atualizando = false;
     const chain: any = {
-      select: () => chain, eq: () => chain, is: () => chain, or: () => chain,
+      select: () => chain,
+      eq: (k: string, v: unknown) => { if (atualizando) filtros.push(['eq', k, v]); return chain; },
+      is: (k: string, v: unknown) => { if (atualizando) filtros.push(['is', k, v]); return chain; },
+      or: (f: string) => { if (atualizando) filtros.push(['or', f, null]); return chain; },
       maybeSingle: async () => ({ data: { cpf: cpfAtual }, error: null }),
-      update: (v: any) => { updates.push(v); return chain; },
+      update: (v: any) => { atualizando = true; updates.push(v); return chain; },
       then: (done: any) => Promise.resolve({ data: Array.from({ length: atualizadas }, () => ({ id: 'conta' })), error: null }).then(done),
     };
     return chain;
@@ -94,10 +99,14 @@ test('CPF do perfil: grava quando vazio, não regrava o mesmo e recusa outro (R9
   expect(outro.updates).toEqual([]);
 });
 
-test('CPF do perfil: texto vazio conta como vazio e a gravação precisa alcançar a linha', async () => {
+test('CPF do perfil: grava comparando com o valor lido (nulo ou texto vazio) e exige a linha', async () => {
+  const nulo = adminDePerfil(null);
+  await garantirCpfDoPerfil(nulo, 'conta', '16383586807');
+  expect(nulo.filtros).toEqual([['eq', 'id', 'conta'], ['is', 'cpf', null]]);
   const branco = adminDePerfil('');
   await garantirCpfDoPerfil(branco, 'conta', '16383586807');
   expect(branco.updates).toEqual([{ cpf: '16383586807' }]);
+  expect(branco.filtros).toEqual([['eq', 'id', 'conta'], ['eq', 'cpf', '']]);
   await expect(garantirCpfDoPerfil(adminDePerfil(null, 0), 'conta', '16383586807')).rejects.toThrow();
 });
 

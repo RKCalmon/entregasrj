@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { exigirCargoPermitido, exigirContaParaCargoAdmin, exigirCpfSemCargoAdmin, exigirPodeAlterarConta, lojasDaConta } from '../src/lib/acesso.server';
+import {
+  contasComIdentidadeNaLoja, exigirCargoPermitido, exigirContaParaCargoAdmin, exigirCpfSemCargoAdmin,
+  exigirPodeAlterarConta, exigirPodeExcluirCadastro, lojasDaConta,
+} from '../src/lib/acesso.server';
+import { ligarContaAosCadastros } from '../src/lib/cadastro-identidade.server';
 
 const L1 = 'loja-1';
 const L2 = 'loja-2';
@@ -8,36 +12,75 @@ const cargos = [
   { id: 'caixa', deposito_id: L1, nivel: 'equipe' },
 ];
 
-// Cliente de serviço falso: filtra as linhas por igualdade em cada .eq().
-function fakeAdmin(tabelas: Record<string, any[]>, rpcs: Record<string, (args: any) => unknown> = {}) {
-  return {
+type Falha = (tabela: string, op: string, dados?: any) => { message: string } | null;
+
+// Cliente de serviço falso, em memória: select/update/upsert/delete com .eq/.in/.is.
+function fakeAdmin(tabelas: Record<string, any[]>, rpcs: Record<string, (args: any) => unknown> = {}, falha: Falha = () => null) {
+  const senhas: string[] = [];
+  const removidas: string[] = [];
+  const fake = {
+    tabelas, senhas, removidas,
     consultas: [] as string[],
     rpc: async (fn: string, args: any) => ({ data: rpcs[fn]?.(args) ?? null, error: null }),
+    auth: { admin: {
+      updateUserById: async (id: string) => { const error = falha('auth', 'senha'); if (!error) senhas.push(id); return { error }; },
+      deleteUser: async (id: string) => { const error = falha('auth', 'excluir'); if (!error) removidas.push(id); return { error }; },
+    } },
     from(table: string) {
-      this.consultas.push(table);
-      const filtros: Array<[string, unknown]> = [];
-      const linhas = () => (tabelas[table] ?? []).filter((r) => filtros.every(([k, v]) => r[k] === v));
+      fake.consultas.push(table);
+      tabelas[table] ??= [];
+      const filtros: Array<(r: any) => boolean> = [];
+      let op = 'select';
+      let dados: any = null;
+      let devolve = false;
+      const linhas = () => tabelas[table].filter((r) => filtros.every((f) => f(r)));
+      const executar = () => {
+        const error = falha(table, op, dados);
+        if (error) return { data: null, error };
+        if (op === 'select') return { data: linhas(), error: null };
+        if (op === 'update') {
+          const alvo = linhas();
+          for (const r of alvo) Object.assign(r, dados);
+          return { data: devolve ? alvo.map((r) => ({ id: r.id })) : null, error: null };
+        }
+        if (op === 'upsert') {
+          const existe = tabelas[table].some((r) => Object.keys(dados).every((k) => r[k] === dados[k]));
+          if (!existe) tabelas[table].push({ ...dados });
+          return { data: null, error: null };
+        }
+        const fica = tabelas[table].filter((r) => !filtros.every((f) => f(r)));
+        tabelas[table].splice(0, tabelas[table].length, ...fica);
+        return { data: null, error: null };
+      };
       const chain: any = {
-        select: () => chain,
-        eq: (k: string, v: unknown) => { filtros.push([k, v]); return chain; },
-        maybeSingle: async () => ({ data: linhas()[0] ?? null, error: null }),
-        then: (done: any) => Promise.resolve({ data: linhas(), error: null }).then(done),
+        select: () => { if (op !== 'select') devolve = true; return chain; },
+        update: (v: any) => { op = 'update'; dados = v; return chain; },
+        upsert: (v: any) => { op = 'upsert'; dados = v; return chain; },
+        delete: () => { op = 'delete'; return chain; },
+        eq: (k: string, v: unknown) => { filtros.push((r) => r[k] === v); return chain; },
+        is: (k: string, v: unknown) => { filtros.push((r) => (r[k] ?? null) === v); return chain; },
+        in: (k: string, vs: unknown[]) => { filtros.push((r) => vs.includes(r[k])); return chain; },
+        maybeSingle: async () => { const r = executar(); return { data: r.data?.[0] ?? null, error: r.error }; },
+        then: (done: any, erro: any) => Promise.resolve(executar()).then(done, erro),
       };
       return chain;
     },
   };
+  return fake;
 }
 
 const gerente = { userId: 'g', depositoId: L1, nivel: 'gerente' as const, master: false };
 const admin = { userId: 'a', depositoId: L1, nivel: 'admin' as const, master: false };
 const master = { userId: 'm', depositoId: L1, nivel: 'admin' as const, master: true };
+const semNivel = { nivel_usuario: () => null, is_super_admin: () => false };
+const MSG = 'Você não tem permissão para isso.';
 
 describe('cargo admin conferido pelo cargo, com ou sem cadastro ativo', () => {
   test('gerente não dá o cargo Diretor (o cadastro estar inativo não importa)', async () => {
-    await expect(exigirCargoPermitido(fakeAdmin({ cargos }) as any, gerente, 'caixa', 'dir')).rejects.toThrow('Você não tem permissão para isso.');
+    await expect(exigirCargoPermitido(fakeAdmin({ cargos }) as any, gerente, 'caixa', 'dir')).rejects.toThrow(MSG);
   });
   test('gerente não mexe em cadastro com cargo Diretor, mesmo inativo e sem trocar o cargo', async () => {
-    await expect(exigirCargoPermitido(fakeAdmin({ cargos }) as any, gerente, 'dir', 'dir')).rejects.toThrow('Você não tem permissão para isso.');
+    await expect(exigirCargoPermitido(fakeAdmin({ cargos }) as any, gerente, 'dir', 'dir')).rejects.toThrow(MSG);
   });
   test('gerente troca entre cargos que não são admin; admin dá o Diretor', async () => {
     await exigirCargoPermitido(fakeAdmin({ cargos }) as any, gerente, null, 'caixa');
@@ -48,7 +91,7 @@ describe('cargo admin conferido pelo cargo, com ou sem cadastro ativo', () => {
 describe('conta nova com CPF de funcionário de cargo admin', () => {
   const funcionarios = [{ id: 'f', deposito_id: L1, cpf: '11111111111', cargo_id: 'dir', ativo: false }];
   test('gerente não cria conta (nem de cliente) com o CPF de um cadastro Diretor, mesmo inativo', async () => {
-    await expect(exigirCpfSemCargoAdmin(fakeAdmin({ cargos, funcionarios }) as any, gerente, '11111111111')).rejects.toThrow('Você não tem permissão para isso.');
+    await expect(exigirCpfSemCargoAdmin(fakeAdmin({ cargos, funcionarios }) as any, gerente, '11111111111')).rejects.toThrow(MSG);
   });
   test('admin e Master podem; CPF de cargo comum passa para o gerente', async () => {
     await exigirCpfSemCargoAdmin(fakeAdmin({ cargos, funcionarios }) as any, admin, '11111111111');
@@ -57,14 +100,28 @@ describe('conta nova com CPF de funcionário de cargo admin', () => {
   });
 });
 
-describe('cargo admin ligado a conta que já existe', () => {
-  test('conta que já é cliente: admin é recusado, Master redefine a senha', async () => {
-    const fake = () => fakeAdmin({ clientes: [{ deposito_id: L2, portal_usuario_id: 'conta' }] });
-    await expect(exigirContaParaCargoAdmin(fake() as any, admin, 'conta')).rejects.toThrow('Esta conta já existe como cliente; peça ao Master.');
+describe('R19: cargo admin ligado a conta que já existe e não é de equipe', () => {
+  const RECUSA = 'Esta conta já existe como cliente; peça ao Master.';
+  test('conta que é cliente: admin é recusado, Master liga com senha redefinida', async () => {
+    const fake = () => fakeAdmin({ clientes: [{ deposito_id: L2, portal_usuario_id: 'conta' }], funcionarios: [] }, semNivel);
+    await expect(exigirContaParaCargoAdmin(fake() as any, admin, 'conta')).rejects.toThrow(RECUSA);
     expect(await exigirContaParaCargoAdmin(fake() as any, master, 'conta')).toEqual({ redefinirSenha: true });
   });
-  test('conta sem cadastro de cliente: liga sem mexer na senha', async () => {
-    expect(await exigirContaParaCargoAdmin(fakeAdmin({ clientes: [] }) as any, admin, 'conta')).toEqual({ redefinirSenha: false });
+  test('conta sem cadastro nenhum (vínculo de cliente apagado ou nunca feito): mesma regra', async () => {
+    const fake = () => fakeAdmin({ clientes: [], funcionarios: [] }, semNivel);
+    await expect(exigirContaParaCargoAdmin(fake() as any, admin, 'conta')).rejects.toThrow(RECUSA);
+    expect(await exigirContaParaCargoAdmin(fake() as any, master, 'conta')).toEqual({ redefinirSenha: true });
+  });
+  test('conta só com cadastro de funcionário inativo não conta como equipe', async () => {
+    const fake = fakeAdmin({ funcionarios: [{ user_id: 'conta', deposito_id: L2, cargo_id: 'x', ativo: false }] }, semNivel);
+    await expect(exigirContaParaCargoAdmin(fake as any, admin, 'conta')).rejects.toThrow(RECUSA);
+  });
+  test('conta que já é equipe em alguma loja: liga sem mexer na senha', async () => {
+    const fake = fakeAdmin(
+      { funcionarios: [{ user_id: 'conta', deposito_id: L2, cargo_id: 'x', ativo: true }], clientes: [{ deposito_id: L1, portal_usuario_id: 'conta' }] },
+      { nivel_usuario: ({ _deposito_id }) => (_deposito_id === L2 ? 'entregador' : 'cliente') },
+    );
+    expect(await exigirContaParaCargoAdmin(fake as any, admin, 'conta')).toEqual({ redefinirSenha: false });
   });
 });
 
@@ -79,13 +136,91 @@ describe('R17: só vínculo de identidade conta como loja da conta', () => {
       { usuario_depositos: [{ user_id: 'conta', deposito_id: L2 }], clientes: [{ deposito_id: L1, portal_usuario_id: 'conta' }], funcionarios: [] },
       { nivel_usuario: ({ _deposito_id }) => (_deposito_id === L1 ? 'cliente' : null), is_super_admin: () => false },
     );
-    await exigirPodeAlterarConta(fake as any, gerente, 'conta');
+    await exigirPodeAlterarConta(fake as any, gerente, 'conta', { doCadastroDaLoja: true });
   });
   test('R14: cadastro de cliente em outra loja ainda é só do Master', async () => {
-    const fake = fakeAdmin(
+    const fake = () => fakeAdmin(
       { clientes: [{ deposito_id: L1, portal_usuario_id: 'conta' }, { deposito_id: L2, portal_usuario_id: 'conta' }], funcionarios: [] },
       { nivel_usuario: () => 'cliente', is_super_admin: () => false },
     );
-    await expect(exigirPodeAlterarConta(fake as any, gerente, 'conta')).rejects.toThrow('Você não tem permissão para isso.');
+    await expect(exigirPodeAlterarConta(fake() as any, gerente, 'conta', { doCadastroDaLoja: true })).rejects.toThrow(MSG);
+    await exigirPodeAlterarConta(fake() as any, master, 'conta', { doCadastroDaLoja: true });
+  });
+});
+
+describe('R18: a conta resolvida do cadastro da loja ativa é da mesma loja', () => {
+  const inativo = (cargo_id: string) => fakeAdmin(
+    { cargos, funcionarios: [{ id: 'f', user_id: 'conta', deposito_id: L1, cargo_id, ativo: false }], clientes: [] }, semNivel);
+  test('gerente reseta e exclui funcionário inativo sem vínculo em outra loja', async () => {
+    await exigirPodeAlterarConta(inativo('caixa') as any, gerente, 'conta', { doCadastroDaLoja: true });
+    expect(await exigirPodeExcluirCadastro(inativo('caixa') as any, gerente, 'conta', { doCadastroDaLoja: true })).toEqual({ soDesvincular: false });
+  });
+  test('cadastro Diretor inativo continua admin: o gerente não reseta nem exclui', async () => {
+    await expect(exigirPodeAlterarConta(inativo('dir') as any, gerente, 'conta', { doCadastroDaLoja: true })).rejects.toThrow(MSG);
+    await expect(exigirPodeExcluirCadastro(inativo('dir') as any, gerente, 'conta', { doCadastroDaLoja: true })).rejects.toThrow(MSG);
+    await exigirPodeAlterarConta(inativo('dir') as any, admin, 'conta', { doCadastroDaLoja: true });
+  });
+  test('cliente antigo sem portal_usuario_id, conta achada pelo e-mail derivado: gerente reseta', async () => {
+    const fake = fakeAdmin({ usuario_depositos: [{ user_id: 'conta', deposito_id: L1 }], clientes: [], funcionarios: [] }, semNivel);
+    await exigirPodeAlterarConta(fake as any, gerente, 'conta', { doCadastroDaLoja: true });
+  });
+  test('conta que não veio de cadastro da loja e não tem identidade nela: gerente não; Master sim', async () => {
+    const fake = () => fakeAdmin({ usuario_depositos: [{ user_id: 'conta', deposito_id: L1 }], clientes: [], funcionarios: [] }, semNivel);
+    await expect(exigirPodeAlterarConta(fake() as any, gerente, 'conta', { doCadastroDaLoja: false })).rejects.toThrow(MSG);
+    await exigirPodeAlterarConta(fake() as any, master, 'conta', { doCadastroDaLoja: false });
+  });
+  test('reset: candidato só da lista de lojas é pulado, com identidade na loja entra', async () => {
+    const fake = fakeAdmin({}, { nivel_usuario: ({ _user_id }) => (_user_id === 'cliente-daqui' ? 'cliente' : null) });
+    expect(await contasComIdentidadeNaLoja(fake as any, L1, ['so-lista', 'cliente-daqui'])).toEqual(['cliente-daqui']);
+  });
+});
+
+describe('ligarContaAosCadastros: liga, vincula à loja, redefine e desfaz tudo se falhar', () => {
+  const base = (anterior: string | null, jaNaLoja = false) => ({
+    funcionarios: [{ id: 'f', deposito_id: L1, user_id: anterior }],
+    usuario_depositos: jaNaLoja ? [{ user_id: 'conta', deposito_id: L1 }] : [],
+    profiles: [{ id: 'conta', must_change_password: false }],
+  });
+  const ligar = (fake: any, extra: Partial<{ novaConta: string | null; redefinirSenha: boolean }> = {}) =>
+    ligarContaAosCadastros(fake, { tabela: 'funcionarios', depositoId: L1, ids: ['f'], contaId: 'conta', novaConta: null, redefinirSenha: true, ...extra });
+
+  test('caminho feliz: liga, vincula e devolve a senha redefinida', async () => {
+    const fake = fakeAdmin(base(null));
+    const r = await ligar(fake);
+    expect(fake.tabelas.funcionarios[0].user_id).toBe('conta');
+    expect(fake.tabelas.usuario_depositos).toEqual([{ user_id: 'conta', deposito_id: L1 }]);
+    expect(fake.senhas).toEqual(['conta']);
+    expect(typeof r.senhaProvisoria).toBe('string');
+  });
+  test('sem redefinir: não mexe na senha e não devolve senha', async () => {
+    const fake = fakeAdmin(base(null));
+    expect((await ligar(fake, { redefinirSenha: false })).senhaProvisoria).toBeNull();
+    expect(fake.senhas).toEqual([]);
+  });
+  test('vínculo à loja falha com conta existente: o cadastro volta ao user_id de antes e a senha não muda', async () => {
+    const fake = fakeAdmin(base('outra'), {}, (t, op) => (t === 'usuario_depositos' && op === 'upsert' ? { message: 'x' } : null));
+    await expect(ligar(fake)).rejects.toThrow();
+    expect(fake.tabelas.funcionarios[0].user_id).toBe('outra');
+    expect(fake.senhas).toEqual([]);
+  });
+  test('redefinição falha: desfaz o vínculo e tira só a linha de loja criada aqui', async () => {
+    const nova = fakeAdmin(base(null), {}, (t, op) => (t === 'auth' && op === 'senha' ? { message: 'x' } : null));
+    await expect(ligar(nova)).rejects.toThrow();
+    expect(nova.tabelas.funcionarios[0].user_id).toBeNull();
+    expect(nova.tabelas.usuario_depositos).toEqual([]);
+    const antiga = fakeAdmin(base(null, true), {}, (t, op) => (t === 'auth' && op === 'senha' ? { message: 'x' } : null));
+    await expect(ligar(antiga)).rejects.toThrow();
+    expect(antiga.tabelas.usuario_depositos).toEqual([{ user_id: 'conta', deposito_id: L1 }]);
+  });
+  test('conta criada agora é apagada depois de desfazer o vínculo', async () => {
+    const fake = fakeAdmin(base(null), {}, (t, op) => (t === 'usuario_depositos' && op === 'upsert' ? { message: 'x' } : null));
+    await expect(ligar(fake, { novaConta: 'conta', redefinirSenha: false })).rejects.toThrow();
+    expect(fake.tabelas.funcionarios[0].user_id).toBeNull();
+    expect(fake.removidas).toEqual(['conta']);
+  });
+  test('falha ao desfazer entra na mensagem', async () => {
+    const fake = fakeAdmin(base('outra'), {}, (t, op, dados) =>
+      (t === 'usuario_depositos' && op === 'upsert') || (t === 'funcionarios' && op === 'update' && dados?.user_id === 'outra') ? { message: 'x' } : null);
+    await expect(ligar(fake)).rejects.toThrow('Não foi possível desfazer tudo');
   });
 });

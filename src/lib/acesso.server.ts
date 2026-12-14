@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { MSG_SEM_PERMISSAO, nivelAtende, nivelDe, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha, type Nivel } from "./acesso.shared";
+import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, nivelAtende, nivelDe, podeAtribuirCargo, podeExcluirCadastro, podeResetarSenha, type Nivel } from "./acesso.shared";
 
 type Cliente = SupabaseClient<Database>;
 
@@ -88,13 +88,21 @@ export async function lojasDaConta(admin: Cliente, userId: string): Promise<stri
 }
 
 /**
- * Confere se quem chamou (já aprovado por exigirNivel) pode mexer no acesso da conta alvo:
- * senha, login (CPF/telefone) ou exclusão. Usa podeResetarSenha com o nível do alvo na
- * loja ativa; "mesma loja" = a conta tem identidade nela; "ligada a outra loja" = funcionário
- * ativo ou cadastro de cliente em outra loja (R14: só o Master; R17: usuario_depositos não conta).
+ * De onde veio a conta alvo. doCadastroDaLoja = ela foi resolvida de um cadastro da loja ativa
+ * (funcionarios.user_id, ativo ou não; clientes.portal_usuario_id; ou o e-mail derivado do
+ * próprio CPF/celular do cadastro, em contaDoCadastro). R18: isso basta para "mesma loja".
  */
-export async function exigirPodeAlterarConta(admin: Cliente, chamador: AcessoLoja, alvoUserId: string): Promise<void> {
-  const alvo = await alvoDaConta(admin, chamador, alvoUserId);
+export type OrigemDaConta = { doCadastroDaLoja: boolean };
+
+/**
+ * Confere se quem chamou (já aprovado por exigirNivel) pode mexer no acesso da conta alvo:
+ * senha, login (CPF/telefone) ou exclusão. Usa podeResetarSenha com o nível do alvo na loja
+ * ativa (cadastro com cargo admin, mesmo inativo, conta como admin); "mesma loja" = conta
+ * resolvida de cadastro desta loja ou com identidade nela (R18); "ligada a outra loja" =
+ * funcionário ativo ou cadastro de cliente em outra loja (R14; R17: usuario_depositos não conta).
+ */
+export async function exigirPodeAlterarConta(admin: Cliente, chamador: AcessoLoja, alvoUserId: string, origem: OrigemDaConta): Promise<void> {
+  const alvo = await alvoDaConta(admin, chamador, alvoUserId, origem);
   if (!podeResetarSenha({ nivel: chamador.nivel, master: chamador.master }, alvo)) throw new Error(MSG_SEM_PERMISSAO);
 }
 
@@ -102,25 +110,35 @@ export async function exigirPodeAlterarConta(admin: Cliente, chamador: AcessoLoj
  * Exclusão do cadastro desta loja (R16): devolve se é só desvincular (conta ligada a outra
  * loja: a conta de acesso nunca é apagada) ou lança se quem chama não pode.
  */
-export async function exigirPodeExcluirCadastro(admin: Cliente, chamador: AcessoLoja, alvoUserId: string): Promise<{ soDesvincular: boolean }> {
-  const alvo = await alvoDaConta(admin, chamador, alvoUserId);
+export async function exigirPodeExcluirCadastro(admin: Cliente, chamador: AcessoLoja, alvoUserId: string, origem: OrigemDaConta): Promise<{ soDesvincular: boolean }> {
+  const alvo = await alvoDaConta(admin, chamador, alvoUserId, origem);
   if (!podeExcluirCadastro({ nivel: chamador.nivel, master: chamador.master }, alvo)) throw new Error(MSG_SEM_PERMISSAO);
   return { soDesvincular: alvo.ligadoEmOutraLoja };
 }
 
-async function alvoDaConta(admin: Cliente, chamador: AcessoLoja, alvoUserId: string) {
-  const [nivel, masterR, lojas] = await Promise.all([
+async function alvoDaConta(admin: Cliente, chamador: AcessoLoja, alvoUserId: string, origem: OrigemDaConta) {
+  const [nivelAtivo, masterR, lojas, cadastrosR] = await Promise.all([
     nivelDoUsuario(admin, alvoUserId, chamador.depositoId),
     admin.rpc("is_super_admin", { _user_id: alvoUserId }),
     lojasDaConta(admin, alvoUserId),
+    admin.from("funcionarios").select("cargo_id").eq("user_id", alvoUserId).eq("deposito_id", chamador.depositoId),
   ]);
-  if (masterR.error) throw new Error(MSG_FALHA_CONFERENCIA);
+  if (masterR.error || cadastrosR.error) throw new Error(MSG_FALHA_CONFERENCIA);
+  // Cadastro desta loja com cargo admin, ativo ou não, segue sendo admin (como o gatilho).
+  const niveisDosCargos = await Promise.all((cadastrosR.data ?? []).map((f) => nivelDoCargo(admin, chamador.depositoId, f.cargo_id)));
+  const nivel: Nivel | null = niveisDosCargos.includes("admin") ? "admin" : nivelAtivo;
   return {
     nivel,
     master: masterR.data === true,
-    mesmaLoja: nivel !== null || lojas.includes(chamador.depositoId),
+    mesmaLoja: origem.doCadastroDaLoja || nivel !== null || lojas.includes(chamador.depositoId),
     ligadoEmOutraLoja: lojas.some((loja) => loja !== chamador.depositoId),
   };
+}
+
+/** Das contas candidatas, só as que têm identidade na loja (R18: as só da lista são puladas). */
+export async function contasComIdentidadeNaLoja(admin: Cliente, depositoId: string, contas: string[]): Promise<string[]> {
+  const niveis = await Promise.all(contas.map((conta) => nivelDoUsuario(admin, conta, depositoId)));
+  return contas.filter((_, i) => niveis[i] !== null);
 }
 
 /**
@@ -170,14 +188,18 @@ export async function exigirCpfSemCargoAdmin(admin: Cliente, chamador: AcessoLoj
 export const MSG_CONTA_DE_CLIENTE = "Esta conta já existe como cliente; peça ao Master.";
 
 /**
- * Cadastro com cargo admin ligado a uma conta que JÁ EXISTE: se ela tem cadastro de cliente
- * (em qualquer loja), a senha dela pode ter passado por gerente ou pelo próprio cliente.
- * Admin é recusado; o Master liga e a senha é redefinida (a provisória volta para ele).
+ * R19: cadastro com cargo admin ligado a uma conta que JÁ EXISTE e não é de equipe em nenhuma
+ * loja (nenhum funcionário ativo com nível admin, gerente, equipe ou entregador): a senha dela
+ * pode ter passado por gerente ou por um cliente (com ou sem portal_usuario_id). Admin é
+ * recusado; o Master liga e a senha é redefinida (a provisória volta para ele). Conta que já
+ * é equipe é uma pessoa conhecida, com senha própria: liga normalmente.
  */
 export async function exigirContaParaCargoAdmin(admin: Cliente, chamador: AcessoLoja, contaId: string): Promise<{ redefinirSenha: boolean }> {
-  const { data, error } = await admin.from("clientes").select("deposito_id").eq("portal_usuario_id", contaId);
+  const { data, error } = await admin.from("funcionarios").select("deposito_id").eq("user_id", contaId).eq("ativo", true);
   if (error) throw new Error(MSG_FALHA_CONFERENCIA);
-  if (!(data ?? []).length) return { redefinirSenha: false };
+  const lojas = [...new Set((data ?? []).map((f) => f.deposito_id))];
+  const niveis = await Promise.all(lojas.map((loja) => nivelDoUsuario(admin, contaId, loja)));
+  if (niveis.some(ehNivelDeEquipe)) return { redefinirSenha: false };
   if (!chamador.master) throw new Error(MSG_CONTA_DE_CLIENTE);
   return { redefinirSenha: true };
 }

@@ -32,9 +32,11 @@ export function podeResetarSenha(
   chamador: { nivel: Nivel | null; master: boolean },
   alvo: { nivel: Nivel | null; master: boolean; mesmaLoja: boolean; ligadoEmOutraLoja?: boolean },
 ): boolean {
-  if (alvo.master || alvo.ligadoEmOutraLoja) return chamador.master;
+  // R18: o Master passa antes de tudo, inclusive da conferência de mesma loja.
+  if (chamador.master) return true;
+  if (alvo.master || alvo.ligadoEmOutraLoja) return false;
   if (!alvo.mesmaLoja) return false;
-  if (chamador.master || chamador.nivel === "admin") return true;
+  if (chamador.nivel === "admin") return true;
   if (chamador.nivel === "gerente") return alvo.nivel !== "admin";
   return false;
 }

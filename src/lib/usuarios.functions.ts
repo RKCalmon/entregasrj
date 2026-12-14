@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { emailDeIdentificador } from "./auth-login.shared";
 import { MSG_SEM_PERMISSAO } from "./acesso.shared";
 import { excluiContaDeAcesso } from "./acesso.shared";
-import { exigirCargoPermitido, exigirContaParaCargoAdmin, exigirCpfSemCargoAdmin, exigirNivel, exigirPodeAlterarConta, exigirPodeAtribuirCargo, exigirPodeExcluirCadastro, nivelDoCargo } from "./acesso.server";
+import { contasComIdentidadeNaLoja, exigirCargoPermitido, exigirContaParaCargoAdmin, exigirCpfSemCargoAdmin, exigirNivel, exigirPodeAlterarConta, exigirPodeAtribuirCargo, exigirPodeExcluirCadastro, nivelDoCargo } from "./acesso.server";
 
 /** Edita cadastro de cliente ou funcionário da loja ativa (e a conta ligada). Só admin ou gerente. */
 export const editarCadastroSistema = createServerFn({ method: 'POST' })
@@ -38,7 +38,7 @@ export const editarCadastroSistema = createServerFn({ method: 'POST' })
     const { editarCadastroEConta } = await import('./cadastro-identidade.server');
     // O login (CPF/telefone) da conta ligada muda junto: mesma regra do reset de senha.
     await editarCadastroEConta(supabaseAdmin, data.tabela, anterior, dados,
-      (conta) => exigirPodeAlterarConta(supabaseAdmin, acesso, conta));
+      (conta) => exigirPodeAlterarConta(supabaseAdmin, acesso, conta, { doCadastroDaLoja: true }));
     return { ok: true };
   });
 
@@ -132,11 +132,13 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     // Se a pessoa já tem conta (cadastrada em outro estabelecimento), reaproveita o acesso
     let userId: string | null = null;
     if (cpf) {
-      const { data: existente } = await supabaseAdmin
+      const { data: existente, error: existenteError } = await supabaseAdmin
         .from("profiles")
         .select("id")
         .eq("cpf", cpf)
         .maybeSingle();
+      // Sem conferir, um erro aqui viraria "não tem conta" e criaria uma segunda conta.
+      if (existenteError) throw new Error("Não foi possível conferir se a pessoa já tem acesso. Tente novamente.");
       userId = (existente?.id as string | undefined) ?? null;
     }
 
@@ -186,41 +188,22 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     const contaId = userId;
     // Conta reaproveitada nunca recebe senha daqui (senhaProvisoria fica nula): o gerente só a
     // liga a este cadastro. Se ela já está ligada a outra loja, só o Master redefine (R14).
-    // Exceção: conta que já existe como cliente ligada a cadastro com cargo admin. Só o Master
-    // liga, e a senha é redefinida (a de antes pode ter passado por gerente ou pelo cliente).
+    // Exceção (R19): cadastro com cargo admin ligado a conta existente que não é de equipe em
+    // nenhuma loja. Só o Master liga, e a senha é redefinida (a de antes pode ter passado por
+    // gerente ou por cliente).
     const { redefinirSenha } = cargoAdmin && !novaConta
       ? await exigirContaParaCargoAdmin(supabaseAdmin, acesso, contaId)
       : { redefinirSenha: false };
 
-    // Se algo falhar daqui em diante, a conta recém-criada não fica solta sem cadastro.
-    async function desfazer(mensagem: string): Promise<never> {
-      if (novaConta) await supabaseAdmin.auth.admin.deleteUser(novaConta);
-      throw new Error(mensagem);
-    }
-
-    // Liga a conta aos cadastros já conferidos acima: é ele que dá o nível (cliente ou o cargo).
-    const registros = data.role === 'cliente'
-      ? supabaseAdmin.from('clientes').update({ portal_usuario_id: contaId }).eq('deposito_id', depAtual).in('id', alvos)
-      : supabaseAdmin.from('funcionarios').update({ user_id: contaId }).eq('deposito_id', depAtual).in('id', alvos);
-    const { data: ligados, error: vinculoError } = await registros.select('id');
-    if (vinculoError) return desfazer(vinculoError.message);
-    if (!ligados?.length) return desfazer("Cadastro não encontrado neste estabelecimento. Salve o cadastro antes de criar o acesso.");
-
-    // Vincula ao estabelecimento atual (a pessoa pode pertencer a vários)
-    const { error: lojaError } = await supabaseAdmin
-      .from("usuario_depositos")
-      .upsert({ user_id: contaId, deposito_id: depAtual }, { onConflict: "user_id,deposito_id", ignoreDuplicates: true });
-    if (lojaError) return desfazer("Não foi possível vincular o acesso ao estabelecimento. Tente novamente.");
-
-    if (redefinirSenha) {
-      const { redefinirAcessosProvisorios } = await import("./senha-provisoria.server");
-      try { senhaProvisoria = await redefinirAcessosProvisorios(supabaseAdmin, [{ id: contaId }]); }
-      catch (e) {
-        // Sem senha nova, o cadastro admin não fica ligado à conta de cliente.
-        await supabaseAdmin.from('funcionarios').update({ user_id: null }).eq('deposito_id', depAtual).in('id', ligados.map((l) => l.id));
-        throw e;
-      }
-    }
+    // Liga a conta aos cadastros já conferidos acima (é ele que dá o nível: cliente ou o
+    // cargo), vincula à loja e, se for o caso, redefine a senha. Qualquer falha desfaz tudo:
+    // cadastros voltam ao vínculo de antes, o vínculo criado sai e a conta nova é apagada.
+    const { ligarContaAosCadastros } = await import("./cadastro-identidade.server");
+    const ligacao = await ligarContaAosCadastros(supabaseAdmin, {
+      tabela: data.role === 'cliente' ? 'clientes' : 'funcionarios', depositoId: depAtual, ids: alvos,
+      contaId, novaConta, redefinirSenha,
+    });
+    if (ligacao.senhaProvisoria) senhaProvisoria = ligacao.senhaProvisoria;
 
     await auditar(supabaseAdmin, depAtual, context.userId, "criacao_usuario", "profiles",
       `Usuário ${data.nome} (${cpf ? `CPF ${cpf}` : `celular ${celular}`}) cadastrado com perfil ${data.role}.`, userId, { cpf: cpf || null, telefone: celular || null, role: data.role });
@@ -285,17 +268,16 @@ export const resetarSenhaUsuario = createServerFn({ method: "POST" })
     ];
     const { data: perfis, error: perfisError } = await supabaseAdmin.from("profiles").select("id").in("email", emails);
     if (perfisError) throw new Error("Não foi possível localizar a conta do usuário.");
+    // Contas resolvidas dos cadastros desta loja são da loja (R18). As demais achadas pelo
+    // identificador entram só se têm identidade nela; as que só a têm na lista são puladas.
+    const resolvidas = [...contas];
     const candidatos = (perfis ?? []).map((p) => p.id).filter((id) => !contas.has(id));
-    if (candidatos.length) {
-      const { data: daLoja, error: lojaError } = await supabaseAdmin.from("usuario_depositos").select("user_id")
-        .eq("deposito_id", depId).in("user_id", candidatos);
-      if (lojaError) throw new Error("Não foi possível localizar a conta do usuário.");
-      for (const v of daLoja ?? []) contas.add(v.user_id);
-    }
-    if (!contas.size) throw new Error("Usuário não possui conta de acesso.");
+    const comIdentidade = await contasComIdentidadeNaLoja(supabaseAdmin, depId, candidatos);
+    if (!resolvidas.length && !comIdentidade.length) throw new Error("Usuário não possui conta de acesso.");
 
-    for (const conta of contas) await exigirPodeAlterarConta(supabaseAdmin, acesso, conta);
-    const usuarios = [...contas].map((id) => ({ id }));
+    for (const conta of resolvidas) await exigirPodeAlterarConta(supabaseAdmin, acesso, conta, { doCadastroDaLoja: true });
+    for (const conta of comIdentidade) await exigirPodeAlterarConta(supabaseAdmin, acesso, conta, { doCadastroDaLoja: false });
+    const usuarios = [...resolvidas, ...comIdentidade].map((id) => ({ id }));
 
     const { redefinirAcessosProvisorios } = await import('./senha-provisoria.server');
     const senhaProvisoria = await redefinirAcessosProvisorios(supabaseAdmin, usuarios);
@@ -383,7 +365,7 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
     if (userId === context.userId) throw new Error('Não é possível excluir seu próprio acesso.');
     // R16: conta ligada também a outra loja → só desvincula (cadastro e vínculo desta loja);
     // a conta de acesso e o que é de outra loja ficam intactos.
-    const { soDesvincular } = userId ? await exigirPodeExcluirCadastro(supabaseAdmin, acesso, userId) : { soDesvincular: false };
+    const { soDesvincular } = userId ? await exigirPodeExcluirCadastro(supabaseAdmin, acesso, userId, { doCadastroDaLoja: true }) : { soDesvincular: false };
     async function conferir(resultado: any) { if (resultado.error) throw new Error(resultado.error.message); }
     if (userId) {
       // Aberturas de caixa DESTA loja: as de outra loja não são apagadas por esta exclusão.

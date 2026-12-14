@@ -37,6 +37,10 @@ describe('podeResetarSenha', () => {
   test('Master reseta o Master', () => {
     expect(podeResetarSenha({ nivel: null, master: true }, { nivel: null, master: true, mesmaLoja: false })).toBe(true);
   });
+  test('R18: Master passa antes da conferência de mesma loja', () => {
+    expect(podeResetarSenha({ nivel: null, master: true }, { nivel: 'equipe', master: false, mesmaLoja: false })).toBe(true);
+    expect(podeExcluirCadastro({ nivel: null, master: true }, { nivel: 'cliente', master: false, mesmaLoja: false, ligadoEmOutraLoja: false })).toBe(true);
+  });
   test('equipe não reseta ninguém', () => {
     expect(podeResetarSenha({ nivel: 'equipe', master: false }, { nivel: 'cliente', master: false, mesmaLoja: true })).toBe(false);
   });
