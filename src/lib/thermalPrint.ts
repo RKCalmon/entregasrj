@@ -172,6 +172,15 @@ export function printThermal(lines: string[], title = "Impressão", empresa?: Th
   printThermalHtml(buildThermalLinesHtml(lines, title, empresa), title);
 }
 
+/**
+ * Tira do documento as imagens que não carregaram antes de imprimir: o logo do sistema é um
+ * caminho da hospedagem do Lovable (/__l5e/assets-v1/...), que não existe em outro servidor (no
+ * banco local saía o ícone de imagem quebrada), e o logo da loja pode ter saído do ar.
+ */
+export function removerImagensQuebradas(images: ArrayLike<HTMLImageElement>) {
+  for (const image of Array.from(images)) if (!image.complete || image.naturalWidth === 0) image.remove();
+}
+
 /** Only trusted, application-rendered markup may be passed here. */
 export function printThermalHtml(content: string, title = "Impressão") {
   // Print in the current tab: Edge silent printing may never fire afterprint,
@@ -189,6 +198,7 @@ export function printThermalHtml(content: string, title = "Impressão") {
     setTimeout(cleanup, 60_000);
     const print = () => {
       try {
+        removerImagensQuebradas(frame.contentDocument?.images ?? []);
         printWindow.print();
       } catch {
         cleanup();

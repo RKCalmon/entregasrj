@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cupomItensHtml, printThermal, thermalReceiptStyles } from "../src/lib/thermalPrint";
+import { cupomItensHtml, printThermal, removerImagensQuebradas, thermalReceiptStyles } from "../src/lib/thermalPrint";
 import { linhasMassa, retratoMassa } from "./escolhas-fixtures";
 
 
@@ -73,4 +73,29 @@ test("o cupom mostra as escolhas recuadas abaixo do item, com o preço só no pr
   // O estilo das linhas recuadas está nos estilos térmicos compartilhados (tela, impressão e PDF).
   expect(thermalReceiptStyles).toMatch(/\.receipt-escolhas td\s*\{[^}]*text-align: left/);
   expect(thermalReceiptStyles).toMatch(/\.receipt-escolha\s*\{[^}]*padding-left/);
+});
+
+test("imagem que não carregou (logo de caminho inexistente) sai antes de imprimir", () => {
+  const removidas: string[] = [];
+  const img = (nome: string, complete: boolean, naturalWidth: number) =>
+    ({ complete, naturalWidth, remove() { removidas.push(nome); } }) as unknown as HTMLImageElement;
+  removerImagensQuebradas([img("ok", true, 120), img("quebrada", true, 0), img("carregando", false, 0)]);
+  expect(removidas).toEqual(["quebrada", "carregando"]);
+});
+
+test("a impressão tira as imagens quebradas do quadro antes de chamar print", () => {
+  const timers: Array<{ callback: () => void; delay: number }> = [];
+  const ordem: string[] = [];
+  const quebrada = { complete: true, naturalWidth: 0, remove() { ordem.push("remove"); } };
+  const frame = {
+    title: "", style: { cssText: "" }, srcdoc: "", setAttribute() {}, remove() {}, onload: () => {},
+    contentDocument: { images: [quebrada] },
+    contentWindow: { addEventListener() {}, print() { ordem.push("print"); } },
+  };
+  globalThis.document = { createElement: () => frame, body: { appendChild() {} } } as unknown as Document;
+  globalThis.setTimeout = ((callback: () => void, delay: number) => { timers.push({ callback, delay }); return timers.length; }) as typeof setTimeout;
+  printThermal(["Venda 1"], "Cupom 1");
+  frame.onload();
+  timers.find((t) => t.delay === 150)?.callback();
+  expect(ordem).toEqual(["remove", "print"]);
 });
