@@ -18,7 +18,8 @@
 --      trg_dep_* que ganharam colunas novas;
 --   2. dados: devolve os números guardados em _bloco2_antes (vendas.total das vendas com taxa
 --      de serviço, caixa_sessoes.valor_esperado dos caixas fechados antes do bloco) e volta para
---      vazio a forma "sem_forma" que o backfill deu aos pagamentos de fiado antigos;
+--      vazio a forma "sem_forma" que o backfill deu aos pagamentos de fiado antigos; guarda em
+--      _bloco2_pos_voltar (que fica) as vendas cujo total já inclui a taxa de serviço;
 --   3. tira as políticas "Equipe lê a loja ativa" das tabelas de dinheiro e estoque;
 --   4. tira as restrições e os índices novos ou alterados;
 --   5. devolve a definição antiga de finalizar_venda(uuid,text,numeric,numeric),
@@ -54,6 +55,14 @@
 -- congelado do caixa, motivo do estoque, chave do pagamento de fiado...) e as linhas de
 -- venda_pagamentos.
 --
+-- Fica também a tabela _bloco2_pos_voltar (só o dono lê): a lista das vendas com taxa de
+-- serviço cujo total já a inclui. A 0059 a consulta para não somar a taxa de novo.
+--
+-- APLICAR O BLOCO DE NOVO depois deste script: só com o Claude antes. O total das vendas
+-- gravadas com o bloco no ar já inclui a taxa; _bloco2_pos_voltar evita que a 0059 a some de
+-- novo, mas os caixas fechados com o bloco no ar e os movimentos sem forma precisam ser
+-- conferidos caso a caso antes.
+--
 -- Roda numa transação: se qualquer comando falhar, nada muda. Pode rodar de novo.
 BEGIN;
 SET LOCAL search_path = public;
@@ -77,6 +86,10 @@ DROP TRIGGER IF EXISTS trg_dep_vendas ON public.vendas;
 --    serviço): uma venda reaberta e finalizada de novo com o bloco no ar fica como está. O gatilho
 --    do fiado barraria o total menor de uma venda de fiado de cliente que perdeu a autorização:
 --    fica desligado só neste passo (como na 0059). "sem_forma" só foi gravado pelo backfill da 0061.
+--    As vendas com taxa de serviço cujo total fica com a taxa (gravadas com o bloco no ar) vão
+--    para _bloco2_pos_voltar, que este script NÃO apaga: se o bloco for aplicado de novo, a 0059
+--    não soma a taxa a elas outra vez (sem essa lista, venda_pagamentos e _bloco2_antes somem e
+--    elas pareceriam vendas antigas). Só o dono lê a tabela.
 DO $voltar$
 DECLARE v_gatilho boolean;
 BEGIN
@@ -93,6 +106,20 @@ BEGIN
       FROM public._bloco2_antes a
      WHERE a.tabela = 'caixa_sessoes' AND a.coluna = 'valor_esperado' AND a.id = s.id
        AND s.valor_esperado IS DISTINCT FROM a.valor;
+  END IF;
+  IF to_regclass('public.venda_pagamentos') IS NOT NULL AND to_regclass('public._bloco2_antes') IS NOT NULL THEN
+    CREATE TABLE IF NOT EXISTS public._bloco2_pos_voltar (venda_id uuid PRIMARY KEY);
+    ALTER TABLE public._bloco2_pos_voltar ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON TABLE public._bloco2_pos_voltar FROM PUBLIC, anon, authenticated;
+    INSERT INTO public._bloco2_pos_voltar (venda_id)
+    SELECT v.id FROM public.vendas v
+     WHERE v.taxa_servico > 0 AND v.status IN ('finalizada','cancelada')
+       AND (EXISTS (SELECT 1 FROM public.venda_pagamentos p WHERE p.venda_id = v.id)
+            OR EXISTS (SELECT 1 FROM public._bloco2_antes a
+                        WHERE a.tabela = 'vendas' AND a.id = v.id AND a.coluna = 'total_ja_com_taxa'))
+       AND NOT EXISTS (SELECT 1 FROM public._bloco2_antes a
+                        WHERE a.tabela = 'vendas' AND a.coluna = 'total' AND a.id = v.id AND v.total = a.valor)
+    ON CONFLICT DO NOTHING;
   END IF;
   UPDATE public.cliente_lancamentos SET forma_pagamento = NULL WHERE forma_pagamento = 'sem_forma';
 END $voltar$;

@@ -911,6 +911,23 @@ select pg_temp.esperar(pg_temp.erro($q$do $d$ declare v uuid; c uuid; begin
     if exists (select 1 from public._bloco2_antes where id in (v, c)) then raise exception '_bloco2_antes guardou venda nova'; end if;
   end $d$$q$) is null,
   'finalizar: backfill de novo não soma a taxa às vendas que já têm pagamento');
+select pg_temp.esperar(pg_temp.erro($q$do $d$ declare v uuid; a uuid; begin
+    -- Depois do bloco2-voltar.sql: a venda gravada com o bloco no ar perdeu venda_pagamentos, mas
+    -- está em _bloco2_pos_voltar. Aplicar de novo não soma a taxa a ela; a antiga ganha a taxa.
+    create table public._bloco2_pos_voltar (venda_id uuid primary key);
+    insert into public.vendas (tipo, status, subtotal, total, taxa_servico, forma_pagamento, finalizada_em, deposito_id)
+      values ('mesa', 'finalizada', 40, 44, 4, 'pix', now(), '00000000-0000-0000-0000-0000000000a1') returning id into v;
+    insert into public._bloco2_pos_voltar values (v);
+    insert into public.vendas (tipo, status, subtotal, total, taxa_servico, forma_pagamento, finalizada_em, deposito_id)
+      values ('mesa', 'finalizada', 50, 50, 5, 'pix', now(), '00000000-0000-0000-0000-0000000000a1') returning id into a;
+    perform public.bloco2_migrar_pagamentos();
+    perform public.bloco2_migrar_pagamentos();
+    if (select total from public.vendas where id = v) <> 44 then raise exception 'venda de depois da volta ganhou a taxa de novo'; end if;
+    if (select total from public.vendas where id = a) <> 55 then raise exception 'venda antiga sem a taxa'; end if;
+    if (select valor from public.venda_pagamentos where venda_id = v) <> 44 then raise exception 'pagamento recriado errado'; end if;
+    drop table public._bloco2_pos_voltar;
+  end $d$$q$) is null,
+  'finalizar: depois do script de volta, aplicar de novo não soma a taxa às vendas de _bloco2_pos_voltar');
 select pg_temp.esperar(pg_temp.erro($q$do $d$ declare s uuid; e uuid; l uuid; m uuid; begin
     select id into s from public.caixa_sessoes where deposito_id = '00000000-0000-0000-0000-0000000000a1' and status = 'aberta';
     insert into public.cliente_lancamentos (cliente_id, tipo, valor, forma_pagamento, deposito_id)

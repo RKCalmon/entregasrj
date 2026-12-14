@@ -122,13 +122,22 @@ BEGIN
   -- 7.1) O total passa a incluir a taxa de serviço. O valor antigo fica em _bloco2_antes, e só
   --      as vendas ainda sem esse registro mudam. Venda com venda_pagamentos foi gravada pelo
   --      código novo (o total já tem a taxa) e nunca muda, mesmo rodando a migração de novo.
+  --      Depois do script de volta (bloco2-voltar.sql) essas vendas perdem venda_pagamentos, mas
+  --      o script as guarda em _bloco2_pos_voltar; aqui elas viram a marca 'total_ja_com_taxa'
+  --      em _bloco2_antes e também nunca mudam.
   --      O gatilho do fiado barraria o total maior de uma venda de fiado de cliente que perdeu a
   --      autorização: fica desligado só neste passo.
+  IF to_regclass('public._bloco2_pos_voltar') IS NOT NULL THEN
+    INSERT INTO public._bloco2_antes (tabela, id, coluna, valor)
+    SELECT 'vendas', venda_id, 'total_ja_com_taxa', NULL FROM public._bloco2_pos_voltar
+    ON CONFLICT DO NOTHING;
+  END IF;
   IF EXISTS (SELECT 1 FROM public.vendas v
               WHERE v.taxa_servico > 0 AND v.status IN ('finalizada','cancelada')
                 AND NOT EXISTS (SELECT 1 FROM public.venda_pagamentos p WHERE p.venda_id = v.id)
                 AND NOT EXISTS (SELECT 1 FROM public._bloco2_antes a
-                                 WHERE a.tabela = 'vendas' AND a.id = v.id AND a.coluna = 'total')) THEN
+                                 WHERE a.tabela = 'vendas' AND a.id = v.id
+                                   AND a.coluna IN ('total', 'total_ja_com_taxa'))) THEN
     v_gatilho := EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.vendas'::regclass
                                                   AND tgname = 'validar_autorizacao_fiado_venda' AND NOT tgisinternal);
     IF v_gatilho THEN ALTER TABLE public.vendas DISABLE TRIGGER validar_autorizacao_fiado_venda; END IF;
@@ -137,6 +146,8 @@ BEGIN
       SELECT 'vendas', v.id, 'total', v.total FROM public.vendas v
        WHERE v.taxa_servico > 0 AND v.status IN ('finalizada','cancelada')
          AND NOT EXISTS (SELECT 1 FROM public.venda_pagamentos p WHERE p.venda_id = v.id)
+         AND NOT EXISTS (SELECT 1 FROM public._bloco2_antes a
+                          WHERE a.tabela = 'vendas' AND a.id = v.id AND a.coluna = 'total_ja_com_taxa')
       ON CONFLICT DO NOTHING
       RETURNING id)
     UPDATE public.vendas v SET total = v.total + v.taxa_servico FROM antes WHERE v.id = antes.id;
