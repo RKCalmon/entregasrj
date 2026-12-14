@@ -99,6 +99,11 @@ describe('podeExcluirCadastro e excluiContaDeAcesso (R16)', () => {
     expect(podeExcluirCadastro(gerente, { nivel: 'admin', master: false, mesmaLoja: true, ligadoEmOutraLoja: false })).toBe(false);
     expect(podeExcluirCadastro(gerente, { nivel: null, master: true, mesmaLoja: true, ligadoEmOutraLoja: false })).toBe(false);
   });
+  test('conta do Master: só o Master exclui ou desvincula', () => {
+    expect(podeExcluirCadastro(gerente, { nivel: 'cliente', master: true, mesmaLoja: true, ligadoEmOutraLoja: true })).toBe(false);
+    expect(podeExcluirCadastro({ nivel: 'admin', master: false }, { nivel: 'cliente', master: true, mesmaLoja: true, ligadoEmOutraLoja: true })).toBe(false);
+    expect(podeExcluirCadastro({ nivel: 'admin', master: true }, { nivel: 'cliente', master: true, mesmaLoja: true, ligadoEmOutraLoja: true })).toBe(true);
+  });
   test('equipe não exclui nem desvincula', () => {
     expect(podeExcluirCadastro({ nivel: 'equipe', master: false }, { nivel: 'cliente', master: false, mesmaLoja: true, ligadoEmOutraLoja: true })).toBe(false);
   });

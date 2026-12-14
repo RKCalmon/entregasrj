@@ -432,16 +432,21 @@ BEGIN
   END LOOP;
 END $$;
 
--- Gerente (ou admin) da loja ativa e a pessoa ligada a ela. SECURITY DEFINER porque
--- usuario_depositos só mostra as próprias linhas; devolve false para quem não é gerente.
+-- Gerente (ou admin) da loja ativa e a pessoa que TEM IDENTIDADE nela: funcionário ativo
+-- (user_id) ou cadastro de cliente (portal_usuario_id). Linha em usuario_depositos sozinha é
+-- só a lista de lojas do seletor e não conta (R17). SECURITY DEFINER para não depender do RLS
+-- das tabelas consultadas; devolve false para quem não é gerente.
 CREATE OR REPLACE FUNCTION public.ligado_a_minha_loja(_user_id uuid)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 AS $$
   SELECT public.sou_gerente()
-     AND EXISTS (SELECT 1 FROM public.usuario_depositos ud
-                  WHERE ud.user_id = _user_id
-                    AND ud.deposito_id = public.deposito_ativo(auth.uid()))
+     AND (EXISTS (SELECT 1 FROM public.funcionarios f
+                   WHERE f.user_id = _user_id AND f.ativo
+                     AND f.deposito_id = public.deposito_ativo(auth.uid()))
+          OR EXISTS (SELECT 1 FROM public.clientes c
+                      WHERE c.portal_usuario_id = _user_id
+                        AND c.deposito_id = public.deposito_ativo(auth.uid())))
 $$;
 REVOKE ALL ON FUNCTION public.ligado_a_minha_loja(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.ligado_a_minha_loja(uuid) TO authenticated;

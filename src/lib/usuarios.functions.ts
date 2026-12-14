@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { emailDeIdentificador } from "./auth-login.shared";
 import { MSG_SEM_PERMISSAO } from "./acesso.shared";
 import { excluiContaDeAcesso } from "./acesso.shared";
-import { exigirNivel, exigirPodeAlterarConta, exigirPodeAtribuirCargo, exigirPodeExcluirCadastro, nivelDoCargo } from "./acesso.server";
+import { exigirCargoPermitido, exigirContaParaCargoAdmin, exigirCpfSemCargoAdmin, exigirNivel, exigirPodeAlterarConta, exigirPodeAtribuirCargo, exigirPodeExcluirCadastro, nivelDoCargo } from "./acesso.server";
 
 /** Edita cadastro de cliente ou funcionário da loja ativa (e a conta ligada). Só admin ou gerente. */
 export const editarCadastroSistema = createServerFn({ method: 'POST' })
@@ -29,14 +29,11 @@ export const editarCadastroSistema = createServerFn({ method: 'POST' })
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     if (data.tabela === 'funcionarios') {
       // O servidor grava com a chave de serviço, que o gatilho do banco deixa passar: a regra
-      // do cargo admin (dar, trocar, tirar ou desligar) é conferida aqui, antes de gravar.
-      const anteriorFunc = anterior as { ativo: boolean; cargo_id: string | null };
+      // do cargo admin (dar, trocar, tirar ou mexer no cadastro) é conferida aqui, antes de
+      // gravar, pelo cargo e não pelo "ativo": cadastro admin inativo continua sendo admin.
+      const anteriorFunc = anterior as { cargo_id: string | null };
       const cargoNovo = dados.cargo_id === undefined ? anteriorFunc.cargo_id : dados.cargo_id;
-      const [nivelAntigo, nivelNovo] = await Promise.all([
-        anteriorFunc.ativo ? nivelDoCargo(supabaseAdmin, acesso.depositoId, anteriorFunc.cargo_id) : null,
-        dados.ativo ? nivelDoCargo(supabaseAdmin, acesso.depositoId, cargoNovo) : null,
-      ]);
-      exigirPodeAtribuirCargo(acesso, nivelAntigo, nivelNovo);
+      await exigirCargoPermitido(supabaseAdmin, acesso, anteriorFunc.cargo_id, cargoNovo);
     }
     const { editarCadastroEConta } = await import('./cadastro-identidade.server');
     // O login (CPF/telefone) da conta ligada muda junto: mesma regra do reset de senha.
@@ -111,15 +108,19 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     // "role" vindo da tela não decide nada).
     const filtroCadastro = cpf ? `cpf.eq.${cpf}` : `telefone.eq.${celular},whatsapp.eq.${celular}`;
     let alvos: string[];
+    let cargoAdmin = false;
     if (data.role === 'cliente') {
       const { data: rows, error: rowsError } = await supabaseAdmin.from('clientes').select('id').eq('deposito_id', depAtual).or(filtroCadastro);
       if (rowsError) throw new Error('Não foi possível localizar o cadastro.');
       alvos = (rows ?? []).map((r) => r.id);
     } else {
-      const { data: rows, error: rowsError } = await supabaseAdmin.from('funcionarios').select('id, cargo_id, ativo').eq('deposito_id', depAtual).or(filtroCadastro);
+      const { data: rows, error: rowsError } = await supabaseAdmin.from('funcionarios').select('id, cargo_id').eq('deposito_id', depAtual).or(filtroCadastro);
       if (rowsError) throw new Error('Não foi possível localizar o cadastro.');
       for (const row of rows ?? []) {
-        exigirPodeAtribuirCargo(acesso, null, row.ativo ? await nivelDoCargo(supabaseAdmin, depAtual, row.cargo_id) : null);
+        // Pelo cargo, ativo ou não (como o gatilho do banco).
+        const nivelCargo = await nivelDoCargo(supabaseAdmin, depAtual, row.cargo_id);
+        exigirPodeAtribuirCargo(acesso, null, nivelCargo);
+        if (nivelCargo === 'admin') cargoAdmin = true;
       }
       alvos = (rows ?? []).map((r) => r.id);
     }
@@ -142,6 +143,8 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     let senhaProvisoria: string | null = null;
     let novaConta: string | null = null;
     if (!userId) {
+      // CPF de cadastro admin desta loja (ativo ou não): conta nova só por admin ou Master.
+      if (cpf) await exigirCpfSemCargoAdmin(supabaseAdmin, acesso, cpf);
       const { criarAcessoProvisorio } = await import("./senha-provisoria.server");
       const { data: created, error, senhaProvisoria: novaSenha } = await criarAcessoProvisorio(supabaseAdmin, {
         email,
@@ -183,6 +186,11 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
     const contaId = userId;
     // Conta reaproveitada nunca recebe senha daqui (senhaProvisoria fica nula): o gerente só a
     // liga a este cadastro. Se ela já está ligada a outra loja, só o Master redefine (R14).
+    // Exceção: conta que já existe como cliente ligada a cadastro com cargo admin. Só o Master
+    // liga, e a senha é redefinida (a de antes pode ter passado por gerente ou pelo cliente).
+    const { redefinirSenha } = cargoAdmin && !novaConta
+      ? await exigirContaParaCargoAdmin(supabaseAdmin, acesso, contaId)
+      : { redefinirSenha: false };
 
     // Se algo falhar daqui em diante, a conta recém-criada não fica solta sem cadastro.
     async function desfazer(mensagem: string): Promise<never> {
@@ -203,6 +211,16 @@ export const criarUsuarioAuth = createServerFn({ method: "POST" })
       .from("usuario_depositos")
       .upsert({ user_id: contaId, deposito_id: depAtual }, { onConflict: "user_id,deposito_id", ignoreDuplicates: true });
     if (lojaError) return desfazer("Não foi possível vincular o acesso ao estabelecimento. Tente novamente.");
+
+    if (redefinirSenha) {
+      const { redefinirAcessosProvisorios } = await import("./senha-provisoria.server");
+      try { senhaProvisoria = await redefinirAcessosProvisorios(supabaseAdmin, [{ id: contaId }]); }
+      catch (e) {
+        // Sem senha nova, o cadastro admin não fica ligado à conta de cliente.
+        await supabaseAdmin.from('funcionarios').update({ user_id: null }).eq('deposito_id', depAtual).in('id', ligados.map((l) => l.id));
+        throw e;
+      }
+    }
 
     await auditar(supabaseAdmin, depAtual, context.userId, "criacao_usuario", "profiles",
       `Usuário ${data.nome} (${cpf ? `CPF ${cpf}` : `celular ${celular}`}) cadastrado com perfil ${data.role}.`, userId, { cpf: cpf || null, telefone: celular || null, role: data.role });
@@ -357,9 +375,8 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
     const { data: registro, error: registroError } = await context.supabase.from(tabela).select('*').eq('id', id).eq('deposito_id', depId).single();
     if (registroError || !registro) throw new Error('Cadastro não encontrado neste estabelecimento.');
     if (tabela === 'funcionarios') {
-      // Excluir o cadastro de um admin (ativo) é tirar o cargo admin: só admin ou Master.
-      const func = registro as { ativo: boolean; cargo_id: string | null };
-      exigirPodeAtribuirCargo(acesso, func.ativo ? await nivelDoCargo(supabaseAdmin, depId, func.cargo_id) : null, null);
+      // Excluir o cadastro de um admin (ativo ou não) é tirar o cargo admin: só admin ou Master.
+      await exigirCargoPermitido(supabaseAdmin, acesso, (registro as { cargo_id: string | null }).cargo_id, null);
     }
     const { contaDoCadastro } = await import('./cadastro-identidade.server');
     const userId = await contaDoCadastro(supabaseAdmin, registro, tabela === 'funcionarios');
@@ -369,7 +386,8 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
     const { soDesvincular } = userId ? await exigirPodeExcluirCadastro(supabaseAdmin, acesso, userId) : { soDesvincular: false };
     async function conferir(resultado: any) { if (resultado.error) throw new Error(resultado.error.message); }
     if (userId) {
-      const { count, error } = await supabaseAdmin.from('caixa_sessoes').select('id', { count: 'exact', head: true }).eq('aberto_por', userId);
+      // Aberturas de caixa DESTA loja: as de outra loja não são apagadas por esta exclusão.
+      const { count, error } = await supabaseAdmin.from('caixa_sessoes').select('id', { count: 'exact', head: true }).eq('aberto_por', userId).eq('deposito_id', depId);
       if (error) throw new Error(error.message);
       if (count) throw new Error('Este membro tem aberturas de caixa registradas. A exclusão foi bloqueada para não apagar o histórico financeiro.');
     }

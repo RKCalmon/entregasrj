@@ -50,6 +50,7 @@ export function podeExcluirCadastro(
   chamador: { nivel: Nivel | null; master: boolean },
   alvo: { nivel: Nivel | null; master: boolean; mesmaLoja: boolean; ligadoEmOutraLoja: boolean },
 ): boolean {
+  if (alvo.master) return chamador.master;
   if (alvo.ligadoEmOutraLoja) return chamador.master || chamador.nivel === "admin" || chamador.nivel === "gerente";
   return podeResetarSenha(chamador, alvo);
 }

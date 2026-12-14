@@ -74,24 +74,24 @@ export async function vinculosDeEntregador(admin: Cliente, userId: string): Prom
 }
 
 /**
- * Lojas a que a conta está ligada, por qualquer caminho: vínculo (usuario_depositos),
- * cadastro de funcionário ativo ou cadastro de cliente (portal_usuario_id).
+ * Lojas em que a conta TEM IDENTIDADE (R17): cadastro de funcionário ativo (user_id) ou
+ * cadastro de cliente (portal_usuario_id). Linha em usuario_depositos sozinha é só a lista
+ * de lojas do seletor e não conta.
  */
 export async function lojasDaConta(admin: Cliente, userId: string): Promise<string[]> {
-  const [vinculosR, equipeR, clientesR] = await Promise.all([
-    admin.from("usuario_depositos").select("deposito_id").eq("user_id", userId),
+  const [equipeR, clientesR] = await Promise.all([
     admin.from("funcionarios").select("deposito_id").eq("user_id", userId).eq("ativo", true),
     admin.from("clientes").select("deposito_id").eq("portal_usuario_id", userId),
   ]);
-  if (vinculosR.error || equipeR.error || clientesR.error) throw new Error(MSG_FALHA_CONFERENCIA);
-  return [...new Set([...(vinculosR.data ?? []), ...(equipeR.data ?? []), ...(clientesR.data ?? [])].map((v) => v.deposito_id))];
+  if (equipeR.error || clientesR.error) throw new Error(MSG_FALHA_CONFERENCIA);
+  return [...new Set([...(equipeR.data ?? []), ...(clientesR.data ?? [])].map((v) => v.deposito_id))];
 }
 
 /**
  * Confere se quem chamou (já aprovado por exigirNivel) pode mexer no acesso da conta alvo:
  * senha, login (CPF/telefone) ou exclusão. Usa podeResetarSenha com o nível do alvo na
- * loja ativa; "mesma loja" = a conta está ligada a ela; "ligada a outra loja" = qualquer
- * vínculo, funcionário ativo ou cadastro de cliente em outra loja (R14: só o Master).
+ * loja ativa; "mesma loja" = a conta tem identidade nela; "ligada a outra loja" = funcionário
+ * ativo ou cadastro de cliente em outra loja (R14: só o Master; R17: usuario_depositos não conta).
  */
 export async function exigirPodeAlterarConta(admin: Cliente, chamador: AcessoLoja, alvoUserId: string): Promise<void> {
   const alvo = await alvoDaConta(admin, chamador, alvoUserId);
@@ -139,6 +139,47 @@ export async function nivelDoCargo(admin: Cliente, depositoId: string, cargoId: 
 /** podeAtribuirCargo no servidor: dar, trocar, tirar ou desligar cargo admin só admin ou Master. */
 export function exigirPodeAtribuirCargo(chamador: AcessoLoja, nivelAntigo: Nivel | null, nivelNovo: Nivel | null): void {
   if (!podeAtribuirCargo({ nivel: chamador.nivel, master: chamador.master }, nivelAntigo, nivelNovo)) throw new Error(MSG_SEM_PERMISSAO);
+}
+
+/**
+ * Regra do cargo admin pelo CARGO do cadastro, esteja ele ativo ou não (como o gatilho do
+ * banco): o nível vem de cargos.nivel dos dois cargos, antigo e novo.
+ */
+export async function exigirCargoPermitido(admin: Cliente, chamador: AcessoLoja, cargoAntigo: string | null | undefined, cargoNovo: string | null | undefined): Promise<void> {
+  const [nivelAntigo, nivelNovo] = await Promise.all([
+    nivelDoCargo(admin, chamador.depositoId, cargoAntigo),
+    nivelDoCargo(admin, chamador.depositoId, cargoNovo),
+  ]);
+  exigirPodeAtribuirCargo(chamador, nivelAntigo, nivelNovo);
+}
+
+/**
+ * Conta NOVA com um CPF: se um cadastro de funcionário desta loja com cargo admin (ativo ou
+ * não) tem esse CPF, só admin ou Master criam. Senão o gerente cria um cadastro de cliente com
+ * o CPF do admin, recebe a senha provisória e a conta depois é ligada ao cadastro admin.
+ */
+export async function exigirCpfSemCargoAdmin(admin: Cliente, chamador: AcessoLoja, cpf: string): Promise<void> {
+  if (chamador.master || chamador.nivel === "admin") return;
+  const { data, error } = await admin.from("funcionarios").select("cargo_id").eq("deposito_id", chamador.depositoId).eq("cpf", cpf);
+  if (error) throw new Error(MSG_FALHA_CONFERENCIA);
+  for (const row of data ?? []) {
+    if ((await nivelDoCargo(admin, chamador.depositoId, row.cargo_id)) === "admin") throw new Error(MSG_SEM_PERMISSAO);
+  }
+}
+
+export const MSG_CONTA_DE_CLIENTE = "Esta conta já existe como cliente; peça ao Master.";
+
+/**
+ * Cadastro com cargo admin ligado a uma conta que JÁ EXISTE: se ela tem cadastro de cliente
+ * (em qualquer loja), a senha dela pode ter passado por gerente ou pelo próprio cliente.
+ * Admin é recusado; o Master liga e a senha é redefinida (a provisória volta para ele).
+ */
+export async function exigirContaParaCargoAdmin(admin: Cliente, chamador: AcessoLoja, contaId: string): Promise<{ redefinirSenha: boolean }> {
+  const { data, error } = await admin.from("clientes").select("deposito_id").eq("portal_usuario_id", contaId);
+  if (error) throw new Error(MSG_FALHA_CONFERENCIA);
+  if (!(data ?? []).length) return { redefinirSenha: false };
+  if (!chamador.master) throw new Error(MSG_CONTA_DE_CLIENTE);
+  return { redefinirSenha: true };
 }
 
 /** Master ou funcionário ativo em alguma loja: decide a regra de força da própria senha. */

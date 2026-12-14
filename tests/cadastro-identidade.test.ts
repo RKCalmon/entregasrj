@@ -69,14 +69,14 @@ test('edição não toca a conta quando quem chama não pode alterá-la (R11)', 
   expect(toques).toEqual([]);
 });
 
-function adminDePerfil(cpfAtual: string | null) {
+function adminDePerfil(cpfAtual: string | null, atualizadas = 1) {
   const updates: any[] = [];
   return { updates, from: () => {
     const chain: any = {
-      select: () => chain, eq: () => chain, is: () => chain,
+      select: () => chain, eq: () => chain, is: () => chain, or: () => chain,
       maybeSingle: async () => ({ data: { cpf: cpfAtual }, error: null }),
       update: (v: any) => { updates.push(v); return chain; },
-      then: (done: any) => Promise.resolve({ error: null }).then(done),
+      then: (done: any) => Promise.resolve({ data: Array.from({ length: atualizadas }, () => ({ id: 'conta' })), error: null }).then(done),
     };
     return chain;
   } };
@@ -92,6 +92,13 @@ test('CPF do perfil: grava quando vazio, não regrava o mesmo e recusa outro (R9
   const outro = adminDePerfil('11111111111');
   await expect(garantirCpfDoPerfil(outro, 'conta', '16383586807')).rejects.toThrow();
   expect(outro.updates).toEqual([]);
+});
+
+test('CPF do perfil: texto vazio conta como vazio e a gravação precisa alcançar a linha', async () => {
+  const branco = adminDePerfil('');
+  await garantirCpfDoPerfil(branco, 'conta', '16383586807');
+  expect(branco.updates).toEqual([{ cpf: '16383586807' }]);
+  await expect(garantirCpfDoPerfil(adminDePerfil(null, 0), 'conta', '16383586807')).rejects.toThrow();
 });
 
 test('edição que não muda nome, CPF nem celulares só grava o cadastro, sem tocar a conta', async () => {

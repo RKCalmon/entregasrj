@@ -1351,9 +1351,13 @@ select pg_temp.esperar(pg_temp.tenta($q$do $d$ declare v uuid; begin
   end $d$$q$) = '00000', 'servidor: Master (sem funcionário) finaliza venda na L2');
 select pg_temp.como('postgres');
 
--- ---- R12: perfis — cada um lê o próprio; gerente os da loja ativa; Master todos ----
-select count(distinct user_id) as perfis_l1 from public.usuario_depositos
- where deposito_id = '00000000-0000-0000-0000-0000000000a1' \gset
+-- ---- R12/R17: perfis — cada um lê o próprio; gerente os com identidade na loja ativa
+--      (funcionário ativo ou cadastro de cliente; usuario_depositos sozinho não conta); Master todos ----
+select count(*) as perfis_l1 from (
+  select user_id from public.funcionarios where deposito_id = '00000000-0000-0000-0000-0000000000a1' and ativo and user_id is not null
+  union
+  select portal_usuario_id from public.clientes where deposito_id = '00000000-0000-0000-0000-0000000000a1' and portal_usuario_id is not null
+) x \gset
 select count(*) as perfis_total from public.profiles \gset
 select pg_temp.como('clienteA', 'L1');
 select pg_temp.esperar(pg_temp.conta('profiles') = 1 and pg_temp.conta('profiles', format('id = %L', pg_temp.pessoa('clienteA'))) = 1,
@@ -1368,6 +1372,30 @@ select pg_temp.esperar(pg_temp.conta('profiles') = :perfis_l1 and :perfis_l1 > 1
                        'servidor: gerente1 lê os perfis ligados à L1');
 select pg_temp.esperar(pg_temp.conta('profiles', format('id = %L', pg_temp.pessoa('caixa2'))) = 0,
                        'servidor: gerente1 não lê perfil só da L2');
+select pg_temp.esperar(pg_temp.conta('profiles', format('id = %L', pg_temp.pessoa('master'))) = 0,
+                       'servidor: gerente1 não lê o Master, que só tem a L1 na lista de lojas (R17)');
+select pg_temp.como('postgres');
+-- caixa2 (só da L2) ganha a L1 na lista de lojas: continua invisível para o gerente1.
+insert into public.usuario_depositos (user_id, deposito_id)
+values (pg_temp.pessoa('caixa2'), '00000000-0000-0000-0000-0000000000a1') on conflict do nothing;
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.conta('profiles', format('id = %L', pg_temp.pessoa('caixa2'))) = 0,
+                       'servidor: gerente1 não lê perfil com a L1 só na lista de lojas (R17)');
+select pg_temp.como('postgres');
+-- Com cadastro de cliente na L1 (identidade), passa a ser da loja.
+insert into public.clientes (id, nome, cpf, telefone, deposito_id, portal_usuario_id)
+values ('00000000-0000-0000-0000-0000000000e9', 'Caixa Dois Cliente', '13131313131', '11981000009',
+        '00000000-0000-0000-0000-0000000000a1', pg_temp.pessoa('caixa2'));
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.conta('profiles', format('id = %L', pg_temp.pessoa('caixa2'))) = 1,
+                       'servidor: gerente1 lê perfil com cadastro de cliente na L1 (R17)');
+select pg_temp.como('postgres');
+delete from public.clientes where id = '00000000-0000-0000-0000-0000000000e9';
+delete from public.usuario_depositos
+ where user_id = pg_temp.pessoa('caixa2') and deposito_id = '00000000-0000-0000-0000-0000000000a1';
+select pg_temp.como('gerente1', 'L1');
+select pg_temp.esperar(pg_temp.conta('profiles', format('id = %L', pg_temp.pessoa('exfunc'))) = 1,
+                       'servidor: gerente1 lê ex-funcionário que segue cliente da L1');
 select pg_temp.como('master', 'L1');
 select pg_temp.esperar(pg_temp.conta('profiles') = :perfis_total, 'servidor: Master lê todos os perfis');
 select pg_temp.como('postgres');

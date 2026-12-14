@@ -32,8 +32,9 @@ export async function garantirCpfDoPerfil(admin: any, userId: string, cpf: strin
   const atual = String(data.cpf ?? '').replace(/\D/g, '');
   if (atual === cpf) return;
   if (atual) throw new Error('Este acesso já pertence a outro CPF. Confira os dados.');
-  const { error: updateError } = await admin.from('profiles').update({ cpf }).eq('id', userId).is('cpf', null);
-  if (updateError) throw new Error('Não foi possível salvar o CPF do acesso. Tente novamente.');
+  // Vazio é nulo ou texto vazio; a gravação precisa alcançar a linha (senão outro CPF entrou antes).
+  const { data: gravados, error: updateError } = await admin.from('profiles').update({ cpf }).eq('id', userId).or('cpf.is.null,cpf.eq.""').select('id');
+  if (updateError || !gravados?.length) throw new Error('Não foi possível salvar o CPF do acesso. Tente novamente.');
 }
 
 /**
