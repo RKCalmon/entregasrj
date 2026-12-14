@@ -18,7 +18,7 @@ import { cadastrosDoCliente, type CadastroCliente } from "./vinculo-cliente.shar
  */
 export async function sincronizarLojasDaConta(admin: any, userId: string, conta: { email?: string | null; cpf?: string | null }): Promise<{ depositos: string[] }> {
   const { cpf, celular } = identidadeDaConta(conta);
-  const CAMPOS = "id, deposito_id, cpf, telefone, whatsapp, portal_usuario_id";
+  const CAMPOS = "id, deposito_id, cpf, telefone, whatsapp, portal_usuario_id, ativo";
   let porCpf: CadastroCliente[] = [];
   let celularLogin: string | null = null;
 

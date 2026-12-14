@@ -544,6 +544,7 @@ BEGIN
  -- se não tem celular nenhum ou se o telefone/whatsapp dele (só dígitos) é um celular da
  -- conta: o do login e os dos cadastros já dela (clientes e funcionarios), lidos antes da
  -- alteração. Com outro celular, pode ser de um estranho que usou o CPF: fica fora.
+ -- D3: cadastro inativo sem vínculo (cliente desativado em vez de apagado) também fica fora.
  SELECT coalesce(array_agg(DISTINCT d), '{}') INTO telefones_conta FROM (
    SELECT celular AS d
    UNION ALL SELECT regexp_replace(coalesce(v,''),'\D','','g') FROM public.clientes cl, LATERAL (VALUES (cl.telefone),(cl.whatsapp)) t(v) WHERE cl.portal_usuario_id=auth.uid()
@@ -551,7 +552,7 @@ BEGIN
  ) s WHERE length(d) >= 10;
  SELECT array_agg(id ORDER BY id) INTO ids FROM public.clientes alvo WHERE
  alvo.id=c.id OR alvo.portal_usuario_id=auth.uid() OR
- (alvo.portal_usuario_id IS NULL AND
+ (alvo.portal_usuario_id IS NULL AND alvo.ativo IS NOT FALSE AND
   ((cpf_conta IS NOT NULL AND regexp_replace(coalesce(alvo.cpf,''),'\D','','g')=cpf_conta
     AND ((NULLIF(regexp_replace(coalesce(alvo.telefone,''),'\D','','g'),'') IS NULL AND NULLIF(regexp_replace(coalesce(alvo.whatsapp,''),'\D','','g'),'') IS NULL)
          OR regexp_replace(coalesce(alvo.telefone,''),'\D','','g')=ANY(telefones_conta)

@@ -99,6 +99,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       const { data } = await supabase
         .from("clientes")
         .select("id, nome, pode_comprar_fiado, cep, logradouro, numero, bairro, cidade, uf")
+        .eq("ativo", true)
         .order("nome");
       return data ?? [];
     },

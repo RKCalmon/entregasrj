@@ -287,10 +287,12 @@ function ClientesPage() {
   }
 
   async function remove(c: Cliente) {
-    if (!confirm(`Excluir ${c.nome}? Isso removerá todo o histórico (fiado, conta de acesso, etc.).`)) return;
+    if (!confirm(`Excluir ${c.nome}? Se ele tiver histórico de fiado ou de compras, será desativado em vez de apagado, e o histórico fica.`)) return;
     try {
-      await excluirCompleto({ data: { clienteId: c.id, cpf: c.cpf || undefined, telefone: onlyDigits(c.telefone ?? "") || onlyDigits(c.whatsapp ?? "") || undefined } });
-      toast.success("Cadastro removido completamente");
+      const resultado = await excluirCompleto({ data: { clienteId: c.id, cpf: c.cpf || undefined, telefone: onlyDigits(c.telefone ?? "") || onlyDigits(c.whatsapp ?? "") || undefined } });
+      // D3: com histórico, o servidor desativa o cliente e diz por quê.
+      if (resultado.desativado && resultado.mensagem) appMessage.success(resultado.mensagem);
+      else toast.success("Cadastro removido completamente");
       qc.invalidateQueries({ queryKey: ["clientes"] });
     } catch (e: any) {
       toast.error(e.message);
@@ -356,7 +358,10 @@ function ClientesPage() {
               {!isLoading && filtered.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Nenhum cliente.</TableCell></TableRow>}
               {filtered.map((c) => (
                 <TableRow key={c.id}>
-                  <TableCell className="font-medium">{c.nome}</TableCell>
+                  <TableCell className="font-medium">
+                    {c.nome}
+                    {!c.ativo && <span className="ml-2 text-xs font-normal text-muted-foreground">(inativo)</span>}
+                  </TableCell>
                   <TableCell className="font-mono text-xs">{c.cpf ? formatCPF(c.cpf) : "-"}</TableCell>
                   <TableCell>{c.telefone ? formatPhone(c.telefone) : "-"}</TableCell>
                   <TableCell>{c.cidade ?? "-"}</TableCell>

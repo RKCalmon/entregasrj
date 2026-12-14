@@ -376,15 +376,18 @@ export const excluirUsuarioCompleto = createServerFn({ method: "POST" })
     // exclusão; R16: conta ligada também a outra loja → só desvincula.
     const { excluirCadastroDaLoja } = await import('./cadastro-identidade.server');
     const cargoId = tabela === 'funcionarios' ? (registro as { cargo_id: string | null }).cargo_id : null;
-    await excluirCadastroDaLoja(supabaseAdmin, {
+    // D3: cliente com histórico de fiado ou de compras é desativado em vez de apagado.
+    const { desativado, mensagem } = await excluirCadastroDaLoja(supabaseAdmin, {
       tabela, registro, depositoId: depId, chamadorId: context.userId,
       conferirConta: (userId) => exigirPodeExcluirCadastro(supabaseAdmin, acesso, userId, { doCadastroDaLoja: true, cargoId }),
     });
 
     const alvo = data.funcionarioId ? "funcionário" : data.clienteId ? "cliente" : "usuário";
-    await auditar(supabaseAdmin, depId, context.userId, "exclusao_usuario", "profiles",
-      `Cadastro de ${alvo}${data.cpf ? ` (CPF ${data.cpf})` : ""} excluído deste estabelecimento.`,
-      data.funcionarioId ?? data.clienteId ?? null, { cpf: data.cpf ?? null });
+    await auditar(supabaseAdmin, depId, context.userId, desativado ? "desativacao_cliente" : "exclusao_usuario", "profiles",
+      desativado
+        ? `Cadastro de cliente${data.cpf ? ` (CPF ${data.cpf})` : ""} desativado em vez de excluído: tem histórico de fiado ou de compras.`
+        : `Cadastro de ${alvo}${data.cpf ? ` (CPF ${data.cpf})` : ""} excluído deste estabelecimento.`,
+      data.funcionarioId ?? data.clienteId ?? null, { cpf: data.cpf ?? null, desativado });
 
-    return { ok: true };
+    return { ok: true, desativado, mensagem };
   });

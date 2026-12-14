@@ -208,11 +208,18 @@ export async function ligarContaAosCadastros(admin: any, p: {
  * apagada nem desvinculada daqui: só o cadastro sai.
  * R16: conta ligada também a outra loja → só desvincula (cadastro e vínculo desta loja); a
  * conta de acesso e o que é de outra loja ficam intactos.
+ * D3: cliente com histórico de dinheiro nesta loja (fiado em cliente_lancamentos, que os
+ * movimentos de caixa referenciam, ou vendas) não é apagado: fica inativo, sem permissão de
+ * fiado e de pedido pelo app, e desligado da conta (portal_usuario_id), que segue as mesmas
+ * regras de desvincular da exclusão. O histórico fica intacto. Sem histórico, é apagado.
  */
+export const MSG_CLIENTE_DESATIVADO_FIADO = 'Esse cliente tem histórico de fiado; ele foi desativado em vez de apagado.';
+export const MSG_CLIENTE_DESATIVADO_COMPRAS = 'Esse cliente tem histórico de compras; ele foi desativado em vez de apagado.';
+
 export async function excluirCadastroDaLoja(admin: any, p: {
   tabela: 'clientes' | 'funcionarios'; registro: any; depositoId: string; chamadorId: string;
   conferirConta: (userId: string) => Promise<{ soDesvincular: boolean }>;
-}): Promise<void> {
+}): Promise<{ desativado: boolean; mensagem: string | null }> {
   const { tabela, registro, depositoId: depId } = p;
   const id = registro.id;
   const userId = await contaForteDoCadastro(admin, registro, tabela === 'funcionarios');
@@ -225,12 +232,26 @@ export async function excluirCadastroDaLoja(admin: any, p: {
     if (error) throw new Error(error.message);
     if (count) throw new Error('Este membro tem aberturas de caixa registradas. A exclusão foi bloqueada para não apagar o histórico financeiro.');
   }
+  let mensagem: string | null = null;
   if (tabela === 'clientes') {
-    await conferir(await admin.from('vendas').update({ cliente_id: null }).eq('cliente_id', id).eq('deposito_id', depId));
-    await conferir(await admin.from('cliente_lancamentos').delete().eq('cliente_id', id).eq('deposito_id', depId));
+    const historico = async (t: string) => {
+      const { count, error } = await admin.from(t).select('id', { count: 'exact', head: true }).eq('cliente_id', id).eq('deposito_id', depId);
+      if (error) throw new Error('Não foi possível conferir o histórico do cliente. Tente novamente.');
+      return (count ?? 0) > 0;
+    };
+    if (await historico('cliente_lancamentos')) mensagem = MSG_CLIENTE_DESATIVADO_FIADO;
+    else if (await historico('vendas')) mensagem = MSG_CLIENTE_DESATIVADO_COMPRAS;
   }
-  await conferir(await admin.from(tabela).delete().eq('id', id).eq('deposito_id', depId));
-  if (!userId) return;
+  if (mensagem) {
+    const { data: desativados, error } = await admin.from('clientes')
+      .update({ ativo: false, pode_comprar_fiado: false, pode_pedir_app: false, portal_usuario_id: null })
+      .eq('id', id).eq('deposito_id', depId).select('id');
+    if (error || !desativados?.length) throw new Error('Não foi possível desativar o cliente. Tente novamente.');
+  } else {
+    await conferir(await admin.from(tabela).delete().eq('id', id).eq('deposito_id', depId));
+  }
+  const resultado = { desativado: !!mensagem, mensagem };
+  if (!userId) return resultado;
   const { data: clientesRestantes, error: ce } = await admin.from('clientes').select('deposito_id').eq('portal_usuario_id', userId);
   const { data: equipeRestante, error: fe } = await admin.from('funcionarios').select('deposito_id').eq('user_id', userId);
   if (ce || fe) throw new Error('Não foi possível conferir os demais vínculos da conta.');
@@ -254,4 +275,5 @@ export async function excluirCadastroDaLoja(admin: any, p: {
     if (restante) await conferir(await admin.from('profiles').update({ deposito_id: restante.deposito_id, deposito_ativo_id: null }).eq('id', userId).eq('deposito_id', depId));
     await conferir(await admin.from('profiles').update({ deposito_ativo_id: null }).eq('id', userId).eq('deposito_ativo_id', depId));
   }
+  return resultado;
 }

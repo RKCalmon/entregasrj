@@ -6,6 +6,8 @@ export type CadastroCliente = {
   telefone: string | null;
   whatsapp: string | null;
   portal_usuario_id: string | null;
+  /** D3: cadastro desativado (cliente "excluído" com histórico) não é ligado de novo. */
+  ativo?: boolean | null;
 };
 
 const digitos = (v: string | null | undefined) => String(v ?? "").replace(/\D/g, "");
@@ -23,7 +25,8 @@ const digitos = (v: string | null | undefined) => String(v ?? "").replace(/\D/g,
  *   - pelo login: conta por celular, cadastro com o celular do login (tel<celular>@...);
  * - lojas (usuario_depositos, só a lista de lojas): as dos cadastros já da conta, dos ligados
  *   agora e dos achados pelo segundo salto.
- * Nunca toma cadastro de outra conta nem com outro CPF.
+ * Nunca toma cadastro de outra conta nem com outro CPF, nem cadastro inativo sem vínculo (D3:
+ * cliente desativado em vez de apagado), que também vai para `recusados`.
  */
 export function cadastrosDoCliente(
   cadastros: CadastroCliente[],
@@ -40,6 +43,8 @@ export function cadastrosDoCliente(
       if (r.portal_usuario_id === conta.userId) lojas.add(r.deposito_id);
       continue;
     }
+    // D3: cadastro inativo e sem vínculo (a equipe o "excluiu", mas ele tinha histórico).
+    if (r.ativo === false) { recusados.push(r.id); continue; }
     const cpfCadastro = digitos(r.cpf);
     if (cpfCadastro && cpfCadastro !== cpfConta) continue;
     const celulares = [digitos(r.telefone), digitos(r.whatsapp)].filter(Boolean);

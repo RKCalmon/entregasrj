@@ -142,3 +142,16 @@ describe('D1: cadastro com o CPF da conta só é ligado se o celular também for
     expect(admin.filtros.join(' ')).not.toContain('21900001111');
   });
 });
+
+// ---- D3: cadastro desativado (cliente "excluído" com histórico) não volta pela sincronização ----
+test('D3: cadastro inativo sem vínculo não é ligado nem listado, mesmo com CPF e celular da conta', async () => {
+  const r = cadastrosDoCliente([
+    { ...base, id: 'inativo', deposito_id: 'L2', cpf: '11111111111', telefone: '21999990000', ativo: false },
+  ], conta);
+  expect(r).toEqual({ ligar: [], lojas: [], recusados: ['inativo'] });
+  const admin = adminDaSincronizacao([
+    { ...base, id: 'inativo', deposito_id: 'L2', cpf: '11111111111', telefone: '21999990000', ativo: false },
+  ], [{ user_id: 'eu', telefone: '21999990000', whatsapp: null }]);
+  expect(await sincronizarLojasDaConta(admin, 'eu', { email: '11111111111@gestao.local', cpf: '11111111111' })).toEqual({ depositos: [] });
+  expect(admin.ligados).toEqual([]);
+});

@@ -1693,6 +1693,15 @@ select pg_temp.esperar((select portal_usuario_id = pg_temp.pessoa('clienteA') an
                           from public.clientes where id = '00000000-0000-0000-0000-0000000000ef'),
                        'D1: cadastro com o CPF da conta e o celular da equipe da conta é ligado');
 delete from public.funcionarios where id = '00000000-0000-0000-0000-0000000000df';
+-- D3: cadastro desativado (cliente "excluído" com histórico) não volta a ser ligado.
+update public.clientes set portal_usuario_id = null, nome = 'Desativado', telefone = null, whatsapp = null, ativo = false
+ where id = '00000000-0000-0000-0000-0000000000ef';
+select pg_temp.como('clienteA', 'L1');
+select public.atualizar_meu_cadastro('{"nome":"Cliente A D3","telefone":"11981000001"}'::jsonb);
+select pg_temp.como('postgres');
+select pg_temp.esperar((select portal_usuario_id is null and nome = 'Desativado' and not ativo
+                          from public.clientes where id = '00000000-0000-0000-0000-0000000000ef'),
+                       'D3: cadastro inativo com o CPF da conta e sem celular não é ligado nem alterado');
 delete from public.clientes where id = '00000000-0000-0000-0000-0000000000ef';
 update public.clientes set nome = 'Cliente A', telefone = '11981000001', whatsapp = null where id = '00000000-0000-0000-0000-0000000000e1';
 

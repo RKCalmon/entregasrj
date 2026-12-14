@@ -420,3 +420,62 @@ describe('R22 (0b): exclusão só alcança a conta forte do cadastro', () => {
     expect(fake.tabelas.usuario_depositos).toEqual([{ user_id: 'conta-tel', deposito_id: L1 }]);
   });
 });
+
+// ---- D3 (decisões do Ryan): excluir cliente não apaga o histórico de fiado ----
+import { MSG_CLIENTE_DESATIVADO_COMPRAS, MSG_CLIENTE_DESATIVADO_FIADO } from '../src/lib/cadastro-identidade.server';
+
+describe('D3: cliente com histórico é desativado em vez de apagado', () => {
+  const dados = () => ({
+    clientes: [
+      { id: 'c', deposito_id: L1, cpf: '16383586807', telefone: '21988875052', whatsapp: null, portal_usuario_id: 'conta-cli', ativo: true, pode_comprar_fiado: true, pode_pedir_app: true },
+      { id: 'c-l2', deposito_id: L2, cpf: '16383586807', telefone: '21988875052', whatsapp: null, portal_usuario_id: 'conta-cli', ativo: true },
+    ],
+    funcionarios: [],
+    profiles: [{ id: 'conta-cli', email: '16383586807@gestao.local', cpf: '16383586807', deposito_id: L1, deposito_ativo_id: L1 }],
+    usuario_depositos: [{ user_id: 'conta-cli', deposito_id: L1 }, { user_id: 'conta-cli', deposito_id: L2 }],
+    caixa_sessoes: [], vendas: [] as any[], cliente_lancamentos: [] as any[], push_subscriptions: [],
+  });
+  const excluir = (fake: any, soDesvincular = true) => excluirCadastroDaLoja(fake, {
+    tabela: 'clientes', registro: fake.tabelas.clientes[0], depositoId: L1, chamadorId: 'g',
+    conferirConta: async () => ({ soDesvincular }),
+  });
+
+  test('com fiado: o cadastro fica, inativo e sem vínculo com a conta; o fiado e as vendas ficam intactos', async () => {
+    expect(MSG_CLIENTE_DESATIVADO_FIADO).toBe('Esse cliente tem histórico de fiado; ele foi desativado em vez de apagado.');
+    const d = dados();
+    d.cliente_lancamentos.push({ id: 'l1', cliente_id: 'c', deposito_id: L1, tipo: 'debito', valor: 30 });
+    d.vendas.push({ id: 'v1', cliente_id: 'c', deposito_id: L1 });
+    const fake = fakeAdmin(d);
+    expect(await excluir(fake)).toEqual({ desativado: true, mensagem: MSG_CLIENTE_DESATIVADO_FIADO });
+    const c = fake.tabelas.clientes.find((r: any) => r.id === 'c');
+    expect(c).toMatchObject({ ativo: false, portal_usuario_id: null, pode_comprar_fiado: false, pode_pedir_app: false });
+    expect(fake.tabelas.cliente_lancamentos).toEqual([{ id: 'l1', cliente_id: 'c', deposito_id: L1, tipo: 'debito', valor: 30 }]);
+    expect(fake.tabelas.vendas).toEqual([{ id: 'v1', cliente_id: 'c', deposito_id: L1 }]);
+    // Desvincular como na exclusão: sai a loja da lista da conta; a outra loja e a conta ficam.
+    expect(fake.tabelas.usuario_depositos).toEqual([{ user_id: 'conta-cli', deposito_id: L2 }]);
+    expect(fake.tabelas.clientes.find((r: any) => r.id === 'c-l2')?.portal_usuario_id).toBe('conta-cli');
+    expect(fake.removidas).toEqual([]);
+  });
+
+  test('só com compras: também desativa, com a mensagem das compras', async () => {
+    const d = dados();
+    d.vendas.push({ id: 'v1', cliente_id: 'c', deposito_id: L1 });
+    const fake = fakeAdmin(d);
+    expect(await excluir(fake)).toEqual({ desativado: true, mensagem: MSG_CLIENTE_DESATIVADO_COMPRAS });
+    expect(fake.tabelas.clientes.find((r: any) => r.id === 'c')?.ativo).toBe(false);
+    expect(fake.tabelas.vendas).toEqual([{ id: 'v1', cliente_id: 'c', deposito_id: L1 }]);
+  });
+
+  test('sem histórico: o cadastro é apagado, como antes', async () => {
+    const fake = fakeAdmin(dados());
+    expect(await excluir(fake)).toEqual({ desativado: false, mensagem: null });
+    expect(fake.tabelas.clientes.map((r: any) => r.id)).toEqual(['c-l2']);
+  });
+
+  test('o histórico de outra loja não conta', async () => {
+    const d = dados();
+    d.cliente_lancamentos.push({ id: 'l2', cliente_id: 'c', deposito_id: L2, tipo: 'debito', valor: 30 });
+    const fake = fakeAdmin(d);
+    expect((await excluir(fake)).desativado).toBe(false);
+  });
+});
