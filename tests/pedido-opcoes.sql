@@ -1164,6 +1164,53 @@ select pg_temp.como('postgres');
 do $$ begin raise notice 'app: tamanho de cardapio_publico(loja-um) = % caracteres',
   length(public.cardapio_publico('loja-um')::text); end $$;
 
+-- ===================== COZINHA =====================
+-- venda_itens_cozinha_marcar (Task 9): grava cozinha_qtd = quantidade nas linhas pedidas da venda;
+-- linha de outra venda é ignorada; cliente não marca. Como caixa1 na L1.
+select pg_temp.como('postgres');
+select pg_temp.esperar(
+  (select prosecdef from pg_proc where oid = to_regprocedure('public.venda_itens_cozinha_marcar(uuid, uuid[])'))
+  and has_function_privilege('authenticated', 'public.venda_itens_cozinha_marcar(uuid, uuid[])', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.venda_itens_cozinha_marcar(uuid, uuid[])', 'EXECUTE'),
+  'cozinha: venda_itens_cozinha_marcar é SECURITY DEFINER, só para authenticated');
+
+select pg_temp.como('caixa1', 'L1');
+select public.venda_criar('balcao') as vk \gset
+select pg_temp.lancar(:'vk', 'b30000000001', pg_temp.massa1(), 3, null, 'sem cebola') as vk_m \gset
+select pg_temp.lancar(:'vk', 'b30000000004') as vk_c \gset
+select public.venda_criar('balcao') as vk2 \gset
+select pg_temp.lancar(:'vk2', 'b30000000003', null, 2) as vk2_h \gset
+
+select public.venda_itens_cozinha_marcar(:'vk', array[:'vk_m', :'vk2_h']::uuid[]);
+select pg_temp.como('postgres');
+select pg_temp.esperar((select cozinha_qtd = quantidade and quantidade = 3 from public.venda_itens where id = :'vk_m'),
+                       'cozinha: a linha pedida fica com cozinha_qtd = quantidade');
+select pg_temp.esperar((select cozinha_qtd = 0 from public.venda_itens where id = :'vk_c'),
+                       'cozinha: a linha não pedida da mesma venda não muda');
+select pg_temp.esperar((select cozinha_qtd = 0 from public.venda_itens where id = :'vk2_h'),
+                       'cozinha: um item de outra venda na lista não muda');
+
+-- Depois de marcar, mais uma unidade na mesma linha deixa só 1 faltando (quantidade − cozinha_qtd).
+select pg_temp.como('caixa1', 'L1');
+select public.venda_item_quantidade(:'vk_m', 4);
+select pg_temp.como('postgres');
+select pg_temp.esperar((select quantidade - cozinha_qtd = 1 from public.venda_itens where id = :'vk_m'),
+                       'cozinha: aumentar a linha enviada deixa só a diferença para a cozinha');
+
+-- Cliente não marca.
+select pg_temp.como('clienteA', 'L1');
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_itens_cozinha_marcar(%L, array[%L]::uuid[])', :'vk', :'vk_c'))
+                         = 'Você não tem permissão para isso.',
+                       'cozinha: clienteA → Você não tem permissão para isso.');
+
+-- Venda cancelada não marca.
+select pg_temp.como('caixa1', 'L1');
+select public.cancelar_venda(:'vk2', null, null);
+select pg_temp.esperar(pg_temp.erro(format('select public.venda_itens_cozinha_marcar(%L, array[%L]::uuid[])', :'vk2', :'vk2_h'))
+                         is not null,
+                       'cozinha: venda cancelada não marca');
+select pg_temp.como('postgres');
+
 -- ===================== JUNÇÃO COM O BLOCO 2 =====================
 -- A 0068 e a 0069 recriam funções que a revisão final do Bloco 2 mudou (0058, 0062) e que o
 -- Bloco 4 mudou (0065). Estas conferências garantem que o corpo final traz as regras deles além

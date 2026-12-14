@@ -1,0 +1,130 @@
+import { supabase } from "@/integrations/supabase/client";
+import { linhasDasEscolhas, type RetratoEscolhas } from "./opcoes.shared";
+import { escapeHtml, printThermalHtml, thermalDocumentHtml, type ThermalEmpresa } from "./thermalPrint";
+import { marcarCozinha } from "./venda-rpc";
+
+/**
+ * Comanda da cozinha (Bloco 3, Task 9): impressa à parte do cupom, só com os itens das categorias
+ * que vão para a cozinha e sem nenhum valor em reais. Vale só para a loja com
+ * empresa_config.comanda_cozinha.
+ */
+
+export type ItemDaVendaParaCozinha = {
+  id: string; quantidade: number; cozinha_qtd: number; categoria_imprime_cozinha: boolean;
+  descricao: string; escolhas: RetratoEscolhas | null; observacoes: string | null;
+};
+export type ItemDaComanda = { id: string; quantidade: number; descricao: string; linhas: string[] };
+
+/**
+ * O que vai para a cozinha: cada linha de categoria da cozinha com `quantidade − cozinha_qtd > 0`,
+ * nessa diferença (uma correção pode deixar cozinha_qtd acima da quantidade: aí não vai nada).
+ * Com `todos` (reimprimir), cada linha da cozinha com a quantidade inteira.
+ */
+export function itensParaCozinha(itens: ItemDaVendaParaCozinha[], todos = false): ItemDaComanda[] {
+  const arred = (n: number) => Math.round(n * 1000) / 1000;
+  return itens
+    .filter((i) => i.categoria_imprime_cozinha)
+    .map((i) => ({
+      id: i.id,
+      quantidade: arred(todos ? Number(i.quantidade) : Number(i.quantidade) - Number(i.cozinha_qtd)),
+      descricao: i.descricao,
+      linhas: linhasDasEscolhas(i.escolhas, i.observacoes),
+    }))
+    .filter((i) => i.quantidade > 0);
+}
+
+const qtdTexto = (n: number) => String(n).replace(".", ",");
+
+/** O HTML da comanda nos estilos térmicos compartilhados: COZINHA, origem, hora, quem lançou e os itens. */
+export function comandaCozinhaHtml(
+  dados: { origem: string; hora: string; atendente: string | null; itens: ItemDaComanda[] },
+  empresa?: ThermalEmpresa | null,
+): string {
+  const cabecalho = `<div class="receipt-section receipt-center"><p class="receipt-heading">${escapeHtml(dados.origem)}</p>`
+    + `<p>${escapeHtml(dados.hora)}${dados.atendente ? ` · ${escapeHtml(dados.atendente)}` : ""}</p></div>`;
+  const itens = dados.itens.map((i) => {
+    const linhas = i.linhas.map((l) => l.startsWith("OBS:")
+      ? `<p style="padding-left:12px;font-size:14px"><strong>${escapeHtml(l)}</strong></p>`
+      : `<p style="padding-left:12px">${escapeHtml(l)}</p>`).join("");
+    return `<div class="receipt-report-item"><p class="receipt-heading">${escapeHtml(`${qtdTexto(i.quantidade)}x ${i.descricao}`)}</p>${linhas}</div>`;
+  }).join("");
+  return thermalDocumentHtml(`${cabecalho}<div class="receipt-section">${itens}</div>`, "COZINHA", empresa);
+}
+
+// TODO(tipos do Lovable): cozinha_qtd, escolhas, imprime_cozinha e comanda_cozinha entram nos tipos na regeneração.
+type Leitura = {
+  from: (t: string) => {
+    select: (c: string) => { eq: (k: string, v: string) => { maybeSingle: () => PromiseLike<{ data: unknown; error: { message: string } | null }> } };
+  };
+};
+const db = () => supabase as unknown as Leitura;
+
+const EMPRESA_COMANDA = "comanda_cozinha, razao_social, nome_fantasia, cnpj, telefone, whatsapp, logradouro, numero, complemento, bairro, cidade, uf, cep, logo_url";
+
+/** A loja imprime a comanda da cozinha? (empresa_config.comanda_cozinha) */
+export async function comandaCozinhaLigada(depositoId: string): Promise<boolean> {
+  const { data, error } = await db().from("empresa_config").select("comanda_cozinha").eq("deposito_id", depositoId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as { comanda_cozinha?: boolean } | null)?.comanda_cozinha === true;
+}
+
+type VendaLida = {
+  id: string; numero: number; tipo: string; mesa_numero: number | null; deposito_id: string; vendedor_id: string | null;
+  itens: Array<{
+    id: string; quantidade: number | string; cozinha_qtd: number | string; escolhas: RetratoEscolhas | null; observacoes: string | null;
+    produto: { descricao: string; categoria: { imprime_cozinha: boolean } | null } | null;
+  }>;
+};
+
+function origemDaVenda(v: VendaLida): string {
+  if (v.tipo === "mesa") return `Mesa ${v.mesa_numero ?? ""}`.trim();
+  if (v.tipo === "entrega") return `Entrega #${v.numero}`;
+  return `Balcão #${v.numero}`;
+}
+
+const horaAgora = () => new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit",
+}).format(new Date());
+
+// Espera o próximo quadro pintado (dois requestAnimationFrame): a impressão congela a página.
+const depoisDePintar = () => new Promise<void>((resolve) =>
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+/**
+ * Imprime a comanda da venda pelo iframe oculto na mesma aba, depois do próximo quadro pintado.
+ * Sem nada para a cozinha (ou loja sem comanda), devolve false. Sem `todos`, marca as linhas
+ * impressas (cozinha_qtd = quantidade) logo depois de começar a impressão: o Edge pode nunca
+ * disparar o afterprint. Com `todos` (reimprimir), imprime tudo e não marca.
+ */
+export async function imprimirComandaCozinha(vendaId: string, p: { todos?: boolean }): Promise<boolean> {
+  const { data, error } = await db().from("vendas")
+    .select("id, numero, tipo, mesa_numero, deposito_id, vendedor_id, itens:venda_itens(id, quantidade, cozinha_qtd, escolhas, observacoes, produto:produtos(descricao, categoria:categorias(imprime_cozinha)))")
+    .eq("id", vendaId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const venda = data as VendaLida | null;
+  if (!venda) return false;
+  const itens = itensParaCozinha((venda.itens ?? []).map((i) => ({
+    id: i.id, quantidade: Number(i.quantidade), cozinha_qtd: Number(i.cozinha_qtd ?? 0),
+    categoria_imprime_cozinha: i.produto?.categoria?.imprime_cozinha === true,
+    descricao: i.produto?.descricao ?? "Produto", escolhas: i.escolhas ?? null, observacoes: i.observacoes ?? null,
+  })), p.todos === true);
+  if (itens.length === 0) return false;
+
+  const { data: emp, error: errEmp } = await db().from("empresa_config").select(EMPRESA_COMANDA).eq("deposito_id", venda.deposito_id).maybeSingle();
+  if (errEmp) throw new Error(errEmp.message);
+  const empresa = emp as (ThermalEmpresa & { comanda_cozinha?: boolean }) | null;
+  if (empresa?.comanda_cozinha !== true) return false;
+
+  // Quem lançou: o nome do funcionário da loja, se a equipe o enxerga; senão, sem nome.
+  let atendente: string | null = null;
+  if (venda.vendedor_id) {
+    const { data: f } = await db().from("funcionarios").select("nome").eq("user_id", venda.vendedor_id).maybeSingle();
+    atendente = (f as { nome?: string } | null)?.nome ?? null;
+  }
+
+  const html = comandaCozinhaHtml({ origem: origemDaVenda(venda), hora: horaAgora(), atendente, itens }, empresa);
+  await depoisDePintar();
+  printThermalHtml(html, "Comanda da cozinha");
+  if (!p.todos) await marcarCozinha(vendaId, itens.map((i) => i.id));
+  return true;
+}

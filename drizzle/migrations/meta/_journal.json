@@ -498,6 +498,13 @@
       "when": 1797193000000,
       "tag": "0070_escolhas_leitura",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797193100000,
+      "tag": "0071_comanda_cozinha",
+      "breakpoints": true
     }
   ]
 }

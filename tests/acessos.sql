@@ -1103,6 +1103,8 @@ insert into _auth_ok values
   ('estoque_ajustar'), ('cortesia_salvar'), ('cortesia_excluir'),
   -- Bloco 3: observação do item da venda (0068; venda_item_adicionar já está acima)
   ('venda_item_observacao'),
+  -- Bloco 3: comanda da cozinha (0071)
+  ('venda_itens_cozinha_marcar'),
   -- públicas
   ('cardapio_publico'), ('rastreio_publico'), ('entregas_disponiveis'), ('empresa_config_publica');
 
