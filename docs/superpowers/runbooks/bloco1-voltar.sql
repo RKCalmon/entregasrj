@@ -1,4 +1,4 @@
--- Bloco 1: script de VOLTA. Desfaz as migrações 0049 a 0054 no banco.
+-- Bloco 1: script de VOLTA. Desfaz as migrações 0049 a 0056 no banco.
 --
 -- Quando usar: só se o Bloco 1 já foi aplicado e deu problema (passo "Se der problema" do
 -- runbook 2026-12-14-bloco1-aplicar-lovable.md). Se o código novo já está na main,
@@ -7,11 +7,14 @@
 --
 -- Como foi gerado: o estado de antes (políticas, grants, funções, gatilhos, colunas,
 -- índices, restrições, visões e tipos) foi exportado do banco local recriado só até a
--- 0048 e comparado com o banco local completo (até a 0054); cada diferença virou um
+-- 0048 e comparado com o banco local completo (até a 0056); cada diferença virou um
 -- comando abaixo. Nenhuma linha é escrita à mão.
 --
 -- O que faz, em ordem:
---   1. tira as políticas e os gatilhos criados ou alterados pelo bloco;
+--   0. devolve a execução padrão das funções novas do postgres (a 0056 a tirou de PUBLIC,
+--      anon e authenticated);
+--   1. tira as políticas e os gatilhos criados ou alterados pelo bloco (inclusive as de
+--      imagens no storage, da 0055);
 --   2. tira a visão acessos_pendentes, a restrição e os índices novos;
 --   3. devolve a definição antiga das funções redefinidas (has_role, is_admin_or_manager,
 --      is_caixa, is_super_admin, handle_new_user, atualizar_meu_cadastro, funções do
@@ -20,8 +23,9 @@
 --      cliente_historico, empresa_config_publica, consumir_limite, gatilhos novos...);
 --   5. apaga as tabelas super_admins e limites_consulta, a coluna cargos.nivel e o tipo
 --      nivel_acesso, e devolve o NOT NULL de profiles.deposito_id (se não houver perfil vazio);
---   6. recria as políticas de antes e devolve os grants de tabela, coluna e função de antes;
---   7. tira do histórico do drizzle as linhas da 0049 a 0054, se existirem.
+--   6. recria as políticas de antes (inclusive as do storage) e devolve os grants de tabela,
+--      coluna e função de antes;
+--   7. tira do histórico do drizzle as linhas da 0049 a 0056, se existirem.
 --
 -- Dados: só se perdem o que o código novo grava (Master em super_admins, que volta a ser
 -- reconhecido pelo CPF; contagens de limites_consulta; o nível escolhido em cada cargo).
@@ -32,6 +36,9 @@
 BEGIN;
 SET LOCAL search_path = public;
 
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT EXECUTE ON FUNCTIONS TO PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO authenticated;
 DROP POLICY IF EXISTS "Gerente lê a auditoria da loja ativa" ON public.auditoria;
 DROP POLICY IF EXISTS "Gerente lê a auditoria da loja ativa" ON public.caixa_auditoria;
 DROP POLICY IF EXISTS "Equipe opera a loja ativa" ON public.caixa_movimentos;
@@ -81,6 +88,9 @@ DROP POLICY IF EXISTS "Cliente lê as próprias linhas" ON public.venda_itens;
 DROP POLICY IF EXISTS "Equipe opera a loja ativa" ON public.venda_itens;
 DROP POLICY IF EXISTS "Cliente lê as próprias linhas" ON public.vendas;
 DROP POLICY IF EXISTS "Equipe opera a loja ativa" ON public.vendas;
+DROP POLICY IF EXISTS "Equipe atualiza imagens da loja ativa" ON storage.objects;
+DROP POLICY IF EXISTS "Equipe envia imagens da loja ativa" ON storage.objects;
+DROP POLICY IF EXISTS "Equipe remove imagens da loja ativa" ON storage.objects;
 DROP POLICY IF EXISTS "Gerente gerencia anexos de contas a pagar" ON storage.objects;
 DROP TRIGGER IF EXISTS tg_catalogo_aviso ON public.caixa_sessoes;
 DROP TRIGGER IF EXISTS cargos_proteger_admin ON public.cargos;
@@ -181,6 +191,15 @@ BEGIN
   UPDATE public.vendas SET status='cancelada' WHERE id=_venda_id;
   RETURN _venda_id;
 END; $function$
+;
+CREATE OR REPLACE FUNCTION public.cliente_telefone_cadastrado(_deposito uuid, _telefone text, _ignorar uuid DEFAULT NULL::uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+SELECT length(regexp_replace(coalesce(_telefone,''),'[^0-9]','','g'))>=10 AND EXISTS(SELECT 1 FROM public.clientes c WHERE c.deposito_id=_deposito AND c.id IS DISTINCT FROM _ignorar AND regexp_replace(coalesce(c.telefone,''),'[^0-9]','','g')=regexp_replace(_telefone,'[^0-9]','','g'));
+$function$
 ;
 CREATE OR REPLACE FUNCTION public.definir_entregas_habilitadas(_deposito_id uuid, _habilitadas boolean)
  RETURNS void
@@ -862,6 +881,24 @@ DROP POLICY IF EXISTS "Dep tenant all" ON public.vendas;
 CREATE POLICY "Dep tenant all" ON public.vendas AS PERMISSIVE FOR ALL TO authenticated
   USING (pertence_deposito(auth.uid(), deposito_id))
   WITH CHECK (pertence_deposito(auth.uid(), deposito_id));
+DROP POLICY IF EXISTS "Equipe atualiza imagens de produtos" ON storage.objects;
+CREATE POLICY "Equipe atualiza imagens de produtos" ON storage.objects AS PERMISSIVE FOR UPDATE TO authenticated
+  USING (((bucket_id = 'produtos'::text) AND (NOT has_role(auth.uid(), 'cliente'::app_role))));
+DROP POLICY IF EXISTS "Equipe envia imagens de produtos" ON storage.objects;
+CREATE POLICY "Equipe envia imagens de produtos" ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated
+  WITH CHECK (((bucket_id = 'produtos'::text) AND (NOT has_role(auth.uid(), 'cliente'::app_role))));
+DROP POLICY IF EXISTS "Equipe remove imagens de produtos" ON storage.objects;
+CREATE POLICY "Equipe remove imagens de produtos" ON storage.objects AS PERMISSIVE FOR DELETE TO authenticated
+  USING (((bucket_id = 'produtos'::text) AND (NOT has_role(auth.uid(), 'cliente'::app_role))));
+DROP POLICY IF EXISTS "empresa bucket delete" ON storage.objects;
+CREATE POLICY "empresa bucket delete" ON storage.objects AS PERMISSIVE FOR DELETE TO authenticated
+  USING (((bucket_id = 'empresa'::text) AND has_role(auth.uid(), 'admin'::app_role)));
+DROP POLICY IF EXISTS "empresa bucket insert" ON storage.objects;
+CREATE POLICY "empresa bucket insert" ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated
+  WITH CHECK (((bucket_id = 'empresa'::text) AND has_role(auth.uid(), 'admin'::app_role)));
+DROP POLICY IF EXISTS "empresa bucket update" ON storage.objects;
+CREATE POLICY "empresa bucket update" ON storage.objects AS PERMISSIVE FOR UPDATE TO authenticated
+  USING (((bucket_id = 'empresa'::text) AND has_role(auth.uid(), 'admin'::app_role)));
 DROP POLICY IF EXISTS pagamentos_arquivos_rw ON storage.objects;
 CREATE POLICY pagamentos_arquivos_rw ON storage.objects AS PERMISSIVE FOR ALL TO authenticated
   USING (((bucket_id = 'pagamentos'::text) AND ((storage.foldername(name))[1] = (deposito_atual_usuario())::text)))
@@ -924,8 +961,8 @@ DO $voltar$
 BEGIN
   IF to_regclass('drizzle.__drizzle_migrations') IS NOT NULL THEN
     DELETE FROM drizzle.__drizzle_migrations
-     WHERE created_at IN (1797190000000, 1797190100000, 1797190200000,
-                          1797190300000, 1797190400000, 1797190500000);
+     WHERE created_at IN (1797190000000, 1797190100000, 1797190200000, 1797190300000,
+                          1797190400000, 1797190500000, 1797190600000, 1797190700000);
   END IF;
 END $voltar$;
 

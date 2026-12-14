@@ -9,7 +9,7 @@
 --     grants de tabela, coluna e função para PUBLIC/anon/authenticated/service_role,
 --     definição de cada função do schema public (inclusive as SECURITY DEFINER),
 --     gatilhos, colunas, visões, tipos enum, índices, restrições, publicação do
---     realtime e version().
+--     realtime, a execução padrão das funções novas do postgres e version().
 -- Exporte o resultado em CSV e guarde (ex.: bloco1-estado-lovable-antes.csv).
 --
 -- Os hashes usam ordenação COLLATE "C", então não dependem do idioma do banco, e
@@ -145,6 +145,26 @@ estado(secao, objeto, detalhe) AS (
   SELECT 'publicacao', pt.pubname || '.' || pt.schemaname || '.' || pt.tablename, ''
   FROM pg_publication_tables pt
   WHERE pt.schemaname = 'public'
+
+  UNION ALL
+  -- Execução que uma função nova do postgres ganha ao nascer: a padrão de todos os schemas
+  -- (sem linha própria vale a do Postgres, EXECUTE para PUBLIC) e a do schema public.
+  SELECT 'acl_padrao', 'postgres.' || e.escopo || '.funcoes',
+         coalesce((SELECT string_agg(x.grantee || ':' || x.privilegio, ',' ORDER BY x.grantee COLLATE "C", x.privilegio COLLATE "C")
+                     FROM (SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text END AS grantee,
+                                  a.privilege_type || CASE WHEN a.is_grantable THEN '*' ELSE '' END AS privilegio
+                             FROM aclexplode(e.acl) a) x
+                    WHERE x.grantee IN ('PUBLIC', 'anon', 'authenticated', 'service_role')), '')
+  FROM (
+    SELECT '(todos)' AS escopo,
+           coalesce((SELECT d.defaclacl FROM pg_default_acl d
+                      WHERE d.defaclrole = 'postgres'::regrole AND d.defaclnamespace = 0 AND d.defaclobjtype = 'f'),
+                    acldefault('f', 'postgres'::regrole)) AS acl
+    UNION ALL
+    SELECT 'public',
+           (SELECT d.defaclacl FROM pg_default_acl d
+             WHERE d.defaclrole = 'postgres'::regrole AND d.defaclnamespace = 'public'::regnamespace AND d.defaclobjtype = 'f')
+  ) e
 ),
 -- Sem \r: o corpo das funções guarda as quebras de linha do arquivo de origem
 -- (CRLF num checkout do Windows, LF no Lovable), o que não muda nada no banco.

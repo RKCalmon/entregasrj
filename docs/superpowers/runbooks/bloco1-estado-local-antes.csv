@@ -1,4 +1,5 @@
 secao,objeto,hash,detalhe
+0-resumo,acl_padrao,a2401a91165d45f9625dccfbbfe32acd,2
 0-resumo,coluna,35a4e95dfd83c03bd81e451f95d672ac,436
 0-resumo,funcao,ed6648744d82140423e6ddcd011b49ad,56
 0-resumo,gatilho,1d5978a59c59e0c0e73a02f9410f4e96,69
@@ -12,6 +13,8 @@ secao,objeto,hash,detalhe
 0-resumo,rls,a20d447d7288269ee134074a86f59c49,37
 0-resumo,tipo,32cfb65b7aeac105a9792c8a6c25b83b,1
 0-resumo,visao,61213ec934f57b64a61214059bccf4d1,1
+acl_padrao,postgres.(todos).funcoes,62d2cd9f91d3ffa3848526b6992c8fd1,
+acl_padrao,postgres.public.funcoes,c85e4029bd990af9e88351a6e42ce150,
 coluna,auditoria.acao,f2a89b9bd5d5be30beb6363c77fcf81e,
 coluna,auditoria.created_at,e994869459e83787a8ecdf5c618a7abb,
 coluna,auditoria.deposito_id,4eebe41727de72a10eeeede8fa486844,
