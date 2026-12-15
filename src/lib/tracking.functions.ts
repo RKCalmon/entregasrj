@@ -8,24 +8,45 @@ import { entregasConcluidasDaEquipe, entregasEmRotaDaEquipe, exigirEquipeDaLoja 
 
 const entregaSchema = z.object({ entregaId: z.string().uuid() });
 
+/** Cliente anônimo (chave publicável): o rastreio é público e só passa pelas funções liberadas ao anon. */
+async function clientePublico() {
+  const { createClient } = await import("@supabase/supabase-js");
+  const url = process.env["SUPABASE_URL"];
+  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
+  if (!url || !key) throw new Error("Não foi possível consultar o rastreamento.");
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: (input, init) => {
+      const headers = new Headers(init?.headers);
+      if (key.startsWith("sb_") && headers.get("Authorization") === `Bearer ${key}`) headers.delete("Authorization");
+      headers.set("apikey", key);
+      return fetch(input, { ...init, headers });
+    } },
+  });
+}
+
+export type PreviaRastreio = { nome: string; logo: string | null };
+
+/** Nome e logomarca da loja da entrega, para a prévia do link (WhatsApp). Falha vira prévia genérica. */
+export const consultarPreviaRastreio = createServerFn({ method: "GET" })
+  .inputValidator(z.object({ token: z.string() }))
+  .handler(async ({ data }): Promise<PreviaRastreio | null> => {
+    if (!trackingTokenSchema.safeParse(data.token).success) return null;
+    try {
+      const client = await clientePublico();
+      const { data: previa, error } = await client.rpc("rastreio_previa" as any, { _token: data.token });
+      if (error || !previa) return null;
+      const p = previa as { nome?: string | null; logo?: string | null };
+      return p.nome ? { nome: p.nome, logo: p.logo && /^https:\/\//.test(p.logo) ? p.logo : null } : null;
+    } catch { return null; }
+  });
+
 export const consultarRastreio = createServerFn({ method: "POST" })
   .inputValidator(z.object({ token: trackingTokenSchema }))
   .handler(async ({ data }): Promise<TrackingView> => {
     const { setResponseHeader } = await import("@tanstack/react-start/server");
     setResponseHeader("Cache-Control", "no-store");
-    const { createClient } = await import("@supabase/supabase-js");
-    const url = process.env["SUPABASE_URL"];
-    const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
-    if (!url || !key) throw new Error("Não foi possível consultar o rastreamento.");
-    const client = createClient(url, key, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { fetch: (input, init) => {
-        const headers = new Headers(init?.headers);
-        if (key.startsWith("sb_") && headers.get("Authorization") === `Bearer ${key}`) headers.delete("Authorization");
-        headers.set("apikey", key);
-        return fetch(input, { ...init, headers });
-      } },
-    });
+    const client = await clientePublico();
     const { data: rastreio, error } = await client.rpc("rastreio_publico", { _token: data.token });
     if (error) { console.error("Consulta rastreio", error); throw new Error("Não foi possível consultar o rastreamento."); }
     return rastreio as TrackingView;

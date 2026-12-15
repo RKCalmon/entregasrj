@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { consultarRastreio } from "@/lib/tracking.functions";
+import { consultarPreviaRastreio, consultarRastreio } from "@/lib/tracking.functions";
 import {
   gpsDisponivel,
   gpsPosicaoVisivel,
@@ -16,16 +16,27 @@ import { DeliveryMap } from "@/components/DeliveryMap";
 import { Button } from "@/components/ui/button";
 import { MapPin, Truck, CircleAlert } from "lucide-react";
 
+const LOGO_ENTREGAS = "https://entregas.net.br/__l5e/assets-v1/c60b66ca-e738-4739-896f-0ff65b373c42/og-logo-entregas-novo.jpg";
+
 export const Route = createFileRoute("/rastrear/$token")({
-  head: () => ({ meta: [
-    { title: "Acompanhe sua entrega — Entregas.net.br" },
-    { name: "description", content: "Acompanhamento temporário da entrega em tempo real." },
-    { property: "og:title", content: "Acompanhe sua entrega — Entregas.net.br" },
-    { property: "og:description", content: "Veja o andamento da sua entrega." },
-    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
-    { name: "robots", content: "noindex, nofollow, noarchive" },
-    { name: "referrer", content: "no-referrer" },
-  ] }),
+  // A prévia do link (WhatsApp) mostra a loja da entrega: nome no título e logomarca na imagem.
+  loader: ({ params }) => consultarPreviaRastreio({ data: { token: params.token } }),
+  head: ({ loaderData }) => {
+    const titulo = loaderData ? `Acompanhe sua entrega — ${loaderData.nome}` : "Acompanhe sua entrega — Entregas.net.br";
+    // Sem imagem própria, a hospedagem põe uma captura de tela da página (fica branca): sempre manda uma.
+    const logo = loaderData?.logo ?? LOGO_ENTREGAS;
+    const imagem = [{ property: "og:image", content: logo }, { name: "twitter:image", content: logo }];
+    return { meta: [
+      { title: titulo },
+      { name: "description", content: "Acompanhamento temporário da entrega em tempo real." },
+      { property: "og:title", content: titulo },
+      { property: "og:description", content: "Veja o andamento da sua entrega." },
+      { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+      ...imagem,
+      { name: "robots", content: "noindex, nofollow, noarchive" },
+      { name: "referrer", content: "no-referrer" },
+    ] };
+  },
   validateSearch: (search: Record<string, unknown>) => ({
     de: typeof search.de === "string" && origemAppPermitida(search.de) ? search.de : undefined,
     retorno: search.retorno === "/minhas-entregas" ? "/minhas-entregas" as const : undefined,

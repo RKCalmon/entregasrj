@@ -512,6 +512,13 @@
       "when": 1797193200000,
       "tag": "0072_ordem_categorias",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797193300000,
+      "tag": "0073_previa_rastreio",
+      "breakpoints": true
     }
   ]
 }

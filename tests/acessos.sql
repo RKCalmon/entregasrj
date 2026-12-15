@@ -1073,7 +1073,7 @@ create temp view _funcs as
      and not exists (select 1 from pg_depend d
                       where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e');
 create temp table _anon_ok (nome text);
-insert into _anon_ok values ('cardapio_publico'), ('rastreio_publico'), ('entregas_disponiveis'),
+insert into _anon_ok values ('cardapio_publico'), ('rastreio_publico'), ('rastreio_previa'), ('entregas_disponiveis'),
   ('empresa_config_publica'), ('rastreio_topico_ativo');
 create temp table _auth_ok (nome text);
 insert into _auth_ok values
@@ -1108,7 +1108,7 @@ insert into _auth_ok values
   -- Ordem das categorias (0073)
   ('categoria_mover'),
   -- públicas
-  ('cardapio_publico'), ('rastreio_publico'), ('entregas_disponiveis'), ('empresa_config_publica');
+  ('cardapio_publico'), ('rastreio_publico'), ('rastreio_previa'), ('entregas_disponiveis'), ('empresa_config_publica');
 
 select pg_temp.esperar(x is null, 'funções: anon só executa as públicas (sobram: ' || coalesce(x, '') || ')')
   from (select string_agg(assinatura, ', ' order by assinatura) x from _funcs
