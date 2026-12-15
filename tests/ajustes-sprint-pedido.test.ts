@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { imagemDaPrevia, LOGO_ENTREGAS } from '../src/lib/previa-link';
-import { statusEntregaWhatsAppUrl } from '../src/lib/tracking.shared';
+import { mensagemStatusEntrega, statusEntregaWhatsAppUrl } from '../src/lib/tracking.shared';
 
-const ler = (caminho: string) => readFileSync(caminho, 'utf8');
+const ler = (caminho: string) => readFileSync(caminho, 'utf8').replace(/\r\n/g, '\n');
 
 describe('pedido pelo link: celular só ao finalizar', () => {
   const tela = ler('src/routes/portal.pedido.tsx');
@@ -73,22 +73,45 @@ describe('telas no celular (375px)', () => {
 });
 
 describe('status da entrega pelo WhatsApp', () => {
-  test('mensagem com o número do pedido e o status, para o celular do cliente', () => {
-    const url = statusEntregaWhatsAppUrl({ numero: 12, status: 'Pedido sendo preparado', telefone: '(21) 98887-5050' });
-    expect(url).toBe(`https://wa.me/5521988875050?text=${encodeURIComponent('Pedido #12: Pedido sendo preparado.')}`);
+  const url = (texto: string, num = '') => `https://wa.me/${num}?text=${encodeURIComponent(texto)}`;
+  test('pedido recebido agradece pelo primeiro nome', () => {
+    expect(mensagemStatusEntrega({ status: 'recebido', nome: 'maria da silva' }))
+      .toBe('Obrigado Maria, recebemos o seu pedido.');
+  });
+  test('sendo preparado', () => {
+    expect(statusEntregaWhatsAppUrl({ status: 'preparando', nome: 'João Souza', telefone: '(21) 98887-5050' }))
+      .toBe(url('Olá João, seu pedido está sendo preparado.', '5521988875050'));
   });
   test('saiu para entrega leva o link do rastreio; sem telefone válido o usuário escolhe o contato', () => {
-    const url = statusEntregaWhatsAppUrl({ numero: 7, status: 'Saiu para entrega', telefone: '123', rastreio: 'https://entregas.net.br/rastrear/abc' });
-    expect(url).toBe(`https://wa.me/?text=${encodeURIComponent('Pedido #7: Saiu para entrega.\nAcompanhe sua entrega: https://entregas.net.br/rastrear/abc')}`);
+    expect(statusEntregaWhatsAppUrl({ status: 'em_rota', nome: 'Ana', telefone: '123', rastreio: 'https://entregas.net.br/rastrear/abc' }))
+      .toBe(url('Ana, seu pedido saiu para entrega. Caso queira acompanhar o rastreamento, é só clicar nesse link https://entregas.net.br/rastrear/abc. Obrigado ☺️'));
   });
-  test('sem número do pedido, só o status', () => {
-    expect(statusEntregaWhatsAppUrl({ numero: null, status: 'Pedido cancelado', telefone: null }))
-      .toBe(`https://wa.me/?text=${encodeURIComponent('Pedido cancelado.')}`);
+  test('saiu para entrega sem rastreio disponível não fala do link', () => {
+    expect(mensagemStatusEntrega({ status: 'em_rota', nome: 'Ana', rastreio: null }))
+      .toBe('Ana, seu pedido saiu para entrega. Obrigado ☺️');
+  });
+  test('entregue pede a opinião do cliente', () => {
+    expect(mensagemStatusEntrega({ status: 'entregue', nome: 'Ana' }))
+      .toBe('Ana, seu pedido foi entregue. Ficaremos felizes em saber se ficou satisfeito e se tem algum comentário a fazer.');
+  });
+  test('sem nome, a mensagem não fica com vírgula solta', () => {
+    expect(mensagemStatusEntrega({ status: 'recebido', nome: null })).toBe('Obrigado, recebemos o seu pedido.');
+    expect(mensagemStatusEntrega({ status: 'preparando', nome: '  ' })).toBe('Olá, seu pedido está sendo preparado.');
+    expect(mensagemStatusEntrega({ status: 'entregue', nome: undefined })).toBe('Seu pedido foi entregue. Ficaremos felizes em saber se ficou satisfeito e se tem algum comentário a fazer.');
+  });
+  test('pendente não gera mensagem', () => {
+    expect(mensagemStatusEntrega({ status: 'pendente', nome: 'Ana' })).toBeNull();
   });
   test('a aba Entregas oferece o envio depois de mudar o status', () => {
     const tela = ler('src/routes/_authenticated/entregas.tsx');
     expect(tela).toContain('setStatusAlterado((atual) => ({ ...atual, [id]: status }))');
     expect(tela).toContain('statusAlterado[e.id] === e.status');
     expect(tela).toContain('Enviar status');
+  });
+  test('pedido recebido abre o recibo em PDF com a mensagem para compartilhar', () => {
+    const tela = ler('src/routes/_authenticated/entregas.tsx');
+    expect(tela).toContain('setReciboStatus({ vendaId: e.venda.id');
+    const recibo = ler('src/components/ReciboDialog.tsx');
+    expect(recibo).toContain('text: whatsapp?.texto ?? RECEIPT_WHATSAPP_MESSAGE');
   });
 });

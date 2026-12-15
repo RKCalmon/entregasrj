@@ -61,12 +61,44 @@ export function rastreioWhatsAppUrl(link: string, telefone?: string | null) {
   return whatsAppUrl(`Acompanhe sua entrega: ${link}`, telefone);
 }
 
-/** Link do WhatsApp com o novo status da entrega; "saiu para entrega" leva também o link do rastreio. */
-export function statusEntregaWhatsAppUrl({ numero, status, telefone, rastreio }: {
-  numero?: number | null; status: string; telefone?: string | null; rastreio?: string | null;
+/** Primeiro nome com a inicial maiúscula ("maria da silva" → "Maria"); vazio quando não há nome. */
+function primeiroNome(nome?: string | null): string {
+  const primeiro = (nome ?? "").trim().split(/\s+/)[0] ?? "";
+  return primeiro ? primeiro[0].toLocaleUpperCase("pt-BR") + primeiro.slice(1).toLocaleLowerCase("pt-BR") : "";
+}
+
+/**
+ * Mensagem ao cliente quando a entrega muda de status (textos definidos pelo dono).
+ * "Pendente" não é aviso para o cliente: devolve null.
+ */
+export function mensagemStatusEntrega({ status, nome, rastreio }: {
+  status: string; nome?: string | null; rastreio?: string | null;
+}): string | null {
+  const n = primeiroNome(nome);
+  // Sem nome: a frase começa direto, sem vírgula solta.
+  const abre = (frase: string) => (n ? `${n}, ${frase}` : frase[0].toLocaleUpperCase("pt-BR") + frase.slice(1));
+  switch (status) {
+    case "recebido": return n ? `Obrigado ${n}, recebemos o seu pedido.` : "Obrigado, recebemos o seu pedido.";
+    case "preparando": return n ? `Olá ${n}, seu pedido está sendo preparado.` : "Olá, seu pedido está sendo preparado.";
+    case "em_rota": return rastreio
+      ? `${abre("seu pedido saiu para entrega.")} Caso queira acompanhar o rastreamento, é só clicar nesse link ${rastreio}. Obrigado ☺️`
+      : `${abre("seu pedido saiu para entrega.")} Obrigado ☺️`;
+    case "entregue": return `${abre("seu pedido foi entregue.")} Ficaremos felizes em saber se ficou satisfeito e se tem algum comentário a fazer.`;
+    case "cancelada": return abre("seu pedido foi cancelado.");
+    default: return null;
+  }
+}
+
+/** Link do WhatsApp com a mensagem do novo status para o celular do cliente. */
+export function statusEntregaWhatsAppUrl({ status, nome, telefone, rastreio }: {
+  status: string; nome?: string | null; telefone?: string | null; rastreio?: string | null;
 }) {
-  const linha = numero ? `Pedido #${numero}: ${status}.` : `${status}.`;
-  return whatsAppUrl(rastreio ? `${linha}\nAcompanhe sua entrega: ${rastreio}` : linha, telefone);
+  return whatsAppUrl(mensagemStatusEntrega({ status, nome, rastreio }) ?? "", telefone);
+}
+
+/** Link do WhatsApp para uma mensagem pronta (ex.: depois de baixar o PDF do recibo). */
+export function whatsAppMensagemUrl(mensagem: string, telefone?: string | null) {
+  return whatsAppUrl(mensagem, telefone);
 }
 
 function whatsAppUrl(mensagem: string, telefone?: string | null) {

@@ -22,6 +22,7 @@ import { ThermalHeader, ThermalFooter } from "@/components/ThermalIdentity";
 import { Printer, FileText, MessageCircle, Download, ArrowLeft, Ban } from "lucide-react";
 import { createReceiptPdf, downloadReceiptPdf } from "@/lib/receiptPdf";
 import { RECEIPT_WHATSAPP_MESSAGE } from "@/lib/receipt-whatsapp.shared";
+import { whatsAppMensagemUrl } from "@/lib/tracking.shared";
 import { useServerFn } from "@tanstack/react-start";
 import { emitirNfce } from "@/lib/nfce.functions";
 import { appMessage } from "@/components/AppMessage";
@@ -30,7 +31,7 @@ import { ptBR } from "date-fns/locale";
 import { ordenarItensDaVenda } from "@/lib/venda-totais.shared";
 import { cupomItensHtml, printThermalHtml, thermalReceiptStyles, money } from "@/lib/thermalPrint";
 import { reabrirVendaDireto } from "@/lib/cash-corrections.functions";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { buscarEquipeResumoParaNomes } from "@/lib/equipe-resumo";
 import { buscarPagamentosDaVenda, cancelarVenda } from "@/lib/venda-rpc";
@@ -45,11 +46,13 @@ interface Props {
   recemFinalizada?: boolean;
   /** Passado quando a venda pode voltar para a tela de venda: o botão "Voltar" reabre a venda direto. */
   onVoltar?: () => void;
+  /** Envio do status "Pedido recebido": já abre o PDF do recibo para compartilhar com esta mensagem. */
+  whatsapp?: { texto: string; telefone?: string | null };
 }
 
 const fmt = (n: number) => money(n);
 
-export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVoltar }: Props) {
+export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVoltar, whatsapp }: Props) {
   const { data: empresa } = useEmpresa();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -113,7 +116,7 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
   function concluirWhatsApp() {
     setWhatsappOpen(false);
     setPdf(null);
-    if (recemFinalizada) onClose();
+    if (recemFinalizada || whatsapp) onClose();
   }
 
   // "Voltar" reabre a venda direto, sem pedir responsável ou senha: o banco reverte
@@ -160,6 +163,19 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
     }
   }
 
+  // "Pedido recebido" pela aba Entregas: assim que o recibo aparece, já gera o PDF para compartilhar.
+  const whatsappIniciado = useRef(false);
+  useEffect(() => {
+    if (!whatsapp || whatsappIniciado.current || !v || !empresa) return;
+    const quadro = requestAnimationFrame(() => {
+      if (whatsappIniciado.current || !receiptRef.current) return;
+      whatsappIniciado.current = true;
+      void prepararWhatsApp();
+    });
+    return () => cancelAnimationFrame(quadro);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [whatsapp, v, empresa]);
+
   async function prepararWhatsApp() {
     const content = receiptRef.current?.outerHTML;
     if (!v || !content || !empresa) return;
@@ -182,7 +198,7 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
     setCompartilhando(true);
     try {
       if (navigator.canShare?.({ files: [pdf] })) {
-        await navigator.share({ files: [pdf], text: RECEIPT_WHATSAPP_MESSAGE });
+        await navigator.share({ files: [pdf], text: whatsapp?.texto ?? RECEIPT_WHATSAPP_MESSAGE });
         concluirWhatsApp();
       } else {
         // Sem suporte para compartilhar arquivos: baixa o PDF para anexar manualmente.
@@ -349,14 +365,20 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
         <Dialog open onOpenChange={(open) => !open && !gerandoPdf && !compartilhando && concluirWhatsApp()}>
           <DialogContent className="max-w-sm" onEscapeKeyDown={(event) => (gerandoPdf || compartilhando) && event.preventDefault()} onInteractOutside={(event) => event.preventDefault()}>
             <DialogHeader>
-              <DialogTitle>Cupom pelo WhatsApp</DialogTitle>
-              <DialogDescription>Escolha como enviar o cupom em PDF, igual à impressão térmica.</DialogDescription>
+              <DialogTitle>{whatsapp ? "Pedido recebido pelo WhatsApp" : "Cupom pelo WhatsApp"}</DialogTitle>
+              <DialogDescription>{whatsapp ? "O recibo vai em PDF junto com a mensagem. Se o PDF for baixado, abra a conversa e anexe-o." : "Escolha como enviar o cupom em PDF, igual à impressão térmica."}</DialogDescription>
             </DialogHeader>
             {gerandoPdf && <p role="status" className="text-sm text-muted-foreground">Gerando PDF do cupom...</p>}
             {whatsappError && <p role="alert" className="text-sm text-destructive">{whatsappError}</p>}
+            {whatsapp && <p className="whitespace-pre-line rounded-md bg-muted p-3 text-sm">{whatsapp.texto}</p>}
             <div className="flex flex-wrap gap-2">
               <Button onClick={compartilharPdf} disabled={!pdf || gerandoPdf || compartilhando} className="flex-1"><MessageCircle className="h-4 w-4 mr-2" />Compartilhar pelo WhatsApp</Button>
               <Button variant="outline" onClick={() => pdf && downloadReceiptPdf(pdf)} disabled={!pdf || gerandoPdf || compartilhando} className="flex-1"><Download className="h-4 w-4 mr-2" />Baixar PDF</Button>
+              {whatsapp && (
+                <Button variant="outline" asChild className="flex-1">
+                  <a href={whatsAppMensagemUrl(whatsapp.texto, whatsapp.telefone)} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-4 w-4 mr-2" />Abrir conversa</a>
+                </Button>
+              )}
               <Button variant="secondary" onClick={concluirWhatsApp} disabled={gerandoPdf || compartilhando} className="flex-1">Cancelar</Button>
             </div>
           </DialogContent>

@@ -1,6 +1,7 @@
 import { notificarStatusEntrega, notificarEntregador } from "@/lib/push.functions";
 import { prepararDestinoRastreio, listarEntregasEmRotaEquipe } from "@/lib/tracking.functions";
-import { trackingUrl, rastreioWhatsAppUrl, statusEntregaWhatsAppUrl } from "@/lib/tracking.shared";
+import { trackingUrl, rastreioWhatsAppUrl, statusEntregaWhatsAppUrl, mensagemStatusEntrega } from "@/lib/tracking.shared";
+import { ReciboDialog } from "@/components/ReciboDialog";
 import { sincronizarTraccarEntrega } from "@/lib/traccar.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -232,7 +233,7 @@ function EntregasPage() {
 
   const listarEmRota = useServerFn(listarEntregasEmRotaEquipe);
   const temEmRota = (entregas as any[]).some((e) => e.status === "em_rota");
-  const { data: linksRastreio } = useQuery({
+  const { data: linksRastreio, isFetching: buscandoRastreio } = useQuery({
     queryKey: ["entregas-links-rastreio", depositoId, (entregas as any[]).filter((e) => e.status === "em_rota").map((e) => e.id).join(",")],
     enabled: !!depositoId && temEmRota,
     queryFn: async () => {
@@ -406,6 +407,8 @@ function EntregasPage() {
   // Status mudado nesta tela: o cartão oferece enviar o novo status ao cliente pelo WhatsApp
   // enquanto a entrega continuar nesse status ("pendente" não é aviso para o cliente).
   const [statusAlterado, setStatusAlterado] = useState<Record<string, string>>({});
+  // "Pedido recebido": abre o recibo em PDF para compartilhar junto com a mensagem.
+  const [reciboStatus, setReciboStatus] = useState<{ vendaId: string; texto: string; telefone: string | null } | null>(null);
 
   async function mudaStatus(id: string, status: string) {
     const patch: any = { status };
@@ -529,11 +532,26 @@ function EntregasPage() {
                     <a href={rastreioWhatsAppUrl(linksRastreio.get(e.id)!, e.telefone)} target="_blank" rel="noopener noreferrer"><Share2 className="h-4 w-4" />Enviar rastreio</a>
                   </Button>
                 )}
-                {statusAlterado[e.id] === e.status && STATUS_LABEL[e.status] && (
-                  <Button size="sm" variant="outline" className="border-success text-success" asChild>
-                    <a href={statusEntregaWhatsAppUrl({ numero: e.venda?.numero, status: STATUS_LABEL[e.status], telefone: e.telefone, rastreio: e.status === "em_rota" ? linksRastreio?.get(e.id) : null })} target="_blank" rel="noopener noreferrer"><Share2 className="h-4 w-4" />Enviar status</a>
-                  </Button>
-                )}
+                {statusAlterado[e.id] === e.status && (() => {
+                  // Mensagem do status com o primeiro nome do cliente (cadastro, senão o destinatário).
+                  const nome = e.venda?.cliente?.nome ?? e.destinatario;
+                  const rastreio = e.status === "em_rota" ? linksRastreio?.get(e.id) ?? null : null;
+                  const texto = mensagemStatusEntrega({ status: e.status, nome, rastreio });
+                  if (!texto) return null;
+                  const estilo = "h-10 border-success text-success sm:h-8";
+                  if (e.status === "recebido" && e.venda?.id) {
+                    return <Button size="sm" variant="outline" className={estilo} onClick={() => setReciboStatus({ vendaId: e.venda.id, texto, telefone: e.telefone ?? null })}><Share2 className="h-4 w-4" />Enviar status</Button>;
+                  }
+                  // Saiu para entrega: espera o link do rastreio carregar para ele ir na mensagem.
+                  if (e.status === "em_rota" && !rastreio && buscandoRastreio) {
+                    return <Button size="sm" variant="outline" className={estilo} disabled><Share2 className="h-4 w-4" />Preparando rastreio...</Button>;
+                  }
+                  return (
+                    <Button size="sm" variant="outline" className={estilo} asChild>
+                      <a href={statusEntregaWhatsAppUrl({ status: e.status, nome, telefone: e.telefone, rastreio })} target="_blank" rel="noopener noreferrer"><Share2 className="h-4 w-4" />Enviar status</a>
+                    </Button>
+                  );
+                })()}
                 <Button size="sm" variant="outline" className="h-10 sm:h-8" onClick={() => { setVendaId(e.venda?.id); setPendingEntrega(null); setEditorOpen(true); }}>Abrir venda</Button>
                 {podeCorrigirVendaDaEntrega(e.venda, caixa?.id) && (
                   <Button size="icon" variant="ghost" className="h-10 w-10 sm:h-8 sm:w-8" title="Corrigir venda" aria-label={`Corrigir venda #${e.venda?.numero}`}
@@ -600,6 +618,10 @@ function EntregasPage() {
       </Dialog>
 
       {correcao && <CashCorrectionDialog key={correcao.id} target={correcao} onClose={() => setCorrecao(null)} />}
+
+      {reciboStatus && (
+        <ReciboDialog vendaId={reciboStatus.vendaId} whatsapp={{ texto: reciboStatus.texto, telefone: reciboStatus.telefone }} onClose={() => setReciboStatus(null)} />
+      )}
 
       <VendaEditor
         vendaId={vendaId}
