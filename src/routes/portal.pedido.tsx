@@ -8,6 +8,7 @@ import { EscolhasSheet, retratoDaPrevia } from "@/components/EscolhasSheet";
 import { createFileRoute, useNavigate, useRouterState, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { limparDepositoSelecionado, getDepositoSelecionado, setDepositoSelecionado, subscribeDeposito } from "@/hooks/depositoStore";
@@ -398,6 +399,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   // 2) Quem pede (usuário logado) e os endereços dele nesta loja, pela mesma regra do envio
   //    (R30): cliente ligado à conta com permissão de app; senão, o cadastro da equipe.
   const qc = useQueryClient();
+  const lojaAtiva = useDepositoAtual();
   // Antes, a mesma sincronização de lojas do portal (sincronizarDepositosCliente): o cadastro
   // achado pelo CPF ou pelo celular de login, ainda não ligado à conta, passa a valer aqui.
   // Uma vez por conta na página. A falha não vira "sem cadastro": a consulta tenta de novo e,
@@ -697,9 +699,17 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   // Trava contra envio duplo; "Confirmar e enviar" a solta sem o atraso do envio anterior.
   const travaEnvioRef = useRef(criarTravaDeEnvio());
   const [pedidoEnviadoOpen, setPedidoEnviadoOpen] = useState(false);
-  function fecharPedidoEnviado() {
+  // "Meus pedidos" mostra a loja ativa do perfil: ao fechar o aviso, a loja do pedido passa a
+  // ser a ativa (o cliente pode ter pedido pelo link de outra loja), senão a tela abriria a anterior.
+  async function fecharPedidoEnviado() {
     setPedidoEnviadoOpen(false);
-    if (user) navigate({ to: "/portal/pedidos" });
+    if (!user) return;
+    const lojaDoPedido = depositoAtual?.id as string | undefined;
+    if (lojaDoPedido && lojaDoPedido !== lojaAtiva.depositoId) {
+      await qc.refetchQueries({ queryKey: ["meus_depositos", user.id] });
+      await lojaAtiva.trocar(lojaDoPedido);
+    }
+    navigate({ to: "/portal/pedidos" });
   }
   const enviarMut = useMutation({
     mutationFn: async ({ endereco, convidado: convForcado, taxaConfirmada }: { endereco: EnderecoEntrega; convidado?: Convidado | null; taxaConfirmada?: number }) => {
@@ -1765,7 +1775,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
         </DialogContent>
       </Dialog>
 
-      <Dialog open={pedidoEnviadoOpen} onOpenChange={(aberto) => { if (!aberto) fecharPedidoEnviado(); }}>
+      <Dialog open={pedidoEnviadoOpen} onOpenChange={(aberto) => { if (!aberto) void fecharPedidoEnviado(); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Pedido enviado!</DialogTitle>
@@ -1777,7 +1787,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
             </p>
           )}
           <DialogFooter>
-            <Button onClick={fecharPedidoEnviado}>OK</Button>
+            <Button onClick={() => void fecharPedidoEnviado()}>OK</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
