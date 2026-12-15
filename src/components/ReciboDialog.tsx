@@ -21,7 +21,7 @@ import { useEmpresa } from "@/hooks/useEmpresa";
 import { ThermalHeader, ThermalFooter } from "@/components/ThermalIdentity";
 import { Printer, FileText, MessageCircle, Download, ArrowLeft, Ban } from "lucide-react";
 import { createReceiptPdf, downloadReceiptPdf } from "@/lib/receiptPdf";
-import { RECEIPT_WHATSAPP_MESSAGE } from "@/lib/receipt-whatsapp.shared";
+import { RECEIPT_WHATSAPP_MESSAGE, compartilharPeloAparelho, nomeArquivoCupom } from "@/lib/receipt-whatsapp.shared";
 import { whatsAppMensagemUrl } from "@/lib/tracking.shared";
 import { useServerFn } from "@tanstack/react-start";
 import { emitirNfce } from "@/lib/nfce.functions";
@@ -67,6 +67,7 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
   const [gerandoPdf, setGerandoPdf] = useState(false);
   const [compartilhando, setCompartilhando] = useState(false);
   const [whatsappError, setWhatsappError] = useState("");
+  const [pdfBaixado, setPdfBaixado] = useState(false);
   const [reabrindo, setReabrindo] = useState(false);
   const { isAdminOrManager } = useAuth();
   // Cancelar a venda finalizada: pede o motivo; quem não é gerente pede também o código dele.
@@ -116,6 +117,7 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
   function concluirWhatsApp() {
     setWhatsappOpen(false);
     setPdf(null);
+    setPdfBaixado(false);
     if (recemFinalizada || whatsapp) onClose();
   }
 
@@ -184,7 +186,7 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
     setWhatsappOpen(true);
     setGerandoPdf(true);
     try {
-      const file = await createReceiptPdf(content, String(v.numero));
+      const file = await createReceiptPdf(content, nomeArquivoCupom({ numero: v.numero, cliente: v.cliente?.nome ?? entrega?.destinatario }));
       setPdf(file);
     } catch {
       setWhatsappError("Não foi possível gerar o PDF completo do cupom. Feche esta janela e tente novamente.");
@@ -193,12 +195,26 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
     }
   }
 
+  // Celular: menu de compartilhar do aparelho. Computador: baixa o PDF e abre a conversa (WhatsApp Web).
+  const peloAparelho = typeof navigator !== "undefined" && compartilharPeloAparelho(navigator as never);
+  const textoWhatsApp = whatsapp?.texto ?? RECEIPT_WHATSAPP_MESSAGE;
+  const telefoneWhatsApp = whatsapp ? whatsapp.telefone : (v?.cliente?.whatsapp ?? v?.cliente?.telefone ?? entrega?.telefone ?? null);
+
+  // Abre a conversa no próprio clique (depois de um await o navegador bloquearia a nova aba).
+  function baixarEAbrirConversa() {
+    if (!pdf) return;
+    window.open(whatsAppMensagemUrl(textoWhatsApp, telefoneWhatsApp), "_blank", "noopener,noreferrer");
+    downloadReceiptPdf(pdf);
+    setWhatsappError("");
+    setPdfBaixado(true);
+  }
+
   async function compartilharPdf() {
     if (!pdf) return;
     setCompartilhando(true);
     try {
       if (navigator.canShare?.({ files: [pdf] })) {
-        await navigator.share({ files: [pdf], text: whatsapp?.texto ?? RECEIPT_WHATSAPP_MESSAGE });
+        await navigator.share({ files: [pdf], text: textoWhatsApp });
         concluirWhatsApp();
       } else {
         // Sem suporte para compartilhar arquivos: baixa o PDF para anexar manualmente.
@@ -207,7 +223,7 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
       }
     } catch (error) {
       if (!(error instanceof Error && error.name === "AbortError")) {
-        setWhatsappError("Não foi possível compartilhar. Baixe o PDF e anexe-o na conversa do WhatsApp.");
+        setWhatsappError("O aparelho não deixou compartilhar o PDF. Use \"Baixar PDF\" e anexe-o na conversa do WhatsApp.");
       }
     } finally {
       setCompartilhando(false);
@@ -366,20 +382,21 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
           <DialogContent className="max-w-sm" onEscapeKeyDown={(event) => (gerandoPdf || compartilhando) && event.preventDefault()} onInteractOutside={(event) => event.preventDefault()}>
             <DialogHeader>
               <DialogTitle>{whatsapp ? "Pedido recebido pelo WhatsApp" : "Cupom pelo WhatsApp"}</DialogTitle>
-              <DialogDescription>{whatsapp ? "O recibo vai em PDF junto com a mensagem. Se o PDF for baixado, abra a conversa e anexe-o." : "Escolha como enviar o cupom em PDF, igual à impressão térmica."}</DialogDescription>
+              <DialogDescription>{peloAparelho ? "O recibo vai em PDF junto com a mensagem: escolha o WhatsApp e a conversa." : "O PDF é baixado e a conversa abre no WhatsApp com a mensagem pronta: é só anexar o PDF e enviar."}</DialogDescription>
             </DialogHeader>
             {gerandoPdf && <p role="status" className="text-sm text-muted-foreground">Gerando PDF do cupom...</p>}
             {whatsappError && <p role="alert" className="text-sm text-destructive">{whatsappError}</p>}
             {whatsapp && <p className="whitespace-pre-line rounded-md bg-muted p-3 text-sm">{whatsapp.texto}</p>}
+            {pdf && <p className="break-all text-xs text-muted-foreground">Arquivo: {pdf.name}</p>}
+            {pdfBaixado && <p role="status" className="text-sm text-muted-foreground">PDF baixado. Na conversa do WhatsApp, toque no clipe (+), escolha Documento e anexe o PDF.</p>}
             <div className="flex flex-wrap gap-2">
-              <Button onClick={compartilharPdf} disabled={!pdf || gerandoPdf || compartilhando} className="flex-1"><MessageCircle className="h-4 w-4 mr-2" />Compartilhar pelo WhatsApp</Button>
-              <Button variant="outline" onClick={() => pdf && downloadReceiptPdf(pdf)} disabled={!pdf || gerandoPdf || compartilhando} className="flex-1"><Download className="h-4 w-4 mr-2" />Baixar PDF</Button>
-              {whatsapp && (
-                <Button variant="outline" asChild className="flex-1">
-                  <a href={whatsAppMensagemUrl(whatsapp.texto, whatsapp.telefone)} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-4 w-4 mr-2" />Abrir conversa</a>
-                </Button>
+              {peloAparelho ? (
+                <Button onClick={compartilharPdf} disabled={!pdf || gerandoPdf || compartilhando} className="h-11 basis-full"><MessageCircle className="h-4 w-4 mr-2" />Compartilhar pelo WhatsApp</Button>
+              ) : (
+                <Button onClick={baixarEAbrirConversa} disabled={!pdf || gerandoPdf} className="h-11 basis-full whitespace-normal"><MessageCircle className="h-4 w-4 mr-2" />Baixar PDF e abrir WhatsApp</Button>
               )}
-              <Button variant="secondary" onClick={concluirWhatsApp} disabled={gerandoPdf || compartilhando} className="flex-1">Cancelar</Button>
+              <Button variant="outline" onClick={() => pdf && downloadReceiptPdf(pdf)} disabled={!pdf || gerandoPdf || compartilhando} className="flex-1"><Download className="h-4 w-4 mr-2" />Só baixar PDF</Button>
+              <Button variant="secondary" onClick={concluirWhatsApp} disabled={gerandoPdf || compartilhando} className="flex-1">{pdfBaixado ? "Concluir" : "Cancelar"}</Button>
             </div>
           </DialogContent>
         </Dialog>

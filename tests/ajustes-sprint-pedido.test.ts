@@ -84,11 +84,11 @@ describe('status da entrega pelo WhatsApp', () => {
   });
   test('saiu para entrega leva o link do rastreio; sem telefone válido o usuário escolhe o contato', () => {
     expect(statusEntregaWhatsAppUrl({ status: 'em_rota', nome: 'Ana', telefone: '123', rastreio: 'https://entregas.net.br/rastrear/abc' }))
-      .toBe(url('Ana, seu pedido saiu para entrega. Caso queira acompanhar o rastreamento, é só clicar nesse link https://entregas.net.br/rastrear/abc. Obrigado ☺️'));
+      .toBe(url('Ana, seu pedido saiu para entrega. Caso queira acompanhar o rastreamento, é só clicar nesse link https://entregas.net.br/rastrear/abc. Obrigado!'));
   });
   test('saiu para entrega sem rastreio disponível não fala do link', () => {
     expect(mensagemStatusEntrega({ status: 'em_rota', nome: 'Ana', rastreio: null }))
-      .toBe('Ana, seu pedido saiu para entrega. Obrigado ☺️');
+      .toBe('Ana, seu pedido saiu para entrega. Obrigado!');
   });
   test('entregue pede a opinião do cliente', () => {
     expect(mensagemStatusEntrega({ status: 'entregue', nome: 'Ana' }))
@@ -98,6 +98,12 @@ describe('status da entrega pelo WhatsApp', () => {
     expect(mensagemStatusEntrega({ status: 'recebido', nome: null })).toBe('Obrigado, recebemos o seu pedido.');
     expect(mensagemStatusEntrega({ status: 'preparando', nome: '  ' })).toBe('Olá, seu pedido está sendo preparado.');
     expect(mensagemStatusEntrega({ status: 'entregue', nome: undefined })).toBe('Seu pedido foi entregue. Ficaremos felizes em saber se ficou satisfeito e se tem algum comentário a fazer.');
+  });
+  test('sem emoji: o WhatsApp mostra "\uFFFD" quando o link quebra o caractere', () => {
+    for (const status of ['recebido', 'preparando', 'em_rota', 'entregue', 'cancelada']) {
+      const texto = mensagemStatusEntrega({ status, nome: 'Ana', rastreio: 'https://entregas.net.br/rastrear/abc' }) ?? '';
+      expect(/[^\u0000-\u00ff]/.test(texto)).toBe(false);
+    }
   });
   test('pendente não gera mensagem', () => {
     expect(mensagemStatusEntrega({ status: 'pendente', nome: 'Ana' })).toBeNull();
@@ -112,6 +118,7 @@ describe('status da entrega pelo WhatsApp', () => {
     const tela = ler('src/routes/_authenticated/entregas.tsx');
     expect(tela).toContain('setReciboStatus({ vendaId: e.venda.id');
     const recibo = ler('src/components/ReciboDialog.tsx');
-    expect(recibo).toContain('text: whatsapp?.texto ?? RECEIPT_WHATSAPP_MESSAGE');
+    expect(recibo).toContain('const textoWhatsApp = whatsapp?.texto ?? RECEIPT_WHATSAPP_MESSAGE;');
+    expect(recibo).toContain('text: textoWhatsApp');
   });
 });

@@ -2,7 +2,8 @@ import { receiptPdfDimensions } from "./receipt-whatsapp.shared";
 import { receiptPdfDocument } from "./thermalPrint";
 
 /** Rasterize the frozen printed markup, not a separately reconstructed receipt. */
-export async function createReceiptPdf(content: string, saleNumber: string): Promise<File> {
+/** `fileName` vem de `nomeArquivoCupom` (ex.: "Cupom Beto Calmon - Pedido 12.pdf"). */
+export async function createReceiptPdf(content: string, fileName: string): Promise<File> {
   const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
     import("html2canvas-pro"), import("jspdf"),
   ]);
@@ -63,7 +64,7 @@ export async function createReceiptPdf(content: string, saleNumber: string): Pro
       if (offset > 0) pdf.addPage([size.paperWidth, pageHeight]);
       pdf.addImage(slice.toDataURL("image/png"), "PNG", size.margin, size.margin, size.contentWidth, slice.height / pixelsPerMm);
     }
-    return new File([pdf.output("blob")], `Cupom-${saleNumber.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`, { type: "application/pdf" });
+    return new File([pdf.output("blob")], fileName, { type: "application/pdf" });
   } finally {
     frame.remove();
   }

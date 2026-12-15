@@ -81,8 +81,8 @@ export function mensagemStatusEntrega({ status, nome, rastreio }: {
     case "recebido": return n ? `Obrigado ${n}, recebemos o seu pedido.` : "Obrigado, recebemos o seu pedido.";
     case "preparando": return n ? `Olá ${n}, seu pedido está sendo preparado.` : "Olá, seu pedido está sendo preparado.";
     case "em_rota": return rastreio
-      ? `${abre("seu pedido saiu para entrega.")} Caso queira acompanhar o rastreamento, é só clicar nesse link ${rastreio}. Obrigado ☺️`
-      : `${abre("seu pedido saiu para entrega.")} Obrigado ☺️`;
+      ? `${abre("seu pedido saiu para entrega.")} Caso queira acompanhar o rastreamento, é só clicar nesse link ${rastreio}. Obrigado!`
+      : `${abre("seu pedido saiu para entrega.")} Obrigado!`;
     case "entregue": return `${abre("seu pedido foi entregue.")} Ficaremos felizes em saber se ficou satisfeito e se tem algum comentário a fazer.`;
     case "cancelada": return abre("seu pedido foi cancelado.");
     default: return null;
