@@ -26,8 +26,18 @@ export function parteInicialDaVenda(venda: { forma_pagamento?: string | null; va
                                     total: number): ParteDePagamento {
   const forma = venda?.forma_pagamento as FormaPagamento | null | undefined;
   if (!forma || forma === "fiado" || !FORMAS_PAGAMENTO.includes(forma)) return { forma: "dinheiro", valor: total };
+  // O troco do pedido (troco_para) não é conferido contra o total: só vale se cobre a parte (o banco
+  // recusa recebido menor que a parte em dinheiro).
   const recebido = Number(venda?.valor_recebido ?? 0);
-  return forma === "dinheiro" && recebido > 0 ? { forma, valor: total, recebido } : { forma, valor: total };
+  return forma === "dinheiro" && recebido > 0 && centavos(recebido) >= centavos(total)
+    ? { forma, valor: total, recebido } : { forma, valor: total };
+}
+
+/** A parte única recebe o novo total; o "recebido" que deixou de cobrir a parte sai (o banco o recusaria). */
+export function parteComTotal(parte: ParteDePagamento, total: number): ParteDePagamento {
+  const nova: ParteDePagamento = { ...parte, valor: total };
+  if (nova.recebido != null && centavos(nova.recebido) < centavos(total)) delete nova.recebido;
+  return nova;
 }
 
 const centavos = (n: number) => Math.round(Number(n || 0) * 100);

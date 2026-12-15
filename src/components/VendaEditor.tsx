@@ -23,7 +23,7 @@ import { fiadoAutorizado } from "@/lib/fiado.shared";
 import type { Endereco } from "@/lib/distancia-entrega";
 import { adicionarItem, atualizarVenda, cancelarVenda, conferirFinalizacao, criarVenda, descartarRascunho, finalizarVenda, mudarObservacao, mudarQuantidade, removerItem, vendaTemLancamentos, type ConferenciaFinalizacao } from "@/lib/venda-rpc";
 import { useAuth } from "@/hooks/useAuth";
-import { calcularTotaisVenda, ordenarItensDaVenda, parteInicialDaVenda, type ParteDePagamento } from "@/lib/venda-totais.shared";
+import { calcularTotaisVenda, ordenarItensDaVenda, parteComTotal, parteInicialDaVenda, type ParteDePagamento } from "@/lib/venda-totais.shared";
 import { PagamentoDividido } from "@/components/PagamentoDividido";
 import { AutorizacaoGerenteDialog, type ReferenciasAutorizacao } from "@/components/AutorizacaoGerenteDialog";
 import { gerenteAprovaSemCodigo, type MotivoAutorizacao, type ValoresAutorizados } from "@/lib/autorizacao.shared";
@@ -294,7 +294,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   // Com uma parte só, ela recebe o total (a forma escolhida recebe o valor restante).
   useEffect(() => {
-    setPartes((atual) => (atual.length === 1 && atual[0]!.valor !== total ? [{ ...atual[0]!, valor: total }] : atual));
+    setPartes((atual) => (atual.length === 1 && atual[0]!.valor !== total ? [parteComTotal(atual[0]!, total)] : atual));
   }, [total]);
 
   async function ensureVendaId() {

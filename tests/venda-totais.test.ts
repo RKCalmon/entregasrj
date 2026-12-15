@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { adicionarForma, calcularTotaisVenda, dividirEmPartes, ordenarItensDaVenda, parteInicialDaVenda, partesParaRpc, resumoPagamentos } from "../src/lib/venda-totais.shared";
+import { adicionarForma, calcularTotaisVenda, dividirEmPartes, ordenarItensDaVenda, parteComTotal, parteInicialDaVenda, partesParaRpc, resumoPagamentos } from "../src/lib/venda-totais.shared";
 
 describe("calcularTotaisVenda", () => {
   test("mesa com 10%: 65 + 6,50 = 71,50", () => {
@@ -92,5 +92,17 @@ describe("ordem dos itens da venda", () => {
     ];
     expect(ordenarItensDaVenda(itens).map((i) => i.id)).toEqual(["a", "b", "d", "c", "tmp-1"]);
     expect(ordenarItensDaVenda([])).toEqual([]);
+  });
+});
+
+describe("recebido do pedido do app (troco_para)", () => {
+  test("só vem preenchido quando cobre a parte", () => {
+    expect(parteInicialDaVenda({ forma_pagamento: "dinheiro", valor_recebido: 50 }, 80)).toEqual({ forma: "dinheiro", valor: 80 });
+    expect(parteInicialDaVenda({ forma_pagamento: "dinheiro", valor_recebido: 80 }, 80)).toEqual({ forma: "dinheiro", valor: 80, recebido: 80 });
+  });
+  test("a parte que cresce acima do recebido perde o recebido", () => {
+    expect(parteComTotal({ forma: "dinheiro", valor: 80, recebido: 100 }, 90)).toEqual({ forma: "dinheiro", valor: 90, recebido: 100 });
+    expect(parteComTotal({ forma: "dinheiro", valor: 80, recebido: 100 }, 120)).toEqual({ forma: "dinheiro", valor: 120 });
+    expect(parteComTotal({ forma: "pix", valor: 1 }, 5)).toEqual({ forma: "pix", valor: 5 });
   });
 });
