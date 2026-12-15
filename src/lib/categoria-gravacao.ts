@@ -29,3 +29,19 @@ export async function gravarCategoria(payload: CategoriaPayload, editId: string 
   if (error) throw new Error(error.message);
   if (!Array.isArray(data) || data.length === 0) throw new Error(MSG_SEM_PERMISSAO);
 }
+
+// TODO(tipos do Lovable): categoria_mover (0072) entra nos tipos gerados na regeneração.
+type RpcMover = {
+  rpc: (fn: "categoria_mover", args: { _categoria_id: string; _subir: boolean }) =>
+    PromiseLike<{ data: unknown; error: { message: string } | null }>;
+};
+
+/**
+ * Sobe ou desce a categoria uma posição (troca com a vizinha), numa transação do banco
+ * (categoria_mover, 0072: só gerente/admin da loja ativa). false = já estava na ponta.
+ */
+export async function moverCategoriaNoBanco(id: string, subir: boolean): Promise<boolean> {
+  const { data, error } = await (supabase as unknown as RpcMover).rpc("categoria_mover", { _categoria_id: id, _subir: subir });
+  if (error) throw new Error(error.message);
+  return data === true;
+}

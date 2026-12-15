@@ -505,6 +505,13 @@
       "when": 1797193100000,
       "tag": "0071_comanda_cozinha",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797193200000,
+      "tag": "0072_ordem_categorias",
+      "breakpoints": true
     }
   ]
 }

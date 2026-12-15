@@ -13,6 +13,8 @@ export interface ProdutoCardapio {
   categoria: string;
   categoriaId: string | null;
   categoriaImagem?: string | null;
+  /** categorias.ordem (0072); nulo quando o produto não tem categoria cadastrada. */
+  categoriaOrdem?: number | null;
   subcategoria: string | null;
   subcategoriaId: string | null;
   detalhes: string | null;
@@ -34,11 +36,31 @@ export function adicionaisDoProdutoCardapio(produtos: ProdutoCardapio[], princip
   if (principal.subcategoriaId || !principal.categoriaId) return [];
   return produtos.filter(produto => produto.categoriaId === principal.categoriaId && !!produto.subcategoriaId);
 }
-export function ordenarCategoriasCardapio(categorias: string[]) {
+/**
+ * Nomes das seções do cardápio na ordem da loja (categorias.ordem; empate pelo nome). Sem ordem
+ * (categoria só em texto, sem cadastro, ou resposta antiga) vai para o fim, menos "Promoção", que
+ * nesse caso segue fixada em primeiro como antes. Com cadastro, a Promoção fica onde o dono pôs
+ * (o backfill da 0072 a deixou em primeiro).
+ */
+export function ordenarCategoriasCardapio(categorias: ReadonlyArray<string | { nome: string; ordem?: number | null }>) {
   const semAcento = (nome: string) => nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const promocao = categorias.filter(nome => semAcento(nome) === 'promocao');
-  const outras = categorias.filter(nome => semAcento(nome) !== 'promocao').sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  return [...promocao, ...outras];
+  const chave = (c: { nome: string; ordem?: number | null }) =>
+    c.ordem ?? (semAcento(c.nome) === 'promocao' ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY);
+  return categorias
+    .map(c => (typeof c === 'string' ? { nome: c, ordem: null } : c))
+    .sort((a, b) => (chave(a) !== chave(b) ? (chave(a) < chave(b) ? -1 : 1) : a.nome.localeCompare(b.nome, 'pt-BR')))
+    .map(c => c.nome);
+}
+
+/** As seções (nomes de categoria) dos produtos do cardápio, na ordem da loja. */
+export function categoriasDoCardapio(produtos: ReadonlyArray<Pick<ProdutoCardapio, 'categoria' | 'categoriaOrdem'>>) {
+  const ordem = new Map<string, number | null>();
+  for (const p of produtos) {
+    const atual = ordem.get(p.categoria);
+    const nova = p.categoriaOrdem ?? null;
+    if (!ordem.has(p.categoria) || (nova !== null && (atual === null || atual === undefined || nova < atual))) ordem.set(p.categoria, nova);
+  }
+  return ordenarCategoriasCardapio([...ordem].map(([nome, o]) => ({ nome, ordem: o })));
 }
 
 /**

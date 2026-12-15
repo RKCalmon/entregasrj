@@ -10,23 +10,28 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Pencil, Trash2, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, Pencil, Trash2, ChevronDown, ChevronRight, ArrowUp, ArrowDown } from "lucide-react";
 import { toast } from "sonner";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { caminhoDaImagemDaLoja } from "@/lib/imagens-loja";
-import { gravarCategoria } from "@/lib/categoria-gravacao";
+import { gravarCategoria, moverCategoriaNoBanco } from "@/lib/categoria-gravacao";
+import { moverCategoria, ordenarCategorias } from "@/lib/categorias-ordem";
+import { useAuth } from "@/hooks/useAuth";
 
 export const Route = createFileRoute("/_authenticated/categorias")({
   head: () => ({ meta: [{ title: "Categorias — Entregas.net.br" }] }),
   component: CategoriasPage,
 });
 
-interface Categoria { id: string; nome: string; prefixo: number; imagem_url?: string | null; mostrar_cardapio?: boolean; mostrar_app?: boolean; imprime_cozinha?: boolean; }
+interface Categoria { id: string; nome: string; prefixo: number; ordem?: number | null; imagem_url?: string | null; mostrar_cardapio?: boolean; mostrar_app?: boolean; imprime_cozinha?: boolean; }
 interface Subcategoria { id: string; categoria_id: string; nome: string; }
 
 function CategoriasPage() {
   const qc = useQueryClient();
   const { depositoId } = useDepositoAtual();
+  // Mudar a ordem é de gerente/admin (categoria_mover confere no banco); a equipe não vê as setas.
+  const { isAdminOrManager } = useAuth();
+  const [movendo, setMovendo] = useState(false);
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [nome, setNome] = useState("");
@@ -61,9 +66,10 @@ function CategoriasPage() {
   const { data: categorias = [], isLoading } = useQuery({
     queryKey: ["categorias"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("categorias").select("*").order("prefixo");
+      // Ordem escolhida pela loja (0072); empate pelo nome.
+      const { data, error } = await supabase.from("categorias").select("*").order("ordem").order("nome");
       if (error) throw error;
-      return data as Categoria[];
+      return ordenarCategorias(data as Categoria[]);
     },
   });
 
@@ -134,14 +140,33 @@ function CategoriasPage() {
     qc.invalidateQueries({ queryKey: ["subcategorias"] });
   }
 
+  // Troca com a vizinha: mostra na hora e grava numa transação; se falhar, volta ao que o banco tem.
+  async function mover(c: Categoria, subir: boolean) {
+    const nova = moverCategoria(categorias, c.id, subir);
+    if (!nova || movendo) return;
+    setMovendo(true);
+    await qc.cancelQueries({ queryKey: ["categorias"] });
+    qc.setQueryData(["categorias"], nova);
+    try {
+      await moverCategoriaNoBanco(c.id, subir);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível mudar a ordem.");
+    } finally {
+      setMovendo(false);
+      qc.invalidateQueries({ queryKey: ["categorias"] });
+    }
+  }
+
   function toggle(id: string) { setExpanded((e) => ({ ...e, [id]: !e[id] })); }
   const subsByCat = (id: string) => subs.filter((s) => s.categoria_id === id);
+  const colunas = isAdminOrManager ? 5 : 4;
 
   return (
     <div>
       <PageHeader
         title="Categorias"
-        description="Cadastre as categorias e subcategorias dos produtos. O prefixo (2 dígitos) é usado para compor o código do produto."
+        description={"Cadastre as categorias e subcategorias dos produtos. O prefixo (2 dígitos) é usado para compor o código do produto."
+          + (isAdminOrManager ? " Use as setas para mudar a ordem das categorias no cardápio e no app." : "")}
         actions={<Button onClick={startNew}><Plus className="h-4 w-4 mr-1" /> Nova categoria</Button>}
       />
 
@@ -150,37 +175,53 @@ function CategoriasPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-10"></TableHead>
-                <TableHead className="w-24">Prefixo</TableHead>
-                <TableHead>Nome</TableHead>
-                <TableHead className="text-right">Ações</TableHead>
+                <TableHead className="w-10 px-1 sm:px-4"></TableHead>
+                {isAdminOrManager && <TableHead className="w-24 px-1">Ordem</TableHead>}
+                <TableHead className="hidden w-24 sm:table-cell">Prefixo</TableHead>
+                <TableHead className="px-2 sm:px-4">Nome</TableHead>
+                <TableHead className="px-1 text-right sm:px-4">Ações</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isLoading && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
-              {!isLoading && categorias.length === 0 && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">Nenhuma categoria.</TableCell></TableRow>}
-              {categorias.map((c) => {
+              {isLoading && <TableRow><TableCell colSpan={colunas} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+              {!isLoading && categorias.length === 0 && <TableRow><TableCell colSpan={colunas} className="text-center text-muted-foreground">Nenhuma categoria.</TableCell></TableRow>}
+              {categorias.map((c, i) => {
                 const cSubs = subsByCat(c.id);
                 const isOpen = !!expanded[c.id];
                 return (
                   <Fragment key={c.id}>
                     <TableRow key={c.id}>
-                      <TableCell>
+                      <TableCell className="px-1 sm:px-4">
                         <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => toggle(c.id)}>
                           {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                         </Button>
                       </TableCell>
-                      <TableCell className="font-mono">{String(c.prefixo).padStart(2, "0")}</TableCell>
-                      <TableCell className="font-medium">
+                      {isAdminOrManager && (
+                        <TableCell className="px-1">
+                          <div className="flex">
+                            <Button size="icon" variant="ghost" className="h-11 w-11" aria-label={`Subir ${c.nome}`}
+                                    disabled={i === 0 || movendo} onClick={() => mover(c, true)}>
+                              <ArrowUp className="h-4 w-4" />
+                            </Button>
+                            <Button size="icon" variant="ghost" className="h-11 w-11" aria-label={`Descer ${c.nome}`}
+                                    disabled={i === categorias.length - 1 || movendo} onClick={() => mover(c, false)}>
+                              <ArrowDown className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      )}
+                      <TableCell className="hidden font-mono sm:table-cell">{String(c.prefixo).padStart(2, "0")}</TableCell>
+                      <TableCell className="px-2 font-medium sm:px-4">
+                        <span className="mr-1 font-mono text-xs text-muted-foreground sm:hidden">{String(c.prefixo).padStart(2, "0")}</span>
                         {c.imagem_url && <img src={c.imagem_url} alt="" className="mr-2 inline-block h-8 w-8 rounded-full object-cover align-middle" />}
                         {c.nome}
-                        {c.imprime_cozinha && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">Cozinha</span>}
-                        {cSubs.length > 0 && <span className="ml-2 text-xs text-muted-foreground">({cSubs.length} subcategoria{cSubs.length > 1 ? "s" : ""})</span>}
+                        {c.imprime_cozinha && <span className="mt-1 block w-fit rounded bg-muted px-1.5 py-0.5 text-xs sm:ml-2 sm:mt-0 sm:inline">Cozinha</span>}
+                        {cSubs.length > 0 && <span className="block text-xs text-muted-foreground sm:ml-2 sm:inline">({cSubs.length} subcategoria{cSubs.length > 1 ? "s" : ""})</span>}
                       </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          <Button size="sm" variant="outline" onClick={() => startNewSub(c)}>
-                            <Plus className="h-3 w-3 mr-1" /> Subcategoria
+                      <TableCell className="px-1 text-right sm:px-4">
+                        <div className="flex justify-end sm:gap-1">
+                          <Button size="sm" variant="outline" aria-label={`Nova subcategoria em ${c.nome}`} onClick={() => startNewSub(c)}>
+                            <Plus className="h-3 w-3 sm:mr-1" /><span className="hidden sm:inline">Subcategoria</span>
                           </Button>
                           <Button size="icon" variant="ghost" onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
                           <Button size="icon" variant="ghost" onClick={() => remove(c)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
@@ -190,7 +231,7 @@ function CategoriasPage() {
                     {isOpen && (
                       <TableRow key={c.id + "-subs"}>
                         <TableCell></TableCell>
-                        <TableCell colSpan={3} className="bg-muted/30">
+                        <TableCell colSpan={colunas - 1} className="bg-muted/30">
                           {cSubs.length === 0 ? (
                             <p className="text-sm text-muted-foreground py-1">Nenhuma subcategoria cadastrada.</p>
                           ) : (

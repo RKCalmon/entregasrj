@@ -96,8 +96,9 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         .order("descricao"),
       supabaseAdmin
         .from("categorias")
-        .select("id, nome, mostrar_app")
+        .select("id, nome, mostrar_app, ordem")
         .eq("deposito_id", deposito.id)
+        .order("ordem")
         .order("nome"),
       supabaseAdmin
         .from("subcategorias")
@@ -131,7 +132,9 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
       tagsPorProduto.set(v.produto_id, arr);
     }
     const empData = (emp.data as any) ?? {};
-    const categoriasOcultas = new Set(((cat.data ?? []) as Array<{ id: string; mostrar_app: boolean }>).filter((c) => c.mostrar_app === false).map((c) => c.id));
+    // TODO(tipos do Lovable): categorias.ordem (0072) entra nos tipos gerados na regeneração.
+    const categoriasLidas = (cat.data ?? []) as unknown as Array<{ id: string; nome: string; mostrar_app: boolean; ordem: number | null }>;
+    const categoriasOcultas = new Set(categoriasLidas.filter((c) => c.mostrar_app === false).map((c) => c.id));
     return {
       deposito,
       depositos,
@@ -147,7 +150,8 @@ export const listarPortalPedidoDados = createServerFn({ method: "GET" })
         detalhes: string | null;
         imagem_url: string | null;
       }>).filter((p) => !p.categoria_id || !categoriasOcultas.has(p.categoria_id)).map((p) => ({ ...p, detalhes: p.mostrar_detalhes ? p.detalhes : null, imagem_url: p.mostrar_detalhes ? p.imagem_url : null, tags: tagsPorProduto.get(p.id) ?? [] })),
-      categorias: ((cat.data ?? []) as Array<{ id: string; nome: string; mostrar_app: boolean }>).filter((c) => c.mostrar_app !== false).map((c) => ({ id: c.id, nome: c.nome })),
+      // Na ordem escolhida pela loja (categorias.ordem, 0072); a tela reordena com ordenarCategorias.
+      categorias: categoriasLidas.filter((c) => c.mostrar_app !== false).map((c) => ({ id: c.id, nome: c.nome, ordem: c.ordem })),
       subcategorias: (sub.data ?? []) as Array<{
         id: string;
         nome: string;
