@@ -360,8 +360,10 @@ export function descricaoFiscal(descricao: string, retrato: RetratoEscolhas | nu
   if (texto.length <= max) return texto;
   // Depois do textoLatin1 cada caractere é uma unidade só: o slice não parte nada. Se o corte cai no
   // meio de uma palavra, volta até o último espaço/vírgula dentro do limite (uma palavra só, maior
-  // que o limite, é cortada seca).
-  let corte = texto.slice(0, max);
-  if (!/[\s,]/u.test(texto[max]) && /[\s,]/u.test(corte)) corte = corte.replace(/[^\s,]+$/u, '');
-  return corte.replace(/[\s,]+$/u, '');
+  // que o limite, é cortada seca). Nunca devolve vazio: sem palavra inteira antes do espaço, corte seco.
+  const fim = /[\s,]+$/u;
+  const seco = texto.slice(0, max).replace(fim, '');
+  if (/[\s,]/u.test(texto[max])) return seco;
+  const naPalavra = texto.slice(0, max).replace(/[^\s,]+$/u, '').replace(fim, '');
+  return naPalavra.trim() ? naPalavra : seco;
 }

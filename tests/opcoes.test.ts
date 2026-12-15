@@ -276,6 +276,9 @@ describe('ajustes do uso real', () => {
     expect(d).toBe('a'.repeat(115));
     const d2 = descricaoFiscal('Pizza, ' + 'b'.repeat(100) + ', Parmesão ralado', null, 115);
     expect(d2).toBe('Pizza, ' + 'b'.repeat(100));
+    // Sem espaço por dentro (só no começo): nunca vazio, corte seco.
+    expect(descricaoFiscal(' ' + 'x'.repeat(200), null)).toBe(' ' + 'x'.repeat(119));
+    expect(descricaoFiscal(', ' + 'y'.repeat(200), null, 10)).toBe(', ' + 'y'.repeat(8));
     // Palavra que acaba exatamente no limite fica inteira.
     expect(descricaoFiscal('a'.repeat(115) + ' bbbb ccc', null)).toBe('a'.repeat(115) + ' bbbb');
   });
