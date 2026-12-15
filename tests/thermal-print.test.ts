@@ -75,18 +75,26 @@ test("o cupom mostra as escolhas recuadas abaixo do item, com o preço só no pr
   expect(thermalReceiptStyles).toMatch(/\.receipt-escolha\s*\{[^}]*padding-left/);
 });
 
-test("imagem que não carregou (logo de caminho inexistente) sai antes de imprimir", () => {
+test("só a imagem que deu erro sai antes de imprimir; SVG sem tamanho (naturalWidth 0) fica", async () => {
   const removidas: string[] = [];
-  const img = (nome: string, complete: boolean, naturalWidth: number) =>
-    ({ complete, naturalWidth, remove() { removidas.push(nome); } }) as unknown as HTMLImageElement;
-  removerImagensQuebradas([img("ok", true, 120), img("quebrada", true, 0), img("carregando", false, 0)]);
+  const ouvintes: Record<string, () => void> = {};
+  const img = (nome: string, complete: boolean, naturalWidth: number, carregou: boolean) => ({
+    complete, naturalWidth, remove() { removidas.push(nome); },
+    decode: () => (carregou ? Promise.resolve() : Promise.reject(new Error("EncodingError"))),
+    addEventListener(tipo: string, fn: () => void) { ouvintes[nome + ":" + tipo] = fn; },
+  }) as unknown as HTMLImageElement;
+  await removerImagensQuebradas([img("ok", true, 120, true), img("svg", true, 0, true), img("quebrada", true, 0, false),
+                                 img("carregando", false, 0, true)]);
+  expect(removidas).toEqual(["quebrada"]);
+  // A que ainda carregava sai se o erro chegar depois.
+  ouvintes["carregando:error"]?.();
   expect(removidas).toEqual(["quebrada", "carregando"]);
 });
 
-test("a impressão tira as imagens quebradas do quadro antes de chamar print", () => {
+test("a impressão tira as imagens quebradas do quadro antes de chamar print", async () => {
   const timers: Array<{ callback: () => void; delay: number }> = [];
   const ordem: string[] = [];
-  const quebrada = { complete: true, naturalWidth: 0, remove() { ordem.push("remove"); } };
+  const quebrada = { complete: true, naturalWidth: 0, decode: () => Promise.reject(new Error("x")), remove() { ordem.push("remove"); } };
   const frame = {
     title: "", style: { cssText: "" }, srcdoc: "", setAttribute() {}, remove() {}, onload: () => {},
     contentDocument: { images: [quebrada] },
@@ -97,5 +105,7 @@ test("a impressão tira as imagens quebradas do quadro antes de chamar print", (
   printThermal(["Venda 1"], "Cupom 1");
   frame.onload();
   timers.find((t) => t.delay === 150)?.callback();
+  await new Promise((r) => queueMicrotask(() => r(null)));
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   expect(ordem).toEqual(["remove", "print"]);
 });
