@@ -212,7 +212,7 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
                 {[null, ...embalagens].map((e) => {
                   const ativa = (e?.id ?? null) === embalagemId;
                   return (
-                    <Button key={e?.id ?? "unidade"} type="button" variant={ativa ? "default" : "outline"} className="min-h-11"
+                    <Button key={e?.id ?? "unidade"} type="button" variant={ativa ? "default" : "outline"} className="h-auto min-h-11 whitespace-normal py-2 text-left"
                             aria-pressed={ativa} onClick={() => setEmbalagemId(e?.id ?? null)}>
                       {e ? `${e.nome} (${e.unidades} un)` : "Unidade"}
                       <span className="ml-1 text-xs opacity-80">{fmt(precoBase(produto, modo, e))}</span>
@@ -245,8 +245,8 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
                       <label key={o.id} htmlFor={`${g.id}-${o.id}`}
                              className={cn("flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm", marcada === o.id && "bg-primary/10")}>
                         <RadioGroupItem id={`${g.id}-${o.id}`} value={o.id} />
-                        <span className="flex-1">{o.nome}</span>
-                        {o.acrescimo > 0 && <span className="text-xs text-muted-foreground">{sinalDoAcrescimo(base, g)}{fmt(o.acrescimo)}</span>}
+                        <span className="min-w-0 flex-1 break-words">{o.nome}</span>
+                        {o.acrescimo > 0 && <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{sinalDoAcrescimo(base, g)}{fmt(o.acrescimo)}</span>}
                       </label>
                     ))}
                   </RadioGroup>
@@ -258,7 +258,7 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
                     const acrescimo = acrescimoDaOpcao(o, escolhidas);
                     // Grupo cheio: só as opções já marcadas continuam clicáveis.
                     const desligada = cheio && q === 0;
-                    const preco = acrescimo > 0 && <span className="text-xs text-muted-foreground">{sinalDoAcrescimo(base, g)}{fmt(acrescimo)}</span>;
+                    const preco = acrescimo > 0 && <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{sinalDoAcrescimo(base, g)}{fmt(acrescimo)}</span>;
                     if (g.permite_repetir) {
                       return (
                         <div key={o.id} className={cn("flex min-h-11 items-center gap-2 px-3 py-1", desligada && "opacity-50")}>
@@ -302,7 +302,8 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
 
         <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
           {mensagem && <p className="text-sm text-destructive" role="alert">{mensagem}</p>}
-          <div className="flex items-center gap-2">
+          {/* No celular o botão de adicionar (com o valor) ganha a linha inteira, abaixo da quantidade. */}
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0" aria-label="Diminuir quantidade"
                     disabled={quantidade <= 1} onClick={() => setQuantidade((q) => Math.max(1, q - 1))}>
               <Minus className="h-4 w-4" />
@@ -314,7 +315,7 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
                     disabled={quantidade >= 1000} onClick={() => setQuantidade((q) => Math.min(1000, q + 1))}>
               <Plus className="h-4 w-4" />
             </Button>
-            <Button type="button" className="h-11 min-w-0 flex-1" disabled={!!estado.mensagem} onClick={confirmar}>
+            <Button type="button" className="h-12 min-w-0 basis-full whitespace-normal leading-tight sm:h-11 sm:basis-0 sm:flex-1" disabled={!!estado.mensagem} onClick={confirmar}>
               {rotuloAdicionar(estado.previa, quantidade)}
             </Button>
           </div>

@@ -98,7 +98,7 @@ function PortalLayout() {
                   to={it.to}
                   search={(it as any).search}
                   onClick={() => setOpen(false)}
-                  className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm ${
+                  className={`flex min-h-11 items-center gap-3 rounded-md px-3 py-2.5 text-sm ${
                     isActive(it.to, it.exact) ? "bg-accent font-medium" : "hover:bg-accent/50"
                   }`}
                 >
@@ -119,7 +119,7 @@ function PortalLayout() {
                         setOpen(false);
                         await trocar(d.id);
                       }}
-                      className={`w-full flex items-center gap-3 rounded-md px-3 py-2 text-sm text-left ${
+                      className={`w-full flex min-h-11 items-center gap-3 rounded-md px-3 py-2.5 text-sm text-left ${
                         d.id === deposito?.id ? "bg-accent font-medium" : "hover:bg-accent/50"
                       }`}
                     >

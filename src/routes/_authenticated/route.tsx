@@ -137,11 +137,11 @@ function AuthenticatedLayout() {
         <div className="flex-1 flex flex-col min-w-0">
           <header className="h-16 flex items-center border-b border-border bg-background/85 backdrop-blur-xl sticky top-0 z-10 px-2 md:px-4">
             <SidebarTrigger className="h-9 w-9" />
-            <div className="ml-3 min-w-0">
+            <div className="ml-3 hidden min-w-0 sm:block">
               <p className="text-[10px] font-bold uppercase text-primary">Central de operação</p>
               <p className="font-display text-sm text-foreground truncate">Sistema de Gestão</p>
             </div>
-            <div className="ml-auto mr-3 flex items-center gap-2">
+            <div className="ml-auto flex min-w-0 items-center gap-2 sm:mr-3">
               <DepositoBadge />
               <CaixaOperadorBadge />
             </div>
@@ -175,7 +175,7 @@ function DepositoBadge() {
           ) : (
             <Warehouse className="h-4 w-4 text-primary" />
           )}
-          <span className="font-semibold max-w-[160px] truncate">{deposito.nome}</span>
+          <span className="font-semibold max-w-[96px] truncate sm:max-w-[160px]">{deposito.nome}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56 bg-popover z-50">
@@ -207,11 +207,11 @@ function CaixaOperadorBadge() {
   });
   if (!caixa) return null;
   return (
-    <div className="flex items-center gap-2 text-sm rounded-md border border-border bg-card px-3 py-1.5">
+    <div className="flex min-w-0 items-center gap-2 text-sm rounded-md border border-border bg-card px-2 py-1.5 sm:px-3">
       <span className="h-2 w-2 rounded-full bg-success" />
       <UserCircle2 className="h-4 w-4 text-success" />
       <span className="text-muted-foreground hidden sm:inline">Caixa aberto por</span>
-      <span className="font-semibold">{nome ?? "—"}</span>
+      <span className="max-w-[80px] truncate font-semibold sm:max-w-none">{nome ?? "—"}</span>
     </div>
   );
 }

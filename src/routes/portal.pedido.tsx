@@ -1326,7 +1326,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
         {view.kind === "carrinho" && (
           <>
             <div className="flex items-center gap-2">
-              <Button size="sm" variant="ghost" className="whitespace-normal leading-tight" onClick={() => setView({ kind: "categorias" })}>
+              <Button size="sm" variant="ghost" className="min-h-11 whitespace-normal leading-tight" onClick={() => setView({ kind: "categorias" })}>
                 <ArrowLeft className="h-4 w-4 mr-1" /> Continuar comprando
               </Button>
             </div>
@@ -1338,7 +1338,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                   <Card key={it.id}>
                     <CardContent className="p-3 flex items-center gap-2">
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium text-sm truncate">{it.descricao}</p>
+                        <p className="font-medium text-sm break-words">{it.descricao}</p>
                         {!!it.linhas?.length && (
                           <ul className="mt-0.5 text-xs text-muted-foreground">
                             {it.linhas.map((linha, i) => <li key={i} className="break-words">{linha}</li>)}
@@ -1409,7 +1409,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                   )}
                 </div>
                 <Button
-                  className="w-full"
+                  className="h-12 w-full text-base"
                   onClick={onClickFazerPedido}
                   disabled={
                     totalItens === 0 ||
@@ -1483,7 +1483,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                     key={c.token}
                     type="button"
                     variant="outline"
-                    className="w-full justify-between text-left"
+                    className="h-auto min-h-14 w-full justify-between whitespace-normal py-2 text-left"
                     disabled={identLoading}
                     onClick={() => {
                       setIdentEmail("");
@@ -1491,7 +1491,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                       setIdentStep("login");
                     }}
                   >
-                    <span>
+                    <span className="min-w-0 break-words">
                       <span className="block font-semibold">{c.nome || "Cliente"}</span>
                       <span className="block text-xs text-muted-foreground">{c.loja}</span>
                     </span>
@@ -1556,11 +1556,11 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                       placeholder="000.000.000-00"
                     />
                   </div>
-                  <div className="col-span-6 space-y-2">
+                  <div className="col-span-12 sm:col-span-6 space-y-2">
                     <Label>Telefone</Label>
                     <Input aria-label="Telefone do cadastro" inputMode="tel" value={formatPhone(cad.telefone)} onChange={(e) => setCad({ ...cad, telefone: e.target.value })} />
                   </div>
-                  <div className="col-span-6 space-y-2">
+                  <div className="col-span-12 sm:col-span-6 space-y-2">
                     <Label>WhatsApp</Label>
                     <Input value={formatPhone(cad.whatsapp)} onChange={(e) => setCad({ ...cad, whatsapp: e.target.value })} />
                   </div>

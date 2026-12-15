@@ -47,6 +47,8 @@ interface Props {
     tipo: "balcao" | "mesa" | "entrega";
     sessaoCaixaId: string;
     mesaNumero?: number | null;
+    /** Texto livre da comanda (0074), quando aberta sem mesa nem cliente. */
+    comandaNome?: string | null;
     clienteId?: string | null;
     taxaEntrega?: number;
     taxaConfirmada?: boolean;
@@ -240,7 +242,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       setTaxaServico(!vendaId && draft?.tipo === "mesa");
       if (draft && !vendaId) setTaxaEntrega(Number(draft.taxaEntrega ?? 0));
     }
-  }, [vendaId, open, draft?.tipo, draft?.sessaoCaixaId, draft?.mesaNumero, draft?.clienteId, draft?.taxaEntrega, draft?.autoCreate]);
+  }, [vendaId, open, draft?.tipo, draft?.sessaoCaixaId, draft?.mesaNumero, draft?.comandaNome, draft?.clienteId, draft?.taxaEntrega, draft?.autoCreate]);
 
   // Venda aberta com forma já gravada (pedido do app pago no PIX, cartão ou dinheiro com troco):
   // o pagamento começa nela. Roda depois do efeito de abertura acima, que zera para dinheiro.
@@ -311,6 +313,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
           tipo: draft.tipo,
           clienteId: draftClienteId || null,
           mesaNumero: draft.mesaNumero ?? null,
+          comandaNome: draft.comandaNome ?? null,
           taxaEntrega: draft.tipo === "entrega" ? Number(draft.taxaEntrega ?? 0) : 0,
         });
       } catch (err: any) {
@@ -648,13 +651,14 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                 Venda #{(venda as any)?.numero ?? "—"}{" "}
                 <Badge variant="outline" className="ml-2 capitalize">{vendaTipo}</Badge>
                 {((venda as any)?.mesa_numero || draft?.mesaNumero) && <Badge className="ml-2">Mesa {(venda as any)?.mesa_numero ?? draft?.mesaNumero}</Badge>}
+                {!((venda as any)?.mesa_numero || draft?.mesaNumero) && ((venda as any)?.comanda_nome || draft?.comandaNome) && <Badge className="ml-2 max-w-full whitespace-normal break-words">{(venda as any)?.comanda_nome ?? draft?.comandaNome}</Badge>}
               </span>
               <Badge variant={vendaStatus === "finalizada" ? "default" : "secondary"} className="capitalize">
                 {vendaStatus}
               </Badge>
             </DialogTitle>
             <DialogDescription asChild>
-              <div className="flex items-center gap-2 pt-0">
+              <div className="flex flex-wrap items-center gap-2 pt-0">
                 <span className="text-sm">Cliente:</span>
                 <ClienteCombobox
                   value={((venda as any)?.cliente_id ?? draftClienteId) || null}
@@ -662,7 +666,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                   options={clientes as any[]}
                   disabled={!canEdit || finalizando}
                   placeholder="Consumidor não identificado"
-                  triggerClassName="w-[260px]"
+                  triggerClassName="w-full sm:w-[260px]"
                 />
               </div>
             </DialogDescription>
@@ -685,12 +689,12 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                   {filtrados.map((p: any) => {
                     const temLoja = Number(p.preco_loja) > 0;
                     return (
-                      <div key={p.id} className="p-2 flex items-center justify-between gap-2">
+                      <div key={p.id} className="p-2 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium truncate">{p.descricao}</p>
+                          <p className="text-sm font-medium break-words line-clamp-2">{p.descricao}</p>
                           <p className="text-xs text-muted-foreground">{p.codigo} · estoque {Number(p.estoque_atual)} {p.unidade}</p>
                         </div>
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-1 sm:shrink-0">
                           <Button
                             type="button"
                             size="sm"
@@ -698,7 +702,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                             disabled={!canEdit || finalizando || opcoesIndisponiveis}
                             onClick={() => escolherProduto(p, "deposito")}
                             title="Adicionar com preço de estabelecimento"
-                            className="h-8 flex flex-col leading-tight py-1 px-2"
+                            className="h-auto min-h-10 flex-1 flex flex-col leading-tight py-1 px-2 sm:flex-none"
                           >
                             <span className="text-[10px] uppercase text-muted-foreground">Estabelecimento</span>
                             <span className="text-xs font-semibold">{rotuloPrecoBalcao(catalogoOpcoes, { id: p.id, preco_venda: Number(p.preco_venda) })}</span>
@@ -710,7 +714,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                             disabled={!canEdit || finalizando || !temLoja || opcoesIndisponiveis}
                             onClick={() => escolherProduto(p, "loja")}
                             title={temLoja ? "Adicionar com preço de loja" : "Preço de loja não cadastrado"}
-                            className="h-8 flex flex-col leading-tight py-1 px-2"
+                            className="h-auto min-h-10 flex-1 flex flex-col leading-tight py-1 px-2 sm:flex-none"
                           >
                             <span className="text-[10px] uppercase text-muted-foreground">Loja</span>
                             <span className="text-xs font-semibold">{temLoja ? fmt(Number(p.preco_loja)) : "—"}</span>
@@ -729,9 +733,10 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                 <div className="divide-y">
                   {itens.length === 0 && <p className="p-3 text-sm text-muted-foreground">Nenhum item.</p>}
                   {itens.map((i: any) => (
-                    <div key={i.id} className="p-2 flex items-center gap-2">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{i.produto?.descricao}</p>
+                    <div key={i.id} className="p-2 flex flex-wrap items-center gap-2">
+                      {/* No celular o nome ocupa a linha inteira; quantidade, total e ações vão abaixo. */}
+                      <div className="basis-full min-w-0 sm:basis-auto sm:flex-1">
+                        <p className="text-sm font-medium break-words">{i.produto?.descricao}</p>
                         {linhasDasEscolhas(i.escolhas ?? null).map((linha, k) => (
                           <p key={k} className="text-xs text-muted-foreground">{linha}</p>
                         ))}
@@ -744,7 +749,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                       <Input
                         type="text"
                         inputMode="decimal"
-                        className="w-20 h-8 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        className="w-20 h-10 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         value={i.quantidade}
                         onFocus={(e) => e.target.select()}
                         onClick={(e) => (e.target as HTMLInputElement).select()}
@@ -754,7 +759,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                         }}
                         disabled={!canEdit || finalizando || String(i.id).startsWith(PREFIXO_OTIMISTA)}
                       />
-                      <span className="text-sm font-semibold w-20 text-right">
+                      <span className="ml-auto text-sm font-semibold whitespace-nowrap text-right sm:ml-0 sm:w-20">
                         {fmt(Number(i.quantidade) * Number(i.preco_unitario))}
                       </span>
                       <Button size="icon" variant="ghost" title="Observação" aria-label="Observação" className="h-11 w-11 shrink-0"
@@ -762,8 +767,8 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                               disabled={!canEdit || finalizando || String(i.id).startsWith(PREFIXO_OTIMISTA)}>
                         <MessageSquare className="h-4 w-4" />
                       </Button>
-                      <Button size="icon" variant="ghost" onClick={() => updQtd(i.id, 0)} disabled={!canEdit || finalizando || String(i.id).startsWith(PREFIXO_OTIMISTA)}>
-                        <Trash2 className="h-3 w-3" />
+                      <Button size="icon" variant="ghost" className="h-11 w-11 shrink-0" aria-label="Remover item" onClick={() => updQtd(i.id, 0)} disabled={!canEdit || finalizando || String(i.id).startsWith(PREFIXO_OTIMISTA)}>
+                        <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
                   ))}
@@ -829,26 +834,27 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
           {comandaLigada && currentVendaId && (vendaStatus === "aberta" || vendaStatus === "finalizada") && (
             <>
               {botaoCozinha.aviso && <p className="mt-2 text-xs text-warning" role="status">{botaoCozinha.aviso}</p>}
-              <div className="flex gap-2 mt-2 shrink-0">
+              <div className="flex flex-wrap gap-2 mt-2 shrink-0">
                 {botaoCozinha.mostrar && (
-                  <Button variant="secondary" className="flex-1" onClick={() => void enviarCozinha(currentVendaId, false)}
+                  <Button variant="secondary" className="min-w-[140px] flex-1" onClick={() => void enviarCozinha(currentVendaId, false)}
                           disabled={imprimindoCozinha || finalizando || !botaoCozinha.ligado}>
                     <ChefHat className="h-4 w-4 mr-2" />{botaoCozinha.rotulo}
                   </Button>
                 )}
-                <Button variant="outline" className={botaoCozinha.mostrar ? undefined : "flex-1"} onClick={() => void enviarCozinha(currentVendaId, true)} disabled={imprimindoCozinha || finalizando}>
+                <Button variant="outline" className={botaoCozinha.mostrar ? "min-w-[140px] flex-1 sm:flex-none" : "flex-1"} onClick={() => void enviarCozinha(currentVendaId, true)} disabled={imprimindoCozinha || finalizando}>
                   Reimprimir comanda
                 </Button>
               </div>
             </>
           )}
 
-          <div className="flex gap-2 mt-2 shrink-0">
+          {/* No celular a ação principal (finalizar / comprovante) ganha a linha inteira. */}
+          <div className="flex flex-wrap gap-2 mt-2 shrink-0">
             <Button variant="outline" onClick={handleClose} className="flex-1"><X className="h-4 w-4 mr-2" />Fechar</Button>
             {canEdit && (
               <>
                 <Button variant="destructive" onClick={cancelar}>Cancelar venda</Button>
-                <Button onClick={finalizar} disabled={finalizando || taxaPendente} className="flex-1"><Receipt className="h-4 w-4 mr-2" />{finalizando ? "Finalizando..." : "Finalizar e imprimir"}</Button>
+                <Button onClick={finalizar} disabled={finalizando || taxaPendente} className="h-12 basis-full sm:h-10 sm:basis-0 sm:flex-1"><Receipt className="h-4 w-4 mr-2" />{finalizando ? "Finalizando..." : "Finalizar e imprimir"}</Button>
               </>
             )}
             {vendaStatus === "finalizada" && (
@@ -858,7 +864,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                     {emitindo ? "Emitindo..." : "Emitir NFC-e"}
                   </Button>
                 )}
-                <Button onClick={() => setReciboId(currentVendaId)} className="flex-1"><Receipt className="h-4 w-4 mr-2" />Imprimir comprovante</Button>
+                <Button onClick={() => setReciboId(currentVendaId)} className="h-12 basis-full sm:h-10 sm:basis-0 sm:flex-1"><Receipt className="h-4 w-4 mr-2" />Imprimir comprovante</Button>
               </>
             )}
           </div>

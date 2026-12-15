@@ -31,9 +31,13 @@ async function chamar<T>(fn: FnVendaAberta, args: Record<string, unknown>): Prom
 
 export function criarVenda(p: {
   tipo: "balcao" | "mesa" | "entrega"; clienteId?: string | null; mesaNumero?: number | null; taxaEntrega?: number;
+  comandaNome?: string | null;
 }): Promise<string> {
+  const comandaNome = p.comandaNome?.trim();
   return chamar<string>("venda_criar", {
     _tipo: p.tipo, _cliente_id: p.clienteId ?? null, _mesa_numero: p.mesaNumero ?? null, _taxa_entrega: p.taxaEntrega ?? 0,
+    // Só vai quando há texto livre (0074): sem ele, a chamada é a mesma de antes.
+    ...(comandaNome ? { _comanda_nome: comandaNome } : {}),
   });
 }
 

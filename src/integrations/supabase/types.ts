@@ -2191,6 +2191,7 @@ export type Database = {
           finalizada_em: string | null
           forma_pagamento: string | null
           id: string
+          comanda_nome: string | null
           mesa_numero: number | null
           numero: number
           observacoes: string | null
@@ -2214,6 +2215,7 @@ export type Database = {
           finalizada_em?: string | null
           forma_pagamento?: string | null
           id?: string
+          comanda_nome?: string | null
           mesa_numero?: number | null
           numero?: number
           observacoes?: string | null
@@ -2236,6 +2238,7 @@ export type Database = {
           finalizada_em?: string | null
           forma_pagamento?: string | null
           id?: string
+          comanda_nome?: string | null
           mesa_numero?: number | null
           numero?: number
           observacoes?: string | null

@@ -254,7 +254,7 @@ function AuthPage() {
           <img
             src={empresaLogo || logoEntregas.url}
             alt={empresaNome || "Logomarca"}
-            className="h-[250px] w-[250px] object-contain"
+            className="h-40 w-40 object-contain sm:h-[250px] sm:w-[250px]"
           />
           {empresaNome ? <h1 className="mt-4 text-2xl text-foreground">{empresaNome}</h1> : null}
           {empresaSlogan ? <p className="text-sm text-muted-foreground">{empresaSlogan}</p> : null}
@@ -282,7 +282,7 @@ function AuthPage() {
                 <PasswordInput id="login-pass" autoComplete="current-password" required
                   value={password} onChange={(e) => setPassword(e.target.value)} />
               </div>
-              <Button type="submit" className="w-full" disabled={loading}>
+              <Button type="submit" className="h-11 w-full" disabled={loading}>
                 {loading ? "Entrando..." : "Entrar"}
               </Button>
             </form>
@@ -292,7 +292,7 @@ function AuthPage() {
               <Button
                 type="button"
                 variant="outline"
-                className="w-full"
+                className="h-11 w-full"
                 onClick={() => setOpenCadastro(true)}
               >
                 <UserPlus className="h-4 w-4 mr-2" /> Cadastre-se aqui
@@ -384,11 +384,11 @@ function AuthPage() {
                   placeholder="000.000.000-00"
                 />
               </div>
-              <div className="col-span-6 space-y-2">
+              <div className="col-span-12 sm:col-span-6 space-y-2">
                 <Label>Telefone</Label>
                 <Input aria-label="Telefone do cadastro" inputMode="tel" value={formatPhone(cad.telefone)} onChange={(e) => setCad({ ...cad, telefone: e.target.value })} />
               </div>
-              <div className="col-span-6 space-y-2">
+              <div className="col-span-12 sm:col-span-6 space-y-2">
                 <Label>WhatsApp</Label>
                 <Input value={formatPhone(cad.whatsapp)} onChange={(e) => setCad({ ...cad, whatsapp: e.target.value })} />
               </div>
@@ -478,11 +478,11 @@ function AuthPage() {
                 key={c.token}
                 type="button"
                 variant="outline"
-                className="w-full justify-between"
+                className="h-auto min-h-14 w-full justify-between whitespace-normal py-2"
                 disabled={loading}
                 onClick={() => escolherCandidato(c)}
               >
-                <span className="text-left">
+                <span className="min-w-0 break-words text-left">
                   <span className="block font-semibold">{c.nome || "Cliente"}</span>
                   <span className="block text-xs text-muted-foreground">{c.loja}</span>
                 </span>

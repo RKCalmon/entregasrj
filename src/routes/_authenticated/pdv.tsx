@@ -148,19 +148,19 @@ function PdvPage() {
             <div className="divide-y">
               {(vendas as any[]).map((v) => (
                 <div key={v.id} className="flex items-center hover:bg-accent">
-                <button onClick={() => { setVendaId(v.id); setEditorOpen(true); }} className="flex-1 p-3 flex items-center justify-between text-left">
-                  <div>
+                <button onClick={() => { setVendaId(v.id); setEditorOpen(true); }} className="min-w-0 flex-1 p-3 flex items-center justify-between gap-2 text-left">
+                  <div className="min-w-0">
                     <p className="font-medium">#{v.numero} · {v.cliente?.nome ?? "Consumidor"}</p>
                     <p className="text-xs text-muted-foreground">{format(new Date(v.created_at), "dd/MM/yyyy HH:mm")}</p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2">
                     <Badge variant={v.status === "finalizada" ? "default" : v.status === "cancelada" ? "destructive" : "secondary"} className="capitalize">{v.status}</Badge>
                     <span className="font-semibold">{fmt(Number(v.total))}</span>
                   </div>
                 </button>
-                <div className="flex gap-1 pr-2">
-                  <Button size="icon" variant="ghost" className="h-8 w-8" title="Editar" aria-label={`Editar venda ${v.numero}`} onClick={() => setCorrectionTarget({ id: v.id, kind: "venda", action: "editar" })}><Pencil className="h-4 w-4" /></Button>
-                  <Button size="icon" variant="ghost" className="h-8 w-8" title="Excluir" aria-label={`Excluir venda ${v.numero}`} onClick={() => setCorrectionTarget({ id: v.id, kind: "venda", action: "excluir" })}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                <div className="flex gap-2 pr-2">
+                  <Button size="icon" variant="ghost" className="h-10 w-10 sm:h-8 sm:w-8" title="Editar" aria-label={`Editar venda ${v.numero}`} onClick={() => setCorrectionTarget({ id: v.id, kind: "venda", action: "editar" })}><Pencil className="h-4 w-4" /></Button>
+                  <Button size="icon" variant="ghost" className="h-10 w-10 sm:h-8 sm:w-8" title="Excluir" aria-label={`Excluir venda ${v.numero}`} onClick={() => setCorrectionTarget({ id: v.id, kind: "venda", action: "excluir" })}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                 </div>
                 </div>
               ))}

@@ -140,7 +140,7 @@ function Dashboard() {
             <Card className="group hover:border-primary/40 hover:shadow-elegant transition-[border-color,box-shadow] cursor-pointer h-full">
               <CardContent className="p-4 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase">{c.label}</p>
+                  <p className="text-xs font-bold text-muted-foreground uppercase">{c.label}</p>
                   <p className="text-xl font-bold mt-1 whitespace-nowrap">{c.isMoney ? brl(Number(c.value)) : c.value}</p>
                 </div>
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-primary/20 bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
@@ -170,10 +170,10 @@ function Dashboard() {
                     <Link
                       to="/produtos"
                       search={{ edit: p.id }}
-                      className="flex items-center justify-between text-sm py-2 px-1 rounded hover:bg-muted transition-colors"
+                      className="flex items-center justify-between gap-2 text-sm py-2 px-1 rounded hover:bg-muted transition-colors"
                     >
-                      <span className="font-medium truncate pr-2">{p.descricao}</span>
-                      <span className="font-mono text-xs whitespace-nowrap">
+                      <span className="min-w-0 font-medium break-words">{p.descricao}</span>
+                      <span className="shrink-0 font-mono text-xs whitespace-nowrap">
                         <span className="text-warning font-semibold">{Number(p.estoque_atual)}</span>
                         <span className="text-muted-foreground"> / mín {Number(p.estoque_minimo)} {p.unidade}</span>
                       </span>

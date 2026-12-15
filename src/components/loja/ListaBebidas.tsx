@@ -14,11 +14,16 @@ export function ListaBebidas({
   return (
     <ul className="m-0 list-none p-0">
       {itens.map(item => (
-        <li key={item.id} className="flex min-h-[52px] items-center gap-2">
-          <span className="min-w-0 max-w-[62%] truncate text-base [font-weight:550]">{item.nome}</span>
-          <span aria-hidden className="min-w-4 flex-1 translate-y-1 border-b-2 border-dotted border-[#C9C1B4]" />
-          {/* Sem preço (o catálogo ainda carrega): nada, em vez de R$ 0,00. */}
-          {item.preco !== null && <span className="num whitespace-nowrap text-[15px] font-bold">{item.aPartirDe && <span className="text-[12.5px] font-semibold text-[var(--loja-apagado)]">a partir de </span>}{formatarDinheiro(item.preco)}</span>}
+        <li key={item.id} className="flex min-h-[52px] items-center gap-2 py-1.5">
+          {/* Nome, pontilhado e valor alinhados pela base; o botão fica no centro da linha. */}
+          <span className="flex min-w-0 flex-1 items-end gap-2">
+            {/* No celular o nome quebra em até duas linhas em vez de virar "Pizza 30 cm (1 sab…". */}
+            <span className="line-clamp-2 min-w-0 shrink break-words text-base leading-[1.25] [font-weight:550]">{item.nome}</span>
+            <span aria-hidden className="mb-[5px] min-w-4 flex-1 border-b-2 border-dotted border-[#C9C1B4]" />
+            {/* Sem preço (o catálogo ainda carrega): nada, em vez de R$ 0,00. */}
+            {/* "a partir de" fica sobre o valor: na mesma linha, ele tomava a largura do nome. */}
+            {item.preco !== null && <span className="num flex shrink-0 flex-col items-end whitespace-nowrap text-[15px] font-bold leading-tight">{item.aPartirDe && <span className="text-[11.5px] font-semibold text-[var(--loja-apagado)]">a partir de</span>}{formatarDinheiro(item.preco)}</span>}
+          </span>
           <button
             type="button"
             aria-label={'Adicionar ' + item.nome}

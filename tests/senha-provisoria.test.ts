@@ -1,15 +1,30 @@
 import { expect, test } from 'bun:test';
 import { criarAcessoProvisorio, gerarSenhaProvisoria, redefinirAcessosProvisorios } from '../src/lib/senha-provisoria.server';
 
-test('senha provisória individual atende às regras da equipe', () => {
+test('senha provisória individual tem 6 caracteres e atende às regras da equipe', () => {
   const senha = gerarSenhaProvisoria();
-  expect(senha.length).toBeGreaterThanOrEqual(8);
+  expect(senha.length).toBe(6);
   expect(senha).toMatch(/[A-Z]/);
   expect(senha).toMatch(/[a-z]/);
   expect(senha).toMatch(/\d/);
   expect(senha).toMatch(/[^A-Za-z0-9]/);
   expect(senha).not.toBe('123456');
   expect(gerarSenhaProvisoria()).not.toBe(senha);
+});
+test('senha provisória: sempre 6 caracteres, sem os que se confundem ao ditar (0/O, 1/l/I)', () => {
+  const senhas = Array.from({ length: 500 }, () => gerarSenhaProvisoria());
+  for (const s of senhas) {
+    expect(s).toMatch(/^[A-Za-z0-9@#*!]{6}$/);
+    expect(s).toMatch(/[A-Z]/);
+    expect(s).toMatch(/[a-z]/);
+    expect(s).toMatch(/\d/);
+    // Exatamente 1 caractere especial; os outros 5 são letras e números.
+    expect(s.replace(/[A-Za-z0-9]/g, '')).toHaveLength(1);
+    expect(s).not.toMatch(/[0O1lI]/);
+  }
+  // Sem prefixo fixo: o começo varia entre as senhas.
+  expect(new Set(senhas.map((s) => s.slice(0, 3))).size).toBeGreaterThan(50);
+  expect(new Set(senhas).size).toBeGreaterThan(490);
 });
 test('cadastro provisório entrega a mesma senha enviada ao serviço somente após sucesso', async () => {
   let payload: any;

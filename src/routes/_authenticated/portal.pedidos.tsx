@@ -258,9 +258,9 @@ function MeusPedidos() {
               <ul className="text-sm border-t pt-2 space-y-0.5">
                 {(p.itens ?? []).map((i: any, idx: number) => (
                   <li key={idx}>
-                    <div className="flex justify-between">
-                      <span className="truncate">{Number(i.quantidade)}x {i.descricao ?? "—"}</span>
-                      <span className="text-muted-foreground">{fmt(Number(i.quantidade) * Number(i.preco))}</span>
+                    <div className="flex justify-between gap-2">
+                      <span className="min-w-0 break-words">{Number(i.quantidade)}x {i.descricao ?? "—"}</span>
+                      <span className="shrink-0 whitespace-nowrap text-muted-foreground">{fmt(Number(i.quantidade) * Number(i.preco))}</span>
                     </div>
                     <LinhasEscolhas linhas={linhasDoItemPedido(i)} />
                   </li>
@@ -307,9 +307,9 @@ function MeusPedidos() {
                 <ul className="text-sm border-t pt-2 space-y-0.5">
                   {(p.itens ?? []).map((i: any, idx: number) => (
                     <li key={idx}>
-                      <div className="flex justify-between">
-                        <span className="truncate">{Number(i.quantidade)}x {i.produto?.descricao ?? "—"}</span>
-                        <span className="text-muted-foreground">{fmt(Number(i.quantidade) * Number(i.preco_unitario))}</span>
+                      <div className="flex justify-between gap-2">
+                        <span className="min-w-0 break-words">{Number(i.quantidade)}x {i.produto?.descricao ?? "—"}</span>
+                        <span className="shrink-0 whitespace-nowrap text-muted-foreground">{fmt(Number(i.quantidade) * Number(i.preco_unitario))}</span>
                       </div>
                       <LinhasEscolhas linhas={i.linhas ?? []} />
                     </li>

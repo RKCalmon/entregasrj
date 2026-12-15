@@ -324,7 +324,8 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
             <ThermalFooter />
           </div>
           </div>
-          <div className="p-2 border-t flex flex-wrap gap-2 shrink-0">
+          {/* No celular os botões do comprovante têm 40px de altura (toque com o dedo). */}
+          <div className="p-2 border-t flex flex-wrap gap-2 shrink-0 [&>button]:h-10 sm:[&>button]:h-8">
             <Button variant="outline" onClick={onClose} className="flex-1" size="sm">Fechar</Button>
             {onVoltar && v?.status === "finalizada" && (
               <Button variant="outline" onClick={() => void voltar()} disabled={reabrindo} className="flex-1" size="sm"><ArrowLeft className="h-4 w-4 mr-2" />{reabrindo ? "Voltando..." : "Voltar"}</Button>

@@ -496,10 +496,10 @@ function DepositosTab() {
             depositos.map((d: any) => {
               const configuredName = d.nome;
               return (
-                <div key={d.id} className="flex items-center justify-between gap-3 rounded-md border p-3">
+                <div key={d.id} className="flex flex-col items-start justify-between gap-3 rounded-md border p-3 sm:flex-row sm:items-center">
                   <div className="min-w-0">
-                    <p className="font-medium truncate">{configuredName}</p>
-                    <p className="text-xs text-muted-foreground truncate">www.entregas.net.br/pedidos/{d.slug.replace(/^deposito-/, "")}</p>
+                    <p className="font-medium break-words">{configuredName}</p>
+                    <p className="text-xs text-muted-foreground break-all">www.entregas.net.br/pedidos/{d.slug.replace(/^deposito-/, "")}</p>
                   </div>
                   <div className="flex items-center gap-3">
                     <div className="flex items-center gap-2 mr-2">
@@ -509,10 +509,10 @@ function DepositosTab() {
                         onCheckedChange={(v) => statusMut.mutate({ id: d.id, ativo: v })}
                       />
                     </div>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Editar ${configuredName}`} title="Editar estabelecimento" onClick={() => startEdit(d)}>
+                    <Button variant="ghost" size="icon" className="h-10 w-10 sm:h-8 sm:w-8" aria-label={`Editar ${configuredName}`} title="Editar estabelecimento" onClick={() => startEdit(d)}>
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" aria-label={`Excluir ${configuredName}`} title="Excluir estabelecimento" onClick={() => setDeletingId(d.id)}>
+                    <Button variant="ghost" size="icon" className="h-10 w-10 text-destructive hover:text-destructive sm:h-8 sm:w-8" aria-label={`Excluir ${configuredName}`} title="Excluir estabelecimento" onClick={() => setDeletingId(d.id)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>

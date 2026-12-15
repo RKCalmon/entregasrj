@@ -18,6 +18,7 @@ import { vendaConcluida } from "@/lib/venda-concluida";
 import { buscarEquipeResumoParaNomes, nomesPorFuncionario } from "@/lib/equipe-resumo";
 import { hojeSaoPaulo, inicioDoMesSaoPaulo, periodoSaoPaulo } from "@/lib/data-sp";
 import { buscarCaixasFechados, relatorioVendasPeriodo } from "@/lib/caixa-rpc";
+import { tituloDaComanda } from "@/lib/comanda-titulo";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
   head: () => ({ meta: [
@@ -131,7 +132,7 @@ function RelatoriosPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("vendas")
-        .select("id, numero, mesa_numero, total, finalizada_em, forma_pagamento, cliente:clientes(nome)")
+        .select("id, numero, mesa_numero, comanda_nome, total, finalizada_em, forma_pagamento, cliente:clientes(nome)")
         .eq("tipo", "mesa")
         .eq("status", "finalizada")
         .gte("finalizada_em", periodo.ini)
@@ -355,7 +356,7 @@ function RelatoriosPage() {
               columns: [
                 { header: "#", accessor: (c: any) => `#${c.numero}`, width: 6 },
                 { header: "Data", accessor: (c: any) => c.finalizada_em ? new Date(c.finalizada_em).toLocaleString("pt-BR") : "-", width: 18 },
-                { header: "Mesa/Cliente", accessor: (c: any) => c.mesa_numero ? `Mesa ${c.mesa_numero}` : (c.cliente?.nome ?? "—") },
+                { header: "Mesa/Cliente", accessor: (c: any) => tituloDaComanda({ ...c, cliente: c.cliente ?? { nome: "—" } }) },
                 { header: "Pagto", accessor: (c: any) => c.forma_pagamento ?? "-", width: 10 },
                 { header: "Total", accessor: (c: any) => brl(Number(c.total ?? 0)), align: "right", width: 12 },
               ],
@@ -381,7 +382,7 @@ function RelatoriosPage() {
                     <TableRow key={c.id} className="cursor-pointer hover:bg-accent" onClick={() => setReciboId(c.id)}>
                       <TableCell className="font-mono text-xs">#{c.numero}</TableCell>
                       <TableCell className="text-xs">{c.finalizada_em ? new Date(c.finalizada_em).toLocaleString("pt-BR") : "-"}</TableCell>
-                      <TableCell>{c.mesa_numero ? `Mesa ${c.mesa_numero}` : (c.cliente?.nome ?? "—")}</TableCell>
+                      <TableCell>{tituloDaComanda({ ...c, cliente: c.cliente ?? { nome: "—" } })}</TableCell>
                       <TableCell className="capitalize">{c.forma_pagamento ?? "-"}</TableCell>
                       <TableCell className="text-right font-semibold">{brl(Number(c.total ?? 0))}</TableCell>
                     </TableRow>

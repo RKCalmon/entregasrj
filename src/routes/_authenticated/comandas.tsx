@@ -16,6 +16,7 @@ import { Plus, ClipboardList, AlertCircle, User, History } from "lucide-react";
 import { VendaEditor } from "@/components/VendaEditor";
 import { ReciboDialog } from "@/components/ReciboDialog";
 import { toast } from "sonner";
+import { COMANDA_NOME_MAX, chaveDaComanda, tituloDaComanda } from "@/lib/comanda-titulo";
 
 export const Route = createFileRoute("/_authenticated/comandas")({
   head: () => ({ meta: [{ title: "Comandas — Entregas.net.br" }] }),
@@ -31,11 +32,13 @@ function ComandasPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [pendingMesa, setPendingMesa] = useState<number | null>(null);
   const [pendingCliente, setPendingCliente] = useState<string | null>(null);
+  const [pendingTexto, setPendingTexto] = useState<string | null>(null);
   const [openNew, setOpenNew] = useState(false);
   const [openFechadas, setOpenFechadas] = useState(false);
   const [reciboId, setReciboId] = useState<string | null>(null);
   const [mesa, setMesa] = useState("");
-  const [aba, setAba] = useState<"mesa" | "cliente">("mesa");
+  const [aba, setAba] = useState<"mesa" | "cliente" | "texto">("mesa");
+  const [texto, setTexto] = useState("");
   const [buscaCliente, setBuscaCliente] = useState("");
 
   const { data: abertas = [] } = useQuery({
@@ -43,7 +46,7 @@ function ComandasPage() {
     queryFn: async () => {
       const { data } = await supabase
         .from("vendas")
-        .select("id, numero, mesa_numero, cliente_id, total, subtotal, created_at, cliente:clientes(nome), itens:venda_itens(quantidade, preco_unitario)")
+        .select("id, numero, mesa_numero, comanda_nome, cliente_id, total, subtotal, created_at, cliente:clientes(nome), itens:venda_itens(quantidade, preco_unitario)")
         .eq("tipo", "mesa")
         .eq("status", "aberta")
         .order("mesa_numero", { ascending: true });
@@ -73,7 +76,7 @@ function ComandasPage() {
     queryFn: async () => {
       const { data } = await supabase
         .from("vendas")
-        .select("id, numero, mesa_numero, total, taxa_servico, finalizada_em, forma_pagamento, cliente:clientes(nome)")
+        .select("id, numero, mesa_numero, comanda_nome, total, taxa_servico, finalizada_em, forma_pagamento, cliente:clientes(nome)")
         .eq("tipo", "mesa")
         .eq("status", "finalizada")
         .eq("sessao_caixa_id", caixa!.id)
@@ -92,6 +95,7 @@ function ComandasPage() {
     setOpenNew(false);
     setMesa("");
     setBuscaCliente("");
+    setTexto("");
     setAba("mesa");
   }
 
@@ -111,13 +115,14 @@ function ComandasPage() {
     setVendaId(null);
     setPendingMesa(mesaNum);
     setPendingCliente(null);
+    setPendingTexto(null);
     setEditorOpen(true);
     resetDialog();
   }
 
   async function abrirPorCliente(clienteId: string) {
     if (!caixa) return toast.error("Abra o caixa primeiro");
-    const existente = (abertas as any[]).find((v) => !v.mesa_numero && v.cliente_id === clienteId);
+    const existente = (abertas as any[]).find((v) => !v.mesa_numero && !v.comanda_nome && v.cliente_id === clienteId);
     if (existente) {
       setVendaId(existente.id);
       setPendingMesa(null);
@@ -129,6 +134,26 @@ function ComandasPage() {
     setVendaId(null);
     setPendingMesa(null);
     setPendingCliente(clienteId);
+    setPendingTexto(null);
+    setEditorOpen(true);
+    resetDialog();
+  }
+
+  // Texto livre: o mesmo texto de uma comanda aberta (sem diferença de maiúsculas) abre a existente.
+  function abrirPorTexto() {
+    if (!caixa) return toast.error("Abra o caixa primeiro");
+    const nome = texto.trim().replace(/\s+/g, " ");
+    if (!nome) return toast.error("Digite a identificação da comanda.");
+    const existente = (abertas as any[]).find((v) => !v.mesa_numero && chaveDaComanda(v.comanda_nome) === chaveDaComanda(nome));
+    setPendingMesa(null);
+    setPendingCliente(null);
+    if (existente) {
+      setVendaId(existente.id);
+      setPendingTexto(null);
+    } else {
+      setVendaId(null);
+      setPendingTexto(nome);
+    }
     setEditorOpen(true);
     resetDialog();
   }
@@ -136,9 +161,9 @@ function ComandasPage() {
   return (
     <div>
       <PageHeader title="Comandas (Mesas)" description="Comandas abertas por mesa ou por cliente." actions={
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
           <Button variant="outline" onClick={() => setOpenFechadas(true)} disabled={!caixa}>
-            <History className="h-4 w-4 mr-2" />Visualizar Comandas Fechadas
+            <History className="h-4 w-4 mr-2" /><span className="sm:hidden">Comandas fechadas</span><span className="hidden sm:inline">Visualizar Comandas Fechadas</span>
           </Button>
           <Button onClick={() => setOpenNew(true)}><Plus className="h-4 w-4 mr-2" />Abrir comanda</Button>
         </div>
@@ -161,17 +186,17 @@ function ComandasPage() {
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
           {(abertas as any[]).map((v) => {
             const subtotal = (v.itens ?? []).reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
-            const titulo = v.mesa_numero ? `Mesa ${v.mesa_numero}` : (v.cliente?.nome ?? "Comanda");
+            const titulo = tituloDaComanda(v);
             return (
               <button key={v.id} onClick={() => { setVendaId(v.id); setPendingMesa(null); setPendingCliente(null); setEditorOpen(true); }} className="rounded-lg border bg-card hover:bg-accent text-left p-3 transition">
-                <div className="flex items-center justify-between mb-1 gap-2">
-                  <span className="text-base font-bold truncate flex items-center gap-1">
-                    {!v.mesa_numero && <User className="h-4 w-4 shrink-0" />}
+                <div className="flex flex-wrap items-start justify-between mb-1 gap-1">
+                  <span className="text-base font-bold min-w-0 break-words line-clamp-2 flex items-center gap-1">
+                    {!v.mesa_numero && !v.comanda_nome && <User className="h-4 w-4 shrink-0" />}
                     {titulo}
                   </span>
                   <Badge variant="secondary">#{v.numero}</Badge>
                 </div>
-                {v.mesa_numero && <p className="text-xs text-muted-foreground truncate">{v.cliente?.nome ?? "Sem cliente"}</p>}
+                {(v.mesa_numero || v.comanda_nome) && <p className="text-xs text-muted-foreground break-words line-clamp-2">{v.cliente?.nome ?? "Sem cliente"}</p>}
                 <p className="text-base font-semibold mt-2">{fmt(subtotal)}</p>
                 <p className="text-xs text-muted-foreground">{(v.itens ?? []).length} itens</p>
               </button>
@@ -184,9 +209,10 @@ function ComandasPage() {
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>Abrir comanda</DialogTitle></DialogHeader>
           <Tabs value={aba} onValueChange={(v) => setAba(v as any)}>
-            <TabsList className="grid grid-cols-2 w-full">
+            <TabsList className="grid grid-cols-3 w-full">
               <TabsTrigger value="mesa">Por mesa</TabsTrigger>
               <TabsTrigger value="cliente">Por cliente</TabsTrigger>
+              <TabsTrigger value="texto">Texto livre</TabsTrigger>
             </TabsList>
 
             <TabsContent value="mesa" className="space-y-3 mt-3">
@@ -195,6 +221,18 @@ function ComandasPage() {
                 <Input type="number" min="1" value={mesa} onChange={(e) => setMesa(e.target.value)} autoFocus />
               </div>
               <Button onClick={abrirPorMesa} className="w-full">Abrir</Button>
+            </TabsContent>
+
+            <TabsContent value="texto" className="space-y-3 mt-3">
+              <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); abrirPorTexto(); }}>
+                <div>
+                  <Label htmlFor="comanda-texto">Identificação da comanda</Label>
+                  <Input id="comanda-texto" value={texto} maxLength={COMANDA_NOME_MAX} onChange={(e) => setTexto(e.target.value)}
+                         placeholder="Ex.: Balcão 2, João camisa azul" autoFocus />
+                  <p className="mt-1 text-right text-xs text-muted-foreground">{texto.length}/{COMANDA_NOME_MAX}</p>
+                </div>
+                <Button type="submit" className="w-full" disabled={!texto.trim()}>Abrir</Button>
+              </form>
             </TabsContent>
 
             <TabsContent value="cliente" className="space-y-3 mt-3">
@@ -232,10 +270,10 @@ function ComandasPage() {
       <VendaEditor
         vendaId={vendaId}
         open={editorOpen}
-        draft={caixa && !vendaId && (pendingMesa || pendingCliente)
-          ? { tipo: "mesa", sessaoCaixaId: caixa.id, mesaNumero: pendingMesa, clienteId: pendingCliente }
+        draft={caixa && !vendaId && (pendingMesa || pendingCliente || pendingTexto)
+          ? { tipo: "mesa", sessaoCaixaId: caixa.id, mesaNumero: pendingMesa, clienteId: pendingCliente, comandaNome: pendingTexto }
           : undefined}
-        onClose={() => { setVendaId(null); setPendingMesa(null); setPendingCliente(null); setEditorOpen(false); qc.invalidateQueries({ queryKey: ["comandas_abertas"] }); }}
+        onClose={() => { setVendaId(null); setPendingMesa(null); setPendingCliente(null); setPendingTexto(null); setEditorOpen(false); qc.invalidateQueries({ queryKey: ["comandas_abertas"] }); }}
       />
 
       <Dialog open={openFechadas} onOpenChange={setOpenFechadas}>
@@ -247,7 +285,7 @@ function ComandasPage() {
             ) : (
               <div className="space-y-1 p-1">
                 {(fechadas as any[]).map((c) => {
-                  const titulo = c.mesa_numero ? `Mesa ${c.mesa_numero}` : (c.cliente?.nome ?? "Comanda");
+                  const titulo = tituloDaComanda(c);
                   return (
                     <button
                       key={c.id}

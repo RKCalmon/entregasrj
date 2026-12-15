@@ -95,10 +95,10 @@ function MinhaConta() {
                   <p className="text-sm font-medium truncate">
                     {l.tipo === "debito" ? "Compra (fiado)" : "Pagamento"}
                   </p>
-                  <p className="text-xs text-muted-foreground truncate">
+                  <p className="text-xs text-muted-foreground break-words">
                     {l.descricao ?? ""}
                   </p>
-                  <p className="text-[10px] text-muted-foreground mt-0.5">
+                  <p className="text-xs text-muted-foreground mt-0.5">
                     {format(new Date(l.created_at), "dd/MM/yyyy HH:mm", { locale: ptBR })}
                     {l.forma_pagamento ? ` · ${String(l.forma_pagamento).toUpperCase()}` : ""}
                   </p>
@@ -107,7 +107,7 @@ function MinhaConta() {
                   <p className={`font-semibold ${l.tipo === "debito" ? "text-destructive" : "text-success"}`}>
                     {l.tipo === "debito" ? "+" : "-"} {fmt(Number(l.valor))}
                   </p>
-                  <p className="text-[10px] text-muted-foreground">saldo: {fmt(l.saldoApos)}</p>
+                  <p className="text-xs text-muted-foreground">saldo: {fmt(l.saldoApos)}</p>
                 </div>
               </li>
             ))}

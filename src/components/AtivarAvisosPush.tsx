@@ -98,9 +98,9 @@ export function AtivarAvisosPush({ entregador = false }: { entregador?: boolean 
       {estado === "pendente" && (<>
         <p className="text-muted-foreground">{entregador ? "Ative para receber um aviso quando uma entrega for atribuída a você." : "Ative para receber no celular cada mudança do seu pedido, mesmo com o app fechado."}</p>
         {falha && <p className="text-destructive" role="alert">{falha}</p>}
-        <Button size="sm" onClick={ativar} disabled={ativando}><BellRing className="h-4 w-4 mr-2" />{ativando ? "Ativando..." : "Ativar avisos"}</Button>
+        <Button size="sm" className="min-h-11" onClick={ativar} disabled={ativando}><BellRing className="h-4 w-4 mr-2" />{ativando ? "Ativando..." : "Ativar avisos"}</Button>
       </>)}
-      {estado === "bloqueado" && <><p className="text-muted-foreground">Os avisos estão bloqueados neste navegador.</p><Button size="sm" variant="outline" onClick={() => setOrientacao(true)}>Como autorizar</Button></>}
+      {estado === "bloqueado" && <><p className="text-muted-foreground">Os avisos estão bloqueados neste navegador.</p><Button size="sm" variant="outline" className="min-h-11" onClick={() => setOrientacao(true)}>Como autorizar</Button></>}
       {estado === "indisponivel" && <p className="text-muted-foreground">No Android, abra este site no Chrome. No iPhone, adicione à Tela de Início e abra pelo ícone para ativar os avisos.</p>}
       <AlertDialog open={orientacao} onOpenChange={setOrientacao}>
         <AlertDialogContent className="max-w-sm">

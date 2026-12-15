@@ -131,28 +131,28 @@ export function CortesiaEditor({ open, tipo, registro, onClose, onSaved }: Props
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-4xl max-h-[92vh] p-3 overflow-hidden flex flex-col">
+      <DialogContent className="max-w-4xl max-h-[92dvh] p-3 overflow-y-auto flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {titulo} <Badge variant="outline" className="capitalize">{tipo}</Badge>
           </DialogTitle>
           {tipo === "cortesia" && (
             <DialogDescription asChild>
-              <div className="flex items-center gap-2 pt-0">
+              <div className="flex flex-wrap items-center gap-2 pt-0">
                 <span className="text-sm">Cliente:</span>
                 <ClienteCombobox
                   value={clienteId}
                   onChange={setClienteId}
                   options={clientes as any[]}
                   placeholder="Selecione o cliente"
-                  triggerClassName="w-[260px]"
+                  triggerClassName="w-full sm:w-[260px]"
                 />
               </div>
             </DialogDescription>
           )}
         </DialogHeader>
 
-        <div className="grid md:grid-cols-2 gap-3 mt-2 flex-1 min-h-0">
+        <div className="grid md:grid-cols-2 gap-3 mt-2 shrink-0">
           <div>
             <Label>Buscar produto</Label>
             <Input placeholder="Digite código ou descrição..." value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -181,12 +181,12 @@ export function CortesiaEditor({ open, tipo, registro, onClose, onSaved }: Props
               <div className="divide-y">
                 {itens.length === 0 && <p className="p-3 text-sm text-muted-foreground">Nenhum item.</p>}
                 {itens.map((i) => (
-                  <div key={i.produto_id} className="p-2 flex items-center gap-2">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate">{i.descricao}</p>
+                  <div key={i.produto_id} className="p-2 flex flex-wrap items-center gap-2">
+                    <div className="basis-full min-w-0 sm:basis-auto sm:flex-1">
+                      <p className="text-sm font-medium break-words">{i.descricao}</p>
                       <p className="text-xs text-muted-foreground">{fmt(i.preco_custo)} custo</p>
                     </div>
-                    <Input type="text" inputMode="decimal" className="w-20 h-8"
+                    <Input type="text" inputMode="decimal" className="w-20 h-10"
                       value={i.quantidade}
                       onFocus={(e) => e.target.select()}
                       onClick={(e) => (e.target as HTMLInputElement).select()}
@@ -194,9 +194,9 @@ export function CortesiaEditor({ open, tipo, registro, onClose, onSaved }: Props
                         const v = e.target.value.replace(",", ".");
                         if (v === "" || /^\d*\.?\d*$/.test(v)) updQtd(i.produto_id, Number(v || 0));
                       }} />
-                    <span className="text-sm font-semibold w-20 text-right">{fmt(i.quantidade * i.preco_custo)}</span>
-                    <Button size="icon" variant="ghost" onClick={() => updQtd(i.produto_id, 0)}>
-                      <Trash2 className="h-3 w-3" />
+                    <span className="ml-auto text-sm font-semibold whitespace-nowrap text-right sm:ml-0 sm:w-20">{fmt(i.quantidade * i.preco_custo)}</span>
+                    <Button size="icon" variant="ghost" className="h-11 w-11 shrink-0" aria-label="Remover item" onClick={() => updQtd(i.produto_id, 0)}>
+                      <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
                 ))}

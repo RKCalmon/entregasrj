@@ -91,7 +91,7 @@ export async function comandaCozinhaLigada(depositoId: string): Promise<boolean>
 }
 
 type VendaLida = {
-  id: string; numero: number; tipo: string; mesa_numero: number | null; deposito_id: string; vendedor_id: string | null;
+  id: string; numero: number; tipo: string; mesa_numero: number | null; comanda_nome: string | null; deposito_id: string; vendedor_id: string | null;
   itens: Array<{
     id: string; created_at: string | null; quantidade: number | string; cozinha_qtd: number | string; escolhas: RetratoEscolhas | null; observacoes: string | null;
     produto: { descricao: string; categoria: { imprime_cozinha: boolean } | null } | null;
@@ -99,7 +99,7 @@ type VendaLida = {
 };
 
 function origemDaVenda(v: VendaLida): string {
-  if (v.tipo === "mesa") return `Mesa ${v.mesa_numero ?? ""}`.trim();
+  if (v.tipo === "mesa") return v.mesa_numero == null && v.comanda_nome ? v.comanda_nome : `Mesa ${v.mesa_numero ?? ""}`.trim();
   if (v.tipo === "entrega") return `Entrega #${v.numero}`;
   return `Balcão #${v.numero}`;
 }
@@ -124,7 +124,7 @@ const depoisDePintar = () => new Promise<void>((resolve) =>
 export async function imprimirComandaCozinha(vendaId: string, p: { todos?: boolean }): Promise<boolean> {
   const todos = p.todos === true;
   const { data, error } = await db().from("vendas")
-    .select("id, numero, tipo, mesa_numero, deposito_id, vendedor_id, itens:venda_itens(id, created_at, quantidade, cozinha_qtd, escolhas, observacoes, produto:produtos(descricao, categoria:categorias(imprime_cozinha)))")
+    .select("id, numero, tipo, mesa_numero, comanda_nome, deposito_id, vendedor_id, itens:venda_itens(id, created_at, quantidade, cozinha_qtd, escolhas, observacoes, produto:produtos(descricao, categoria:categorias(imprime_cozinha)))")
     .eq("id", vendaId).maybeSingle();
   if (error) throw new Error(error.message);
   const venda = data as VendaLida | null;

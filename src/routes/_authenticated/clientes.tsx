@@ -351,10 +351,10 @@ function ClientesPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Nome</TableHead>
-                <TableHead>CPF</TableHead>
+                <TableHead className="hidden md:table-cell">CPF</TableHead>
                 <TableHead>Telefone</TableHead>
-                <TableHead>Cidade</TableHead>
-                <TableHead className="text-right">Limite fiado</TableHead>
+                <TableHead className="hidden md:table-cell">Cidade</TableHead>
+                <TableHead className="hidden text-right md:table-cell">Limite fiado</TableHead>
                 <TableHead className="text-right">Ações</TableHead>
               </TableRow>
             </TableHeader>
@@ -367,14 +367,14 @@ function ClientesPage() {
                     {c.nome}
                     {!c.ativo && <span className="ml-2 text-xs font-normal text-muted-foreground">(inativo)</span>}
                   </TableCell>
-                  <TableCell className="font-mono text-xs">{c.cpf ? formatCPF(c.cpf) : "-"}</TableCell>
-                  <TableCell>{c.telefone ? formatPhone(c.telefone) : "-"}</TableCell>
-                  <TableCell>{c.cidade ?? "-"}</TableCell>
-                  <TableCell className="text-right">{c.pode_comprar_fiado ? formatCurrency(Number(c.limite_fiado)) : "Não autorizado"}</TableCell>
+                  <TableCell className="hidden font-mono text-xs md:table-cell">{c.cpf ? formatCPF(c.cpf) : "-"}</TableCell>
+                  <TableCell className="whitespace-nowrap">{c.telefone ? formatPhone(c.telefone) : "-"}</TableCell>
+                  <TableCell className="hidden md:table-cell">{c.cidade ?? "-"}</TableCell>
+                  <TableCell className="hidden text-right md:table-cell">{c.pode_comprar_fiado ? formatCurrency(Number(c.limite_fiado)) : "Não autorizado"}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="outline" title="Enviar mensagem de boas-vindas pelo WhatsApp" onClick={() => boasVindas(c)}>
-                        <MessageCircle className="h-4 w-4 mr-1" /> Boas Vindas
+                      <Button size="sm" variant="outline" className="h-10 sm:h-8" title="Enviar mensagem de boas-vindas pelo WhatsApp" aria-label="Boas Vindas" onClick={() => boasVindas(c)}>
+                        <MessageCircle className="h-4 w-4 sm:mr-1" /><span className="hidden sm:inline"> Boas Vindas</span>
                       </Button>
                       {isAdminOrManager && (
                         <>
@@ -492,11 +492,11 @@ function ClientesPage() {
               <Switch id="autorizar-fiado" checked={form.pode_comprar_fiado} onCheckedChange={checked => setForm({ ...form, pode_comprar_fiado: checked })} />
               <Label htmlFor="autorizar-fiado">Autorizar compras fiado (conta corrente)</Label>
               {form.pode_comprar_fiado && (
-                <div className="ml-auto flex items-center gap-2">
+                <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
                   <Label htmlFor="limite-fiado" className="whitespace-nowrap">Limite fiado</Label>
                   <CurrencyInput
                     id="limite-fiado"
-                    className="w-40"
+                    className="flex-1 sm:w-40 sm:flex-none"
                     value={form.limite_fiado}
                     onChange={(n) => setForm({ ...form, limite_fiado: String(n) })}
                   />

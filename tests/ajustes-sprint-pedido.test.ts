@@ -38,6 +38,40 @@ describe('prévia do link do cardápio', () => {
   });
 });
 
+describe('lista compacta do cardápio no celular', () => {
+  const lista = ler('src/components/loja/ListaBebidas.tsx');
+  test('o nome quebra em até duas linhas, nunca vira reticências', () => {
+    expect(lista).not.toContain('truncate');
+    expect(lista).not.toContain('max-w-[62%]');
+    expect(lista).toContain('line-clamp-2');
+  });
+  test('"a partir de" fica sobre o valor, não ao lado do nome', () => {
+    expect(lista).toContain('flex shrink-0 flex-col items-end');
+  });
+});
+
+describe('telas no celular (375px)', () => {
+  test('botões do cabeçalho das páginas quebram linha em vez de sair da tela', () => {
+    expect(ler('src/components/PageHeader.tsx')).toContain('flex w-full flex-wrap gap-2');
+  });
+  test('rodapé dos diálogos empilha os botões com espaço entre eles', () => {
+    for (const p of ['src/components/ui/dialog.tsx', 'src/components/ui/alert-dialog.tsx']) {
+      expect(ler(p)).toContain('flex flex-col-reverse gap-2 sm:flex-row');
+    }
+  });
+  test('nomes de produto no carrinho, na venda e em Meus pedidos não viram reticências', () => {
+    expect(ler('src/routes/portal.pedido.tsx')).toContain('<p className="font-medium text-sm break-words">{it.descricao}</p>');
+    expect(ler('src/components/VendaEditor.tsx')).toContain('<p className="text-sm font-medium break-words">{i.produto?.descricao}</p>');
+    expect(ler('src/routes/_authenticated/portal.pedidos.tsx')).not.toContain('<span className="truncate">');
+  });
+  test('ação principal da venda ganha a linha inteira no celular', () => {
+    expect(ler('src/components/VendaEditor.tsx')).toContain('<Button onClick={finalizar} disabled={finalizando || taxaPendente} className="h-12 basis-full');
+  });
+  test('Nova entrega rola dentro do diálogo', () => {
+    expect(ler('src/routes/_authenticated/entregas.tsx')).toContain('<DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">');
+  });
+});
+
 describe('status da entrega pelo WhatsApp', () => {
   test('mensagem com o número do pedido e o status, para o celular do cliente', () => {
     const url = statusEntregaWhatsAppUrl({ numero: 12, status: 'Pedido sendo preparado', telefone: '(21) 98887-5050' });

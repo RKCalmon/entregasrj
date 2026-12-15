@@ -156,7 +156,7 @@ export function NovoPedidoAppNotifier() {
               {current.itens.map((it, i) => { const { semGelo, linhas } = itemPedidoComSemGelo(it); return (
                 <div key={i} className="p-2 flex items-center justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium truncate">{it.descricao}</p>
+                    <p className="font-medium break-words">{it.descricao}</p>
                     {semGelo && <p className="text-xs font-semibold text-primary">(sem gelo)</p>}
                     {linhas.length > 0 && (
                       <ul className="pl-3 text-xs text-muted-foreground">
@@ -167,7 +167,7 @@ export function NovoPedidoAppNotifier() {
                       {it.quantidade} {it.unidade} × {fmt(it.preco)}
                     </p>
                   </div>
-                  <span className="text-sm font-semibold">
+                  <span className="shrink-0 whitespace-nowrap text-sm font-semibold">
                     {fmt(it.preco * it.quantidade)}
                   </span>
                 </div>

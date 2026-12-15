@@ -55,7 +55,7 @@ export function ClienteCombobox({
           variant="outline"
           role="combobox"
           disabled={disabled}
-          className={cn("h-8 justify-between font-normal", triggerClassName)}
+          className={cn("h-10 justify-between font-normal", triggerClassName)}
         >
           <span className={cn("truncate", !selected && "text-muted-foreground")}>
             {selected?.nome ?? placeholder}

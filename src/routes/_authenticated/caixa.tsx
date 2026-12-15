@@ -243,7 +243,7 @@ function CaixaPage() {
                 <Stat label="Abertura" value={fmt(resumo?.abertura ?? Number(caixa.valor_abertura))} />
                 <Stat label="Vendas" value={fmt(totalVendas)} accent="text-emerald-600">
                   {resumo && (
-                    <dl className="mt-1 space-y-0.5 text-[11px] leading-tight text-muted-foreground">
+                    <dl className="mt-1 space-y-0.5 text-xs leading-tight text-muted-foreground">
                       {POR_FORMA.map(([forma, nome]) => (
                         <div key={forma} className="flex justify-between gap-2">
                           <dt>{nome}</dt>
@@ -352,17 +352,17 @@ function CaixaPage() {
                       <div
                         key={it.key}
                         onClick={clickable ? () => { if (it.vendaId) setReciboVendaId(it.vendaId); } : undefined}
-                        className={`flex items-center justify-between gap-2 py-1 border-b last:border-b-0 ${clickable ? "cursor-pointer hover:bg-muted/50 rounded px-1" : ""}`}
+                        className={`flex flex-wrap items-center justify-between gap-2 py-1 border-b last:border-b-0 ${clickable ? "cursor-pointer hover:bg-muted/50 rounded px-1" : ""}`}
                         title={clickable ? "Abrir venda para consulta / reimpressão" : undefined}
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <Badge variant="outline" className="capitalize">{it.tipo}</Badge>
                           {it.naRua && <Badge variant="secondary" className="text-amber-600">na rua</Badge>}
-                          <span className={clickable ? "text-primary underline-offset-2 hover:underline" : "text-muted-foreground"}>{it.descricao}</span>
+                          <span className={`min-w-0 break-words ${clickable ? "text-primary underline-offset-2 hover:underline" : "text-muted-foreground"}`}>{it.descricao}</span>
                         </div>
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="ml-auto flex items-center gap-1 shrink-0">
                           <span className={`${it.accent} whitespace-nowrap`}>{it.sign}{fmt(it.valor)}</span>
-                          {(["editar", "excluir"] as const).map((action) => <Tooltip key={action}><TooltipTrigger asChild><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`${action === "editar" ? "Editar" : "Excluir"} ${it.descricao}`} onClick={(e) => { e.stopPropagation(); const id = it.vendaId ?? it.movimentoId; if (id) setCorrectionTarget({ id, kind: it.vendaId ? "venda" : "movimento", action }); }}>{action === "editar" ? <Pencil className="h-4 w-4" /> : <Trash2 className="h-4 w-4 text-destructive" />}</Button></TooltipTrigger><TooltipContent>{action === "editar" ? "Editar" : "Excluir"}</TooltipContent></Tooltip>)}
+                          {(["editar", "excluir"] as const).map((action) => <Tooltip key={action}><TooltipTrigger asChild><Button size="icon" variant="ghost" className="h-10 w-10 sm:h-8 sm:w-8" aria-label={`${action === "editar" ? "Editar" : "Excluir"} ${it.descricao}`} onClick={(e) => { e.stopPropagation(); const id = it.vendaId ?? it.movimentoId; if (id) setCorrectionTarget({ id, kind: it.vendaId ? "venda" : "movimento", action }); }}>{action === "editar" ? <Pencil className="h-4 w-4" /> : <Trash2 className="h-4 w-4 text-destructive" />}</Button></TooltipTrigger><TooltipContent>{action === "editar" ? "Editar" : "Excluir"}</TooltipContent></Tooltip>)}
                         </div>
                       </div>
                     );

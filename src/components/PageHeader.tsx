@@ -13,7 +13,8 @@ export function PageHeader({ title, description, actions }: Props) {
         <h1 className="text-2xl text-foreground">{title}</h1>
         {description && <p className="text-sm text-muted-foreground mt-1">{description}</p>}
       </div>
-      {actions && <div className="flex gap-2">{actions}</div>}
+      {/* No celular os botões quebram linha e dividem a largura, em vez de sair da tela. */}
+      {actions && <div className="flex w-full flex-wrap gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">{actions}</div>}
     </header>
   );
 }

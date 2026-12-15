@@ -88,7 +88,7 @@ export function EntregadorNotifier() {
           {pedido.data.itens.map((i, n) => {
             const linhas = i.observacoes ? [...i.linhas, `OBS: ${i.observacoes}`] : i.linhas;
             return <div key={n}>
-              <p className="flex justify-between gap-2"><span>{i.quantidade}x {i.descricao}</span><span>{moeda(i.subtotal)}</span></p>
+              <p className="flex justify-between gap-2"><span className="min-w-0 break-words">{i.quantidade}x {i.descricao}</span><span className="shrink-0 whitespace-nowrap">{moeda(i.subtotal)}</span></p>
               {linhas.length > 0 && <ul className="pl-3 text-xs text-muted-foreground">{linhas.map((l, k) => <li key={k}>{l}</li>)}</ul>}
             </div>;
           })}
@@ -98,10 +98,10 @@ export function EntregadorNotifier() {
           {pedido.data.observacoes && <p className="text-muted-foreground">{pedido.data.observacoes}</p>}
         </>}
       </div>}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <Button className="min-h-12" disabled={ocupado} onClick={() => responderEntrega(true)}>SIM</Button>
         <Button className="min-h-12" variant="destructive" disabled={ocupado} onClick={() => responderEntrega(false)}>NÃO</Button>
-        <Button className="min-h-12" variant="outline" disabled={ocupado} onClick={() => setMostrarPedido(v => !v)}>VER PEDIDO</Button>
+        <Button className="col-span-2 min-h-12 sm:col-span-1" variant="outline" disabled={ocupado} onClick={() => setMostrarPedido(v => !v)}>VER PEDIDO</Button>
       </div>
     </DialogContent>
   </Dialog>;

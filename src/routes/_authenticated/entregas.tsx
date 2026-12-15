@@ -504,9 +504,9 @@ function EntregasPage() {
                 <Badge variant="outline">{format(new Date(e.created_at), "dd/MM HH:mm")}</Badge>
                 <Badge className={STATUS_COLOR[e.status] ?? ""}>{fmt(Number(e.venda?.total ?? 0))}</Badge>
                 {!["entregue", "cancelada"].includes(e.status) && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                     <Select value={e.entregador_id ?? ""} onValueChange={(v) => trocarEntregador(e.id, v)}>
-                      <SelectTrigger className="w-48 h-8" aria-label="Entregador"><SelectValue placeholder="Selecionar entregador" /></SelectTrigger>
+                      <SelectTrigger className="h-10 w-full sm:h-8 sm:w-48" aria-label="Entregador"><SelectValue placeholder="Selecionar entregador" /></SelectTrigger>
                       <SelectContent>{(entregadores as any[]).map(itemEntregador)}</SelectContent>
                     </Select>
                     {e.aceite === "pendente" && <Badge variant="outline">Aguardando aceite</Badge>}
@@ -518,7 +518,7 @@ function EntregasPage() {
                   <Badge variant="outline" className={STATUS_COLOR.cancelada ?? ""}>{STATUS_LABEL.cancelada}</Badge>
                 ) : (
                   <Select value={e.status} onValueChange={(v) => mudaStatus(e.id, v)}>
-                    <SelectTrigger className="w-56 h-8"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="h-10 w-full sm:h-8 sm:w-56" aria-label="Status da entrega"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {Object.entries(STATUS_LABEL).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
                     </SelectContent>
@@ -534,9 +534,9 @@ function EntregasPage() {
                     <a href={statusEntregaWhatsAppUrl({ numero: e.venda?.numero, status: STATUS_LABEL[e.status], telefone: e.telefone, rastreio: e.status === "em_rota" ? linksRastreio?.get(e.id) : null })} target="_blank" rel="noopener noreferrer"><Share2 className="h-4 w-4" />Enviar status</a>
                   </Button>
                 )}
-                <Button size="sm" variant="outline" onClick={() => { setVendaId(e.venda?.id); setPendingEntrega(null); setEditorOpen(true); }}>Abrir venda</Button>
+                <Button size="sm" variant="outline" className="h-10 sm:h-8" onClick={() => { setVendaId(e.venda?.id); setPendingEntrega(null); setEditorOpen(true); }}>Abrir venda</Button>
                 {podeCorrigirVendaDaEntrega(e.venda, caixa?.id) && (
-                  <Button size="icon" variant="ghost" className="h-8 w-8" title="Corrigir venda" aria-label={`Corrigir venda #${e.venda?.numero}`}
+                  <Button size="icon" variant="ghost" className="h-10 w-10 sm:h-8 sm:w-8" title="Corrigir venda" aria-label={`Corrigir venda #${e.venda?.numero}`}
                           onClick={() => setCorrecao({ id: e.venda.id, kind: "venda", action: "editar" })}>
                     <Pencil className="h-4 w-4" />
                   </Button>
@@ -548,7 +548,7 @@ function EntregasPage() {
       )}
 
       <Dialog open={openNew} onOpenChange={(open) => { setOpenNew(open); if (!open) limparPedidoOrigem(); }}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
           <DialogHeader><DialogTitle>Nova entrega</DialogTitle></DialogHeader>
           <div className="space-y-3">
             <div>

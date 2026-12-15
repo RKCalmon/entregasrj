@@ -379,11 +379,11 @@ function ProdutosPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Código</TableHead>
+                <TableHead className="hidden md:table-cell">Código</TableHead>
                 <TableHead>Descrição</TableHead>
-                <TableHead>Categoria</TableHead>
-                <TableHead>Tags</TableHead>
-                <TableHead className="text-right">Custo</TableHead>
+                <TableHead className="hidden md:table-cell">Categoria</TableHead>
+                <TableHead className="hidden md:table-cell">Tags</TableHead>
+                <TableHead className="hidden text-right md:table-cell">Custo</TableHead>
                 <TableHead className="text-right">Venda Estoque</TableHead>
                 <TableHead className="text-right">Venda Loja</TableHead>
                 <TableHead className="text-right">Estoque</TableHead>
@@ -397,10 +397,10 @@ function ProdutosPage() {
                 const baixo = Number(p.estoque_atual) <= Number(p.estoque_minimo);
                 return (
                   <TableRow key={p.id}>
-                    <TableCell className="font-mono text-xs">{p.codigo ?? "-"}</TableCell>
-                    <TableCell className="font-medium">{p.descricao}</TableCell>
-                    <TableCell>{p.categorias?.nome ?? "-"}</TableCell>
-                    <TableCell>
+                    <TableCell className="hidden font-mono text-xs md:table-cell">{p.codigo ?? "-"}</TableCell>
+                    <TableCell className="min-w-[140px] font-medium">{p.descricao}</TableCell>
+                    <TableCell className="hidden md:table-cell">{p.categorias?.nome ?? "-"}</TableCell>
+                    <TableCell className="hidden md:table-cell">
                       <div className="flex flex-wrap gap-1">
                         {(tagsPorProduto.get(p.id) ?? []).map((id) => (
                           <span key={id} className="rounded bg-muted px-1.5 py-0.5 text-xs">{tagNome.get(id) ?? id}</span>
@@ -408,7 +408,7 @@ function ProdutosPage() {
                         {(tagsPorProduto.get(p.id) ?? []).length === 0 && <span className="text-muted-foreground text-xs">—</span>}
                       </div>
                     </TableCell>
-                    <TableCell className="text-right">{formatCurrency(Number(p.preco_custo))}</TableCell>
+                    <TableCell className="hidden text-right md:table-cell">{formatCurrency(Number(p.preco_custo))}</TableCell>
                     <TableCell className="text-right font-semibold">{formatCurrency(Number(p.preco_venda))}</TableCell>
                     <TableCell className="text-right font-semibold">{formatCurrency(Number(p.preco_loja ?? 0))}</TableCell>
                     <TableCell className="text-right">
@@ -516,7 +516,7 @@ function ProdutosPage() {
                 ))}
               </div>
             </div>
-            <div className="col-span-8 md:col-span-4 space-y-2">
+            <div className="col-span-12 md:col-span-4 space-y-2">
               <Label>Categoria *</Label>
               <Select value={form.categoria_id} onValueChange={(v) => setForm({ ...form, categoria_id: v, subcategoria_id: "" })}>
                 <SelectTrigger><SelectValue placeholder="Selecione uma categoria" /></SelectTrigger>
@@ -580,7 +580,7 @@ function ProdutosPage() {
               <Label>CFOP (NFC-e)</Label>
               <Input inputMode="numeric" maxLength={4} value={form.cfop} onChange={(e) => setForm({ ...form, cfop: e.target.value.replace(/\D/g, "") })} />
             </div>
-            <div className="col-span-6 md:col-span-3 space-y-2">
+            <div className="col-span-12 md:col-span-3 space-y-2">
               {editId ? (
                 <>
                   <Label>Estoque atual</Label>

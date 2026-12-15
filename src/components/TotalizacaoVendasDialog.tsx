@@ -39,9 +39,9 @@ export function TotalizacaoVendasDialog({ open, onClose, onConfirm, resumo }: Pr
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
           {cards.map((c) => (
             <Card key={c.label}>
-              <CardContent className="p-4 text-center">
+              <CardContent className="p-3 text-center sm:p-4">
                 <p className="text-xs text-muted-foreground mb-1">{c.label}</p>
-                <p className={`text-lg font-semibold ${c.accent}`}>{fmt(c.value)}</p>
+                <p className={`text-base font-semibold whitespace-nowrap sm:text-lg ${c.accent}`}>{fmt(c.value)}</p>
               </CardContent>
             </Card>
           ))}

@@ -101,17 +101,17 @@ function CortesiasPage() {
             )}
             {(registros as any[]).map((r) => (
               <div key={r.id} className="p-3 flex flex-col gap-1">
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <Badge variant={r.tipo === "cortesia" ? "default" : "secondary"} className="capitalize shrink-0">
                     {r.tipo}
                   </Badge>
                   <span className="text-xs text-muted-foreground shrink-0">
                     {format(new Date(r.created_at), "dd/MM/yyyy HH:mm")}
                   </span>
-                  <p className="text-xs text-muted-foreground flex-1 min-w-0 truncate">
+                  <p className="order-last basis-full text-xs text-muted-foreground min-w-0 break-words sm:order-none sm:basis-auto sm:flex-1 sm:truncate">
                     {(r.itens ?? []).map((i: any) => `${i.produto?.descricao ?? ""} x${Number(i.quantidade)}`).join(", ")}
                   </p>
-                  <span className="text-sm font-bold shrink-0">{fmt(Number(r.total_custo))}</span>
+                  <span className="ml-auto text-sm font-bold shrink-0 sm:ml-0">{fmt(Number(r.total_custo))}</span>
                   <div className="flex items-center gap-1 shrink-0">
                     <Button size="icon" variant="ghost" onClick={() => setEditando(r)}><Pencil className="h-4 w-4" /></Button>
                     <Button size="icon" variant="ghost" onClick={async () => {
