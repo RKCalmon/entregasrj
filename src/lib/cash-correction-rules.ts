@@ -76,3 +76,12 @@ export function produtosDaCorrecao<P extends { id: string; preco_venda: number |
   return produtos.filter((p) => p.id === atual
     || (p.ativo && Number(p.preco_venda ?? 0) > 0 && !comOpcoes.has(p.id)));
 }
+
+/**
+ * O lápis de correção na lista de Entregas: só para a venda finalizada do caixa aberto agora
+ * (caixa_corrigir_autorizado recusa a venda de caixa fechado).
+ */
+export function podeCorrigirVendaDaEntrega(venda: { status?: string | null; sessao_caixa_id?: string | null } | null | undefined,
+                                          caixaAbertoId: string | null | undefined): boolean {
+  return !!venda && venda.status === "finalizada" && !!caixaAbertoId && venda.sessao_caixa_id === caixaAbertoId;
+}
