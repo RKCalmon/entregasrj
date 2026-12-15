@@ -66,7 +66,7 @@ function CategoriasPage() {
   const { data: categorias = [], isLoading } = useQuery({
     queryKey: ["categorias"],
     queryFn: async () => {
-      // Ordem escolhida pela loja (0073); empate pelo nome.
+      // Ordem escolhida pela loja (0072); empate pelo nome.
       const { data, error } = await supabase.from("categorias").select("*").order("ordem").order("nome");
       if (error) throw error;
       return ordenarCategorias(data as Categoria[]);

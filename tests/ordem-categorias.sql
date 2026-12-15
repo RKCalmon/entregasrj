@@ -1,5 +1,5 @@
--- Ordem das categorias (0073). Rodar com: bash scripts/db-local/test.sh tests/ordem-categorias.sql
--- Pré-requisito: o banco tem a 0073 e o seed (L1 = ...a1 com Massas, Pizzas, Lanches e Bebidas do Bloco 3).
+-- Ordem das categorias (0072). Rodar com: bash scripts/db-local/test.sh tests/ordem-categorias.sql
+-- Pré-requisito: o banco tem a 0072 e o seed (L1 = ...a1 com Massas, Pizzas, Lanches e Bebidas do Bloco 3).
 alter default privileges for role postgres grant execute on functions to public;
 
 create function pg_temp.pessoa(p text) returns uuid language sql immutable as $$

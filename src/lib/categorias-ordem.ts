@@ -1,5 +1,5 @@
 /**
- * Ordem das categorias (categorias.ordem, 0073), escolhida pelo dono/gerente em Cadastros →
+ * Ordem das categorias (categorias.ordem, 0072), escolhida pelo dono/gerente em Cadastros →
  * Categorias. A mesma regra em todas as telas: ordem crescente, sem ordem no fim, empate pelo nome.
  */
 export interface ComOrdem { nome: string; ordem?: number | null }

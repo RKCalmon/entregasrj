@@ -13,7 +13,7 @@ export interface ProdutoCardapio {
   categoria: string;
   categoriaId: string | null;
   categoriaImagem?: string | null;
-  /** categorias.ordem (0073); nulo quando o produto não tem categoria cadastrada. */
+  /** categorias.ordem (0072); nulo quando o produto não tem categoria cadastrada. */
   categoriaOrdem?: number | null;
   subcategoria: string | null;
   subcategoriaId: string | null;
@@ -40,7 +40,7 @@ export function adicionaisDoProdutoCardapio(produtos: ProdutoCardapio[], princip
  * Nomes das seções do cardápio na ordem da loja (categorias.ordem; empate pelo nome). Sem ordem
  * (categoria só em texto, sem cadastro, ou resposta antiga) vai para o fim, menos "Promoção", que
  * nesse caso segue fixada em primeiro como antes. Com cadastro, a Promoção fica onde o dono pôs
- * (o backfill da 0073 a deixou em primeiro).
+ * (o backfill da 0072 a deixou em primeiro).
  */
 export function ordenarCategoriasCardapio(categorias: ReadonlyArray<string | { nome: string; ordem?: number | null }>) {
   const semAcento = (nome: string) => nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
