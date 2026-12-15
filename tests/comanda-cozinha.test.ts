@@ -198,11 +198,12 @@ describe("botão Enviar para a cozinha", () => {
     expect(botaoEnviarCozinha("aberta", 0)).toMatchObject({ mostrar: true, ligado: false, aviso: null });
     expect(botaoEnviarCozinha("aberta", 2)).toMatchObject({ mostrar: true, ligado: true, rotulo: "Enviar para a cozinha (2)" });
   });
-  test("finalizada: some sem pendente; com pendente (correção) aparece com o aviso", () => {
+  test("finalizada: some sem pendente; com pendente aparece com aviso neutro (venda antiga, mesa ou correção)", () => {
     expect(botaoEnviarCozinha("finalizada", 0).mostrar).toBe(false);
     const b = botaoEnviarCozinha("finalizada", 1);
-    expect(b).toMatchObject({ mostrar: true, ligado: true, rotulo: "Enviar para a cozinha (1)" });
-    expect(b.aviso).toContain("correção");
+    expect(b).toMatchObject({ mostrar: true, ligado: true, rotulo: "Enviar para a cozinha (1)", aviso: "1 item ainda não foi para a cozinha." });
+    expect(botaoEnviarCozinha("finalizada", 3).aviso).toBe("3 itens ainda não foram para a cozinha.");
+    expect(b.aviso).not.toContain("correção");
   });
   test("cancelada: não aparece", () => {
     expect(botaoEnviarCozinha("cancelada", 1).mostrar).toBe(false);

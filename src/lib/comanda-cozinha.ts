@@ -38,8 +38,8 @@ export function itensParaCozinha(itens: ItemDaVendaParaCozinha[], todos = false)
 /**
  * O botão "Enviar para a cozinha" na tela da venda. Pendente = linhas com quantidade − cozinha_qtd
  * > 0. Na aberta ele fica sempre à vista (desligado sem pendente). Na finalizada só aparece quando
- * há pendente — só uma correção que aumentou a quantidade cria isso, porque finalizar já mandou
- * tudo — com o aviso; nada sai sozinho. O rótulo diz quantas linhas faltam.
+ * há pendente (finalizar não marca cozinha_qtd: venda antiga, mesa ou correção), com um aviso neutro;
+ * nada sai sozinho. O rótulo diz quantas linhas faltam.
  */
 export function botaoEnviarCozinha(status: string | undefined, pendentes: number):
     { mostrar: boolean; ligado: boolean; rotulo: string; aviso: string | null } {
@@ -47,7 +47,7 @@ export function botaoEnviarCozinha(status: string | undefined, pendentes: number
   if (status === "finalizada") {
     return pendentes > 0
       ? { mostrar: true, ligado: true, rotulo,
-          aviso: `A correção aumentou ${pendentes === 1 ? "1 item que ainda não foi" : `${pendentes} itens que ainda não foram`} para a cozinha.` }
+          aviso: `${pendentes === 1 ? "1 item ainda não foi" : `${pendentes} itens ainda não foram`} para a cozinha.` }
       : { mostrar: false, ligado: false, rotulo, aviso: null };
   }
   return { mostrar: status === "aberta", ligado: pendentes > 0, rotulo, aviso: null };
