@@ -27,6 +27,7 @@ import { Route as AuthenticatedEquipeRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedFiadoRouteImport } from './routes/_authenticated/fiado'
 import { Route as AuthenticatedFornecedoresRouteImport } from './routes/_authenticated/fornecedores'
 import { Route as AuthenticatedMinhasEntregasRouteImport } from './routes/_authenticated/minhas-entregas'
+import { Route as AuthenticatedOpcoesRouteImport } from './routes/_authenticated/opcoes'
 import { Route as AuthenticatedPagamentosRouteImport } from './routes/_authenticated/pagamentos'
 import { Route as AuthenticatedPdvRouteImport } from './routes/_authenticated/pdv'
 import { Route as AuthenticatedPortalRouteImport } from './routes/_authenticated/portal'
@@ -139,6 +140,11 @@ const AuthenticatedMinhasEntregasRoute =
     path: '/minhas-entregas',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedOpcoesRoute = AuthenticatedOpcoesRouteImport.update({
+  id: '/opcoes',
+  path: '/opcoes',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedPagamentosRoute = AuthenticatedPagamentosRouteImport.update({
   id: '/pagamentos',
   path: '/pagamentos',
@@ -261,6 +267,7 @@ export interface FileRoutesByFullPath {
   '/fiado': typeof AuthenticatedFiadoRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/minhas-entregas': typeof AuthenticatedMinhasEntregasRoute
+  '/opcoes': typeof AuthenticatedOpcoesRoute
   '/pagamentos': typeof AuthenticatedPagamentosRoute
   '/pdv': typeof AuthenticatedPdvRoute
   '/portal': typeof AuthenticatedPortalRouteWithChildren
@@ -298,6 +305,7 @@ export interface FileRoutesByTo {
   '/fiado': typeof AuthenticatedFiadoRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/minhas-entregas': typeof AuthenticatedMinhasEntregasRoute
+  '/opcoes': typeof AuthenticatedOpcoesRoute
   '/pagamentos': typeof AuthenticatedPagamentosRoute
   '/pdv': typeof AuthenticatedPdvRoute
   '/produtos': typeof AuthenticatedProdutosRoute
@@ -337,6 +345,7 @@ export interface FileRoutesById {
   '/_authenticated/fiado': typeof AuthenticatedFiadoRoute
   '/_authenticated/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/_authenticated/minhas-entregas': typeof AuthenticatedMinhasEntregasRoute
+  '/_authenticated/opcoes': typeof AuthenticatedOpcoesRoute
   '/_authenticated/pagamentos': typeof AuthenticatedPagamentosRoute
   '/_authenticated/pdv': typeof AuthenticatedPdvRoute
   '/_authenticated/portal': typeof AuthenticatedPortalRouteWithChildren
@@ -378,6 +387,7 @@ export interface FileRouteTypes {
     | '/fiado'
     | '/fornecedores'
     | '/minhas-entregas'
+    | '/opcoes'
     | '/pagamentos'
     | '/pdv'
     | '/portal'
@@ -415,6 +425,7 @@ export interface FileRouteTypes {
     | '/fiado'
     | '/fornecedores'
     | '/minhas-entregas'
+    | '/opcoes'
     | '/pagamentos'
     | '/pdv'
     | '/produtos'
@@ -453,6 +464,7 @@ export interface FileRouteTypes {
     | '/_authenticated/fiado'
     | '/_authenticated/fornecedores'
     | '/_authenticated/minhas-entregas'
+    | '/_authenticated/opcoes'
     | '/_authenticated/pagamentos'
     | '/_authenticated/pdv'
     | '/_authenticated/portal'
@@ -613,6 +625,13 @@ declare module '@tanstack/react-router' {
       path: '/minhas-entregas'
       fullPath: '/minhas-entregas'
       preLoaderRoute: typeof AuthenticatedMinhasEntregasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/opcoes': {
+      id: '/_authenticated/opcoes'
+      path: '/opcoes'
+      fullPath: '/opcoes'
+      preLoaderRoute: typeof AuthenticatedOpcoesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/pagamentos': {
@@ -786,6 +805,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFiadoRoute: typeof AuthenticatedFiadoRoute
   AuthenticatedFornecedoresRoute: typeof AuthenticatedFornecedoresRoute
   AuthenticatedMinhasEntregasRoute: typeof AuthenticatedMinhasEntregasRoute
+  AuthenticatedOpcoesRoute: typeof AuthenticatedOpcoesRoute
   AuthenticatedPagamentosRoute: typeof AuthenticatedPagamentosRoute
   AuthenticatedPdvRoute: typeof AuthenticatedPdvRoute
   AuthenticatedPortalRoute: typeof AuthenticatedPortalRouteWithChildren
@@ -811,6 +831,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFiadoRoute: AuthenticatedFiadoRoute,
   AuthenticatedFornecedoresRoute: AuthenticatedFornecedoresRoute,
   AuthenticatedMinhasEntregasRoute: AuthenticatedMinhasEntregasRoute,
+  AuthenticatedOpcoesRoute: AuthenticatedOpcoesRoute,
   AuthenticatedPagamentosRoute: AuthenticatedPagamentosRoute,
   AuthenticatedPdvRoute: AuthenticatedPdvRoute,
   AuthenticatedPortalRoute: AuthenticatedPortalRouteWithChildren,

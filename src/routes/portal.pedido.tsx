@@ -859,9 +859,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     } });
   }
 
-  // Pedido pelo link: o telefone é informado ao abrir o carrinho, antes da forma de pagamento.
-  const linkSemTelefone = !user && !!depositoAtual?.slug && !convidado;
-
+  // Pedido pelo link: o celular só é pedido em "Fazer o pedido", depois da forma de pagamento.
   function abrirIdentificacao() {
     setIdentStep("phone");
     setIdentTelefone("");
@@ -874,7 +872,6 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
 
   function abrirCarrinho() {
     setView({ kind: "carrinho" });
-    if (linkSemTelefone) abrirIdentificacao();
   }
 
   const carrinhoInicialAberto = useRef<string | null>(null);
@@ -882,7 +879,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
     if (!abrirCarrinhoInicial || loadingPub || authLoading || !depositoAtual || cartState.key !== cartKey || carrinhoInicialAberto.current === cartKey) return;
     carrinhoInicialAberto.current = cartKey;
     abrirCarrinho();
-    // A entrada pelo cardápio abre a identificação apenas uma vez por estabelecimento.
+    // A entrada pelo cardápio abre o carrinho apenas uma vez por estabelecimento.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abrirCarrinhoInicial, loadingPub, authLoading, depositoAtual?.id, cartState.key, cartKey]);
 
@@ -942,8 +939,13 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
   function escolherConvidado(conv: Convidado) {
     setConvidado(conv);
     setIdentOpen(false);
-    // Telefone confirmado: segue no carrinho para escolher a forma de pagamento.
+    seguirParaEndereco();
+  }
+
+  // Celular confirmado em "Fazer o pedido": a forma de pagamento já foi escolhida, segue para o endereço.
+  function seguirParaEndereco() {
     if (view.kind !== "carrinho") setView({ kind: "carrinho" });
+    if (validarAntesDeEnviar()) abrirConfirmacaoEndereco();
   }
 
   async function onSubmitLogin() {
@@ -1000,8 +1002,8 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
           deposito_slug: depositoAtual?.slug ?? undefined,
         },
       });
-      // Pedido pelo link: o cadastro acontece antes da forma de pagamento;
-      // após cadastrar, o cliente volta ao carrinho para escolhê-la e confirmar o endereço.
+      // Pedido pelo link: o cadastro acontece em "Fazer o pedido", com a forma de pagamento
+      // já escolhida; após cadastrar, o cliente segue para confirmar o endereço.
       if (depositoAtual?.slug) {
         const celular = onlyDigits(cad.telefone).length >= 10 ? onlyDigits(cad.telefone) : onlyDigits(cad.whatsapp);
         const ident = await identificarCelular({ data: { slug: depositoAtual.slug, celular } });
@@ -1010,7 +1012,7 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
         setConvidado({ celular, nome: ident.nome, enderecos: ident.enderecos });
         toast.success("Cadastro realizado!");
         setIdentOpen(false);
-        if (view.kind !== "carrinho") setView({ kind: "carrinho" });
+        seguirParaEndereco();
         return;
       }
       // Login automático somente para a conta criada neste cadastro.
@@ -1381,56 +1383,43 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
                   <span className="text-lg font-bold">{taxaExibida !== null ? fmt(total) : "—"}</span>
                 </div>
                 <div className="border-t pt-2 space-y-2">
-                  {linkSemTelefone ? (
-                    <>
-                      <p className="text-xs text-muted-foreground text-center">
-                        Antes de escolher a forma de pagamento, informe seu celular para identificarmos você.
-                      </p>
-                      <Button className="w-full" onClick={abrirIdentificacao}>Informar meu celular</Button>
-                    </>
-                  ) : (
-                    <>
-                      <div>
-                        <Label className="text-xs">Forma de pagamento *</Label>
-                        <div className="mt-1 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Forma de pagamento">
-                          {formasPagamento.map((forma) => (
-                            <Button
-                              key={forma.value}
-                              type="button"
-                              variant={formaPagto === forma.value ? "default" : "outline"}
-                              className="h-11"
-                              role="radio"
-                              aria-checked={formaPagto === forma.value}
-                              onClick={() => escolherFormaPagamento(forma.value)}
-                            >
-                              {forma.label}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-                      {formaPagto === "dinheiro" && (
-                        <div>
-                          <Label className="text-xs">Troco para * (informe R$ 0,00 se não precisar)</Label>
-                          <CurrencyInput value={trocoPara} onChange={(v) => setTrocoPara(String(v))} />
-                        </div>
-                      )}
-                    </>
+                  <div>
+                    <Label className="text-xs">Forma de pagamento *</Label>
+                    <div className="mt-1 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Forma de pagamento">
+                      {formasPagamento.map((forma) => (
+                        <Button
+                          key={forma.value}
+                          type="button"
+                          variant={formaPagto === forma.value ? "default" : "outline"}
+                          className="h-11"
+                          role="radio"
+                          aria-checked={formaPagto === forma.value}
+                          onClick={() => escolherFormaPagamento(forma.value)}
+                        >
+                          {forma.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                  {formaPagto === "dinheiro" && (
+                    <div>
+                      <Label className="text-xs">Troco para * (informe R$ 0,00 se não precisar)</Label>
+                      <CurrencyInput value={trocoPara} onChange={(v) => setTrocoPara(String(v))} />
+                    </div>
                   )}
                 </div>
-                {!linkSemTelefone && (
-                  <Button
-                    className="w-full"
-                    onClick={onClickFazerPedido}
-                    disabled={
-                      totalItens === 0 ||
-                      enviarMut.isPending ||
-                      !formaPagto ||
-                      (formaPagto === "dinheiro" && trocoPara === "")
-                    }
-                  >
-                    <Send className="h-4 w-4 mr-2" /> {enviarMut.isPending ? "Enviando..." : "Fazer o pedido"}
-                  </Button>
-                )}
+                <Button
+                  className="w-full"
+                  onClick={onClickFazerPedido}
+                  disabled={
+                    totalItens === 0 ||
+                    enviarMut.isPending ||
+                    !formaPagto ||
+                    (formaPagto === "dinheiro" && trocoPara === "")
+                  }
+                >
+                  <Send className="h-4 w-4 mr-2" /> {enviarMut.isPending ? "Enviando..." : "Fazer o pedido"}
+                </Button>
               </CardContent>
             </Card>
           </>

@@ -16,7 +16,7 @@ import { DeliveryMap } from "@/components/DeliveryMap";
 import { Button } from "@/components/ui/button";
 import { MapPin, Truck, CircleAlert } from "lucide-react";
 
-const LOGO_ENTREGAS = "https://entregas.net.br/__l5e/assets-v1/c60b66ca-e738-4739-896f-0ff65b373c42/og-logo-entregas-novo.jpg";
+import { LOGO_ENTREGAS } from "@/lib/previa-link";
 
 export const Route = createFileRoute("/rastrear/$token")({
   // A prévia do link (WhatsApp) mostra a loja da entrega: nome no título e logomarca na imagem.

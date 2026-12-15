@@ -12,6 +12,7 @@ import { useScrollSpy } from '@/hooks/useScrollSpy';
 import { useCampoEmFoco } from '@/hooks/useCampoEmFoco';
 import { estiloDaCategoria, fatosDaLoja, filtrarCardapio } from '@/lib/loja-visual';
 import { CorDaLoja, TemaLoja, headLoja } from '@/components/loja/TemaLoja';
+import { imagemDaPrevia } from '@/lib/previa-link';
 import { CabecalhoLoja } from '@/components/loja/CabecalhoLoja';
 import { BuscaCardapio } from '@/components/loja/BuscaCardapio';
 import { AbasCategorias } from '@/components/loja/AbasCategorias';
@@ -39,7 +40,8 @@ export const Route = createFileRoute('/$slug')({
     const title = loaderData ? `${loaderData.nome} — Cardápio` : 'Cardápio indisponível — Entregas.net.br';
     const description = loaderData ? `Consulte o cardápio de ${loaderData.nome} e adicione os produtos ao seu pedido de entrega.` : 'Cardápio do estabelecimento.';
     const loja = headLoja('cardapio');
-    return { meta: [{ title }, { name: 'description', content: description }, { property: 'og:title', content: title }, { property: 'og:description', content: description }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary' }, ...loja.meta], links: loja.links };
+    // A prévia do link (WhatsApp) mostra a logomarca da loja.
+    return { meta: [{ title }, { name: 'description', content: description }, { property: 'og:title', content: title }, { property: 'og:description', content: description }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary' }, ...imagemDaPrevia(loaderData?.logo), ...loja.meta], links: loja.links };
   },
   component: CardapioPage,
   notFoundComponent: () => <TemaLoja estilo="cardapio"><main className="mx-auto max-w-lg px-5 py-20 text-center"><h1 className="text-2xl">Cardápio não encontrado</h1><p className="mt-3 text-muted-foreground">Confira o endereço da loja.</p></main></TemaLoja>,

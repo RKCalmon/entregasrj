@@ -1,6 +1,6 @@
 import { notificarStatusEntrega, notificarEntregador } from "@/lib/push.functions";
 import { prepararDestinoRastreio, listarEntregasEmRotaEquipe } from "@/lib/tracking.functions";
-import { trackingUrl, rastreioWhatsAppUrl } from "@/lib/tracking.shared";
+import { trackingUrl, rastreioWhatsAppUrl, statusEntregaWhatsAppUrl } from "@/lib/tracking.shared";
 import { sincronizarTraccarEntrega } from "@/lib/traccar.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -403,12 +403,17 @@ function EntregasPage() {
   }
 
 
+  // Status mudado nesta tela: o cartão oferece enviar o novo status ao cliente pelo WhatsApp
+  // enquanto a entrega continuar nesse status ("pendente" não é aviso para o cliente).
+  const [statusAlterado, setStatusAlterado] = useState<Record<string, string>>({});
+
   async function mudaStatus(id: string, status: string) {
     const patch: any = { status };
     if (status === "em_rota") patch.saiu_em = new Date().toISOString();
     if (status === "entregue") patch.entregue_em = new Date().toISOString();
     const { error } = await supabase.from("entregas").update(patch).eq("id", id);
     if (error) return toast.error(error.message);
+    if (status !== "pendente") setStatusAlterado((atual) => ({ ...atual, [id]: status }));
     qc.invalidateQueries({ queryKey: ["entregas"] });
     void sincronizarTraccar({ data: { entregaId: id } }).catch(() => appMessage.info("O pedido foi atualizado. Não foi possível confirmar o comando do Traccar."));
     avisarStatus({ data: { entregaId: id } }).catch((e) => console.error("aviso push", e));
@@ -522,6 +527,11 @@ function EntregasPage() {
                 {e.status === "em_rota" && linksRastreio?.get(e.id) && (
                   <Button size="sm" variant="outline" className="border-success text-success" asChild>
                     <a href={rastreioWhatsAppUrl(linksRastreio.get(e.id)!, e.telefone)} target="_blank" rel="noopener noreferrer"><Share2 className="h-4 w-4" />Enviar rastreio</a>
+                  </Button>
+                )}
+                {statusAlterado[e.id] === e.status && STATUS_LABEL[e.status] && (
+                  <Button size="sm" variant="outline" className="border-success text-success" asChild>
+                    <a href={statusEntregaWhatsAppUrl({ numero: e.venda?.numero, status: STATUS_LABEL[e.status], telefone: e.telefone, rastreio: e.status === "em_rota" ? linksRastreio?.get(e.id) : null })} target="_blank" rel="noopener noreferrer"><Share2 className="h-4 w-4" />Enviar status</a>
                   </Button>
                 )}
                 <Button size="sm" variant="outline" onClick={() => { setVendaId(e.venda?.id); setPendingEntrega(null); setEditorOpen(true); }}>Abrir venda</Button>
