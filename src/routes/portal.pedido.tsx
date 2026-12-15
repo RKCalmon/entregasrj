@@ -71,6 +71,7 @@ import { CabecalhoLoja } from "@/components/loja/CabecalhoLoja";
 import { BarraCarrinho } from "@/components/loja/BarraCarrinho";
 import { Contador } from "@/components/loja/Contador";
 import { ChipsCategorias } from "@/components/loja/ChipsCategorias";
+import { ordenarCategorias } from "@/lib/categorias-ordem";
 import { BlocosOpcao } from "@/components/loja/BlocosOpcao";
 import { LinhaProdutoDeposito } from "@/components/loja/LinhaProdutoDeposito";
 import { fatosDaLoja, resumoBarraCarrinho } from "@/lib/loja-visual";
@@ -178,7 +179,7 @@ interface Prod {
   imagem_url?: string | null;
 
 }
-interface Cat { id: string; nome: string; }
+interface Cat { id: string; nome: string; ordem?: number | null; }
 interface Sub { id: string; nome: string; categoria_id: string; }
 type CartItem = ItemCarrinhoPedido;
 
@@ -512,9 +513,8 @@ export function FazerPedido({ slugRota, abrirCarrinhoInicial = false }: { slugRo
 
   const catsComProdutos = useMemo(() => {
     const catIds = new Set(produtosDaTag.map((p) => p.categoria_id).filter(Boolean) as string[]);
-    return categorias
-      .filter((c) => catIds.has(c.id))
-      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    // Ordem escolhida pela loja (categorias.ordem); empate pelo nome.
+    return ordenarCategorias(categorias.filter((c) => catIds.has(c.id)));
   }, [produtosDaTag, categorias]);
 
   const subsDaCategoria = (catId: string) => {

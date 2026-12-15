@@ -19,7 +19,7 @@ import { LinhaProduto } from '@/components/loja/LinhaProduto';
 import { ListaBebidas } from '@/components/loja/ListaBebidas';
 import { BarraCarrinho } from '@/components/loja/BarraCarrinho';
 import { FolhaCarrinho } from '@/components/loja/FolhaCarrinho';
-import { adicionaisDoProdutoCardapio, modoPrecoDoCardapio, modosCardapio, ordenarCategoriasCardapio, precoCobradoDoCardapio, precoDoCardapio, precoVariaComEscolhas, produtosPrincipaisCardapio, type ProdutoCardapio } from '@/lib/cardapio';
+import { adicionaisDoProdutoCardapio, categoriasDoCardapio, modoPrecoDoCardapio, modosCardapio, precoCobradoDoCardapio, precoDoCardapio, precoVariaComEscolhas, produtosPrincipaisCardapio, type ProdutoCardapio } from '@/lib/cardapio';
 import { linhasDasEscolhas, precoAPartirDe } from '@/lib/opcoes.shared';
 import { temEscolhas } from '@/lib/opcoes-catalogo';
 import { EscolhasSheet, retratoDaPrevia, type ResultadoEscolhas } from '@/components/EscolhasSheet';
@@ -84,7 +84,7 @@ function CardapioPage() {
   const { data: disponivel } = useDisponibilidadeEntregas(catalogo?.deposito?.id, 60_000);
   const buscando = busca.trim().length > 0;
   const produtos = filtrarCardapio(produtosPrincipaisCardapio(menu?.produtos ?? []), busca);
-  const categorias = ordenarCategoriasCardapio([...new Set(produtos.map(p => p.categoria))]);
+  const categorias = categoriasDoCardapio(produtos);
   const idsCategorias = buscando ? [] : categorias.map((_, i) => `categoria-${i}`);
   const ativa = useScrollSpy(idsCategorias, 72);
   const campoEmFoco = useCampoEmFoco();

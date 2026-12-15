@@ -1105,6 +1105,8 @@ insert into _auth_ok values
   ('venda_item_observacao'),
   -- Bloco 3: comanda da cozinha (0071)
   ('venda_itens_cozinha_marcar'),
+  -- Ordem das categorias (0073)
+  ('categoria_mover'),
   -- públicas
   ('cardapio_publico'), ('rastreio_publico'), ('entregas_disponiveis'), ('empresa_config_publica');
 
