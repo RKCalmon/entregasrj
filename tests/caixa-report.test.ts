@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { buildCaixaReportLines } from "../src/lib/caixaReport";
-import { cartaoVendasDinheiro, normalizarCaixaResumo, totaisPorForma, type CaixaResumo } from "../src/lib/caixa-resumo";
+import { normalizarCaixaResumo, totaisPorForma, type CaixaResumo } from "../src/lib/caixa-resumo";
 import { money, row } from "../src/lib/thermalPrint";
 
 // O dia da seção "resumo" da Task 6 (tests/caixa-fiado-estoque.sql), já fechado com 120,00 contados.
@@ -148,8 +148,11 @@ test("totalização: cards por forma do resumo do banco somam o total das vendas
   expect(t.total).toBe(131.5);
 });
 
-test("cartão Vendas em dinheiro: líquido em destaque, vendido e estornos de detalhe (o caso 876,83 − 767,54)", () => {
-  expect(cartaoVendasDinheiro(resumo)).toEqual({ liquido: 40.83, vendido: 71.83, estornos: 31 });
-  const uso = { dinheiro: { ...resumo.dinheiro, vendas: 876.83, estornos: 767.54 } };
-  expect(cartaoVendasDinheiro(uso)).toEqual({ liquido: 109.29, vendido: 876.83, estornos: 767.54 });
+test("cartão Vendas em dinheiro: bruto, com os estornos na linha própria do saldo (nenhum total muda)", async () => {
+  // dinheiro.estornos soma estornos de suprimento, sangria e entradas: não serve para um líquido de vendas.
+  const { readFileSync } = await import("node:fs");
+  const tela = readFileSync(new URL("../src/routes/_authenticated/caixa.tsx", import.meta.url), "utf8");
+  expect(tela).toContain('label="Vendas em dinheiro (bruto)" value={fmt(resumo?.dinheiro.vendas ?? 0)}');
+  expect(tela).toContain('<Linha label="Estornos em dinheiro"');
+  expect(tela).not.toContain("(líquido)");
 });
