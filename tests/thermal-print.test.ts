@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cupomItensHtml, printThermal, thermalReceiptStyles } from "../src/lib/thermalPrint";
+import { cupomItensHtml, printThermal, removerImagensQuebradas, thermalReceiptStyles } from "../src/lib/thermalPrint";
 import { linhasMassa, retratoMassa } from "./escolhas-fixtures";
 
 
@@ -73,4 +73,39 @@ test("o cupom mostra as escolhas recuadas abaixo do item, com o preço só no pr
   // O estilo das linhas recuadas está nos estilos térmicos compartilhados (tela, impressão e PDF).
   expect(thermalReceiptStyles).toMatch(/\.receipt-escolhas td\s*\{[^}]*text-align: left/);
   expect(thermalReceiptStyles).toMatch(/\.receipt-escolha\s*\{[^}]*padding-left/);
+});
+
+test("só a imagem que deu erro sai antes de imprimir; SVG sem tamanho (naturalWidth 0) fica", async () => {
+  const removidas: string[] = [];
+  const ouvintes: Record<string, () => void> = {};
+  const img = (nome: string, complete: boolean, naturalWidth: number, carregou: boolean) => ({
+    complete, naturalWidth, remove() { removidas.push(nome); },
+    decode: () => (carregou ? Promise.resolve() : Promise.reject(new Error("EncodingError"))),
+    addEventListener(tipo: string, fn: () => void) { ouvintes[nome + ":" + tipo] = fn; },
+  }) as unknown as HTMLImageElement;
+  await removerImagensQuebradas([img("ok", true, 120, true), img("svg", true, 0, true), img("quebrada", true, 0, false),
+                                 img("carregando", false, 0, true)]);
+  expect(removidas).toEqual(["quebrada"]);
+  // A que ainda carregava sai se o erro chegar depois.
+  ouvintes["carregando:error"]?.();
+  expect(removidas).toEqual(["quebrada", "carregando"]);
+});
+
+test("a impressão tira as imagens quebradas do quadro antes de chamar print", async () => {
+  const timers: Array<{ callback: () => void; delay: number }> = [];
+  const ordem: string[] = [];
+  const quebrada = { complete: true, naturalWidth: 0, decode: () => Promise.reject(new Error("x")), remove() { ordem.push("remove"); } };
+  const frame = {
+    title: "", style: { cssText: "" }, srcdoc: "", setAttribute() {}, remove() {}, onload: () => {},
+    contentDocument: { images: [quebrada] },
+    contentWindow: { addEventListener() {}, print() { ordem.push("print"); } },
+  };
+  globalThis.document = { createElement: () => frame, body: { appendChild() {} } } as unknown as Document;
+  globalThis.setTimeout = ((callback: () => void, delay: number) => { timers.push({ callback, delay }); return timers.length; }) as typeof setTimeout;
+  printThermal(["Venda 1"], "Cupom 1");
+  frame.onload();
+  timers.find((t) => t.delay === 150)?.callback();
+  await new Promise((r) => queueMicrotask(() => r(null)));
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  expect(ordem).toEqual(["remove", "print"]);
 });

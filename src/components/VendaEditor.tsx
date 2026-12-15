@@ -23,18 +23,18 @@ import { fiadoAutorizado } from "@/lib/fiado.shared";
 import type { Endereco } from "@/lib/distancia-entrega";
 import { adicionarItem, atualizarVenda, cancelarVenda, conferirFinalizacao, criarVenda, descartarRascunho, finalizarVenda, mudarObservacao, mudarQuantidade, removerItem, vendaTemLancamentos, type ConferenciaFinalizacao } from "@/lib/venda-rpc";
 import { useAuth } from "@/hooks/useAuth";
-import { calcularTotaisVenda, type ParteDePagamento } from "@/lib/venda-totais.shared";
+import { calcularTotaisVenda, ordenarItensDaVenda, parteComTotal, parteInicialDaVenda, type ParteDePagamento } from "@/lib/venda-totais.shared";
 import { PagamentoDividido } from "@/components/PagamentoDividido";
 import { AutorizacaoGerenteDialog, type ReferenciasAutorizacao } from "@/components/AutorizacaoGerenteDialog";
 import { gerenteAprovaSemCodigo, type MotivoAutorizacao, type ValoresAutorizados } from "@/lib/autorizacao.shared";
 import { PREFIXO_OTIMISTA, adicionarItemOtimista, avisosEstoqueDaLinha, desfazerItemOtimista, unidadesPorProduto, type ExtraItem, type ItemVenda, type ModoPreco } from "@/lib/venda-otimista";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { estadoDoCatalogo, temEscolhas, useCatalogoOpcoesEquipe } from "@/lib/opcoes-catalogo";
-import { linhasDasEscolhas } from "@/lib/opcoes.shared";
+import { linhasDasEscolhas, rotuloPrecoBalcao } from "@/lib/opcoes.shared";
 import { EscolhasSheet, OBSERVACAO_MAX, retratoDaPrevia } from "@/components/EscolhasSheet";
 import { calcularTaxaEntregaVenda } from "@/lib/taxa-venda.functions";
 import { MSG_FORA_DA_AREA } from "@/lib/taxa-mudou.shared";
-import { comandaCozinhaLigada, imprimirComandaCozinha, itensParaCozinha } from "@/lib/comanda-cozinha";
+import { botaoEnviarCozinha, comandaCozinhaLigada, imprimirComandaCozinha, itensParaCozinha } from "@/lib/comanda-cozinha";
 
 interface Props {
   vendaId: string | null;
@@ -242,6 +242,13 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     }
   }, [vendaId, open, draft?.tipo, draft?.sessaoCaixaId, draft?.mesaNumero, draft?.clienteId, draft?.taxaEntrega, draft?.autoCreate]);
 
+  // Venda aberta com forma já gravada (pedido do app pago no PIX, cartão ou dinheiro com troco):
+  // o pagamento começa nela. Roda depois do efeito de abertura acima, que zera para dinheiro.
+  const formaGravada = (venda as any)?.status === "aberta" ? (venda as any)?.forma_pagamento ?? null : null;
+  useEffect(() => {
+    if (open && formaGravada) setPartes((atual) => (atual.length > 1 ? atual : [parteInicialDaVenda(venda as any, total)]));
+  }, [open, vendaId, venda?.id, formaGravada]);
+
   // A entrega nasce junto com a venda (a taxa é calculada no servidor sobre o endereço gravado);
   // fechar sem item descarta o rascunho e a entrega pendente.
   useEffect(() => {
@@ -257,7 +264,9 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
     ).slice(0, 30);
   }, [busca, produtos]);
 
-  const itens = (venda as any)?.itens ?? [];
+  // Na ordem de lançamento, a mesma da comanda da cozinha (ordenarItensDaVenda).
+  const itensLidos = (venda as any)?.itens;
+  const itens = useMemo(() => ordenarItensDaVenda<any>(itensLidos ?? []), [itensLidos]);
   const subtotal = itens.reduce((s: number, i: any) => s + Number(i.quantidade) * Number(i.preco_unitario), 0);
   // Aviso de estoque em unidades (embalagem × quantidade e produtos ligados às opções), somado por
   // produto na venda inteira, pela mesma conta de venda_baixas_estoque.
@@ -276,6 +285,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
       categoria_imprime_cozinha: i.produto?.categoria?.imprime_cozinha === true,
       descricao: i.produto?.descricao ?? "", escolhas: null, observacoes: null,
     }))).length;
+  const botaoCozinha = botaoEnviarCozinha(vendaStatus, pendentesCozinha);
   // Pré-visualização (a mesma conta do banco); quem confere e grava é finalizar_venda.
   const totais = calcularTotaisVenda({ subtotal, desconto: Number(desconto || 0), taxaEntrega: Number(taxaEntrega || 0), cobrarServico: taxaServico, tipo: vendaTipo });
   const total = totais.total;
@@ -284,7 +294,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
 
   // Com uma parte só, ela recebe o total (a forma escolhida recebe o valor restante).
   useEffect(() => {
-    setPartes((atual) => (atual.length === 1 && atual[0]!.valor !== total ? [{ ...atual[0]!, valor: total }] : atual));
+    setPartes((atual) => (atual.length === 1 && atual[0]!.valor !== total ? [parteComTotal(atual[0]!, total)] : atual));
   }, [total]);
 
   async function ensureVendaId() {
@@ -658,7 +668,9 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid md:grid-cols-2 gap-3 mt-2 flex-1 min-h-0">
+          {/* shrink-0: com min-h-0 a coluna encolhia no diálogo de altura máxima e a lista de
+              produtos (h-52) passava por cima do Desconto; agora quem rola é o diálogo. */}
+          <div className="grid md:grid-cols-2 gap-3 mt-2 shrink-0">
             <div>
               <Label>Buscar produto</Label>
               <Input placeholder="Digite código ou descrição..." value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -689,7 +701,7 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
                             className="h-8 flex flex-col leading-tight py-1 px-2"
                           >
                             <span className="text-[10px] uppercase text-muted-foreground">Estabelecimento</span>
-                            <span className="text-xs font-semibold">{fmt(Number(p.preco_venda))}</span>
+                            <span className="text-xs font-semibold">{rotuloPrecoBalcao(catalogoOpcoes, { id: p.id, preco_venda: Number(p.preco_venda) })}</span>
                           </Button>
                           <Button
                             type="button"
@@ -815,15 +827,20 @@ export function VendaEditor({ vendaId, open, onClose, onFinalized, onVendaCreate
           )}
 
           {comandaLigada && currentVendaId && (vendaStatus === "aberta" || vendaStatus === "finalizada") && (
-            <div className="flex gap-2 mt-2 shrink-0">
-              <Button variant="secondary" className="flex-1" onClick={() => void enviarCozinha(currentVendaId, false)}
-                      disabled={imprimindoCozinha || finalizando || pendentesCozinha === 0}>
-                <ChefHat className="h-4 w-4 mr-2" />Enviar para a cozinha
-              </Button>
-              <Button variant="outline" onClick={() => void enviarCozinha(currentVendaId, true)} disabled={imprimindoCozinha || finalizando}>
-                Reimprimir comanda
-              </Button>
-            </div>
+            <>
+              {botaoCozinha.aviso && <p className="mt-2 text-xs text-warning" role="status">{botaoCozinha.aviso}</p>}
+              <div className="flex gap-2 mt-2 shrink-0">
+                {botaoCozinha.mostrar && (
+                  <Button variant="secondary" className="flex-1" onClick={() => void enviarCozinha(currentVendaId, false)}
+                          disabled={imprimindoCozinha || finalizando || !botaoCozinha.ligado}>
+                    <ChefHat className="h-4 w-4 mr-2" />{botaoCozinha.rotulo}
+                  </Button>
+                )}
+                <Button variant="outline" className={botaoCozinha.mostrar ? undefined : "flex-1"} onClick={() => void enviarCozinha(currentVendaId, true)} disabled={imprimindoCozinha || finalizando}>
+                  Reimprimir comanda
+                </Button>
+              </div>
+            </>
           )}
 
           <div className="flex gap-2 mt-2 shrink-0">

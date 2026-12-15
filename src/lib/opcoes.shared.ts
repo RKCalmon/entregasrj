@@ -3,6 +3,8 @@
 // mesma conta e as mesmas mensagens, para a tela avisar antes de enviar. Dinheiro em centavos
 // inteiros (Math.round), devolvido em reais.
 
+import { formatarReais } from './dinheiro-br';
+
 export type RegraSabores = 'maior' | 'media';
 
 export interface PrecoCondicional {
@@ -246,6 +248,28 @@ export function precoAPartirDe(catalogo: CatalogoOpcoes,
   return (validos.length > 0 ? Math.min(...validos) : base) / 100;
 }
 
+/**
+ * O preço do botão do balcão (VendaEditor): com preço base, o preço; produto com preço só nas
+ * opções (base 0, como a pizza) mostra "a partir de R$ X" (precoAPartirDe) ou, sem preço possível
+ * nas opções obrigatórias, "escolher", em vez de R$ 0,00.
+ */
+export function rotuloPrecoBalcao(catalogo: CatalogoOpcoes | undefined, produto: { id: string; preco_venda: number | null }): string {
+  const base = Number(produto.preco_venda ?? 0);
+  const temOpcoes = !!catalogo && (catalogo.vinculos.some((v) => v.produto_id === produto.id)
+    || catalogo.embalagens.some((e) => e.produto_id === produto.id));
+  if (base > 0 || !catalogo || !temOpcoes) return formatarReais(base);
+  const minimo = precoAPartirDe(catalogo, { id: produto.id, preco_venda: 0 });
+  return minimo > 0 ? `a partir de ${formatarReais(minimo)}` : 'escolher';
+}
+
+/**
+ * O sinal antes do valor da opção na folha de escolhas: num grupo obrigatório de produto sem preço
+ * base (a opção É o preço, "Grande R$ 47,90"), sem "+"; nos demais, "+ ".
+ */
+export function sinalDoAcrescimo(precoBaseProduto: number, grupo: { minimo: number }): string {
+  return precoBaseProduto <= 0 && grupo.minimo > 0 ? '' : '+ ';
+}
+
 /** Chave das escolhas: ids ordenados com a quantidade somada ("id1x1|id2x1"), ou "". */
 export function chaveEscolhas(escolhas: EscolhaEnviada[]): string {
   return [...somarEscolhas(escolhas)].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -260,6 +284,10 @@ export function chaveLinha(p: { produtoId: string; modo: string; embalagemId?: s
 
 const nomeComQuantidade = (o: RetratoOpcao) => (o.quantidade > 1 ? `${o.quantidade}x ${o.nome}` : o.nome);
 
+// "Sim"/"Não" sozinhos não dizem nada: saem sempre com o nome do grupo ("Transformar em trio?: Sim").
+const SIM_NAO = new Set(['sim', 'nao']);
+const ehSimNao = (o: RetratoOpcao) => SIM_NAO.has(o.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase());
+
 function textoSabores(g: RetratoGrupo) {
   if (g.opcoes.length === 1) return `${g.nome}: ${g.opcoes[0].nome}`;
   return g.opcoes.map((o) => `1/${g.opcoes.length} ${o.nome}`).join(' / ');
@@ -267,7 +295,7 @@ function textoSabores(g: RetratoGrupo) {
 
 /**
  * Linhas das escolhas para cupom, comanda e telas, sem valor em reais: a embalagem, cada grupo
- * ("<Grupo>: <Opção>"; opção com acréscimo vai em "+ <Opção>"), os sabores ("1/2 A / 1/2 B") e a
+ * ("<Grupo>: <Opção>"; opção com acréscimo vai em "+ <Opção>", menos Sim/Não, que fica com o grupo), os sabores ("1/2 A / 1/2 B") e a
  * observação ("OBS: <texto>").
  */
 export function linhasDasEscolhas(retrato: RetratoEscolhas | null, observacao?: string | null): string[] {
@@ -278,9 +306,9 @@ export function linhasDasEscolhas(retrato: RetratoEscolhas | null, observacao?: 
       linhas.push(textoSabores(g));
       continue;
     }
-    const simples = g.opcoes.filter((o) => !(o.acrescimo > 0));
+    const simples = g.opcoes.filter((o) => !(o.acrescimo > 0) || ehSimNao(o));
     if (simples.length > 0) linhas.push(`${g.nome}: ${simples.map(nomeComQuantidade).join(', ')}`);
-    for (const o of g.opcoes.filter((x) => x.acrescimo > 0)) linhas.push(`+ ${nomeComQuantidade(o)}`);
+    for (const o of g.opcoes.filter((x) => x.acrescimo > 0 && !ehSimNao(x))) linhas.push(`+ ${nomeComQuantidade(o)}`);
   }
   const obs = (observacao ?? '').trim();
   if (obs) linhas.push(`OBS: ${obs}`);
@@ -321,10 +349,21 @@ export function descricaoFiscal(descricao: string, retrato: RetratoEscolhas | nu
   for (const g of retrato?.grupos ?? []) {
     if (g.tipo === 'sabores' && g.opcoes.length > 1) partes.push(textoSabores(g));
     else if (comGrupo && g.opcoes.length > 0) partes.push(`${g.nome}: ${g.opcoes.map(nomeComQuantidade).join(', ')}`);
-    else partes.push(...g.opcoes.map(nomeComQuantidade));
+    else {
+      // Sim/Não leva o grupo junto, como no cupom.
+      const simNao = g.opcoes.filter(ehSimNao);
+      if (simNao.length > 0) partes.push(`${g.nome}: ${simNao.map(nomeComQuantidade).join(', ')}`);
+      partes.push(...g.opcoes.filter((o) => !ehSimNao(o)).map(nomeComQuantidade));
+    }
   }
   const texto = textoLatin1(partes.join(', '));
   if (texto.length <= max) return texto;
-  // Depois do textoLatin1 cada caractere é uma unidade só: o slice não parte nada.
-  return texto.slice(0, max).replace(/[\s,]+$/u, '');
+  // Depois do textoLatin1 cada caractere é uma unidade só: o slice não parte nada. Se o corte cai no
+  // meio de uma palavra, volta até o último espaço/vírgula dentro do limite (uma palavra só, maior
+  // que o limite, é cortada seca). Nunca devolve vazio: sem palavra inteira antes do espaço, corte seco.
+  const fim = /[\s,]+$/u;
+  const seco = texto.slice(0, max).replace(fim, '');
+  if (/[\s,]/u.test(texto[max])) return seco;
+  const naPalavra = texto.slice(0, max).replace(/[^\s,]+$/u, '').replace(fim, '');
+  return naPalavra.trim() ? naPalavra : seco;
 }

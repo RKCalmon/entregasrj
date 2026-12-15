@@ -27,6 +27,7 @@ import { emitirNfce } from "@/lib/nfce.functions";
 import { appMessage } from "@/components/AppMessage";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { ordenarItensDaVenda } from "@/lib/venda-totais.shared";
 import { cupomItensHtml, printThermalHtml, thermalReceiptStyles, money } from "@/lib/thermalPrint";
 import { reabrirVendaDireto } from "@/lib/cash-corrections.functions";
 import { useRef, useState } from "react";
@@ -284,7 +285,7 @@ export function ReciboDialog({ vendaId, onClose, recemFinalizada = false, onVolt
                 </thead>
                 {/* Markup confiável montado por cupomItensHtml (texto escapado): o item e, abaixo,
                     as escolhas e a observação recuadas, iguais na tela, na impressão e no PDF. */}
-                <tbody dangerouslySetInnerHTML={{ __html: cupomItensHtml(((venda as any)?.itens ?? []).map((i: any) => ({
+                <tbody dangerouslySetInnerHTML={{ __html: cupomItensHtml(ordenarItensDaVenda<any>((venda as any)?.itens ?? []).map((i: any) => ({
                   descricao: i.produto?.descricao ?? "", quantidade: Number(i.quantidade), preco_unitario: Number(i.preco_unitario),
                   escolhas: i.escolhas ?? null, observacoes: i.observacoes ?? null,
                 }))) }} />

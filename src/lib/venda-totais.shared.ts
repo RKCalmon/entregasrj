@@ -17,6 +17,29 @@ export const ROTULO_FORMA: Record<FormaPagamento, string> = {
   fiado: "Fiado",
 };
 
+/**
+ * A primeira parte do pagamento de uma venda aberta: a forma já gravada nela (a do pedido do app,
+ * que vincular_pedido_app copia, com o troco em valor_recebido), senão dinheiro. Fiado nunca vem
+ * sozinho: exige escolher o cliente autorizado na tela.
+ */
+export function parteInicialDaVenda(venda: { forma_pagamento?: string | null; valor_recebido?: number | string | null } | null | undefined,
+                                    total: number): ParteDePagamento {
+  const forma = venda?.forma_pagamento as FormaPagamento | null | undefined;
+  if (!forma || forma === "fiado" || !FORMAS_PAGAMENTO.includes(forma)) return { forma: "dinheiro", valor: total };
+  // O troco do pedido (troco_para) não é conferido contra o total: só vale se cobre a parte (o banco
+  // recusa recebido menor que a parte em dinheiro).
+  const recebido = Number(venda?.valor_recebido ?? 0);
+  return forma === "dinheiro" && recebido > 0 && centavos(recebido) >= centavos(total)
+    ? { forma, valor: total, recebido } : { forma, valor: total };
+}
+
+/** A parte única recebe o novo total; o "recebido" que deixou de cobrir a parte sai (o banco o recusaria). */
+export function parteComTotal(parte: ParteDePagamento, total: number): ParteDePagamento {
+  const nova: ParteDePagamento = { ...parte, valor: total };
+  if (nova.recebido != null && centavos(nova.recebido) < centavos(total)) delete nova.recebido;
+  return nova;
+}
+
 const centavos = (n: number) => Math.round(Number(n || 0) * 100);
 const reais = (c: number) => c / 100;
 
@@ -73,4 +96,20 @@ export function partesParaRpc(partes: ParteDePagamento[]): Array<{ forma: FormaP
     if (p.forma === "dinheiro" && p.recebido != null && centavos(p.recebido) > 0) parte.recebido = reais(centavos(p.recebido));
     return parte;
   });
+}
+
+/**
+ * Os itens da venda na ordem em que foram lançados: created_at e, no empate (itens gravados na
+ * mesma transação, como os do pedido do app), o id — a mesma ordem com que o banco separa a
+ * comanda (venda_itens_cozinha_marcar). Sem ordem explícita o PostgREST devolve a ordem física, que
+ * muda a cada UPDATE. Item sem created_at (provisório da tela) fica no fim, na ordem em que veio.
+ */
+export function ordenarItensDaVenda<T extends { id?: string | null; created_at?: string | null }>(itens: readonly T[]): T[] {
+  const ms = (t: string) => { const n = Date.parse(t); return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY; };
+  return itens.map((item, pos) => ({ item, pos })).sort((a, b) => {
+    const ca = a.item.created_at ?? null, cb = b.item.created_at ?? null;
+    if (!ca || !cb) return (ca ? 0 : 1) - (cb ? 0 : 1) || a.pos - b.pos;
+    const ida = String(a.item.id ?? ""), idb = String(b.item.id ?? "");
+    return ms(ca) - ms(cb) || (ca < cb ? -1 : ca > cb ? 1 : 0) || (ida < idb ? -1 : ida > idb ? 1 : 0) || a.pos - b.pos;
+  }).map((x) => x.item);
 }

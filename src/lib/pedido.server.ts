@@ -1,4 +1,5 @@
 import { MSG_SEM_PERMISSAO, ehNivelDeEquipe, nivelDe } from './acesso.shared';
+import { formatarReais } from './dinheiro-br';
 import { calcularDistanciaKmServidor } from './distancia-entrega.server';
 import type { Endereco } from './distancia-entrega';
 import type { CatalogoOpcoes, EscolhaEnviada, RetratoEscolhas } from './opcoes.shared';
@@ -227,7 +228,7 @@ export type SolicitantePedido =
   | { tipo: 'visitante'; clienteId: string }
   | { tipo: 'funcionario'; funcionarioId: string };
 
-const fmt = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const fmt = (n: number) => formatarReais(n);
 
 /**
  * Confere e grava o pedido do app e o aviso "novo_pedido_app" para a loja. O endereço já vem

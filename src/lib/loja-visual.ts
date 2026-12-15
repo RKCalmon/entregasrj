@@ -1,9 +1,10 @@
 import type { ProdutoCardapio } from './cardapio'
+import { formatarReais } from './dinheiro-br'
 
 /** Regras puras do visual da loja (cardápio e tela de pedido). Sem React, testadas em tests/loja-visual.test.ts. */
 
 export function formatarDinheiro(valor: number | null): string {
-  return Number(valor ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return formatarReais(valor)
 }
 
 export function semAcento(texto: string): string {

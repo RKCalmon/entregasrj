@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { adicionarForma, calcularTotaisVenda, dividirEmPartes, partesParaRpc, resumoPagamentos } from "../src/lib/venda-totais.shared";
+import { adicionarForma, calcularTotaisVenda, dividirEmPartes, ordenarItensDaVenda, parteComTotal, parteInicialDaVenda, partesParaRpc, resumoPagamentos } from "../src/lib/venda-totais.shared";
 
 describe("calcularTotaisVenda", () => {
   test("mesa com 10%: 65 + 6,50 = 71,50", () => {
@@ -64,5 +64,45 @@ describe("partesParaRpc", () => {
   test("recebido só vai na parte em dinheiro", () => {
     expect(partesParaRpc([{ forma: "dinheiro", valor: 31, recebido: 50 }, { forma: "pix", valor: 20, recebido: 30 }, { forma: "dinheiro", valor: 5, recebido: null }]))
       .toEqual([{ forma: "dinheiro", valor: 31, recebido: 50 }, { forma: "pix", valor: 20 }, { forma: "dinheiro", valor: 5 }]);
+  });
+});
+
+describe("forma inicial do pagamento (pedido do app)", () => {
+  test("começa com a forma escolhida no pedido", () => {
+    expect(parteInicialDaVenda({ forma_pagamento: "pix" }, 50)).toEqual({ forma: "pix", valor: 50 });
+    expect(parteInicialDaVenda({ forma_pagamento: "credito" }, 10)).toEqual({ forma: "credito", valor: 10 });
+    expect(parteInicialDaVenda({ forma_pagamento: "dinheiro", valor_recebido: 100 }, 80)).toEqual({ forma: "dinheiro", valor: 80, recebido: 100 });
+  });
+  test("sem forma, forma desconhecida ou fiado: dinheiro", () => {
+    expect(parteInicialDaVenda(null, 5)).toEqual({ forma: "dinheiro", valor: 5 });
+    expect(parteInicialDaVenda({ forma_pagamento: null }, 5)).toEqual({ forma: "dinheiro", valor: 5 });
+    expect(parteInicialDaVenda({ forma_pagamento: "misto" }, 5)).toEqual({ forma: "dinheiro", valor: 5 });
+    expect(parteInicialDaVenda({ forma_pagamento: "fiado" }, 5)).toEqual({ forma: "dinheiro", valor: 5 });
+  });
+});
+
+describe("ordem dos itens da venda", () => {
+  test("created_at, depois id; provisórios no fim", () => {
+    const itens = [
+      { id: "c", created_at: "2026-12-14T10:00:02.5+00:00" },
+      { id: "tmp-1", created_at: null },
+      { id: "b", created_at: "2026-12-14T10:00:01+00:00" },
+      { id: "a", created_at: "2026-12-14T10:00:01+00:00" },
+      { id: "d", created_at: "2026-12-14T10:00:01.0001+00:00" },
+    ];
+    expect(ordenarItensDaVenda(itens).map((i) => i.id)).toEqual(["a", "b", "d", "c", "tmp-1"]);
+    expect(ordenarItensDaVenda([])).toEqual([]);
+  });
+});
+
+describe("recebido do pedido do app (troco_para)", () => {
+  test("só vem preenchido quando cobre a parte", () => {
+    expect(parteInicialDaVenda({ forma_pagamento: "dinheiro", valor_recebido: 50 }, 80)).toEqual({ forma: "dinheiro", valor: 80 });
+    expect(parteInicialDaVenda({ forma_pagamento: "dinheiro", valor_recebido: 80 }, 80)).toEqual({ forma: "dinheiro", valor: 80, recebido: 80 });
+  });
+  test("a parte que cresce acima do recebido perde o recebido", () => {
+    expect(parteComTotal({ forma: "dinheiro", valor: 80, recebido: 100 }, 90)).toEqual({ forma: "dinheiro", valor: 90, recebido: 100 });
+    expect(parteComTotal({ forma: "dinheiro", valor: 80, recebido: 100 }, 120)).toEqual({ forma: "dinheiro", valor: 120 });
+    expect(parteComTotal({ forma: "pix", valor: 1 }, 5)).toEqual({ forma: "pix", valor: 5 });
   });
 });

@@ -147,3 +147,12 @@ test("totalização: cards por forma do resumo do banco somam o total das vendas
   ]);
   expect(t.total).toBe(131.5);
 });
+
+test("cartão Vendas em dinheiro: bruto, com os estornos na linha própria do saldo (nenhum total muda)", async () => {
+  // dinheiro.estornos soma estornos de suprimento, sangria e entradas: não serve para um líquido de vendas.
+  const { readFileSync } = await import("node:fs");
+  const tela = readFileSync(new URL("../src/routes/_authenticated/caixa.tsx", import.meta.url), "utf8");
+  expect(tela).toContain('label="Vendas em dinheiro (bruto)" value={fmt(resumo?.dinheiro.vendas ?? 0)}');
+  expect(tela).toContain('<Linha label="Estornos em dinheiro"');
+  expect(tela).not.toContain("(líquido)");
+});

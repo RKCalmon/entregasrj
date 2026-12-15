@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseValorBR } from "../src/lib/dinheiro-br";
+import { formatarReais, parseValorBR } from "../src/lib/dinheiro-br";
 
 describe("valor em reais digitado", () => {
   test("aceita milhar com ponto e centavos com vírgula", () => {
@@ -26,5 +26,16 @@ describe("valor em reais digitado", () => {
   });
   test("arredonda para centavos", () => {
     expect(parseValorBR("10,006")).toBe(10.01);
+  });
+});
+
+describe("formatarReais", () => {
+  test("vírgula decimal e ponto de milhar, igual ao Intl pt-BR", () => {
+    const intl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    for (const n of [0, 0.5, 1, 198.5, 1234.56, 1234567.891, -767.54, 0.005, 999.999]) expect(formatarReais(n)).toBe(intl(n));
+    expect(formatarReais(198.5)).toBe("R$ 198,50");
+    expect(formatarReais(null)).toBe("R$ 0,00");
+    expect(formatarReais("12.3")).toBe("R$ 12,30");
+    expect(formatarReais(Number.NaN)).toBe("R$ 0,00");
   });
 });

@@ -253,7 +253,13 @@ function CaixaPage() {
                     </dl>
                   )}
                 </Stat>
-                <Stat label="Vendas em dinheiro" value={fmt(resumo?.dinheiro.vendas ?? 0)} accent="text-emerald-600" />
+                {/* Bruto: o caixa_resumo não tem os estornos só de vendas em dinheiro (dinheiro.estornos
+                    soma também suprimento, sangria e entradas). Os estornos ficam na linha própria do saldo. */}
+                <Stat label="Vendas em dinheiro (bruto)" value={fmt(resumo?.dinheiro.vendas ?? 0)} accent="text-emerald-600">
+                  {resumo && resumo.dinheiro.estornos !== 0 && (
+                    <p className="mt-1 text-[11px] leading-tight text-muted-foreground">Estornos à parte, no saldo abaixo.</p>
+                  )}
+                </Stat>
                 <Stat label="Taxa de Serviço" value={fmt(resumo?.taxa_servico ?? 0)} accent="text-indigo-600" />
                 <Stat label="Taxa de Entrega" value={fmt(resumo?.taxa_entrega ?? 0)} accent="text-cyan-600" />
                 <Stat label="Vendas Fiado" value={fmt(resumo?.por_forma.fiado ?? 0)} accent="text-amber-600" />

@@ -172,6 +172,29 @@ export function printThermal(lines: string[], title = "Impressão", empresa?: Th
   printThermalHtml(buildThermalLinesHtml(lines, title, empresa), title);
 }
 
+/**
+ * Tira do documento as imagens que deram erro ao carregar, antes de imprimir: o logo do sistema é
+ * um caminho da hospedagem do Lovable (/__l5e/assets-v1/...), que não existe em outro servidor (no
+ * banco local saía o ícone de imagem quebrada), e o logo da loja pode ter saído do ar. Só o erro
+ * conta (não naturalWidth 0, que um logo SVG sem tamanho próprio também tem): a imagem já completa
+ * é conferida pelo decode(), que só rejeita a que não carregou; a que ainda carrega fica, e sai se
+ * o erro chegar depois.
+ */
+export async function removerImagensQuebradas(images: ArrayLike<HTMLImageElement>): Promise<void> {
+  await Promise.all(Array.from(images).map(async (image) => {
+    if (!image.complete) {
+      image.addEventListener("error", () => image.remove(), { once: true });
+      return;
+    }
+    if (typeof image.decode !== "function") return;
+    try {
+      await image.decode();
+    } catch {
+      image.remove();
+    }
+  }));
+}
+
 /** Only trusted, application-rendered markup may be passed here. */
 export function printThermalHtml(content: string, title = "Impressão") {
   // Print in the current tab: Edge silent printing may never fire afterprint,
@@ -187,12 +210,17 @@ export function printThermalHtml(content: string, title = "Impressão") {
     printWindow.addEventListener("afterprint", cleanup, { once: true });
     // Cleanup is not a completion signal: allow silent print engines time to spool.
     setTimeout(cleanup, 60_000);
-    const print = () => {
+    const imprimir = () => {
       try {
         printWindow.print();
       } catch {
         cleanup();
       }
+    };
+    const print = () => {
+      const images = frame.contentDocument?.images ?? [];
+      if (images.length === 0) return imprimir();
+      void removerImagensQuebradas(images).catch(() => {}).then(imprimir);
     };
     setTimeout(() => {
       const images = Array.from(frame.contentDocument?.images ?? []);

@@ -19,3 +19,17 @@ export function parseValorBR(texto: string): number {
   const n = Number(normal);
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : Number.NaN;
 }
+
+/**
+ * Valor em reais no formato brasileiro ("R$ 1.234,56", com o espaço não separável do Intl), sem
+ * depender dos dados de idioma do navegador: num ambiente sem o pt-BR, o toLocaleString caía no
+ * ponto decimal ("R$ 0.00"). Arredonda para centavos; vazio/NaN vira R$ 0,00.
+ */
+export function formatarReais(valor: number | string | null | undefined): string {
+  const n = Number(valor ?? 0);
+  const centavos = Math.round((Number.isFinite(n) ? n : 0) * 100);
+  const abs = Math.abs(centavos);
+  const inteiro = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const resto = String(abs % 100).padStart(2, "0");
+  return `${centavos < 0 ? "-" : ""}R$ ${inteiro},${resto}`;
+}

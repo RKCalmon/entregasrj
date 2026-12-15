@@ -17,7 +17,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCaixaAberto } from "@/hooks/useCaixaAberto";
 import { useDepositoAtual } from "@/hooks/useDepositoAtual";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Truck, AlertCircle, Share2 } from "lucide-react";
+import { Plus, Truck, AlertCircle, Share2, Pencil } from "lucide-react";
+import { CashCorrectionDialog } from "@/components/CashCorrectionDialog";
+import { podeCorrigirVendaDaEntrega, type CorrectionTarget } from "@/lib/cash-correction-rules";
 import { useEntregadoresOnline } from "@/hooks/useEntregadoresOnline";
 import { VendaEditor } from "@/components/VendaEditor";
 import { ClienteCombobox } from "@/components/ClienteCombobox";
@@ -78,6 +80,8 @@ function EntregasPage() {
   const { pedido: pedidoIdParam } = Route.useSearch();
   const { data: caixa } = useCaixaAberto();
   const [vendaId, setVendaId] = useState<string | null>(null);
+  // Correção autorizada (lápis) da venda finalizada da entrega: o mesmo diálogo do caixa.
+  const [correcao, setCorrecao] = useState<CorrectionTarget | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [openNew, setOpenNew] = useState(false);
   const [pendingEntrega, setPendingEntrega] = useState<any>(null);
@@ -218,7 +222,7 @@ function EntregasPage() {
       if (!depositoId) return [];
       const { data, error } = await supabase
         .from("entregas")
-        .select("*, venda:vendas(id, numero, total, status, created_at, cliente:clientes(nome))")
+        .select("*, venda:vendas(id, numero, total, status, sessao_caixa_id, created_at, cliente:clientes(nome))")
         .eq("deposito_id", depositoId)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -521,6 +525,12 @@ function EntregasPage() {
                   </Button>
                 )}
                 <Button size="sm" variant="outline" onClick={() => { setVendaId(e.venda?.id); setPendingEntrega(null); setEditorOpen(true); }}>Abrir venda</Button>
+                {podeCorrigirVendaDaEntrega(e.venda, caixa?.id) && (
+                  <Button size="icon" variant="ghost" className="h-8 w-8" title="Corrigir venda" aria-label={`Corrigir venda #${e.venda?.numero}`}
+                          onClick={() => setCorrecao({ id: e.venda.id, kind: "venda", action: "editar" })}>
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ))}
@@ -578,6 +588,8 @@ function EntregasPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {correcao && <CashCorrectionDialog key={correcao.id} target={correcao} onClose={() => setCorrecao(null)} />}
 
       <VendaEditor
         vendaId={vendaId}

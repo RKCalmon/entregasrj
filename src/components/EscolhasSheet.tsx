@@ -13,6 +13,7 @@ import {
   gruposDoProduto,
   precoBase,
   previaPreco,
+  sinalDoAcrescimo,
   type CatalogoOpcoes,
   type Embalagem,
   type EscolhaEnviada,
@@ -245,7 +246,7 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
                              className={cn("flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm", marcada === o.id && "bg-primary/10")}>
                         <RadioGroupItem id={`${g.id}-${o.id}`} value={o.id} />
                         <span className="flex-1">{o.nome}</span>
-                        {o.acrescimo > 0 && <span className="text-xs text-muted-foreground">+ {fmt(o.acrescimo)}</span>}
+                        {o.acrescimo > 0 && <span className="text-xs text-muted-foreground">{sinalDoAcrescimo(base, g)}{fmt(o.acrescimo)}</span>}
                       </label>
                     ))}
                   </RadioGroup>
@@ -257,7 +258,7 @@ export function EscolhasSheet({ produto, catalogo, modo, inicial, onConfirmar, o
                     const acrescimo = acrescimoDaOpcao(o, escolhidas);
                     // Grupo cheio: só as opções já marcadas continuam clicáveis.
                     const desligada = cheio && q === 0;
-                    const preco = acrescimo > 0 && <span className="text-xs text-muted-foreground">+ {fmt(acrescimo)}</span>;
+                    const preco = acrescimo > 0 && <span className="text-xs text-muted-foreground">{sinalDoAcrescimo(base, g)}{fmt(acrescimo)}</span>;
                     if (g.permite_repetir) {
                       return (
                         <div key={o.id} className={cn("flex min-h-11 items-center gap-2 px-3 py-1", desligada && "opacity-50")}>

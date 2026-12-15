@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { correctionTotals, saleCorrectionSchema, movementCorrectionSchema, produtosDaCorrecao } from "../src/lib/cash-correction-rules";
+import { correctionTotals, podeCorrigirVendaDaEntrega, saleCorrectionSchema, movementCorrectionSchema, produtosDaCorrecao } from "../src/lib/cash-correction-rules";
 
 const sale = {
   itens: [{ produto_id: "00000000-0000-4000-8000-000000000001", quantidade: 3, preco_unitario: 15 }],
@@ -73,4 +73,12 @@ describe("Produtos que a correção oferece (Bloco 3)", () => {
     expect(produtosDaCorrecao(produtos, comOpcoes, "massa").map((p) => p.id)).toEqual(["agua", "massa"]);
     expect(produtosDaCorrecao(produtos, comOpcoes, "velho").map((p) => p.id)).toEqual(["agua", "velho"]);
   });
+});
+
+test("lápis da entrega: só venda finalizada do caixa aberto agora", () => {
+  expect(podeCorrigirVendaDaEntrega({ status: "finalizada", sessao_caixa_id: "c1" }, "c1")).toBe(true);
+  expect(podeCorrigirVendaDaEntrega({ status: "finalizada", sessao_caixa_id: "c0" }, "c1")).toBe(false);
+  expect(podeCorrigirVendaDaEntrega({ status: "finalizada", sessao_caixa_id: "c1" }, null)).toBe(false);
+  expect(podeCorrigirVendaDaEntrega({ status: "aberta", sessao_caixa_id: "c1" }, "c1")).toBe(false);
+  expect(podeCorrigirVendaDaEntrega(null, "c1")).toBe(false);
 });

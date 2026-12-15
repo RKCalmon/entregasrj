@@ -139,9 +139,11 @@ from public.vendas v;
 insert into public.cliente_lancamentos (cliente_id, tipo, valor, descricao, venda_id, deposito_id)
 select v.cliente_id, 'debito', 10, 'Fiado do seed', v.id, v.deposito_id from public.vendas v;
 
+-- Pedidos do app com um item, como o servidor grava (itensPedidoSchema exige ao menos um):
+-- um pedido sem itens não existe em produção e reaparecia em toda tela da equipe.
 insert into public.pedidos_app (cliente_id, cliente_nome, cliente_telefone, itens, total, status, forma_pagamento, deposito_id) values
-  ('00000000-0000-0000-0000-0000000000e1','Cliente A','11981000001','[]'::jsonb,10,'pendente','dinheiro','00000000-0000-0000-0000-0000000000a1'),
-  ('00000000-0000-0000-0000-0000000000e6','Cliente Ambas','11981000003','[]'::jsonb,10,'pendente','dinheiro','00000000-0000-0000-0000-0000000000a2');
+  ('00000000-0000-0000-0000-0000000000e1','Cliente A','11981000001','[{"produto_id":"00000000-0000-0000-0000-0000000000d1","descricao":"Produto L1","unidade":"UN","quantidade":1,"preco":10,"modo_preco":"deposito","embalagem_id":null,"unidades_estoque":1,"escolhas":null,"observacao":null}]'::jsonb,10,'pendente','dinheiro','00000000-0000-0000-0000-0000000000a1'),
+  ('00000000-0000-0000-0000-0000000000e6','Cliente Ambas','11981000003','[{"produto_id":"00000000-0000-0000-0000-0000000000d2","descricao":"Produto L2","unidade":"UN","quantidade":1,"preco":10,"modo_preco":"deposito","embalagem_id":null,"unidades_estoque":1,"escolhas":null,"observacao":null}]'::jsonb,10,'pendente','dinheiro','00000000-0000-0000-0000-0000000000a2');
 
 -- Entregas das vendas de clienteA (L1) e clienteAmbas (L2), ambas com o entregador1.
 insert into public.entregas (venda_id, destinatario, status, entregador_id, deposito_id)

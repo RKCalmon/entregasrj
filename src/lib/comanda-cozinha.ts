@@ -2,6 +2,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { linhasDasEscolhas, type RetratoEscolhas } from "./opcoes.shared";
 import { escapeHtml, printThermalHtml, thermalDocumentHtml, type ThermalEmpresa } from "./thermalPrint";
 import { marcarCozinha } from "./venda-rpc";
+import { ordenarItensDaVenda } from "./venda-totais.shared";
+import { buscarEquipeResumoParaNomes } from "./equipe-resumo";
 
 /**
  * Comanda da cozinha (Bloco 3, Task 9): impressa à parte do cupom, só com os itens das categorias
@@ -33,14 +35,34 @@ export function itensParaCozinha(itens: ItemDaVendaParaCozinha[], todos = false)
     .filter((i) => i.quantidade > 0);
 }
 
+/**
+ * O botão "Enviar para a cozinha" na tela da venda. Pendente = linhas com quantidade − cozinha_qtd
+ * > 0. Na aberta ele fica sempre à vista (desligado sem pendente). Na finalizada só aparece quando
+ * há pendente (finalizar não marca cozinha_qtd: venda antiga, mesa ou correção), com um aviso neutro;
+ * nada sai sozinho. O rótulo diz quantas linhas faltam.
+ */
+export function botaoEnviarCozinha(status: string | undefined, pendentes: number):
+    { mostrar: boolean; ligado: boolean; rotulo: string; aviso: string | null } {
+  const rotulo = pendentes > 0 ? `Enviar para a cozinha (${pendentes})` : "Enviar para a cozinha";
+  if (status === "finalizada") {
+    return pendentes > 0
+      ? { mostrar: true, ligado: true, rotulo,
+          aviso: `${pendentes === 1 ? "1 item ainda não foi" : `${pendentes} itens ainda não foram`} para a cozinha.` }
+      : { mostrar: false, ligado: false, rotulo, aviso: null };
+  }
+  return { mostrar: status === "aberta", ligado: pendentes > 0, rotulo, aviso: null };
+}
+
 const qtdTexto = (n: number) => String(n).replace(".", ",");
 
-/** O HTML da comanda nos estilos térmicos compartilhados: COZINHA, origem, hora, quem lançou e os itens. */
+/** O HTML da comanda nos estilos térmicos compartilhados: COZINHA, REIMPRESSÃO (se for), origem, hora, quem lançou e os itens. */
 export function comandaCozinhaHtml(
-  dados: { origem: string; hora: string; atendente: string | null; itens: ItemDaComanda[] },
+  dados: { origem: string; hora: string; atendente: string | null; itens: ItemDaComanda[]; reimpressao?: boolean },
   empresa?: ThermalEmpresa | null,
 ): string {
-  const cabecalho = `<div class="receipt-section receipt-center"><p class="receipt-heading">${escapeHtml(dados.origem)}</p>`
+  // A reimpressão diz que é reimpressão: a cozinha não prepara de novo o que já recebeu.
+  const cabecalho = `<div class="receipt-section receipt-center">${dados.reimpressao ? '<p class="receipt-heading">*** REIMPRESSÃO ***</p>' : ""}`
+    + `<p class="receipt-heading">${escapeHtml(dados.origem)}</p>`
     + `<p>${escapeHtml(dados.hora)}${dados.atendente ? ` · ${escapeHtml(dados.atendente)}` : ""}</p></div>`;
   const itens = dados.itens.map((i) => {
     const linhas = i.linhas.map((l) => l.startsWith("OBS:")
@@ -71,7 +93,7 @@ export async function comandaCozinhaLigada(depositoId: string): Promise<boolean>
 type VendaLida = {
   id: string; numero: number; tipo: string; mesa_numero: number | null; deposito_id: string; vendedor_id: string | null;
   itens: Array<{
-    id: string; quantidade: number | string; cozinha_qtd: number | string; escolhas: RetratoEscolhas | null; observacoes: string | null;
+    id: string; created_at: string | null; quantidade: number | string; cozinha_qtd: number | string; escolhas: RetratoEscolhas | null; observacoes: string | null;
     produto: { descricao: string; categoria: { imprime_cozinha: boolean } | null } | null;
   }>;
 };
@@ -102,7 +124,7 @@ const depoisDePintar = () => new Promise<void>((resolve) =>
 export async function imprimirComandaCozinha(vendaId: string, p: { todos?: boolean }): Promise<boolean> {
   const todos = p.todos === true;
   const { data, error } = await db().from("vendas")
-    .select("id, numero, tipo, mesa_numero, deposito_id, vendedor_id, itens:venda_itens(id, quantidade, cozinha_qtd, escolhas, observacoes, produto:produtos(descricao, categoria:categorias(imprime_cozinha)))")
+    .select("id, numero, tipo, mesa_numero, deposito_id, vendedor_id, itens:venda_itens(id, created_at, quantidade, cozinha_qtd, escolhas, observacoes, produto:produtos(descricao, categoria:categorias(imprime_cozinha)))")
     .eq("id", vendaId).maybeSingle();
   if (error) throw new Error(error.message);
   const venda = data as VendaLida | null;
@@ -114,7 +136,7 @@ export async function imprimirComandaCozinha(vendaId: string, p: { todos?: boole
   if (empresa?.comanda_cozinha !== true) return false;
 
   const itens: ItemDaComanda[] = todos
-    ? itensParaCozinha((venda.itens ?? []).map((i) => ({
+    ? itensParaCozinha(ordenarItensDaVenda(venda.itens ?? []).map((i) => ({
         id: i.id, quantidade: Number(i.quantidade), cozinha_qtd: Number(i.cozinha_qtd ?? 0),
         categoria_imprime_cozinha: i.produto?.categoria?.imprime_cozinha === true,
         descricao: i.produto?.descricao ?? "Produto", escolhas: i.escolhas ?? null, observacoes: i.observacoes ?? null,
@@ -126,13 +148,14 @@ export async function imprimirComandaCozinha(vendaId: string, p: { todos?: boole
   if (itens.length === 0) return false;
 
   try {
-    // Quem lançou: o nome do funcionário da loja, se a equipe o enxerga; senão, sem nome.
+    // Quem lançou: pelo equipe_resumo (0051), que toda a equipe lê, e não por funcionarios (só o
+    // gerente lê). Sem o nome (falha ou fora da equipe), a comanda sai sem ele.
     let atendente: string | null = null;
     if (venda.vendedor_id) {
-      const { data: f } = await db().from("funcionarios").select("nome").eq("user_id", venda.vendedor_id).maybeSingle();
-      atendente = (f as { nome?: string } | null)?.nome ?? null;
+      const equipe = await buscarEquipeResumoParaNomes();
+      atendente = equipe.find((f) => f.user_id === venda.vendedor_id)?.nome ?? null;
     }
-    const html = comandaCozinhaHtml({ origem: origemDaVenda(venda), hora: horaAgora(), atendente, itens }, empresa);
+    const html = comandaCozinhaHtml({ origem: origemDaVenda(venda), hora: horaAgora(), atendente, itens, reimpressao: todos }, empresa);
     await depoisDePintar();
     printThermalHtml(html, "Comanda da cozinha");
   } catch (e) {

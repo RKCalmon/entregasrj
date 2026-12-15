@@ -1,3 +1,4 @@
+import { formatarReais } from "./dinheiro-br";
 // Brazilian document validators
 
 export function onlyDigits(v: string | null | undefined): string {
@@ -67,7 +68,7 @@ export function formatPhone(v: string): string {
 }
 
 export function formatCurrency(n: number): string {
-  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(n || 0);
+  return formatarReais(n);
 }
 
 export function formatDate(iso: string | Date): string {
